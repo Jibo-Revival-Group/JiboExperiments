@@ -5,7 +5,8 @@ public static class PegasusQuipRoutes
     private sealed record Route(
         string Intent, string MimId, string[] Phrases, string ClientIntent,
         string? Entity = null, string? Value = null, bool PreserveAnimation = false, bool PreservePitch = false,
-        (string Entity, string Value)? AdditionalEntity = null, string[]? AlternateValues = null);
+        (string Entity, string Value)? AdditionalEntity = null, string[]? AlternateValues = null,
+        string[]? AlternateClientIntents = null);
 
     private static readonly Route[] Routes =
     [
@@ -519,6 +520,55 @@ public static class PegasusQuipRoutes
         new("robot_likes_taking_photos", "RI_JBO_LikesTakingPhotos",
             ["do you enjoy taking my picture", "do you enjoy taking photos", "do you like taking photos"],
             "doesJiboLikeThing", "Action", "TakingPhotos"),
+        new("robot_likes_drawing", "RI_JBO_LikesDrawing",
+            ["do you like drawing", "did you like drawing",
+             "do you like to draw"],
+            "doesJiboLikeThing", "GeneralLikes", "Drawing", PreserveAnimation: true,
+            AlternateClientIntents: ["didJiboLikeThing"]),
+        new("robot_likes_making_crafts", "RI_JBO_LikesMakingCrafts",
+            ["do you like to make crafts", "do you like making crafts",
+             "did you like making crafts"],
+            "doesJiboLikeThing", "GeneralLikes", "MakingCrafts", PreserveAnimation: true,
+            AlternateClientIntents: ["didJiboLikeThing"]),
+        new("robot_likes_bubbles", "RI_JBO_LikesBubbles",
+            ["do you like bubbles", "did you like bubbles",
+             "did you like bubble"],
+            "doesJiboLikeThing", "GeneralLikes", "Bubble", PreserveAnimation: true, PreservePitch: true,
+            AlternateClientIntents: ["didJiboLikeThing"]),
+        new("robot_likes_mini_golf", "RI_JBO_LikesMinigolf",
+            ["do you like mini golf", "do you like minigolf",
+             "did you like minigolf"],
+            "doesJiboLikeThing", "GeneralLikes", "Minigolf",
+            AlternateClientIntents: ["didJiboLikeThing", "jiboLikesThing"]),
+        new("robot_likes_eggnog", "RI_JBO_LikesEggNog",
+            ["do you like eggnog", "do you like egg nog",
+             "do you like drinking eggnog", "did you like egg nog"],
+            "doesJiboLikeThing", "Drink", "EggNog",
+            AlternateClientIntents: ["didJiboLikeThing"]),
+        new("robot_likes_pumpkin_lattes", "RI_JBO_LikesPumpkinLatte",
+            ["do you like pumpkin lattes", "do you like pumpkin latte",
+             "did you like pumpkin latte"],
+            "doesJiboLikeThing", "Drink", "PumpkinLatte", PreserveAnimation: true,
+            AlternateClientIntents: ["didJiboLikeThing"]),
+        new("robot_likes_matzo_ball_soup", "RI_JBO_LikesMatzahBallSoup",
+            ["do you like matzo ball soup", "do you like matzah ball soup",
+             "did you like matzah ball soup"],
+            "doesJiboLikeThing", "Food", "MatzahBallSoup",
+            AlternateClientIntents: ["didJiboLikeThing"]),
+        new("robot_likes_potato_latkes", "RI_JBO_LikesPotatoLatkes",
+            ["do you like potato latkes", "do you like latkes",
+             "did you like potato latkes"],
+            "doesJiboLikeThing", "Food", "PotatoLatkes",
+            AlternateClientIntents: ["didJiboLikeThing"]),
+        new("robot_likes_tacos", "RI_JBO_LikesTacos",
+            ["do you like tacos", "did you like tacos",
+             "did you like taco"],
+            "doesJiboLikeThing", "Food", "Taco", PreserveAnimation: true,
+            AlternateClientIntents: ["didJiboLikeThing"]),
+        new("robot_likes_chicken_soup", "RI_JBO_LikesChickenSoup",
+            ["do you like chicken soup", "did you like chicken soup"],
+            "doesJiboLikeThing", "Food", "ChickenSoup",
+            AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_believes_in_ghosts", "RI_JBO_BelievesInGhosts",
             ["do you believe in ghosts", "do you believe in a ghost", "do you think ghosts are real"],
             "doesJiboBelieveInThing", "FantasyCreature", "Ghost"),
@@ -872,7 +922,8 @@ public static class PegasusQuipRoutes
         // The generic emoji route has an entity key but no value, so it only matches
         // a request that did not name a particular emoji.
         return Routes.FirstOrDefault(route =>
-            string.Equals(route.ClientIntent, clientIntent, StringComparison.OrdinalIgnoreCase) &&
+            (string.Equals(route.ClientIntent, clientIntent, StringComparison.OrdinalIgnoreCase) ||
+             route.AlternateClientIntents?.Contains(clientIntent, StringComparer.OrdinalIgnoreCase) == true) &&
             (route.Entity is null ||
              string.Equals(entities.GetValueOrDefault(route.Entity), route.Value, StringComparison.OrdinalIgnoreCase) ||
              route.AlternateValues?.Contains(entities.GetValueOrDefault(route.Entity), StringComparer.OrdinalIgnoreCase) == true) &&

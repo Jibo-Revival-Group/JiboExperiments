@@ -16,7 +16,7 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange(\"11/15\", \"11/23\")",
+			"condition": "dt.now.isInRange(\"11/15\", \"usThanksgiving\")",
 			"prompt": "I don't eat anything,<anim cat='emoji' filter='gravy'> but I do like the idea of it. Especially during gravy season.</anim>",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LikesGravy_AN_01",

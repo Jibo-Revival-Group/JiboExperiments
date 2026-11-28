@@ -1638,6 +1638,31 @@ public sealed class JiboInteractionServiceTests
     [InlineData("doesJiboHaveOpinionAboutThing", "Person", "Siri", "robot_opinion_of_siri")]
     [InlineData("doesJiboLikeThing", "Action", "PlayingMusic", "robot_likes_playing_music")]
     [InlineData("doesJiboLikeThing", "Action", "TakingPhotos", "robot_likes_taking_photos")]
+    [InlineData("doesJiboLikeThing", "Breakfast", "Biscuit", "robot_likes_biscuits")]
+    [InlineData("didJiboLikeThing", "Breakfast", "Biscuit", "robot_likes_biscuits")]
+    [InlineData("jiboLikesThing", "Breakfast", "Biscuit", "robot_likes_biscuits")]
+    [InlineData("doesJiboLikeThing", "Cheese", "Cheese", "robot_likes_cheese")]
+    [InlineData("didJiboLikeThing", "Cheese", "Cheese", "robot_likes_cheese")]
+    [InlineData("jiboLikesThing", "Cheese", "Cheese", "robot_likes_cheese")]
+    [InlineData("doesJiboLikeThing", "Food", "Cornbread", "robot_likes_cornbread")]
+    [InlineData("didJiboLikeThing", "Food", "Cornbread", "robot_likes_cornbread")]
+    [InlineData("doesJiboLikeThing", "Food", "CranberrySauce", "robot_likes_cranberry_sauce")]
+    [InlineData("didJiboLikeThing", "Food", "CranberrySauce", "robot_likes_cranberry_sauce")]
+    [InlineData("doesJiboLikeThing", "Food", "Gravy", "robot_likes_gravy")]
+    [InlineData("didJiboLikeThing", "Food", "Gravy", "robot_likes_gravy")]
+    [InlineData("jiboLikesThing", "Food", "Gravy", "robot_likes_gravy")]
+    [InlineData("doesJiboLikeThing", "Food", "MashedPotato", "robot_likes_mashed_potatoes")]
+    [InlineData("didJiboLikeThing", "Food", "MashedPotato", "robot_likes_mashed_potatoes")]
+    [InlineData("doesJiboLikeThing", "Food", "Stuffing", "robot_likes_stuffing")]
+    [InlineData("didJiboLikeThing", "Food", "Stuffing", "robot_likes_stuffing")]
+    [InlineData("doesJiboLikeThing", "Food", "Meatball", "robot_likes_meatballs")]
+    [InlineData("didJiboLikeThing", "Food", "Meatball", "robot_likes_meatballs")]
+    [InlineData("doesJiboLikeThing", "Food", "OlivePizza", "robot_likes_pizza_with_olives")]
+    [InlineData("didJiboLikeThing", "Food", "OlivePizza", "robot_likes_pizza_with_olives")]
+    [InlineData("jiboLikesThing", "Food", "OlivePizza", "robot_likes_pizza_with_olives")]
+    [InlineData("doesJiboLikeThing", "Food", "PepperoniPizza", "robot_likes_pizza_with_pepperoni")]
+    [InlineData("didJiboLikeThing", "Food", "PepperoniPizza", "robot_likes_pizza_with_pepperoni")]
+    [InlineData("jiboLikesThing", "Food", "PepperoniPizza", "robot_likes_pizza_with_pepperoni")]
     [InlineData("doesJiboLikeThing", "Action", "Exercise", "robot_likes_exercise")]
     [InlineData("didJiboLikeThing", "Action", "Exercise", "robot_likes_exercise")]
     [InlineData("doesJiboLikeThing", "Action", "SkiJump", "robot_likes_ski_jumping")]
@@ -1944,6 +1969,16 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What's your opinion of Alexa?", "robot_opinion_of_alexa")]
     [InlineData("What do you think of Siri?", "robot_opinion_of_siri")]
     [InlineData("Do you enjoy taking my picture?", "robot_likes_taking_photos")]
+    [InlineData("Do you like biscuits?", "robot_likes_biscuits")]
+    [InlineData("Do you like cheese?", "robot_likes_cheese")]
+    [InlineData("Do you like cornbread?", "robot_likes_cornbread")]
+    [InlineData("Do you like cranberry sauce?", "robot_likes_cranberry_sauce")]
+    [InlineData("Do you like gravy?", "robot_likes_gravy")]
+    [InlineData("Do you like mashed potatoes?", "robot_likes_mashed_potatoes")]
+    [InlineData("Do you like stuffing?", "robot_likes_stuffing")]
+    [InlineData("Do you like meatballs?", "robot_likes_meatballs")]
+    [InlineData("Do you like pizza with olives?", "robot_likes_pizza_with_olives")]
+    [InlineData("Do you like pizza with pepperoni?", "robot_likes_pizza_with_pepperoni")]
     [InlineData("Do you like exercising?", "robot_likes_exercise")]
     [InlineData("Do you like ski jumping?", "robot_likes_ski_jumping")]
     [InlineData("Do you like bobsledding?", "robot_likes_bobsledding")]
@@ -2749,6 +2784,26 @@ public sealed class JiboInteractionServiceTests
         var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
         Assert.Contains(esml.Descendants("anim"), node =>
             (string?)node.Attribute("name") == animation || (string?)node.Attribute("filter") == animation);
+    }
+
+    [Theory]
+    [InlineData("2026-11-23T12:00:00-06:00", "RI_JBO_LikesStuffing_AN_01")]
+    [InlineData("2026-11-26T12:00:00-06:00", "RI_JBO_LikesStuffing_AN_02")]
+    [InlineData("2026-11-27T12:00:00-06:00", "RI_JBO_LikesStuffing_AN_03")]
+    public async Task BuildDecisionAsync_PegasusQuip_ThanksgivingFoodPreferenceUsesRobotLocalDate(
+        string iso, string expectedPrompt)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Do you like stuffing?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso } } })
+            }
+        });
+
+        Assert.Equal("robot_likes_stuffing", decision.IntentName);
+        Assert.Equal(expectedPrompt, decision.SkillPayload?["prompt_id"]);
     }
 
     [Fact]

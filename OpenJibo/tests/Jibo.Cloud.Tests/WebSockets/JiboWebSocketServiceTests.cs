@@ -6336,6 +6336,7 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("what do you think of the singularity", "robot_opinion_of_singularity", "RI_JBO_HasOpinionAboutSingularity", "emoji")]
     [InlineData("what do you think of the Chinese New Year", "robot_opinion_of_lunar_new_year", "RI_JBO_HasOpinionAboutChineseNewYear", "emoji")]
     [InlineData("do you like playing music", "robot_likes_playing_music", "RI_JBO_LikesPlayingMusic", "emoji")]
+    [InlineData("do you like gravy", "robot_likes_gravy", "RI_JBO_LikesGravy", "emoji")]
     [InlineData("do you like exercising", "robot_likes_exercise", "RI_JBO_LikesExercise", "shift")]
     [InlineData("do you like ski jumping", "robot_likes_ski_jumping", "RI_JBO_LikesSkiJump", "jiboji")]
     [InlineData("do you like lightning", "robot_likes_lightning", "RI_JBO_LikesLightning", "emoji")]

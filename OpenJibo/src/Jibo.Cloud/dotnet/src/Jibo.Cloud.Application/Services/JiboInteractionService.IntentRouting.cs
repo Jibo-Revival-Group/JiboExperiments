@@ -1882,11 +1882,7 @@ public sealed partial class JiboInteractionService
                 "what kind of flavour are you"))
             return "robot_flavor";
 
-        if (MatchesAny(
-                loweredTranscript,
-                "what are you",
-                "what is jibo",
-                "who are you"))
+        if (Regex.IsMatch(spokenRequest, @"\b(?:what are you|what is jibo|who are you)\b"))
             return "robot_identity";
 
         if (MatchesAny(
@@ -2966,9 +2962,8 @@ public sealed partial class JiboInteractionService
                 "do you like zero",
                 "do you like the number zero",
                 "do you like one",
-                "do you like the number one",
-                "do you like pi",
-                "do you like the number pi"))
+                "do you like the number one") ||
+            Regex.IsMatch(spokenRequest, @"\bdo you like (?:the number )?pi\b"))
             return "robot_favorite_number";
 
         if (MatchesAny(

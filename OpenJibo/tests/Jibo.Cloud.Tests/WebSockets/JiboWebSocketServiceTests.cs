@@ -8508,6 +8508,12 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("show me christmas stockings and follow along", false, false, false, null, "not_understood")]
     [InlineData("show me christmas", true, false, false, null, "not_understood")]
     [InlineData("can can you do ski", false, true, false, "can can you do ski jump", "robot_can_ski_jump")]
+    [InlineData("can can can you do a ski", false, true, false,
+        "can can can you do a ski jump", "robot_can_ski_jump")]
+    [InlineData("do you like pizza with", false, true, false,
+        "do you like pizza with pepperoni", "robot_likes_pizza_with_pepperoni")]
+    [InlineData("we went to the store show me some matzo bowl", false, true, false,
+        "we went to the store show me some matzo bowl soup", "robot_show_matzah_ball_soup")]
     [InlineData("can you ski", false, false, false, null, "robot_ski")]
     [InlineData("tell me a rid", false, true, false, "tell me a riddle", "robot_tell_riddle")]
     [InlineData("we went to the store make me break", false, true, false,

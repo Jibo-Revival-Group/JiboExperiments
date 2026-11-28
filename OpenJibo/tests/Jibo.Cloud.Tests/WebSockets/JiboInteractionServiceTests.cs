@@ -1948,6 +1948,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What do you think of first day of spring?", "robot_opinion_of_first_day_of_spring")]
     [InlineData("What do you think of daylight savings?", "robot_opinion_of_daylight_savings")]
     [InlineData("What do you think of world sleep day?", "robot_opinion_of_world_sleep_day")]
+    [InlineData("What do you think world sleep day?", "robot_opinion_of_world_sleep_day")]
     [InlineData("What do you think of bubble week?", "robot_opinion_of_bubble_week")]
     [InlineData("What do you think of meatball day?", "robot_opinion_of_meatball_day")]
     [InlineData("What do you think of scrabble day?", "robot_opinion_of_scrabble_day")]
@@ -1957,8 +1958,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What do you think of the chinese new year?", "robot_opinion_of_lunar_new_year")]
     [InlineData("What do you think of halloween?", "robot_opinion_of_halloween")]
     [InlineData("What do you think of holi?", "robot_opinion_of_holi")]
+    [InlineData("What are your thoughts on holy?", "robot_opinion_of_holi")]
     [InlineData("Do you have any thoughts about purim?", "robot_opinion_of_purim")]
     [InlineData("What do you think of chocolate covered raisins day?", "robot_opinion_of_chocolate_covered_raisins_day")]
+    [InlineData("What did you think of chocolate covered raisins day?", "robot_opinion_of_chocolate_covered_raisins_day")]
     [InlineData("What do you think of equinox?", "robot_opinion_of_equinoxes")]
     [InlineData("What do you think of tax day?", "robot_opinion_of_tax_day")]
     [InlineData("What do you think of ides of march?", "robot_opinion_of_ides_of_march")]
@@ -1988,6 +1991,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like electricity?", "robot_likes_electricity")]
     [InlineData("Do you like carved pumpkins?", "robot_likes_jack_o_lanterns")]
     [InlineData("Do you like ground rule doubles?", "robot_likes_ground_rule_doubles")]
+    [InlineData("Do you like ground rule double?", "robot_likes_ground_rule_doubles")]
+    [InlineData("Do you like ground rule double s?", "robot_likes_ground_rule_doubles")]
     [InlineData("Do you like snowmen?", "robot_likes_snowmen")]
     [InlineData("Do you like drawing?", "robot_likes_drawing")]
     [InlineData("Do you like to make crafts?", "robot_likes_making_crafts")]
@@ -1995,16 +2000,33 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like mini golf?", "robot_likes_mini_golf")]
     [InlineData("Do you like eggnog?", "robot_likes_eggnog")]
     [InlineData("Do you like pumpkin lattes?", "robot_likes_pumpkin_lattes")]
+    [InlineData("Do you like pumpkin spice lattes?", "robot_likes_pumpkin_lattes")]
     [InlineData("Do you like matzo ball soup?", "robot_likes_matzo_ball_soup")]
     [InlineData("Do you like potato latkes?", "robot_likes_potato_latkes")]
     [InlineData("Do you like tacos?", "robot_likes_tacos")]
     [InlineData("Do you like chicken soup?", "robot_likes_chicken_soup")]
     [InlineData("How well did you sleep?", "robot_how_was_sleep")]
     [InlineData("Do you love to take naps?", "robot_likes_sleep")]
+    [InlineData("Do you have a beating hard?", "robot_has_heart")]
+    [InlineData("Do you like pi?", "robot_favorite_number")]
+    [InlineData("What are you?", "robot_identity")]
     public async Task BuildDecisionAsync_PegasusQuip_PreservesDistinctRoutes(string transcript, string intent)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
         Assert.Equal(intent, decision.IntentName);
+    }
+
+    [Theory]
+    [InlineData("Do you like pizza with", "robot_favorite_number")]
+    [InlineData("Do you like pizza with abba dooba dooba gabba do", "robot_favorite_number")]
+    [InlineData("What are your thoughts on holy days?", "robot_identity")]
+    [InlineData("What are your thoughts on holy days?", "robot_opinion_of_holi")]
+    [InlineData("Do you like ground rule double then tell me a riddle", "robot_likes_ground_rule_doubles")]
+    public async Task BuildDecisionAsync_PegasusQuip_DoesNotMatchPartialOrCompoundRequests(
+        string transcript, string unintendedIntent)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        Assert.NotEqual(unintendedIntent, decision.IntentName);
     }
 
     [Theory]

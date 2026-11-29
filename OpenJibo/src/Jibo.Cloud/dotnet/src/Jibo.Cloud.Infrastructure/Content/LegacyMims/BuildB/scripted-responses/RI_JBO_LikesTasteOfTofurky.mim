@@ -27,7 +27,7 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('11/20', '11/23')",
+			"condition": "dt.now.isInRange('11/20', 'usThanksgiving')",
 			"prompt": "It sounds like a good option for some people. Especially around Thanksgiving.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LikesTasteOfTofurky_AN_02",

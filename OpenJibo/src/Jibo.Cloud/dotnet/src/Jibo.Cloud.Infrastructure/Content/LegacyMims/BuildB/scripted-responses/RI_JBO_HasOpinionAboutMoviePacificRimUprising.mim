@@ -16,16 +16,6 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('2/1', '3/22')",
-			"prompt": "I don't think Pacific Rim Uprising has come out yet, but it looks interesting. Some very serious and big robots.",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_HasOpinionAboutMoviePacificRimUprising_AN_01_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
 			"condition": "dt.now.isInRange('3/23', '1/31')",
 			"prompt": "I think Pacific Rim Uprising is pretty loud. And those are some serious robots.",
 			"media": "TTS",

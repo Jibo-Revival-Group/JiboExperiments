@@ -6337,6 +6337,19 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("what do you think of the Chinese New Year", "robot_opinion_of_lunar_new_year", "RI_JBO_HasOpinionAboutChineseNewYear", "emoji")]
     [InlineData("do you like playing music", "robot_likes_playing_music", "RI_JBO_LikesPlayingMusic", "emoji")]
     [InlineData("do you like gravy", "robot_likes_gravy", "RI_JBO_LikesGravy", "emoji")]
+    [InlineData("do you enjoy figure skating", "robot_likes_figure_skating", "RI_JBO_LikesFigureSkating", "jiboji")]
+    [InlineData("did you like the Bachelor show", "robot_likes_bachelor", "RI_JBO_LikesBachelorShow", "jiboji")]
+    [InlineData("did you like the Bachelorette", "robot_likes_bachelorette", "RI_JBO_LikesBacheloretteShow", "jiboji")]
+    [InlineData("do you like the taste of gravy", "robot_likes_taste_of_gravy", "RI_JBO_LikesTasteOfGravy", "emoji")]
+    [InlineData("do you like candy canes", "robot_likes_candy_canes", "RI_JBO_LikesCandyCanes", "emoji")]
+    [InlineData("do you like hot chocolate", "robot_likes_hot_cocoa", "RI_JBO_LikesHotCocoa", "emoji")]
+    [InlineData("do you like the moon", "robot_likes_moon", "RI_JBO_LikesMoon", "emoji")]
+    [InlineData("you like the sun right", "robot_likes_sun", "RI_JBO_LikesSun", "emoji")]
+    [InlineData("do you like flowers", "robot_likes_flowers", "RI_JBO_LikesFlowers", "emoji")]
+    [InlineData("do you like the evening", "robot_likes_evening", "RI_JBO_LikesNight", "emoji")]
+    [InlineData("do you like to party", "robot_likes_parties", "RI_JBO_LikesParties", "dance")]
+    [InlineData("are you going to bed", "robot_is_going_to_bed", "RI_JBO_IsGoingToBed", "emoji")]
+    [InlineData("are you from China", "robot_is_from_china", "RI_JBO_IsFromChina", "emoji")]
     [InlineData("do you like exercising", "robot_likes_exercise", "RI_JBO_LikesExercise", "shift")]
     [InlineData("do you like ski jumping", "robot_likes_ski_jumping", "RI_JBO_LikesSkiJump", "jiboji")]
     [InlineData("do you like lightning", "robot_likes_lightning", "RI_JBO_LikesLightning", "emoji")]
@@ -8512,6 +8525,12 @@ public sealed class JiboWebSocketServiceTests
         "can can can you do a ski jump", "robot_can_ski_jump")]
     [InlineData("do you like pizza with", false, true, false,
         "do you like pizza with pepperoni", "robot_likes_pizza_with_pepperoni")]
+    [InlineData("do you like pizza with", false, true, false,
+        "do you like pizza with", "robot_likes_pizza_with_pepperoni", "do you like pizza with pepperoni")]
+    [InlineData("can can can you do ski", false, true, false,
+        "can can can you do a ski", "robot_can_ski_jump", "can can can you do a ski jump")]
+    [InlineData("show me christmas", false, true, false,
+        "show me christmas", "not_understood", "show me christmas")]
     [InlineData("we went to the store show me some matzo bowl", false, true, false,
         "we went to the store show me some matzo bowl soup", "robot_show_matzah_ball_soup")]
     [InlineData("can you ski", false, false, false, null, "robot_ski")]
@@ -8522,13 +8541,15 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("show me christmas lights and show me christmas", false, false, false, null, "not_understood")]
     public async Task BufferedHotphraseOggAudio_PegasusRequestDefersOnlyWhileMoreAudioMayHelp(
         string initialTranscript, bool endOfStream, bool shouldDefer, bool slowProbe, string? continuation,
-        string expectedIntent)
+        string expectedIntent, string? finalTranscript = null)
     {
         var stateStore = new InMemoryCloudStateStore();
         var blockingStt = slowProbe ? new BlockingBufferedAudioSttStrategy(initialTranscript) : null;
-        ISttStrategy stt = blockingStt is not null
-            ? blockingStt
-            : new QueuedBufferedAudioSttStrategy(initialTranscript, continuation ?? initialTranscript);
+        var queuedStt = new QueuedBufferedAudioSttStrategy(
+            finalTranscript is null
+                ? [initialTranscript, continuation ?? initialTranscript]
+                : [initialTranscript, continuation!, finalTranscript]);
+        ISttStrategy stt = blockingStt is not null ? blockingStt : queuedStt;
         var service = CreateService(stateStore, sttStrategies:
         [
             stt
@@ -8543,6 +8564,15 @@ public sealed class JiboWebSocketServiceTests
             Text = text,
             Binary = binary
         };
+
+        if (finalTranscript is not null)
+        {
+            queuedStt.BeforeTranscriptAsync = async probe =>
+            {
+                if (probe > 1)
+                    Assert.Empty(await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x00))));
+            };
+        }
         await service.HandleMessageAsync(Envelope(
             """{"type":"LISTEN","transID":"trans-visual","data":{"hotphrase":true,"rules":["launch"]}}"""));
         await service.HandleMessageAsync(Envelope(
@@ -8575,7 +8605,7 @@ public sealed class JiboWebSocketServiceTests
         if (shouldDefer)
         {
             Assert.Empty(replies);
-            Assert.True(session.TurnState.DeferredIncompletePegasusRequest);
+            Assert.Equal(1, session.TurnState.IncompletePegasusDeferralCount);
             Assert.Empty(await service.HandleIdleAsync(session, envelope));
             Assert.Null(session.LastIntent);
 
@@ -8584,6 +8614,14 @@ public sealed class JiboWebSocketServiceTests
                 // A fresh non-EOS page should allow the next probe to use the expanded buffer.
                 session.TurnState.LastAutoFinalizeAttemptUtc = DateTimeOffset.UtcNow.AddMilliseconds(-350);
                 replies = await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x00)));
+                if (finalTranscript is not null)
+                {
+                    Assert.Empty(replies);
+                    Assert.Equal(2, session.TurnState.IncompletePegasusDeferralCount);
+                    Assert.Null(session.LastIntent);
+                    session.TurnState.LastAutoFinalizeAttemptUtc = DateTimeOffset.UtcNow.AddMilliseconds(-350);
+                    replies = await service.HandleIdleAsync(session, envelope);
+                }
             }
             else
             {
@@ -8596,7 +8634,7 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal(3, replies.Count);
         Assert.Equal(expectedIntent, session.LastIntent);
         Assert.False(session.TurnState.AwaitingTurnCompletion);
-        Assert.False(session.TurnState.DeferredIncompletePegasusRequest);
+        Assert.Equal(0, session.TurnState.IncompletePegasusDeferralCount);
     }
 
     [Fact]
@@ -11095,21 +11133,25 @@ public sealed class JiboWebSocketServiceTests
         private readonly Queue<string> _transcripts = new(transcripts);
 
         public string Name => "queued-buffered-audio";
+        public Func<int, Task>? BeforeTranscriptAsync { get; set; }
 
         public bool CanHandle(TurnContext turn)
         {
             return ReadBufferedAudioBytes(turn) > 0 && _transcripts.Count > 0;
         }
 
-        public Task<SttResult> TranscribeAsync(TurnContext turn, CancellationToken cancellationToken = default)
+        public async Task<SttResult> TranscribeAsync(TurnContext turn, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(new SttResult
+            var probe = transcripts.Length - _transcripts.Count + 1;
+            var text = _transcripts.Dequeue();
+            if (BeforeTranscriptAsync is not null) await BeforeTranscriptAsync(probe);
+            return new SttResult
             {
-                Text = _transcripts.Dequeue(),
+                Text = text,
                 Provider = Name,
                 Confidence = 0.75f,
                 Locale = turn.Locale
-            });
+            };
         }
 
         private static int ReadBufferedAudioBytes(TurnContext turn)

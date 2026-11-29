@@ -1126,7 +1126,7 @@ public sealed class WebSocketTurnFinalizationService(
         session.TurnState.LastAudioReceivedUtc = null;
         session.TurnState.LastAutoFinalizeAttemptUtc = null;
         session.TurnState.DeferredIncompleteAudioBytes = 0;
-        session.TurnState.DeferredIncompletePegasusRequest = false;
+        session.TurnState.IncompletePegasusDeferralCount = 0;
         session.TurnState.BufferedAudioFrames.Clear();
         session.TurnState.FinalizeAttemptCount = 0;
         session.TurnState.AutoFinalizeBlockedUntilUtc = null;
@@ -1160,7 +1160,7 @@ public sealed class WebSocketTurnFinalizationService(
         turnState.LastAudioReceivedUtc = null;
         turnState.LastAutoFinalizeAttemptUtc = null;
         turnState.DeferredIncompleteAudioBytes = 0;
-        turnState.DeferredIncompletePegasusRequest = false;
+        turnState.IncompletePegasusDeferralCount = 0;
         turnState.ListenSosTimeout = null;
         turnState.ListenMaxSpeechTimeout = null;
         turnState.BufferedAudioChunkCount = 0;
@@ -1676,7 +1676,7 @@ public sealed class WebSocketTurnFinalizationService(
                 // burned ~3s or eventually finalized incomplete text into the wrong skill.
                 if (incompleteCommandReason == "pegasus_request_incomplete")
                 {
-                    turnState.DeferredIncompletePegasusRequest = true;
+                    turnState.IncompletePegasusDeferralCount++;
                     turnState.DeferredIncompleteAudioBytes = ReadProbedAudioBytes(finalizedTurn, turnState);
                 }
                 else
@@ -2138,7 +2138,7 @@ public sealed class WebSocketTurnFinalizationService(
             turnState.BufferedAudioBytes <= turnState.DeferredIncompleteAudioBytes &&
             !receivedEndOfStream &&
             !reachedHardTimeout &&
-            (turnState.DeferredIncompletePegasusRequest
+            (turnState.IncompletePegasusDeferralCount > 0
                 ? !reachedSilenceWindow || !CanRetryAfterProbeInterval(turnState, now)
                 : !reachedContentSilence))
             return false;
@@ -3459,12 +3459,13 @@ public sealed class WebSocketTurnFinalizationService(
         if (!string.IsNullOrWhiteSpace(commandTranscript))
             normalized = NormalizeUsableTranscript(commandTranscript);
 
-        // A speculative probe can end before the final word arrives. Give an
-        // incomplete Pegasus request one chance to collect more audio.
-        if (!turnState.DeferredIncompletePegasusRequest && turnAge < hardAge &&
+        // A retry can also start before the final word arrives. Allow one more
+        // probe only if audio arrived during that retry.
+        var bufferedAudioGrew = turnState.BufferedAudioBytes > ReadProbedAudioBytes(turn, turnState);
+        if (turnState.IncompletePegasusDeferralCount < 2 && turnAge < hardAge &&
             IsHotphraseOggProbeCandidate(turnState) &&
-            (turnState.BufferedAudioBytes > ReadProbedAudioBytes(turn, turnState) ||
-             !forceCloseIncomplete && audioWasStillArriving) &&
+            (bufferedAudioGrew ||
+             turnState.IncompletePegasusDeferralCount == 0 && !forceCloseIncomplete && audioWasStillArriving) &&
             PegasusQuipRoutes.LooksLikeIncompleteRequest(normalized, turn.RawTranscript ?? normalized))
         {
             reason = "pegasus_request_incomplete";

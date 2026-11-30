@@ -27,7 +27,7 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('11/15', '11/24')",
+			"condition": "dt.now.isInRange('11/15', 'usThanksgiving+1')",
 			"prompt": "I'm not much of a shopper, but if you're going shopping,<anim cat='emoji' filter='shopping, !hot-frame' nonBlocking='true'/> I wish you good purchases.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LikesBlackFriday_AN_02",

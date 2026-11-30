@@ -3303,8 +3303,8 @@ public sealed partial class JiboInteractionService
                 "what's up",
                 "what s up",
                 "what up",
-                "whats up",
-                "sup"))
+                "whats up") ||
+            Regex.IsMatch(spokenRequest, @"\bsup\b"))
             return "whats_up";
 
         if (MatchesAny(

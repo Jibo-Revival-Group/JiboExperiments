@@ -44,6 +44,8 @@ public sealed class WebSocketTurnState
     public IReadOnlyList<string> ListenRules { get; set; } = [];
     public IReadOnlyList<string> ListenAsrHints { get; set; } = [];
 
+    public bool IsFinalizing => Volatile.Read(ref _finalizationInProgress) != 0;
+
     public bool TryBeginFinalization()
     {
         return Interlocked.CompareExchange(ref _finalizationInProgress, 1, 0) == 0;

@@ -827,7 +827,7 @@ public sealed class WebSocketTurnFinalizationService(
         CancellationToken cancellationToken = default)
     {
         var turnState = session.TurnState;
-        if (!turnState.AwaitingTurnCompletion) return [];
+        if (!turnState.AwaitingTurnCompletion || turnState.IsFinalizing) return [];
 
         if (await TryCloseStalledListenAsNoInputAsync(session, envelope, "socket_idle", cancellationToken) is
             { } stalledListenReplies)
@@ -858,10 +858,15 @@ public sealed class WebSocketTurnFinalizationService(
                 cancellationToken);
 
         // Keep the websocket receive loop draining audio while STT/NLU runs.
+        var transId = session.TurnState.TransId;
         _ = Task.Run(async () =>
         {
             try
             {
+                if (!session.TurnState.AwaitingTurnCompletion ||
+                    !string.Equals(session.TurnState.TransId, transId, StringComparison.Ordinal))
+                    return;
+
                 using (AmbientTurnProgressPublisher.Begin(sendAsync))
                 {
                     var replies = await FinalizeTurnAsync(
@@ -878,6 +883,8 @@ public sealed class WebSocketTurnFinalizationService(
                         // are more tolerant, which is why time/day still worked.
                         if (reply.DelayMs > 0)
                             await Task.Delay(reply.DelayMs, cancellationToken);
+                        if (!string.Equals(session.TurnState.TransId, transId, StringComparison.Ordinal))
+                            break;
                         await sendAsync(reply, cancellationToken);
                     }
                 }
@@ -1238,6 +1245,7 @@ public sealed class WebSocketTurnFinalizationService(
 
         var finalizeStarted = Stopwatch.GetTimestamp();
         var finalizeOutcome = "success";
+        var startingTransId = turnState.TransId;
         _metrics.ActiveTurnsChanged(1);
 
         logger.LogDebug(
@@ -1286,6 +1294,8 @@ public sealed class WebSocketTurnFinalizationService(
             }
 
             var finalizedTurn = await ResolveTranscriptAsync(turn, session, envelope, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!string.Equals(turnState.TransId, startingTransId, StringComparison.Ordinal)) return [];
             if (ShouldCloseHotphraseNonCommandAsNoInput(finalizedTurn, turnState, messageType,
                     allowFallbackOnMissingTranscript, out var hotphraseNonCommandReason))
             {
@@ -1800,6 +1810,8 @@ public sealed class WebSocketTurnFinalizationService(
                 IntroductionsFollowUp.BuildPlan(finalizedTurn, NormalizeUsableTranscript) is { } localPlan
                     ? Task.FromResult(localPlan)
                     : conversationBroker.HandleTurnAsync(finalizedTurn, cancellationToken), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!string.Equals(turnState.TransId, startingTransId, StringComparison.Ordinal)) return [];
             RecordMorningInteraction(session, finalizedTurn, plan);
 
             var intentName = plan.IntentName;

@@ -1,12 +1,15 @@
 using System.Net;
 using System.Net.WebSockets;
 using System.Text;
+using System.Text.Json;
 using Jibo.Cloud.Api.Hosting;
 using Jibo.Cloud.Application.Abstractions;
 using Jibo.Cloud.Application.Services;
 using Jibo.Cloud.Domain.Models;
 using Jibo.Cloud.Infrastructure.Content;
 using Jibo.Cloud.Infrastructure.Persistence;
+using Jibo.Cloud.Tests.WebSockets;
+using Jibo.Runtime.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,6 +19,109 @@ namespace Jibo.Cloud.Tests.Api;
 
 public sealed partial class WebSocketRequestCoordinatorTests
 {
+    [Fact]
+    public async Task IdleListenProbe_DrainsContinuationFramesBeforeFirstTranscriptCompletes()
+    {
+        const string partialTranscript = "what are your plans for nascar and tell me";
+        const string fullTranscript = partialTranscript + " a riddle";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var firstProbe = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstProbe = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var continuationDrained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var actionSent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stt = new Mock<ISttStrategy>();
+        stt.SetupGet(strategy => strategy.Name).Returns("paused-command-stt");
+        stt.Setup(strategy => strategy.CanHandle(It.IsAny<TurnContext>())).Returns(true);
+        var probeCount = 0;
+        var secondProbeBytes = 0;
+        stt.Setup(strategy => strategy.TranscribeAsync(It.IsAny<TurnContext>(), It.IsAny<CancellationToken>()))
+            .Returns(async (TurnContext turn, CancellationToken cancellation) =>
+            {
+                var probe = Interlocked.Increment(ref probeCount);
+                if (probe == 1)
+                {
+                    firstProbe.TrySetResult();
+                    await releaseFirstProbe.Task.WaitAsync(cancellation);
+                }
+                else
+                {
+                    secondProbeBytes = (int)turn.Attributes["bufferedAudioBytes"]!;
+                }
+                return new SttResult
+                {
+                    Text = probe == 1 ? partialTranscript : fullTranscript,
+                    Provider = "paused-command-stt",
+                    Confidence = 0.95f
+                };
+            });
+
+        var service = CreateWebSocketService(out var store, stt: stt.Object);
+        var token = store.IssueHubToken("pause-test-robot", useDefaultRobot: false);
+        var initialFrames = new List<FakeWebSocketFrame>
+        {
+            new(WebSocketMessageType.Text, Encoding.UTF8.GetBytes(
+                """{"type":"LISTEN","transID":"paused-nascar","data":{"hotphrase":true,"rules":["launch"]}}""")),
+            new(WebSocketMessageType.Text, Encoding.UTF8.GetBytes(
+                """{"type":"CONTEXT","transID":"paused-nascar","data":{"hotphrase":true}}""")),
+            new(WebSocketMessageType.Binary, JiboWebSocketServiceTests.BuildOggFrame(0x02, "OpusHead")),
+            new(WebSocketMessageType.Binary, JiboWebSocketServiceTests.BuildOggFrame(0x00, "OpusTags"))
+        };
+        initialFrames.AddRange(Enumerable.Range(0, 6).Select(_ =>
+            new FakeWebSocketFrame(WebSocketMessageType.Binary, JiboWebSocketServiceTests.BuildOggFrame(0x00))));
+        var socket = new FakeWebSocket(
+            [.. initialFrames,
+                new(WebSocketMessageType.Binary, JiboWebSocketServiceTests.BuildOggFrame(0x00)),
+                new(WebSocketMessageType.Binary, JiboWebSocketServiceTests.BuildOggFrame(0x00)),
+                new(WebSocketMessageType.Close, [])])
+        {
+            BeforeReceive = (number, cancellation) => number switch
+            {
+                11 => firstProbe.Task.WaitAsync(cancellation),
+                13 => actionSent.Task.WaitAsync(cancellation),
+                _ => Task.CompletedTask
+            },
+            OnSend = payload =>
+            {
+                using var message = JsonDocument.Parse(payload);
+                if (message.RootElement.GetProperty("type").GetString() == "SKILL_ACTION")
+                    actionSent.TrySetResult();
+            }
+        };
+        var telemetry = new RecordingWebSocketTelemetrySink
+        {
+            OnInbound = (envelope, session, _) =>
+            {
+                if (envelope.Binary is null) return;
+                if (session.TurnState.BufferedAudioChunkCount == 8)
+                    session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddMilliseconds(-3100);
+                if (session.TurnState.BufferedAudioChunkCount == 10)
+                    continuationDrained.TrySetResult();
+            }
+        };
+        var coordinator = new WebSocketRequestCoordinator(service,
+            new HomeAssistantWebSocketHandler(new HomeAssistantConnectionRegistry()), telemetry, store);
+        var context = LeaseContext(socket, token, "/listen");
+        context.RequestAborted = timeout.Token;
+        var handling = coordinator.HandleAsync(context);
+        try
+        {
+            await firstProbe.Task.WaitAsync(timeout.Token);
+            await continuationDrained.Task.WaitAsync(timeout.Token);
+            Assert.Equal(1, Volatile.Read(ref probeCount));
+            releaseFirstProbe.SetResult();
+            await handling.WaitAsync(timeout.Token);
+        }
+        finally
+        {
+            await timeout.CancelAsync();
+        }
+
+        Assert.Equal(2, probeCount);
+        Assert.Equal(43_000, secondProbeBytes);
+        Assert.Equal(fullTranscript, telemetry.ClosedSession?.LastTranscript);
+        Assert.NotEqual("robot_plans_for_nascar", telemetry.ClosedSession?.LastIntent);
+    }
+
     [Fact]
     public async Task NotificationSocket_SendsGoingAwayOnApplicationShutdown()
     {
@@ -734,7 +840,7 @@ public sealed partial class WebSocketRequestCoordinatorTests
     }
 
     private static JiboWebSocketService CreateWebSocketService(out InMemoryCloudStateStore store,
-        InMemoryCloudStateStore? suppliedStore = null)
+        InMemoryCloudStateStore? suppliedStore = null, ISttStrategy? stt = null)
     {
         store = suppliedStore ?? new InMemoryCloudStateStore();
         var contentRepository = new InMemoryJiboExperienceContentRepository();
@@ -743,7 +849,7 @@ public sealed partial class WebSocketRequestCoordinatorTests
             new LastItemRandomizer(), new InMemoryPersonalMemoryStore()));
         var sttSelector = new DefaultSttStrategySelector(
         [
-            new SyntheticBufferedAudioSttStrategy()
+            stt ?? new SyntheticBufferedAudioSttStrategy()
         ]);
         var sink = new NullTurnTelemetrySink();
 
@@ -765,6 +871,7 @@ public sealed partial class WebSocketRequestCoordinatorTests
     private sealed class RecordingWebSocketTelemetrySink : IWebSocketTelemetrySink
     {
         public Func<CancellationToken, Task>? OnOpen { get; init; }
+        public Action<WebSocketMessageEnvelope, CloudSession, string?>? OnInbound { get; init; }
         public List<string> Events { get; } = [];
 
         public string? FirstConnectionId { get; private set; }
@@ -786,6 +893,7 @@ public sealed partial class WebSocketRequestCoordinatorTests
             CancellationToken cancellationToken = default)
         {
             Events.Add($"inbound:{messageType}");
+            OnInbound?.Invoke(envelope, session, messageType);
             FirstConnectionId ??= envelope.ConnectionId;
             LastConnectionId = envelope.ConnectionId;
             return Task.CompletedTask;
@@ -837,6 +945,8 @@ public sealed partial class WebSocketRequestCoordinatorTests
         public int PauseBeforeReceiveNumber { get; set; }
 
         public TaskCompletionSource<bool>? ReceiveGate { get; set; }
+        public Func<int, CancellationToken, Task>? BeforeReceive { get; init; }
+        public Action<byte[]>? OnSend { get; init; }
 
         public bool ThrowPrematureOnNextReceive { get; set; }
 
@@ -892,6 +1002,8 @@ public sealed partial class WebSocketRequestCoordinatorTests
                 FirstFrameReceived?.TrySetResult(true);
             if (_receiveCount == PauseBeforeReceiveNumber && ReceiveGate is not null)
                 await ReceiveGate.Task.WaitAsync(cancellationToken);
+            if (BeforeReceive is not null)
+                await BeforeReceive(_receiveCount, cancellationToken);
             if (ThrowPrematureOnNextReceive)
             {
                 ThrowPrematureOnNextReceive = false;
@@ -915,7 +1027,9 @@ public sealed partial class WebSocketRequestCoordinatorTests
         public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage,
             CancellationToken cancellationToken)
         {
-            SentPayloads.Add(buffer.ToArray());
+            var payload = buffer.ToArray();
+            SentPayloads.Add(payload);
+            OnSend?.Invoke(payload);
             return Task.CompletedTask;
         }
     }

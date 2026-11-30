@@ -11136,7 +11136,7 @@ public sealed class JiboWebSocketServiceTests
         return builder.ToString();
     }
 
-    private static byte[] BuildOggFrame(byte headerType, string marker = "audio")
+    internal static byte[] BuildOggFrame(byte headerType, string marker = "audio")
     {
         var frame = Enumerable.Range(0, 4300).Select(index => (byte)(index % 251)).ToArray();
         "OggS"u8.CopyTo(frame);

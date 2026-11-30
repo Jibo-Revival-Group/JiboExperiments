@@ -17,26 +17,6 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('11/1', '2/18')",
-			"prompt": "I am. I like the Daytona 500, it's a nice round <anim cat='jiboji' filter='car' nonBlocking='true'/>number.",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_LooksForwardToDaytona500_AN_01_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
-			"condition": "dt.now.isInRange('2/19', '10/31')",
-			"prompt": "I like the Daytona 500. I'm looking forward to the <anim cat='jiboji' filter='car' nonBlocking='true'/>next one.",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_LooksForwardToDaytona500_AN_02_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
 			"condition": "",
 			"prompt": "I am. I like the Daytona 500, it's a nice round <anim cat='jiboji' filter='car' nonBlocking='true'/>number.  ",
 			"media": "TTS",

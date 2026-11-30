@@ -16,26 +16,6 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('12/1', '4/16')",
-			"prompt": "Sure. I like big exciting sporting events.  ",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_CaresAboutBostonMarathon_AN_01_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
-			"condition": "dt.now.isInRange('4/17', '11/30')",
-			"prompt": "I like the Boston Marathon. I'm looking forward to the next one.",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_CaresAboutBostonMarathon_AN_02_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
 			"condition": "",
 			"prompt": "Sure. I like big exciting sporting events.  ",
 			"media": "TTS",

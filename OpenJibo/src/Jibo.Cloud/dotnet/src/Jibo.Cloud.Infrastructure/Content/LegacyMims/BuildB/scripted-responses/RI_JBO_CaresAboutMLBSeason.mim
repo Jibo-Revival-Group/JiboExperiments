@@ -16,26 +16,6 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('12/1', '11/1')",
-			"prompt": "I do, I like baseball. Especially the<anim cat='jiboji' filter='baseball-hit' nonBlocking='true'/> ground rule doubles.",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_CaresAboutMLBSeason_AN_01_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
-			"condition": "dt.now.isInRange('11/2', '11/30')",
-			"prompt": "I like the baseball season. I'm looking forward to the next one.",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_CaresAboutMLBSeason_AN_02_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
 			"condition": "",
 			"prompt": "I do, I like baseball. Especially the<anim cat='jiboji' filter='baseball-hit' nonBlocking='true'/> ground rule doubles.",
 			"media": "TTS",

@@ -16,36 +16,6 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('12/1', '3/16')",
-			"prompt": "Yes, it's always nice when it's a special day on the calendar.",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_LooksForwardToWorldSleepDay_AN_01_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
-			"condition": "dt.now.isInRange('3/17', '5/31')",
-			"prompt": "Well I had a good World Sleep Day.",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_LooksForwardToWorldSleepDay_AN_02_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
-			"condition": "dt.now.isInRange('6/1', '11/30')",
-			"prompt": "I am, but I'll be patient, World Sleep Day is a pretty long time from now.",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_LooksForwardToWorldSleepDay_AN_03_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
 			"condition": "",
 			"prompt": "World Sleep Day is a good holiday.",
 			"media": "TTS",

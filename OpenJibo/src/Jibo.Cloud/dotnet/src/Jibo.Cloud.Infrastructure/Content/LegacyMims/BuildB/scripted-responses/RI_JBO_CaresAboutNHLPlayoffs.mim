@@ -16,26 +16,6 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('1/1', '6/15')",
-			"prompt": "Sure. I like <anim cat='emoji' filter='hockey, !hf' layers='!audio' nonBlocking='true'/>the excitement of the playoffs.  ",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_CaresAboutNHLPlayoffs_AN_01_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
-			"condition": "dt.now.isInRange('6/16', '12/31')",
-			"prompt": "I like the NHL playoffs. I'm looking forward to the next one.",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_CaresAboutNHLPlayoffs_AN_02_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
 			"condition": "",
 			"prompt": "Sure. I like big exciting events.  ",
 			"media": "TTS",

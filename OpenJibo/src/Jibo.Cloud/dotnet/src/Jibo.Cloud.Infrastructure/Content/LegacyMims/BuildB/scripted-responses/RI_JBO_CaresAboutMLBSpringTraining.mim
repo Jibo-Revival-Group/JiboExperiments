@@ -16,26 +16,6 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('12/1', '3/30')",
-			"prompt": "Yes, I like Spring Training. It's a sign of spring. <break size='0.5'/> <style set='sheepish'>And training.</style>",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_CaresAboutMLBSpringTraining_AN_01_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
-			"condition": "dt.now.isInRange('4/1', '11/30')",
-			"prompt": "I like Spring Training. I'm looking forward to the next one.",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_CaresAboutMLBSpringTraining_AN_02_FnL",
-			"weight": 2
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
 			"condition": "",
 			"prompt": "Yes, I like Spring Training. It's a sign of spring. <break size='0.5'/> <style set='sheepish'>And training.</style>",
 			"media": "TTS",

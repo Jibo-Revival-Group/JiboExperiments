@@ -2926,6 +2926,26 @@ public static class PegasusQuipRoutes
         return null;
     }
 
+    internal static (string Request, bool HasSecondCommandWords)? FindUnfinishedClause(
+        string phrase, string sourceTranscript)
+    {
+        if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
+
+        phrase = SkipLeadingDisfluencies(NormalizeSpokenPhrase(phrase), sourceTranscript);
+        foreach (var suffix in new[] { " and tell me", " but tell me", " then tell me", " or tell me",
+                     " and", " but", " then", " or" })
+        {
+            if (!phrase.EndsWith(suffix, StringComparison.Ordinal)) continue;
+
+            var request = phrase[..^suffix.Length];
+            var command = SpokenIntents.Contains(request) ? request : CollapseImmediateRepeats(request);
+            if (command is not null && SpokenIntents.Contains(command))
+                return (command, suffix.EndsWith(" tell me", StringComparison.Ordinal));
+        }
+
+        return null;
+    }
+
     private static string SkipLeadingDisfluencies(string phrase, string sourceTranscript)
     {
         for (var i = 0; i < 3; i++)

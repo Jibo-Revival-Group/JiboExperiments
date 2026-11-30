@@ -8570,9 +8570,24 @@ public sealed class JiboWebSocketServiceTests
         "we went to the store make me breakfast", "robot_make_breakfast")]
     [InlineData("show me christmas lights and tell me a rid", false, false, false, null, "not_understood")]
     [InlineData("show me christmas lights and show me christmas", false, false, false, null, "not_understood")]
+    [InlineData("what what are your plans for nascar but", false, true, false, null,
+        "robot_plans_for_nascar", null, "what are your plans for nascar")]
+    [InlineData("what are your plans for nascar and tell me", false, true, false,
+        "what are your plans for nascar and tell me a riddle", "knowledge_search_not_found",
+        null, "what are your plans for nascar and tell me a riddle")]
+    [InlineData("what are your plans for nascar but", false, true, false,
+        "what are your plans for nascar but tell me a riddle", "knowledge_search_not_found",
+        null, "what are your plans for nascar but tell me a riddle")]
+    [InlineData("what are your plans for nascar and tell me", false, true, false,
+        "what are your plans for nascar", "knowledge_search_not_found",
+        null, "what are your plans for nascar and tell me")]
+    [InlineData("what are your plans for nascar and tell me a riddle", false, false, false, null,
+        "knowledge_search_not_found", null, "what are your plans for nascar and tell me a riddle")]
+    [InlineData("what are your plans for nascar and tell me", true, false, false, null,
+        "knowledge_search_not_found", null, "what are your plans for nascar and tell me")]
     public async Task BufferedHotphraseOggAudio_PegasusRequestDefersOnlyWhileMoreAudioMayHelp(
         string initialTranscript, bool endOfStream, bool shouldDefer, bool slowProbe, string? continuation,
-        string expectedIntent, string? finalTranscript = null)
+        string expectedIntent, string? finalTranscript = null, string? expectedTranscript = null)
     {
         var stateStore = new InMemoryCloudStateStore();
         var blockingStt = slowProbe ? new BlockingBufferedAudioSttStrategy(initialTranscript) : null;
@@ -8640,6 +8655,12 @@ public sealed class JiboWebSocketServiceTests
             Assert.Empty(await service.HandleIdleAsync(session, envelope));
             Assert.Null(session.LastIntent);
 
+            if (session.TurnState.DeferredPegasusClauseTranscript is not null)
+            {
+                Assert.True(session.TurnState.AutoFinalizeBlockedUntilUtc > DateTimeOffset.UtcNow);
+                session.TurnState.AutoFinalizeBlockedUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(-1);
+            }
+
             if (continuation is not null)
             {
                 // A fresh non-EOS page should allow the next probe to use the expanded buffer.
@@ -8664,6 +8685,8 @@ public sealed class JiboWebSocketServiceTests
 
         Assert.Equal(3, replies.Count);
         Assert.Equal(expectedIntent, session.LastIntent);
+        if (expectedTranscript is not null)
+            Assert.Equal(expectedTranscript, session.LastTranscript);
         Assert.False(session.TurnState.AwaitingTurnCompletion);
         Assert.Equal(0, session.TurnState.IncompletePegasusDeferralCount);
     }

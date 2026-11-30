@@ -2910,7 +2910,11 @@ public static class PegasusQuipRoutes
 
             if (intents.Any())
             {
-                if (trailingWords > 0 && !IsTrailingConversation(phrase[(boundary + 1)..])) return null;
+                if (trailingWords > 0)
+                {
+                    var tail = phrase[(boundary + 1)..];
+                    if (!IsTrailingConversation(tail) && !IsTrailingRecognitionNoise(tail)) return null;
+                }
 
                 var distinctIntents = intents.Distinct(StringComparer.Ordinal).Take(2).ToArray();
                 return distinctIntents.Length == 1 ? distinctIntents[0] : null;
@@ -3004,6 +3008,15 @@ public static class PegasusQuipRoutes
                 ["a" or "the" or "some", "sound" or "sounds" or "noise" or "voices" or "music"] or
                 ["a" or "the" or "some", "sound" or "sounds" or "noise" or "voices" or "music",
                     "earlier" or "before" or "again" or "nearby"];
+    }
+
+    private static bool IsTrailingRecognitionNoise(string tail)
+    {
+        // Recover the repeated syllable fragments seen after a complete command.
+        // Any other word disqualifies the whole suffix, including a second command.
+        var words = tail.Split(' ');
+        return words.Length >= 3 && words.Count(word => word == "dabba") >= 2 &&
+               words.All(word => word is "abba" or "dabba" or "gabba" or "dab");
     }
 
     private static string NormalizeSpokenPhrase(string phrase) =>

@@ -18,7 +18,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I've heard of that holiday, from a TV show I think. I like to celebrate things, it gives me an excuse to dance <anim cat='dance' filter='&(music, short),!(robotic)'/>",
+			"prompt": "I've heard of that holiday, from a TV show I think. I like to celebrate things, it gives me an excuse to dance.<anim name='dance_funk_02'/>",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_CelebratesFestivus_AN_01",
 			"weight": 1,

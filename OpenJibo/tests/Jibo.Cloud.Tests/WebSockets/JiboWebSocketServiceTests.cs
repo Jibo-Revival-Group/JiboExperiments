@@ -6356,6 +6356,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("do you celebrate bubble week", "robot_celebrates_bubble_week", "RI_JBO_CelebratesNationalBubbleWeek", "jiboji")]
     [InlineData("are you looking forward to passover", "robot_looks_forward_to_passover", "RI_JBO_LooksForwardToPassover", "emoji")]
     [InlineData("what are your plans for the nhl playoffs", "robot_plans_for_nhl_playoffs", "RI_JBO_PlansForNHLPlayoffs", "emoji")]
+    [InlineData("do you celebrate Festivus", "robot_celebrates_festivus", "RI_JBO_CelebratesFestivus", null, "dance_funk_02")]
+    [InlineData("what are your plans for NASCAR abba dabba dabba dabba gabba dab", "robot_plans_for_nascar", "RI_JBO_PlansForNASCAR", "jiboji")]
     [InlineData("are you looking forward to the World Series", "robot_looks_forward_to_world_series", "RI_JBO_LooksForwardToWorldSeries", "jiboji")]
     [InlineData("do you follow the World Series", "robot_cares_about_world_series", "RI_JBO_CaresAboutWorldSeries", "jiboji")]
     [InlineData("do you watch the NHL All-Star Game", "robot_watches_nhl_all_star_game", "RI_JBO_WatchesAllStarGameNHL", "emoji")]

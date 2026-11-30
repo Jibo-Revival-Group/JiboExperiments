@@ -76,4 +76,6 @@ esac
 echo "Building managed Open Jibo image in ACR: ${registry_name}.azurecr.io/${image_name}:${tag}"
 cd "$repo_root"
 # Managed deployments rely on Azure Speech, so skip baking in whisper.cpp and its model.
-exec az acr build --registry "$registry_name" --image "${image_name}:${tag}" --file "$resolved_dockerfile_path" --build-arg ENABLE_LOCAL_WHISPER=false "${acr_auth_args[@]}" "$repo_root"
+exec az acr build --registry "$registry_name" --image "${image_name}:${tag}" \
+  --file "$resolved_dockerfile_path" --build-arg ENABLE_LOCAL_WHISPER=false \
+  --build-arg USE_AZURE_APT_MIRROR=true "${acr_auth_args[@]}" "$repo_root"

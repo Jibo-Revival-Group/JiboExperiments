@@ -7,8 +7,18 @@ ARG WHISPER_CPP_COMMIT=371b5a7561823ab2bb32142d2751e35e7534727b
 ARG WHISPER_MODEL=base.en
 # Candidate-only audio profile; existing builds/deployments retain distro FFmpeg.
 ARG FFMPEG_PROFILE=distro
+# Use Canonical's Azure mirror for managed ACR builds.
+ARG USE_AZURE_APT_MIRROR=false
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS sdk
+ARG USE_AZURE_APT_MIRROR
+RUN if [ "$USE_AZURE_APT_MIRROR" = true ]; then \
+      sed -i -e 's|http://archive\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
+        -e 's|http://security\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
+        /etc/apt/sources.list.d/ubuntu.sources; \
+    fi
+
+FROM sdk AS build
 WORKDIR /src
 
 COPY ["OpenJibo.slnx", "./"]
@@ -76,7 +86,7 @@ RUN mkdir -p /usr/bin/whisper.cpp/build/bin /usr/bin/whisper.cpp/models
 
 FROM whisper-${ENABLE_LOCAL_WHISPER} AS whisper-stage
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS ffmpeg-audio-build
+FROM sdk AS ffmpeg-audio-build
 ARG FFMPEG_BUILD_JOBS=2
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential nasm curl gnupg xz-utils \
@@ -84,12 +94,20 @@ RUN apt-get update \
 COPY scripts/cloud/build-ffmpeg-audio.sh /tmp/build-ffmpeg-audio.sh
 RUN sh /tmp/build-ffmpeg-audio.sh
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS ffmpeg-distro
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS aspnet
+ARG USE_AZURE_APT_MIRROR
+RUN if [ "$USE_AZURE_APT_MIRROR" = true ]; then \
+      sed -i -e 's|http://archive\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
+        -e 's|http://security\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
+        /etc/apt/sources.list.d/ubuntu.sources; \
+    fi
+
+FROM aspnet AS ffmpeg-distro
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS ffmpeg-audio
+FROM aspnet AS ffmpeg-audio
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*

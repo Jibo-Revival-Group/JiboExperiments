@@ -1,8 +1,23 @@
 # Official robot builds and OTA delivery
 
-Status: planned, 2026-09-26. This is a separate release product from server
-containers. This plan enables no update offers, publishes no firmware and
-authorizes no robot writes.
+Official robot OTA remains in development. Robot packages, full firmware
+images, and server containers have separate build and acceptance paths.
+
+## Compatibility and release evidence
+
+| Starting point | Evidence available | Next acceptance |
+| --- | --- | --- |
+| OOBE with SSM 3.8.3 | The study Jibo displayed the Open Jibo welcome across two boots, with rollback verified. The Wi-Fi study verified join and cleanup. | Qualify touchscreen input, interrupted Wi-Fi setup, repeat conversion, and a supported route through first contact to the selected server. |
+| Pegasus/v1 | Keep evidence scoped to the installed stock and runtime versions. Treat an existing working installation as a compatibility reference. | Record the exact starting firmware and demonstrate update, service reconnect, and recovery on an eligible study device. |
+| v2 | Keep a separate inventory for layout, runtime dependencies, and updater behavior. | Qualify the same update and recovery checks on v2 independently. |
+| Unknown or mixed state | Start with inventory and recovery evidence. | Identify the installed versions and match an accepted package before offering an update. |
+
+The [OOBE trial](oobe-and-repeat-deployment-test-plan.md) exercises an Open
+Jibo-owned skill on the existing runtime. The firmware release
+still needs a provenance record for every shipped input, a package matched to
+the exact starting build, and verified recovery on that build. Publish only
+original or otherwise redistributable files. Keep owner-retained stock backups
+private.
 
 ## Goal and existing evidence
 

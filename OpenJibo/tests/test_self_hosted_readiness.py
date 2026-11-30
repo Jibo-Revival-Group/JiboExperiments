@@ -79,6 +79,27 @@ class Readiness(unittest.TestCase):
                     'https://example.test/\nsecret','https://☃.test','https://example.test\\evil'):
             with self.subTest(url=url),self.assertRaises(ValueError): Q.origin(url,True)
 
+    def test_unreachable_robot_targets_are_refused_before_observing_the_host(self):
+        for api in ('https://0.0.0.0','https://[::]','https://[::ffff:0.0.0.0]',
+                    'https://[::ffff:127.0.0.1]','https://api.localhost'):
+            with self.subTest(api=api),patch.object(Q.H,'inspect',side_effect=AssertionError('no host call')):
+                with self.assertRaises(ValueError):
+                    Q.build(api,'https://hub.example.test',self.output)
+                self.assertFalse(self.output.exists())
+
+    def test_loopback_probe_accepts_local_endpoints_but_requires_a_concrete_address(self):
+        for probe in ('http://api.localhost','http://[::ffff:127.0.0.1]'):
+            with self.subTest(probe=probe):
+                self.assertTrue(Q.origin(probe,True,loopback=True).startswith('http://'))
+        with self.assertRaises(ValueError):
+            Q.origin('https://[::]',True,loopback=True)
+
+    def test_malformed_origins_are_not_normalized_into_different_targets(self):
+        for url in ('https://api.example.test?','https://api.example.test/#','https://api.example.test:',
+                    'https://[fd00::1]suffix:8080','https://[v1.example]'):
+            with self.subTest(url=url),self.assertRaises(ValueError): Q.origin(url,True)
+        self.assertEqual(Q.origin('https://[FD00::1]:8443/',False),'https://[fd00::1]:8443')
+
     def test_sqlite_profile_is_observed_but_not_postgresql_starter_readiness(self):
         data=profile(); data.update(stateBackend='sqlite',persistentStorageConfigured=False)
         value=self.build(observation=dict(status='ok',profile=data))

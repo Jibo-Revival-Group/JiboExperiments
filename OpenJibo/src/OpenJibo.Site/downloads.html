@@ -5,11 +5,43 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="shell site-header"><a class="brand" href="index.html" aria-label="OpenJibo home"><span class="brand-eye" aria-hidden="true"></span>OpenJibo<span class="brand-dot">.</span></a><nav aria-label="Main"><a href="index.html#hosting">Ways to connect</a><a href="downloads.html" aria-current="page">Get started</a><a href="https://jiborevived.com/">Community ↗</a></nav></header>
 <main id="main">
+<section id="setup-options" class="shell section-block" aria-labelledby="setup-title">
+  <div class="section-heading">
+    <h2 id="setup-title">Choose your setup</h2>
+    <p>Start with what you want to do. A server preview runs on a computer. Recovering or converting a Jibo is a separate step.</p>
+  </div>
+  <div class="hosting-grid">
+    <article class="hosting-card">
+      <span class="badge available">Server preview</span>
+      <h3>Host it yourself</h3>
+      <ul class="checklist">
+        <li><a href="#check">Linux x86-64</a> — follow the fresh-install guide below.</li>
+        <li><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/windows-portable-runtime-preview-20261103.md">Windows x86-64</a> — use the portable preview with Docker Desktop's Linux engine.</li>
+        <li><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/platform-setup-guide.md#host-and-architecture-matrix">macOS and ARM64</a> — check the source-build and architecture limits. A qualified native preview is pending.</li>
+      </ul>
+    </article>
+    <article class="hosting-card">
+      <span class="badge">Robot setup</span>
+      <h3>Get help with a Jibo</h3>
+      <p>The Jibo Revival community can help identify your robot's starting point and find the right recovery or conversion guidance.</p>
+      <p><a class="text-link" href="https://www.jiborevival.com/">Visit Jibo Revival →</a></p>
+      <p><a class="text-link" href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/offline-conversion-review-preview-20261104.md">Try the offline conversion demo →</a></p>
+      <p class="small-note">The demo runs on Windows, Linux and macOS with sample inputs. It leaves the robot untouched.</p>
+    </article>
+    <article class="hosting-card">
+      <span class="badge">Closed preview</span>
+      <h3>Use managed hosting</h3>
+      <p>Approved members can sign in to OpenJibo Cloud. Public signup is closed.</p>
+      <p><a class="text-link" href="https://cloud.openjibo.com/">Visit OpenJibo Cloud →</a></p>
+      <p><a class="text-link" href="https://servers.jiborevival.com/">Explore community servers →</a></p>
+    </article>
+  </div>
+</section>
 <section class="shell hero download-hero"><p class="crumb"><a href="index.html">Home</a> / Server preview</p><p class="eyebrow">For Linux tinkerers · Experimental preview</p><h1>Let’s get a test<br>server running.</h1><p class="lede">Try OpenJibo on your computer, without changing your robot. We’ll check your setup, verify the download, and start a separate test server.</p><div class="notice"><p><strong>A preview, not a robot installer.</strong> This guide is for a fresh native Linux x86_64 setup. Not a stable release, and not an update to an existing installation. If you’re looking for help with a physical Jibo, <a href="https://jiborevived.com/">start with the revival community</a>.</p></div></section>
 <div class="shell guide-layout">
 <aside class="guide-nav" aria-label="Guide contents"><strong>Your next steps</strong><ol><li><a href="#check">Check your computer</a></li><li><a href="#prepare">Prepare the preview</a></li><li><a href="#launch">Start your server</a></li><li><a href="#verify">Check that it works</a></li></ol><a href="#help">Something not working?</a><p class="small-note">Keep the same terminal window open as you work through the steps. Stop if a check fails—don’t skip ahead.</p></aside>
 <div class="guide-content">
-<section class="step" id="check"><div class="step-heading"><span class="step-number" aria-hidden="true">1</span><h2>Check your computer.</h2></div><p>For this preview, you’ll need a Linux computer and a few tools already installed. Windows and Mac instructions aren’t ready yet.</p><ul class="checklist"><li><strong>Native Linux, x86_64.</strong> This guide was tested on Ubuntu. Use the computer where Docker will actually run, not a remote Docker server.</li><li><strong>Docker and Compose 2.24.4 or newer.</strong> Docker must be running and your account must be able to use it.</li><li><strong>Git, Python 3, Bash, and OpenSSL.</strong> These fetch and check the files.</li><li><strong>A recent GitHub CLI (<code>gh</code>).</strong> It must support <code>gh attestation verify</code>, which checks who published the download.</li></ul>
+<section class="step" id="check"><div class="step-heading"><span class="step-number" aria-hidden="true">1</span><h2>Check your computer.</h2></div><p>These commands apply to the native Linux preview below. <a href="#setup-options">See the other setup options</a> for Windows and macOS.</p><ul class="checklist"><li><strong>Native Linux, x86_64.</strong> This guide was tested on Ubuntu. Use the computer where Docker will actually run, not a remote Docker server.</li><li><strong>Docker and Compose 2.24.4 or newer.</strong> Docker must be running and your account must be able to use it.</li><li><strong>Git, Python 3, Bash, and OpenSSL.</strong> These fetch and check the files.</li><li><strong>A recent GitHub CLI (<code>gh</code>).</strong> It must support <code>gh attestation verify</code>, which checks who published the download.</li></ul>
 <p>Open a Bash terminal and run this check. It won’t install anything or start a server. GitHub may ask you to sign in when verifying a release; no OpenJibo Cloud account is needed.</p>
 <div class="command-heading"><span>Check tools · Linux terminal</span><button type="button" class="copy-button" data-copy="check-command" hidden>Copy commands</button></div>
 <pre><code id="check-command">(

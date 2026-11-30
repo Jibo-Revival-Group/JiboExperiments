@@ -17,11 +17,13 @@ class HostChecks(unittest.TestCase):
         self.assertFalse(r['filesModified'])
         self.assertFalse(r['containersStarted'])
 
-    def report(self, system='Linux', machine='x86_64', engine='linux', arch='amd64', compose='2.30.1'):
+    def report(self, system='Linux', machine='x86_64', engine='linux', arch='amd64', compose='2.30.1',
+               published_preview=False):
         def run(args, timeout):
             self.assertEqual(timeout, 5)
             return ('ok', compose if args[1] == 'compose' else '{"Os":"' + engine + '","Arch":"' + arch + '"}')
-        return HOST.inspect(system=system, machine=machine, find=lambda _: 'docker', run=run)
+        return HOST.inspect(system=system, machine=machine, find=lambda _: 'docker', run=run,
+                            published_preview=published_preview)
 
     def test_three_host_os_paths_use_engine_architecture(self):
         for system, machine in [('Linux', 'x86_64'), ('Windows', 'AMD64'), ('Darwin', 'arm64')]:
@@ -41,6 +43,17 @@ class HostChecks(unittest.TestCase):
         for kwargs in ({'engine': 'windows'}, {'arch': 'arm64'}, {'compose': '1.29.2'}, {'compose': 'garbage'}):
             with self.subTest(kwargs=kwargs):
                 self.assertFalse(self.report(**kwargs)['prerequisitesPassed'])
+
+    def test_published_preview_checks_launcher_platform_and_compose_floor(self):
+        for kwargs in ({'system': 'Darwin'}, {'machine': 'arm64'}, {'compose': '2.24.3'},
+                       {'compose': '2.24.dev'}):
+            with self.subTest(kwargs=kwargs):
+                self.assertTrue(self.report(**kwargs)['prerequisitesPassed'])
+                self.assertFalse(self.report(**kwargs, published_preview=True)['prerequisitesPassed'])
+        for kwargs in ({'system': 'Windows', 'machine': 'AMD64', 'compose': 'v2.24.4-desktop.1'},
+                       {'system': 'Linux', 'compose': '2.24.4'}):
+            with self.subTest(kwargs=kwargs):
+                self.assertTrue(self.report(**kwargs, published_preview=True)['prerequisitesPassed'])
 
     def test_failed_hung_and_malformed_engine_block_without_echoing_output(self):
         for status, output in [('timeout', None), ('failed', 'secret-error'), ('ok', '{"token":"secret"}'), ('ok', '[]')]:

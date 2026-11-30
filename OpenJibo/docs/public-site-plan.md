@@ -52,8 +52,8 @@ interrupted. Do not report a screenshot or visual acceptance that did not occur.
 4. Add provider-neutral robot conversion/onboarding guidance as JiboAutoMod gains
    the orchestrated conversion flow; separately document hybrid/provider starters
    and eventually official robot builds/OTA. Do not imply these are available now.
-5. Link OpenJibo Cloud signup only after production auth, recovery, hostname and
-   closed-preview gates pass. Website progress does not approve that deployment.
+5. Link to the closed OpenJibo Cloud preview for approved members. Add public
+   signup after the managed service opens enrollment.
 
 ## Earlier publication milestones
 

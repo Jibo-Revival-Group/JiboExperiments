@@ -44,8 +44,10 @@ python3 scripts/cloud/prepare-self-hosted-readiness.py \
 Replace example origins with your selected server addresses. HTTP requires the
 explicit isolated acknowledgement and a private/LAN or `.local` address; HTTPS
 uses normal host certificate validation. URLs containing credentials, arbitrary
-paths, queries, fragments or unsupported host syntax are refused. Loopback is
-not a robot-facing conversion target.
+paths, query or fragment delimiters, or unsupported host syntax are refused.
+Choose a robot-facing address for both origins. Loopback addresses and names
+under `.localhost` are accepted only for `--probe-origin`. Wildcard bind
+addresses, such as `0.0.0.0` and `::`, cannot be used as origins.
 
 For local setup inspection before exposing the API to the selected LAN, add
 `--probe-origin http://127.0.0.1:8080`. This observes local configuration but

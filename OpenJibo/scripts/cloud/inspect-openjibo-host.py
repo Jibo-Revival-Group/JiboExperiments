@@ -27,7 +27,7 @@ def probe(command, timeout):
         return 'invalid-response', None
 
 
-def inspect(timeout=5, system=None, machine=None, find=shutil.which, run=probe):
+def inspect(timeout=5, system=None, machine=None, find=shutil.which, run=probe, published_preview=False):
     system = system or platform.system()
     machine = machine or platform.machine()
     # Do not include paths, environment, CLI errors, config files or credentials.
@@ -35,14 +35,22 @@ def inspect(timeout=5, system=None, machine=None, find=shutil.which, run=probe):
     host_arch = {'x86_64': 'amd64', 'AMD64': 'amd64', 'aarch64': 'arm64',
                  'arm64': 'arm64'}.get(machine, 'other')
     checks = [{'name': 'host-os', 'status': 'ok' if family != 'other' else 'unsupported'}]
+    if published_preview:
+        supported = family in ('windows', 'linux') and host_arch == 'amd64'
+        checks.append({'name': 'published-preview-host', 'status': 'ok' if supported else 'unsupported'})
     docker = find('docker')
     checks.append({'name': 'docker-cli', 'status': 'ok' if docker else 'missing'})
     engine_os = engine_arch = None
     if docker:
         status, output = run([docker, 'compose', 'version', '--short'], timeout)
         if status == 'ok':
-            version = re.fullmatch(r'v?(\d+)\.(\d+)\.[0-9A-Za-z.+_-]+', output or '')
-            status = 'ok' if version and int(version[1]) >= 2 else 'unsupported-version'
+            if published_preview:
+                version = re.fullmatch(r'v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?', output or '')
+                supported = version and tuple(map(int, version.groups())) >= (2, 24, 4)
+            else:
+                version = re.fullmatch(r'v?(\d+)\.(\d+)\.[0-9A-Za-z.+_-]+', output or '')
+                supported = version and int(version[1]) >= 2
+            status = 'ok' if supported else 'unsupported-version'
         checks.append({'name': 'compose-v2', 'status': status})
         status, output = run([docker, 'version', '--format', '{{json .Server}}'], timeout)
         if status == 'ok':
@@ -65,8 +73,10 @@ def inspect(timeout=5, system=None, machine=None, find=shutil.which, run=probe):
             continue
         actions.append({
             'host-os': 'Use the documented Windows, macOS or Linux host path.',
+            'published-preview-host': 'Use x86-64 Windows or Linux for the published preview, or see the source-build host matrix.',
             'docker-cli': 'Install Docker with the Compose v2 plugin, then rerun this check.',
-            'compose-v2': 'Make docker compose version --short work with Compose v2 or later.',
+            'compose-v2': 'Use Docker Compose 2.24.4 or newer for the published preview.' if published_preview
+            else 'Make docker compose version --short work with Compose v2 or later.',
             'docker-engine': 'Start the selected Docker engine and check its context/permissions; rerun this check.',
             'linux-containers': 'Select Linux containers in the Docker engine.',
             'preview-architecture': 'Use a validated Linux/amd64 engine; ARM64 and emulated execution need separate validation.',
@@ -82,10 +92,12 @@ def inspect(timeout=5, system=None, machine=None, find=shutil.which, run=probe):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--json', action='store_true', help='Print a redacted machine-readable report.')
+    parser.add_argument('--published-preview', action='store_true',
+                        help='Check the published preview launcher host and Compose requirements.')
     parser.add_argument('--timeout', type=int, default=5, choices=range(1, 31), metavar='1-30',
                         help='Maximum seconds for each of the two read-only Docker queries (default: 5).')
     args = parser.parse_args()
-    report = inspect(args.timeout)
+    report = inspect(args.timeout, published_preview=args.published_preview)
     if args.json:
         print(json.dumps(report, indent=2))
     else:

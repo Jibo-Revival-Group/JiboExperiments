@@ -9,6 +9,7 @@ public paid enrollment and complete automatic conversion are still gated.
 | Your goal | Starting point | What you operate |
 | --- | --- | --- |
 | Use managed hosting | [Managed service](https://cloud.openjibo.com), subject to its enrollment status | Your robot and account; the provider operates hosting |
+| Find robot help or another provider | [Jibo Revival Project](https://www.jiborevival.com/) and [community server directory](https://servers.jiborevival.com/) | Follow the selected provider's compatibility and setup instructions |
 | Host on your own computer or server | Host check below, then the [self-hosted runbook](self-hosted-runbook.md) | Runtime, database, secrets, backups, updates and network access |
 | Convert or recover a robot | [Conversion and device preparation](#conversion-and-device-preparation) | A separate USB/device procedure, followed by a selected hosting target |
 | Develop the runtime | [Local cloud quickstart](local-cloud-quickstart.md) | Source-built development services |
@@ -52,6 +53,12 @@ py -3 scripts/cloud/inspect-openjibo-host.py
 # Linux or macOS
 python3 scripts/cloud/inspect-openjibo-host.py
 ```
+
+Add `--published-preview` when preparing a published preview on Windows or
+Linux. It checks for an x86-64 tool computer, a Linux/amd64 Docker engine and
+Compose 2.24.4 or newer. Use the default check for source-build prerequisites,
+including the macOS source-build path. The preview launcher performs additional
+checks on the chosen release, daemon memory, disk space and project name.
 
 The checker queries `docker compose version --short` and `docker version` on
 the selected Docker context, with a five-second deadline for each query. It
@@ -105,7 +112,7 @@ and requires an explicit start. Use the current trusted checkout and the
 [`runtime-preview-41768412801` instructions](integration-transfer-runtime-preview-20261103.md)
 for native Linux portable/AVX2 or [Windows portable](windows-portable-runtime-preview-20261103.md).
 The fresh launcher refuses macOS and Windows AVX2. The
-[download page](https://transcendentsoftware-jd.github.io/JiboExperiments/downloads.html)
+[download page](https://openjibo.com/downloads.html)
 and automatic selectors retain their older selection; this newer preview must
 be selected explicitly. Preparation and host checks do not certify an upgrade
 or physical robot conversion.

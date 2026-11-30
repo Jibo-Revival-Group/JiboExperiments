@@ -137,12 +137,13 @@ class PublicSiteTests(unittest.TestCase):
         for version in ('runtime-preview-37540893708', 'runtime-preview-38139481435'):
             self.assertIn('/releases/tag/' + version, page)
 
-    def test_unprovisioned_cloud_domain_is_not_a_live_signup_link(self):
+    def test_closed_cloud_preview_is_not_presented_as_open_signup(self):
         page = (ROOT / 'index.html').read_text(encoding='utf-8')
         self.assertIn('cloud.openjibo.com', page)
-        self.assertIn('public DNS setup is still', page)
-        self.assertNotIn('href="https://cloud.openjibo.com/', page)
-        self.assertIn('does not promise public signup or pricing', page)
+        self.assertIn('<span class="badge">Closed preview</span>', page)
+        self.assertIn('is open to approved members', page)
+        self.assertIn('href="https://cloud.openjibo.com/"', page)
+        self.assertIn('Public sign-up and pricing are not available', page)
 
     def test_guided_path_keeps_robot_help_separate_from_server_installation(self):
         home = (ROOT / 'index.html').read_text(encoding='utf-8')
@@ -157,6 +158,19 @@ class PublicSiteTests(unittest.TestCase):
                        'The <code>--plan</code> output alone does not verify',
                        'Keep it—especially its private settings and data'):
             self.assertIn(phrase, page)
+
+    def test_setup_options_offer_os_guides_and_community_fallbacks(self):
+        page = (ROOT / 'downloads.html').read_text(encoding='utf-8')
+        options = page.split('id="setup-options"', 1)[1].split('</section>', 1)[0]
+        for link in ('href="#check"', 'windows-portable-runtime-preview-20261103.md',
+                     'platform-setup-guide.md#host-and-architecture-matrix',
+                     'offline-conversion-review-preview-20261104.md',
+                     'https://www.jiborevival.com/', 'https://servers.jiborevival.com/',
+                     'https://cloud.openjibo.com/'):
+            self.assertIn(link, options)
+        for limit in ('qualified native preview is pending', 'with sample inputs',
+                      'Public signup is closed.'):
+            self.assertIn(limit, options)
 
     def test_guided_commands_keep_fresh_names_and_nondestructive_stop(self):
         page = Page()

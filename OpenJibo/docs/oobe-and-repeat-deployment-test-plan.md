@@ -1,14 +1,14 @@
 # OOBE and repeat deployment laboratory plan
 
-Recorded November 3, 2026: the owner purchased two reseller-described new/OOBE
-Jibos. Arrival dates, actual firmware, provisioning history and physical state are
-unknown. These planned resources are not completed tests or admitted profiles.
+Use this plan to track first deployment and repeat deployment on the study
+unit against its own recorded baseline. Keep firmware qualifications scoped
+to the exact tested runtime and configuration.
 
 | Role | Current status | Initial purpose |
 | --- | --- | --- |
 | Existing robot | Available; established user configuration | Preserve as regression control for current voice, games and normal operation |
-| OOBE-A | Arrival pending; reported new/OOBE, unverified | Intake baseline and first deployment after recovery prerequisites |
-| OOBE-B | Arrival pending; reported new/OOBE, unverified | Preserve an independent stock/OOBE reference until A's first path is understood |
+| A (OOBE study unit) | Intake backup and checksum recorded privately; SSM 3.8.3 Welcome and Wi-Fi studies completed with rollback | Finish local setup acceptance before first provider provisioning |
+| B (reserve reference) | Intake and test evidence pending | Preserve an independent baseline |
 
 Use private lab labels for serial/identity associations. Public reports contain
 only case IDs, release/source pins, redacted outcomes and evidence hashes. Do not
@@ -36,6 +36,7 @@ layouts/features stop that profile's admission; do not guess GPT labels or mount
 | HOST-02 | Same server, repeat startup | Same encryption keys, data volumes and selected image; migration ledger and existing ownership/state survive; no duplicate records |
 | HOST-03 | Separate restore rehearsal | Database and matching encryption material restored into a new isolated project; verify state and keep the original intact |
 | OOBE-01 | A initial baseline | Observed installed release, mode, partition/filesystem mapping and device-specific recovery checks; no invented credential region |
+| WELCOME-01 | A local welcome and Wi-Fi | Welcome once per boot across two boots; input at the actual touchscreen size; Cancel after address assignment and before the DHCP handoff; verify return to the Wi-Fi and boot baselines |
 | OOBE-02 | A first provisioning | Owner/loop/robot association, issued credentials/tokens, selected API/Hub/DNS/TLS route, normal-mode transition and speech; exact logs/readback hashes |
 | OOBE-03 | A interrupted/retried provisioning | Bounded failure/retry behavior; no duplicate ownership/loop/robot, partial secrets or false completion; retain the incomplete attempt |
 | REPEAT-01 | A same-target deployment repeat | Identity/ownership and calibration preserved, no unintended key rotation or duplicate enrollment; already-matching configuration treated explicitly |
@@ -48,6 +49,13 @@ Start with A and preserve B as a reference. Keep the existing robot's functionin
 configuration as the control. Do not run a reset just to make a repeat-start test
 look like OOBE. Server restart, same-target reconfiguration, version update,
 provider switch, factory reset and recovery are different cases.
+
+The earlier study verified Welcome on two boots, manual launch of the image
+skill, and restoration of the Wi-Fi profile and address baseline. Record
+the larger touch controls and keyboard responsiveness against the exact
+Welcome package under test. Close WELCOME-01 with the redacted Cancel receipt
+and rollback result. Track account setup, credential issuance and speech
+under OOBE-02.
 
 ## Current implementation gaps
 

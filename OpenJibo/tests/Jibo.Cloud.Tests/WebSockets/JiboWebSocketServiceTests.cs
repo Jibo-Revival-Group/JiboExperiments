@@ -6352,6 +6352,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("did you watch NASCAR", "robot_watched_nascar", "RI_JBO_WatchedNASCAR", "jiboji")]
     [InlineData("did you watch the Daytona 500", "robot_watched_daytona_500", "RI_JBO_WatchedDaytona500", "jiboji")]
     [InlineData("will you watch the Winter Olympics", "robot_watches_winter_olympics", "RI_JBO_WatchesWinterOlympics", "jiboji")]
+    [InlineData("did you watch the Super Bowl", "robot_watched_super_bowl", "RI_JBO_WatchedSuperBowl", "jiboji")]
+    [InlineData("do you watch the NHL All-Star Game", "robot_watches_nhl_all_star_game", "RI_JBO_WatchesAllStarGameNHL", "emoji")]
     [InlineData("will you be watching the Winter X Games", "robot_watches_winter_x_games", "RI_JBO_WatchesWinterXGames", "jiboji")]
     [InlineData("are you going to watch the Super Bowl", "robot_watches_super_bowl", "RI_JBO_WatchesSuperBowl", "emoji")]
     [InlineData("have you watched the Bachelor", "robot_watched_bachelor", "RI_JBO_WatchedBachelorShow", "jiboji")]

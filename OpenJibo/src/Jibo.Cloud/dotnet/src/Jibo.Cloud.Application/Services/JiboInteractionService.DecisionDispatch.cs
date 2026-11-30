@@ -86,6 +86,12 @@ public sealed partial class JiboInteractionService
             !string.Equals(semanticIntent, "verify_me", StringComparison.OrdinalIgnoreCase))
             return BuildAccountRequiredDecision();
 
+        if (!isSkillOwnedListen && !isYesNoTurn && !isTimerValueTurn && !isAlarmValueTurn &&
+            PegasusQuipRoutes.FindCompoundRequest(NormalizeCommandPhrase(lowered), turn.RawTranscript ?? transcript)
+                is { } compound &&
+            TryBuildCompoundQuipDecision(catalog, compound, referenceLocalTime) is { } compoundDecision)
+            return compoundDecision;
+
         var personalReportDecision = await PersonalReportOrchestrator.TryBuildDecisionAsync(
             turn,
             semanticIntent,

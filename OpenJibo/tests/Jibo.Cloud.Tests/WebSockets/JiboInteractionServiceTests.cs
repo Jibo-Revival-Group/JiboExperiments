@@ -3111,7 +3111,6 @@ public sealed class JiboInteractionServiceTests
     [InlineData("We went to the store make me breakfast", "robot_make_breakfast")]
     [InlineData("I didn't know what they heard earlier tell me a riddle", "robot_tell_riddle")]
     [InlineData("We went to the store make me breakfast and tell me a riddle", "not_understood")]
-    [InlineData("Make me breakfast then tell me a riddle", "not_understood")]
     [InlineData("I hear a show me Christmas stockings and follow along", "not_understood")]
     [InlineData("I hear a \"show me Christmas stockings\"", "not_understood")]
     [InlineData("Oh I don't show me a turkey", "not_understood")]
@@ -3315,11 +3314,37 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you like whales and tell me a riddle", "robot_likes_whales_past")]
     [InlineData("Do you like the Super Bowl and tell me a riddle", "robot_likes_super_bowl")]
     [InlineData("Do you like the Super Bowl and tell me a riddle", "whats_up")]
-    public async Task BuildDecisionAsync_PegasusQuip_DoesNotMatchPartialOrCompoundRequests(
+    public async Task BuildDecisionAsync_PegasusQuip_DoesNotPlayOneQuipAloneForUnresolvedOrCompoundRequests(
         string transcript, string unintendedIntent)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
         Assert.NotEqual(unintendedIntent, decision.IntentName);
+    }
+
+    [Theory]
+    [InlineData("What are your plans for NASCAR and tell me a riddle", "robot_plans_for_nascar", "robot_tell_riddle")]
+    [InlineData("What what are your plans for NASCAR and then tell me a riddle", "robot_plans_for_nascar", "robot_tell_riddle")]
+    [InlineData("Tell me a riddle then do you celebrate Festivus", "robot_tell_riddle", "robot_celebrates_festivus")]
+    [InlineData("Make me breakfast then tell me a riddle", "robot_make_breakfast", "robot_tell_riddle")]
+    public async Task BuildDecisionAsync_PegasusQuips_KeepCompoundIntentsInOrder(
+        string transcript, string first, string second)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { first, second }, Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+    }
+
+    [Theory]
+    [InlineData("What are your plans for NASCAR and tell me")]
+    [InlineData("What are your plans for NASCAR and we go")]
+    [InlineData("Show me ping pong and chess")]
+    [InlineData("Tell me a riddle or do you celebrate Festivus")]
+    [InlineData("Tell me a riddle and do you celebrate Festivus and what are your plans for NASCAR")]
+    [InlineData("\"What are your plans for NASCAR and tell me a riddle\"")]
+    public async Task BuildDecisionAsync_PegasusQuips_CompoundRequiresTwoUnambiguousCommands(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        Assert.NotEqual("compound_pegasus_quips", decision.IntentName);
     }
 
     [Theory]

@@ -2946,6 +2946,44 @@ public static class PegasusQuipRoutes
         return null;
     }
 
+    internal static (string First, string Second)? FindCompoundRequest(string phrase, string sourceTranscript)
+    {
+        if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
+
+        phrase = NormalizeSpokenPhrase(phrase);
+        if (SpokenIntents.Contains(phrase)) return null;
+
+        (string First, string Second)? match = null;
+        for (var boundary = phrase.IndexOf(' '); boundary >= 0; boundary = phrase.IndexOf(' ', boundary + 1))
+        {
+            var remaining = phrase.AsSpan(boundary + 1);
+            var separatorLength = remaining.StartsWith("and then ", StringComparison.Ordinal) ? 9 :
+                remaining.StartsWith("and ", StringComparison.Ordinal) ? 4 :
+                remaining.StartsWith("then ", StringComparison.Ordinal) ? 5 : 0;
+            if (separatorLength == 0) continue;
+
+            var first = ResolveClause(phrase[..boundary]);
+            var second = ResolveClause(phrase[(boundary + 1 + separatorLength)..]);
+            if (first is null || second is null) continue;
+
+            if (match is not null) return null;
+            match = (first, second);
+        }
+
+        return match;
+
+        static string? ResolveClause(string clause)
+        {
+            clause = TranscriptTextNormalizer.StripTrailingCourtesyWords(clause);
+            var matches = SpokenIntents[clause];
+            if (!matches.Any() && CollapseImmediateRepeats(clause) is { } collapsed)
+                matches = SpokenIntents[collapsed];
+
+            var distinct = matches.Distinct(StringComparer.Ordinal).Take(2).ToArray();
+            return distinct is [var intent] && intent != "robot_turn_off_eye" ? intent : null;
+        }
+    }
+
     private static string SkipLeadingDisfluencies(string phrase, string sourceTranscript)
     {
         for (var i = 0; i < 3; i++)

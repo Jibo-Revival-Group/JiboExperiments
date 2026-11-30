@@ -6436,6 +6436,41 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal(intent, _store.FindSessionByToken("hub-pegasus-quip-token")?.LastIntent);
     }
 
+    [Fact]
+    public async Task ClientAsr_CompoundQuips_PlayNascarThenRiddleInOneSkillAction()
+    {
+        const string token = "hub-compound-quip-test";
+        const string transcript = "what are your plans for nascar and tell me a riddle";
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = token,
+            Text = JsonSerializer.Serialize(new
+            {
+                type = "CLIENT_ASR",
+                transID = "compound-quip",
+                data = new { text = transcript, rules = new[] { "launch" } }
+            })
+        });
+
+        Assert.Single(replies, reply => ReadReplyType(reply) == "LISTEN");
+        Assert.Single(replies, reply => ReadReplyType(reply) == "EOS");
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var play = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp").GetProperty("config").GetProperty("play");
+        var esml = System.Xml.Linq.XElement.Parse(play.GetProperty("esml").GetString()!);
+        var segments = esml.Elements().ToArray();
+        Assert.Equal(new[] { "es", "break", "es" }, segments.Select(node => node.Name.LocalName));
+        Assert.Contains("play with my", segments[0].Value, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(segments[0].Descendants("anim"), node => (string?)node.Attribute("filter") == "car");
+        Assert.Matches(@"(?i)What .+\?.+A (piano|towel)\.", segments[2].Value);
+        Assert.Contains(segments[2].Elements("break"), node => (string?)node.Attribute("size") == "1.0");
+        Assert.Equal("compound_pegasus_quips", _store.FindSessionByToken(token)?.LastIntent);
+    }
+
     [Theory]
     [InlineData("play the guitar", "RA_JBO_PlayGuitar", "dance", "?(flamenco-guitar,rockabilly)")]
     [InlineData("show me a turtle", "RA_JBO_ShowTurtle", "emoji", "turtle, !hf")]
@@ -8573,7 +8608,7 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("what what are your plans for nascar but", false, true, false, null,
         "robot_plans_for_nascar", null, "what are your plans for nascar")]
     [InlineData("what are your plans for nascar and tell me", false, true, false,
-        "what are your plans for nascar and tell me a riddle", "knowledge_search_not_found",
+        "what are your plans for nascar and tell me a riddle", "compound_pegasus_quips",
         null, "what are your plans for nascar and tell me a riddle")]
     [InlineData("what are your plans for nascar but", false, true, false,
         "what are your plans for nascar but tell me a riddle", "knowledge_search_not_found",
@@ -8582,7 +8617,7 @@ public sealed class JiboWebSocketServiceTests
         "what are your plans for nascar", "knowledge_search_not_found",
         null, "what are your plans for nascar and tell me")]
     [InlineData("what are your plans for nascar and tell me a riddle", false, false, false, null,
-        "knowledge_search_not_found", null, "what are your plans for nascar and tell me a riddle")]
+        "compound_pegasus_quips", null, "what are your plans for nascar and tell me a riddle")]
     [InlineData("what are your plans for nascar and tell me", true, false, false, null,
         "knowledge_search_not_found", null, "what are your plans for nascar and tell me")]
     public async Task BufferedHotphraseOggAudio_PegasusRequestDefersOnlyWhileMoreAudioMayHelp(

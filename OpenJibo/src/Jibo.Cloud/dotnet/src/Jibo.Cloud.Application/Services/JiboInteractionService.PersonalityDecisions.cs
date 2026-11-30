@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Xml.Linq;
 using Jibo.Cloud.Application.Abstractions;
 using Jibo.Cloud.Domain.Models;
 using Jibo.Runtime.Abstractions;
@@ -833,6 +834,44 @@ public sealed partial class JiboInteractionService
                            "<duration stretch='1.7'><pitch mult='1.0'>la</pitch></duration>.</speak>"
             },
             ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+    }
+
+    private JiboInteractionDecision? TryBuildCompoundQuipDecision(
+        JiboExperienceCatalog catalog, (string First, string Second) intents, DateTimeOffset? referenceLocalTime)
+    {
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
+        if (Select(intents.First) is not { } first || Select(intents.Second) is not { } second)
+            return null;
+
+        // Use one Nimbus playback to keep both quips in order and preserve their
+        // original speech and animation markup without an intervening listen.
+        var playback = new XElement("speak",
+            PlaybackNodes(first), new XElement("break", new XAttribute("size", "0.45")), PlaybackNodes(second));
+        return new JiboInteractionDecision(
+            "compound_pegasus_quips",
+            string.Join(' ', new[] { first.ReplyText, second.ReplyText }.Where(text => !string.IsNullOrWhiteSpace(text))),
+            "chitchat-skill",
+            new Dictionary<string, object?>
+            {
+                ["esml"] = playback.ToString(SaveOptions.DisableFormatting),
+                ["mim_id"] = "runtime-compound-quip",
+                ["component_intents"] = new[] { intents.First, intents.Second }
+            },
+            ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+
+        LegacyMimSelection? Select(string intent) =>
+            LegacyMimScriptedReplyBuilder.TrySelectMimReply(
+                catalog, randomizer, intent, context, displayName: null,
+                explicitMimId: PegasusQuipRoutes.GetMimId(intent), [], out var selection) &&
+            selection is not null &&
+            (!string.IsNullOrWhiteSpace(selection.ReplyText) || !string.IsNullOrWhiteSpace(selection.Esml))
+                ? selection
+                : null;
+
+        static IEnumerable<XNode> PlaybackNodes(LegacyMimSelection selection) =>
+            selection.Esml is { } esml
+                ? XElement.Parse(esml).Nodes()
+                : [new XText(selection.ReplyText)];
     }
 
     private JiboInteractionDecision BuildPerformanceDecision(

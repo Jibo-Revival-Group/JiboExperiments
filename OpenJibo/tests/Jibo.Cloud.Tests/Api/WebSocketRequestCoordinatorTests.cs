@@ -119,7 +119,7 @@ public sealed partial class WebSocketRequestCoordinatorTests
         Assert.Equal(2, probeCount);
         Assert.Equal(43_000, secondProbeBytes);
         Assert.Equal(fullTranscript, telemetry.ClosedSession?.LastTranscript);
-        Assert.NotEqual("robot_plans_for_nascar", telemetry.ClosedSession?.LastIntent);
+        Assert.Equal("compound_pegasus_quips", telemetry.ClosedSession?.LastIntent);
     }
 
     [Fact]

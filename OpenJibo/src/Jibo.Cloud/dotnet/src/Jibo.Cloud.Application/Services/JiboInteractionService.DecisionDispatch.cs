@@ -86,12 +86,21 @@ public sealed partial class JiboInteractionService
             !string.Equals(semanticIntent, "verify_me", StringComparison.OrdinalIgnoreCase))
             return BuildAccountRequiredDecision();
 
-        if (!isSkillOwnedListen && !isYesNoTurn && !isTimerValueTurn && !isAlarmValueTurn &&
-            PegasusQuipRoutes.FindCompoundRequest(NormalizeCommandPhrase(lowered), turn.RawTranscript ?? transcript)
-                is { } compound &&
-            await TryBuildCompoundDecisionAsync(turn, catalog, compound, referenceLocalTime, cancellationToken)
-                is { } compoundDecision)
-            return compoundDecision;
+        if (!isSkillOwnedListen && !isYesNoTurn && !isTimerValueTurn && !isAlarmValueTurn)
+        {
+            var command = NormalizeCommandPhrase(lowered);
+            var sourceTranscript = turn.RawTranscript ?? transcript;
+            if (PegasusQuipRoutes.FindCompoundRequest(command, sourceTranscript) is { } compound &&
+                await TryBuildCompoundDecisionAsync(turn, catalog, compound, referenceLocalTime, cancellationToken)
+                    is { } compoundDecision)
+                return compoundDecision;
+
+            if ((command.EndsWith(" and tell me", StringComparison.Ordinal) ||
+                 command.EndsWith(" then tell me", StringComparison.Ordinal)) &&
+                PegasusQuipRoutes.FindUnfinishedClause(command, sourceTranscript) is { HasSecondCommandWords: true })
+                return new JiboInteractionDecision("compound_request_incomplete",
+                    "I missed the end of that. Could you repeat both requests?");
+        }
 
         var personalReportDecision = await PersonalReportOrchestrator.TryBuildDecisionAsync(
             turn,

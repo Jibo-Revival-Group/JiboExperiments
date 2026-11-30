@@ -6473,6 +6473,49 @@ public sealed class JiboWebSocketServiceTests
     }
 
     [Theory]
+    [InlineData("what time is it and tell me the weather", 0, 1)]
+    [InlineData("tell me the weather and what time is it", 1, 0)]
+    public async Task ClientAsr_CompoundTimeAndWeather_PlaysClockAnimationAndWeatherCardInOrder(
+        string transcript, int clockIndex, int weatherIndex)
+    {
+        var service = CreateService(new InMemoryCloudStateStore(), new StubWeatherReportProvider(
+            new WeatherReportSnapshot("Boston, US", "light rain", 61, 65, 54, "rain", false)));
+        WebSocketMessageEnvelope Envelope(string text) => new()
+        {
+            HostName = "neo-hub.jibo.com", Path = "/listen", Kind = "neo-hub-listen",
+            Token = "hub-compound-report-visuals", Text = text
+        };
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"LISTEN","transID":"compound-visuals","data":{"hotphrase":true,"rules":["launch"]}}"""));
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"CONTEXT","transID":"compound-visuals","data":{"runtime":{"location":{"iso":"2026-11-30T13:45:00-06:00"}}}}"""));
+        var replies = await service.HandleMessageAsync(Envelope(JsonSerializer.Serialize(new
+        {
+            type = "CLIENT_ASR", transID = "compound-visuals", data = new { text = transcript }
+        })));
+
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var jcp = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp");
+        Assert.Equal("SEQUENCE", jcp.GetProperty("type").GetString());
+        var children = jcp.GetProperty("children");
+        Assert.Equal(2, children.GetArrayLength());
+        var clock = children[clockIndex].GetProperty("config");
+        var weather = children[weatherIndex].GetProperty("config");
+        var clockEsml = clock.GetProperty("play").GetProperty("esml").GetString();
+        Assert.Contains("Emoji_Clock", clockEsml);
+        Assert.Contains("1:45 PM", clockEsml);
+        Assert.False(clock.TryGetProperty("display", out _));
+        var weatherEsml = weather.GetProperty("play").GetProperty("esml").GetString();
+        Assert.Contains("weather", weatherEsml);
+        Assert.Contains("light rain", weatherEsml, StringComparison.OrdinalIgnoreCase);
+        var view = weather.GetProperty("display").GetProperty("view").GetProperty("context");
+        Assert.True(view.GetProperty("pause").GetBoolean());
+        Assert.Equal("weatherTempView", view.GetProperty("data").GetProperty("viewConfig").GetProperty("id").GetString());
+    }
+
+    [Theory]
     [InlineData("play the guitar", "RA_JBO_PlayGuitar", "dance", "?(flamenco-guitar,rockabilly)")]
     [InlineData("show me a turtle", "RA_JBO_ShowTurtle", "emoji", "turtle, !hf")]
     [InlineData("blink", "RA_JBO_Blink", "blinks", null)]
@@ -8618,12 +8661,12 @@ public sealed class JiboWebSocketServiceTests
         "what are your plans for nascar but tell me a riddle", "knowledge_search_not_found",
         null, "what are your plans for nascar but tell me a riddle")]
     [InlineData("what are your plans for nascar and tell me", false, true, false,
-        "what are your plans for nascar", "knowledge_search_not_found",
+        "what are your plans for nascar", "compound_request_incomplete",
         null, "what are your plans for nascar and tell me")]
     [InlineData("what are your plans for nascar and tell me a riddle", false, false, false, null,
         "compound_pegasus_quips", null, "what are your plans for nascar and tell me a riddle")]
     [InlineData("what are your plans for nascar and tell me", true, false, false, null,
-        "knowledge_search_not_found", null, "what are your plans for nascar and tell me")]
+        "compound_request_incomplete", null, "what are your plans for nascar and tell me")]
     public async Task BufferedHotphraseOggAudio_PegasusRequestDefersOnlyWhileMoreAudioMayHelp(
         string initialTranscript, bool endOfStream, bool shouldDefer, bool slowProbe, string? continuation,
         string expectedIntent, string? finalTranscript = null, string? expectedTranscript = null)
@@ -8697,6 +8740,10 @@ public sealed class JiboWebSocketServiceTests
             if (session.TurnState.DeferredPegasusClauseTranscript is not null)
             {
                 Assert.True(session.TurnState.AutoFinalizeBlockedUntilUtc > DateTimeOffset.UtcNow);
+                var before = session.TurnState.BufferedAudioBytes;
+                var frame = BuildOggFrame(0x00);
+                Assert.Empty(await service.HandleMessageAsync(Envelope(binary: frame)));
+                Assert.Equal(before + frame.Length, session.TurnState.BufferedAudioBytes);
                 session.TurnState.AutoFinalizeBlockedUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(-1);
             }
 

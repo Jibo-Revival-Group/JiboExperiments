@@ -1045,10 +1045,24 @@ public sealed class ResponsePlanToSocketMessagesMapper
                            skillPayload.TryGetValue("news_sections", out var newsSectionsRaw)
             ? ReadPayloadObjectArray(newsSectionsRaw!)
             : [];
+        var compoundSections = skillPayload is not null &&
+                               skillPayload.TryGetValue("compound_sections", out var compoundSectionsRaw)
+            ? ReadPayloadObjectArray(compoundSectionsRaw!)
+            : [];
+        var compoundWeatherView = compoundSections.Length == 2 &&
+                                  skillPayload!.TryGetValue("compound_weather", out var compoundWeather)
+            ? BuildWeatherHiLoView(ConvertObjectToDictionary(compoundWeather))
+            : null;
         var usePersonalReportSequence = isPersonalReport && personalReportSections.Length > 1;
         var useNewsSequence = isNewsSkill && newsSections.Length > 1;
 
-        if (weatherHiLoView is not null)
+        if (compoundWeatherView is not null)
+        {
+            useSequence = true;
+            jcpConfig["children"] = BuildReportSequenceChildren(compoundSections, compoundWeatherView,
+                "cloudy", promptSubCategory, mimId, mimType, "Compound");
+        }
+        else if (weatherHiLoView is not null)
         {
             var resolvedGuiContext = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
             {
@@ -1100,7 +1114,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
             {
                 useSequence = true;
                 var weatherIcon = ReadPayloadString(skillPayload, "weather_icon") ?? "cloudy";
-                jcpConfig["children"] = BuildPersonalReportSequenceChildren(
+                jcpConfig["children"] = BuildReportSequenceChildren(
                     personalReportSections,
                     weatherHiLoView,
                     weatherIcon,
@@ -1122,7 +1136,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
         {
             // Personal report without a weather GUI still benefits from sectioned SLIMs.
             useSequence = true;
-            jcpConfig["children"] = BuildPersonalReportSequenceChildren(
+            jcpConfig["children"] = BuildReportSequenceChildren(
                 personalReportSections,
                 null,
                 "cloudy",
@@ -1134,7 +1148,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
         {
             // Standalone news: Intro + one Headline SLIM per story (Pegasus NewsMimLogic order).
             useSequence = true;
-            jcpConfig["children"] = BuildPersonalReportSequenceChildren(
+            jcpConfig["children"] = BuildReportSequenceChildren(
                 newsSections,
                 null,
                 "cloudy",
@@ -1493,13 +1507,14 @@ public sealed class ResponsePlanToSocketMessagesMapper
         };
     }
 
-    private static IReadOnlyList<object> BuildPersonalReportSequenceChildren(
+    private static IReadOnlyList<object> BuildReportSequenceChildren(
         IReadOnlyList<IDictionary<string, object?>> sections,
         object? weatherHiLoView,
         string weatherIcon,
         string promptSubCategory,
         string mimId,
-        string mimType)
+        string mimType,
+        string promptPrefix = "PersonalReport")
     {
         var children = new List<object>(sections.Count);
         for (var index = 0; index < sections.Count; index += 1)
@@ -1527,9 +1542,10 @@ public sealed class ResponsePlanToSocketMessagesMapper
                             string.Equals(animCat, "commute", StringComparison.OrdinalIgnoreCase)
                 ? "0.75"
                 : "0.35";
-            var esml = !string.IsNullOrWhiteSpace(animCat) && !string.IsNullOrWhiteSpace(animMeta)
+            var esml = ReadPayloadString(section, "esml") ??
+                (!string.IsNullOrWhiteSpace(animCat) && !string.IsNullOrWhiteSpace(animMeta)
                 ? $"<speak><anim cat='{EscapeXml(animCat)}' meta='{EscapeXml(animMeta)}' nonBlocking='true' /><break size='{animBreak}'/><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXml(text)}</es></speak>"
-                : $"<speak><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXml(text)}</es></speak>";
+                : $"<speak><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXml(text)}</es></speak>");
 
             var config = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
             {
@@ -1538,7 +1554,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
                     ["esml"] = esml,
                     ["meta"] = new
                     {
-                        prompt_id = $"PersonalReport{promptLabel}_AN_01",
+                        prompt_id = $"{promptPrefix}{promptLabel}_AN_01",
                         prompt_sub_category = promptSubCategory,
                         mim_id = mimId,
                         mim_type = mimType

@@ -2525,15 +2525,10 @@ public sealed class WebSocketTurnFinalizationService(
 
     private static bool ShouldIgnoreLateAudio(CloudSession session)
     {
-        var ignoreUntilUtc = session.TurnState.IgnoreAdditionalAudioUntilUtc;
-        if (session.TurnState.AutoFinalizeBlockedUntilUtc.HasValue &&
-            session.TurnState.AutoFinalizeBlockedUntilUtc.Value > DateTimeOffset.UtcNow)
-            return true;
-
-        if (session.FollowUpOpen) return false;
-
-        return ignoreUntilUtc.HasValue &&
-               ignoreUntilUtc.Value > DateTimeOffset.UtcNow;
+        var now = DateTimeOffset.UtcNow;
+        // A clause wait blocks finalization only. Reconnect grace explicitly blocks audio too.
+        return session.TurnState.IgnoreAdditionalAudioUntilUtc > now &&
+               (!session.FollowUpOpen || session.TurnState.AutoFinalizeBlockedUntilUtc > now);
     }
 
     private static bool ShouldIgnoreLateHotphraseTurn(CloudSession session, TurnContext turn)
@@ -3485,9 +3480,10 @@ public sealed class WebSocketTurnFinalizationService(
         if (!string.IsNullOrWhiteSpace(commandTranscript))
             normalized = NormalizeUsableTranscript(commandTranscript);
 
+        var unfinishedClause = PegasusQuipRoutes.FindUnfinishedClause(normalized, turn.RawTranscript ?? normalized);
         if (turnState.DeferredPegasusClauseTranscript is null && turnAge < hardAge &&
             !HasReceivedOggEndOfStream(turnState) && IsHotphraseOggProbeCandidate(turnState) &&
-            PegasusQuipRoutes.FindUnfinishedClause(normalized, turn.RawTranscript ?? normalized) is not null)
+            unfinishedClause is not null)
         {
             reason = "pegasus_clause_incomplete";
             return true;
@@ -3500,7 +3496,8 @@ public sealed class WebSocketTurnFinalizationService(
             IsHotphraseOggProbeCandidate(turnState) &&
             (bufferedAudioGrew ||
              turnState.IncompletePegasusDeferralCount == 0 && !forceCloseIncomplete && audioWasStillArriving) &&
-            PegasusQuipRoutes.LooksLikeIncompleteRequest(normalized, turn.RawTranscript ?? normalized))
+            (unfinishedClause is not null ||
+             PegasusQuipRoutes.LooksLikeIncompleteRequest(normalized, turn.RawTranscript ?? normalized)))
         {
             reason = "pegasus_request_incomplete";
             return true;

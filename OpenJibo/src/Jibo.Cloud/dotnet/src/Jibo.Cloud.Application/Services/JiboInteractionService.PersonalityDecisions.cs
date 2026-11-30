@@ -836,39 +836,59 @@ public sealed partial class JiboInteractionService
             ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
     }
 
-    private JiboInteractionDecision? TryBuildCompoundQuipDecision(
-        JiboExperienceCatalog catalog, (string First, string Second) intents, DateTimeOffset? referenceLocalTime)
+    private async Task<JiboInteractionDecision?> TryBuildCompoundDecisionAsync(
+        TurnContext turn, JiboExperienceCatalog catalog, (string First, string Second) intents,
+        DateTimeOffset? referenceLocalTime, CancellationToken cancellationToken)
     {
+        if (intents.First == intents.Second && intents.First is "time" or "weather") return null;
+
         var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
-        if (Select(intents.First) is not { } first || Select(intents.Second) is not { } second)
+        if (await SelectAsync(intents.First) is not { } first || await SelectAsync(intents.Second) is not { } second)
             return null;
 
-        // Use one Nimbus playback to keep both quips in order and preserve their
-        // original speech and animation markup without an intervening listen.
-        var playback = new XElement("speak",
-            PlaybackNodes(first), new XElement("break", new XAttribute("size", "0.45")), PlaybackNodes(second));
+        // Give a non-blocking animation more time on screen before the next reply starts.
+        var firstPlayback = new XElement("speak", PlaybackNodes(first));
+        var pause = firstPlayback.Descendants("anim").Any() ? "1.35" : "0.45";
+        firstPlayback.Add(new XElement("break", new XAttribute("size", pause)), PlaybackNodes(second));
+        var isQuipPair = PegasusQuipRoutes.GetMimId(intents.First) is not null &&
+                         PegasusQuipRoutes.GetMimId(intents.Second) is not null;
         return new JiboInteractionDecision(
-            "compound_pegasus_quips",
+            isQuipPair ? "compound_pegasus_quips" : "compound_conversation",
             string.Join(' ', new[] { first.ReplyText, second.ReplyText }.Where(text => !string.IsNullOrWhiteSpace(text))),
             "chitchat-skill",
             new Dictionary<string, object?>
             {
-                ["esml"] = playback.ToString(SaveOptions.DisableFormatting),
-                ["mim_id"] = "runtime-compound-quip",
+                ["esml"] = firstPlayback.ToString(SaveOptions.DisableFormatting),
+                ["mim_id"] = isQuipPair ? "runtime-compound-quip" : "runtime-compound-conversation",
                 ["component_intents"] = new[] { intents.First, intents.Second }
             },
             ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
 
-        LegacyMimSelection? Select(string intent) =>
-            LegacyMimScriptedReplyBuilder.TrySelectMimReply(
-                catalog, randomizer, intent, context, displayName: null,
-                explicitMimId: PegasusQuipRoutes.GetMimId(intent), [], out var selection) &&
-            selection is not null &&
-            (!string.IsNullOrWhiteSpace(selection.ReplyText) || !string.IsNullOrWhiteSpace(selection.Esml))
-                ? selection
-                : null;
+        async Task<(string ReplyText, string? Esml)?> SelectAsync(string intent)
+        {
+            if (intent == "time")
+                return (referenceLocalTime is { } localTime
+                    ? $"It's {localTime.ToString("h:mm tt", CultureInfo.InvariantCulture)}."
+                    : "I couldn't get the local time.", null);
 
-        static IEnumerable<XNode> PlaybackNodes(LegacyMimSelection selection) =>
+            if (intent == "weather")
+            {
+                // Use the current day specified by the matched clause ahead of whole-turn NLU date entities.
+                var weather = await BuildWeatherReportDecisionAsync(turn, "how is the weather today", cancellationToken);
+                var esml = weather.SkillPayload?.TryGetValue("esml", out var value) == true ? value as string : null;
+                return (weather.ReplyText, esml);
+            }
+
+            return LegacyMimScriptedReplyBuilder.TrySelectMimReply(
+                       catalog, randomizer, intent, context, displayName: null,
+                       explicitMimId: PegasusQuipRoutes.GetMimId(intent), [], out var selection) &&
+                   selection is not null &&
+                   (!string.IsNullOrWhiteSpace(selection.ReplyText) || !string.IsNullOrWhiteSpace(selection.Esml))
+                ? (selection.ReplyText, selection.Esml)
+                : null;
+        }
+
+        static IEnumerable<XNode> PlaybackNodes((string ReplyText, string? Esml) selection) =>
             selection.Esml is { } esml
                 ? XElement.Parse(esml).Nodes()
                 : [new XText(selection.ReplyText)];

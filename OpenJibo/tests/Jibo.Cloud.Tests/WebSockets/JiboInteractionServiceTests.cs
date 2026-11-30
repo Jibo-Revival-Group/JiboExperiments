@@ -3335,6 +3335,39 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What time is it and tell me the weather", "time", "weather")]
+    [InlineData("Tell me the weather and then what's the time", "weather", "time")]
+    public async Task BuildDecisionAsync_CompoundTimeAndWeather_SpeaksBothInRequestOrder(
+        string transcript, string first, string second)
+    {
+        var provider = new CapturingWeatherReportProvider
+        {
+            Snapshot = new WeatherReportSnapshot("Boston, U.S.", "light rain", 61, 65, 54, "rain", false)
+        };
+        var service = CreateService(weatherReportProvider: provider);
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "weather",
+                ["clientEntities"] = new Dictionary<string, string> { ["date"] = "tomorrow" },
+                ["context"] = """{"runtime":{"location":{"iso":"2026-11-30T13:45:00-06:00"}}}"""
+            }
+        });
+
+        Assert.Equal("compound_conversation", decision.IntentName);
+        Assert.Equal(new[] { first, second }, Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"), node => (string?)node.Attribute("cat") == "weather");
+        var timePosition = esml.Value.IndexOf("1:45 PM", StringComparison.Ordinal);
+        var weatherPosition = esml.Value.IndexOf("light rain", StringComparison.Ordinal);
+        Assert.True(timePosition >= 0 && weatherPosition >= 0);
+        Assert.Equal(first == "time", timePosition < weatherPosition);
+        Assert.Equal(0, provider.LastRequest?.ForecastDayOffset);
+    }
+
+    [Theory]
     [InlineData("What are your plans for NASCAR and tell me")]
     [InlineData("What are your plans for NASCAR and we go")]
     [InlineData("Show me ping pong and chess")]

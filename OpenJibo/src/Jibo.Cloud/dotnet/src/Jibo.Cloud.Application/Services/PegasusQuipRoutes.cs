@@ -2932,18 +2932,21 @@ public static class PegasusQuipRoutes
         if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
 
         phrase = SkipLeadingDisfluencies(NormalizeSpokenPhrase(phrase), sourceTranscript);
-        foreach (var suffix in new[] { " and tell me", " but tell me", " then tell me", " or tell me",
-                     " and", " but", " then", " or" })
+        foreach (var suffix in new[] { " and then tell me", " and tell me", " but tell me", " then tell me",
+                     " or tell me", " and then", " and", " but", " then", " or" })
         {
             if (!phrase.EndsWith(suffix, StringComparison.Ordinal)) continue;
 
             var request = phrase[..^suffix.Length];
-            var command = SpokenIntents.Contains(request) ? request : CollapseImmediateRepeats(request);
-            if (command is not null && SpokenIntents.Contains(command))
+            var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
+            if (command is not null && IsCompleteClause(command))
                 return (command, suffix.EndsWith(" tell me", StringComparison.Ordinal));
         }
 
         return null;
+
+        static bool IsCompleteClause(string clause) =>
+            SpokenIntents.Contains(clause) || ResolveCompoundReportClause(clause) is not null;
     }
 
     internal static (string First, string Second)? FindCompoundRequest(string phrase, string sourceTranscript)
@@ -2976,13 +2979,29 @@ public static class PegasusQuipRoutes
         {
             clause = TranscriptTextNormalizer.StripTrailingCourtesyWords(clause);
             var matches = SpokenIntents[clause];
-            if (!matches.Any() && CollapseImmediateRepeats(clause) is { } collapsed)
-                matches = SpokenIntents[collapsed];
+            if (!matches.Any())
+            {
+                if (ResolveCompoundReportClause(clause) is { } report) return report;
+                if (CollapseImmediateRepeats(clause) is { } collapsed)
+                {
+                    matches = SpokenIntents[collapsed];
+                    if (!matches.Any()) return ResolveCompoundReportClause(collapsed);
+                }
+            }
 
             var distinct = matches.Distinct(StringComparer.Ordinal).Take(2).ToArray();
             return distinct is [var intent] && intent != "robot_turn_off_eye" ? intent : null;
         }
     }
+
+    private static string? ResolveCompoundReportClause(string clause) => clause switch
+    {
+        "what time is it" or "what is the time" or "what's the time" or "what s the time" or
+            "tell me the time" => "time",
+        "tell me the weather" or "how is the weather" or "how's the weather" or "how s the weather" or
+            "what is the weather" or "what's the weather" or "what s the weather" => "weather",
+        _ => null
+    };
 
     private static string SkipLeadingDisfluencies(string phrase, string sourceTranscript)
     {

@@ -6466,6 +6466,7 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal(new[] { "es", "break", "es" }, segments.Select(node => node.Name.LocalName));
         Assert.Contains("play with my", segments[0].Value, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(segments[0].Descendants("anim"), node => (string?)node.Attribute("filter") == "car");
+        Assert.Equal("1.35", (string?)segments[1].Attribute("size"));
         Assert.Matches(@"(?i)What .+\?.+A (piano|towel)\.", segments[2].Value);
         Assert.Contains(segments[2].Elements("break"), node => (string?)node.Attribute("size") == "1.0");
         Assert.Equal("compound_pegasus_quips", _store.FindSessionByToken(token)?.LastIntent);
@@ -8610,6 +8611,9 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("what are your plans for nascar and tell me", false, true, false,
         "what are your plans for nascar and tell me a riddle", "compound_pegasus_quips",
         null, "what are your plans for nascar and tell me a riddle")]
+    [InlineData("what time is it and then tell me", false, true, false,
+        "what time is it and then tell me the weather", "compound_conversation",
+        null, "what time is it and then tell me the weather")]
     [InlineData("what are your plans for nascar but", false, true, false,
         "what are your plans for nascar but tell me a riddle", "knowledge_search_not_found",
         null, "what are your plans for nascar but tell me a riddle")]

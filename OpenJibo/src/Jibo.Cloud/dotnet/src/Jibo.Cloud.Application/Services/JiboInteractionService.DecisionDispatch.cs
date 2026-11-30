@@ -89,7 +89,8 @@ public sealed partial class JiboInteractionService
         if (!isSkillOwnedListen && !isYesNoTurn && !isTimerValueTurn && !isAlarmValueTurn &&
             PegasusQuipRoutes.FindCompoundRequest(NormalizeCommandPhrase(lowered), turn.RawTranscript ?? transcript)
                 is { } compound &&
-            TryBuildCompoundQuipDecision(catalog, compound, referenceLocalTime) is { } compoundDecision)
+            await TryBuildCompoundDecisionAsync(turn, catalog, compound, referenceLocalTime, cancellationToken)
+                is { } compoundDecision)
             return compoundDecision;
 
         var personalReportDecision = await PersonalReportOrchestrator.TryBuildDecisionAsync(

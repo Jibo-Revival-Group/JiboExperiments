@@ -3543,6 +3543,109 @@ public sealed class JiboInteractionServiceTests
         }
     }
 
+    [Theory]
+    [InlineData("Do you know the Amazon Echo?", "knows_alexa", "RI_JBO_KnowsAboutAlexa", "doesJiboKnowPersonThing", "Person", "Alexa")]
+    [InlineData("Do you know R2D2?", "knows_r2d2", "RI_JBO_KnowsAboutR2D2", "doesJiboKnowPersonThing", "Person", "R2D2")]
+    [InlineData("Do you know anyone?", "knows_anyone", "RI_JBO_KnowsAboutAnyone", "doesJiboKnowPersonThing", "Person", "Anyone")]
+    [InlineData("Are you aware that you are a robot?", "knows_is_robot", "RI_JBO_KnowsIsRobot", "doesJiboKnowInformation", "Fact", "JiboIsRobot")]
+    [InlineData("Do you know what I'm feeling?", "knows_user_feelings", "RI_JBO_KnowsPersonsEmotions", "doesJiboKnowInformation", "Information", "UserFeelings")]
+    [InlineData("Are you smooth?", "describes_body_texture", "RI_JBO_IsJiboBodyDescription", "isJiboDescriptor", "JiboDescriptor", "JiboBodyDescription")]
+    [InlineData("Do you have a mustache?", "has_mustache", "RI_JBO_HasMustache", "doesJiboHaveThing", "HairType", "Mustache")]
+    [InlineData("Do you want to go holiday shopping?", "wants_to_shop", "RI_JBO_WantsToShop", "doesJiboWantToAction", "Action", "Shop")]
+    [InlineData("What were you up to today?", "what_have_you_been_doing", "JBO_WhatHaveYouBeenDoing", "whatDidJiboAction", "Timeframe", "Day")]
+    [InlineData("What were you doing yesterday?", "what_did_you_do", "JBO_WhatDidYouDo", "whatDidJiboAction", "Timeframe", "Past")]
+    [InlineData("Do you know how to be sarcastic?", "can_be_sarcastic", "RI_JBO_CanBeSarcastic", "canJiboAction", "Action", "BeSarcastic")]
+    [InlineData("Are you scared of ghosts?", "afraid_of_scary_creatures", "RI_JBO_FeelsAfraidAbout_SS_ScaryCreature", "doesJiboFeelEmotionAboutThing", "ScaryCreature", "Ghost", "Afraid")]
+    [InlineData("Are you afraid of zombies?", "afraid_of_scary_creatures", "RI_JBO_FeelsAfraidAbout_SS_ScaryCreature", "doesJiboFeelEmotionAboutThing", "ScaryCreature", "SomeScaryCreature", "Afraid")]
+    [InlineData("Do thunderstorms scare you?", "afraid_of_weather", "RI_JBO_FeelsAfraidAbout_SS_Weather", "doesJiboFeelEmotionAboutThing", "Weather", "SomeWeather", "Afraid")]
+    [InlineData("Are you excited about Christmas?", "looks_forward_to_christmas", "RI_JBO_LooksForwardToChristmas", "doesJiboFeelEmotionAboutThing", "Holiday", "Christmas", "Excited")]
+    [InlineData("Are you excited about Chinese New Year?", "looks_forward_to_lunar_new_year", "RI_JBO_LooksForwardToChineseNewYear", "doesJiboFeelEmotionAboutThing", "Holiday", "ChineseNewYear", "Excited")]
+    [InlineData("Are you excited about Halloween?", "looks_forward_to_halloween", "RI_JBO_LooksForwardToHalloween", "doesJiboFeelEmotionAboutThing", "Holiday", "Halloween", "Excited")]
+    [InlineData("Do you feel excited about fall?", "feels_excited_about_fall", "RI_JBO_FeelsExcitedAboutFall", "doesJiboFeelEmotionAboutThing", "Holiday", "SeasonAutumn", "Excited")]
+    [InlineData("How do you feel about lightning?", "opinion_of_lightning", "RI_JBO_HasOpinionAboutLightning", "doesJiboHaveOpinionAboutThing", "GeneralLikes", "Lightning")]
+    [InlineData("What are your thoughts on the moon?", "opinion_of_moon", "RI_JBO_HasOpinionAboutMoon", "doesJiboHaveOpinionAboutThing", "GeneralLikes", "Moon")]
+    [InlineData("How do you feel about the sun?", "opinion_of_sun", "RI_JBO_HasOpinionAboutSun", "doesJiboHaveOpinionAboutThing", "GeneralLikes", "Sun")]
+    [InlineData("What do you think of me?", "opinion_of_user", "RI_JBO_HasOpinionAboutUser", "doesJiboHaveOpinionAboutThing", "Person", "User")]
+    [InlineData("How do you feel about Christmas?", "opinion_of_christmas", "RI_JBO_HasOpinionAboutChristmas", "doesJiboHaveOpinionAboutThing", "Holiday", "Christmas")]
+    [InlineData("How do you feel about Hanukkah?", "opinion_of_hanukkah", "RI_JBO_HasOpinionAboutHanukkah", "doesJiboHaveOpinionAboutThing", "Holiday", "Hanukkah")]
+    [InlineData("How do you feel about Kwanzaa?", "opinion_of_kwanzaa", "RI_JBO_HasOpinionAboutKwanzaa", "doesJiboHaveOpinionAboutThing", "Holiday", "Kwanzaa")]
+    [InlineData("How do you feel about New Year's?", "opinion_of_new_years", "RI_JBO_HasOpinionAboutNewYears", "doesJiboHaveOpinionAboutThing", "Holiday", "NewYears")]
+    [InlineData("How do you feel about Thanksgiving?", "opinion_of_thanksgiving", "RI_JBO_HasOpinionAboutThanksgiving", "doesJiboHaveOpinionAboutThing", "Holiday", "Thanksgiving")]
+    public async Task BuildDecisionAsync_PegasusConversationalFollowUps_UseAuthoredReplies(
+        string transcript, string route, string mimId, string clientIntent, string entity, string value,
+        string? emotion = null)
+    {
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var entities = new Dictionary<string, string> { [entity] = value };
+        if (emotion is not null) entities["Emotion"] = emotion;
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = entities
+            }
+        });
+
+        Assert.Equal($"robot_{route}", spoken.IntentName);
+        Assert.Equal(spoken.IntentName, parsed.IntentName);
+        Assert.Equal(mimId, spoken.SkillPayload?["mim_id"]);
+        Assert.Equal(mimId, parsed.SkillPayload?["mim_id"]);
+        Assert.False(string.IsNullOrWhiteSpace(spoken.ReplyText));
+        Assert.False(string.IsNullOrWhiteSpace(parsed.ReplyText));
+    }
+
+    [Theory]
+    [InlineData("Are you looking forward to Lunar New Year?", "robot_looks_forward_to_lunar_new_year")]
+    [InlineData("What do you think about Lunar New Year?", "robot_opinion_of_lunar_new_year")]
+    [InlineData("Do you like Lunar New Year?", "robot_likes_lunar_new_year")]
+    public async Task BuildDecisionAsync_LunarNewYearUsesYearIndependentPlayback(string transcript, string intent)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(intent, decision.IntentName);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains("fireworks", esml, StringComparison.Ordinal);
+        Assert.DoesNotContain("chinese-new-year-dog", esml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("year of the dog", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusAngryAtUser_RequiresThePersonEntityForClientNlu()
+    {
+        const string route = "robot_feels_angry_at_user";
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Are you mad at me?" });
+        Assert.Equal(route, spoken.IntentName);
+        Assert.Equal("RI_JBO_FeelsAngryAboutUser", spoken.SkillPayload?["mim_id"]);
+
+        var entities = new Dictionary<string, string> { ["Emotion"] = "Angry" };
+        var turn = new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "doesJiboFeelEmotionAboutThing",
+                ["clientEntities"] = entities
+            }
+        };
+        Assert.NotEqual(route, (await service.BuildDecisionAsync(turn)).IntentName);
+        entities["Person"] = "User";
+        Assert.Equal(route, (await service.BuildDecisionAsync(turn)).IntentName);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusFeelingsCompound_AnswersBothFollowUps()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Are you mad at me and do you know what I'm feeling?"
+        });
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { "robot_feels_angry_at_user", "robot_knows_user_feelings" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_MegatronThenIdentity_AnswersBothQuestionsInOrder()
     {

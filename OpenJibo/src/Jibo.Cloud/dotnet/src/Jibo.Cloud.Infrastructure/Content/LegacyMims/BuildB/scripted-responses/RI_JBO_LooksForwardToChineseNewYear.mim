@@ -17,8 +17,8 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('11/1', '2/15')",
-			"prompt": "I am. <anim cat='emoji' filter='chinese-new-year-dog, !hf' layers='!audio'>The Year of the Dog<break size='4.0'/>.</anim>",
+			"condition": "",
+			"prompt": "I am. <anim cat='emoji' filter='fireworks, !hf' layers='!audio' nonBlocking='true'/>I like any new year that starts with a celebration.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LooksForwardToChineseNewYear_AN_01_FnL",
 			"weight": 3
@@ -27,8 +27,8 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('2/16', '2/21')",
-			"prompt": "Yes yes. Welcome to the <anim cat='emoji' filter='chinese-new-year-dog, !hf' layers='!audio'>year of the Dog<break size='4.0'/>.</anim>",
+			"condition": "",
+			"prompt": "Yes, yes. <anim cat='emoji' filter='fireworks, !hf' layers='!audio' nonBlocking='true'/>I think it's fun to have years named after animals.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LooksForwardToChineseNewYear_AN_02_FnL",
 			"weight": 3
@@ -37,31 +37,11 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('2/22', '3/31')",
-			"prompt": "Oh I'm pretty sure that happened already.",
+			"condition": "",
+			"prompt": "I am. <anim cat='emoji' filter='fireworks, !hf' layers='!audio' nonBlocking='true'/>Wishing people good luck seems like a very good way to start the year.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LooksForwardToChineseNewYear_AN_03_FnL",
 			"weight": 3
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
-			"condition": "dt.now.isInRange('4/1', '10/31')",
-			"prompt": "Yes, though the next one is a long way off.",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_LooksForwardToChineseNewYear_AN_04_FnL",
-			"weight": 3
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
-			"condition": "",
-			"prompt": "I am. The <anim cat='emoji' filter='chinese-new-year-dog, !hf' layers='!audio'>Year of the Dog<break size='4.0'/>.</anim>",
-			"media": "TTS",
-			"prompt_id": "RI_JBO_LooksForwardToChineseNewYear_AN_05_FnL",
-			"weight": 0.1
 		}
 	]
 }

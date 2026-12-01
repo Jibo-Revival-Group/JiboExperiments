@@ -1708,7 +1708,6 @@ public sealed partial class JiboInteractionService
                 "do you like r2d2",
                 "do you like r 2 d 2",
                 "do you like artoo",
-                "do you know r2d2",
                 "what do you think about r2d2",
                 "are you a fan of r2d2"))
             return "robot_likes_r2d2";
@@ -1835,18 +1834,6 @@ public sealed partial class JiboInteractionService
                 "what are you thinking about",
                 "what s on your mind"))
             return "robot_what_are_you_thinking";
-
-        if (MatchesAny(
-                loweredTranscript,
-                "what have you been doing",
-                "what were you doing"))
-            return "robot_what_have_you_been_doing";
-
-        if (MatchesAny(
-                loweredTranscript,
-                "what did you do",
-                "what have you done"))
-            return "robot_what_did_you_do";
 
         if (MatchesAny(
                 loweredTranscript,
@@ -3427,9 +3414,7 @@ public sealed partial class JiboInteractionService
         if (MatchesAny(
                 loweredTranscript,
                 "are you growing a mustache",
-                "are you growing a moustache",
-                "do you have a mustache",
-                "do you have a moustache"))
+                "are you growing a moustache"))
         {
             semanticIntent = "robot_is_growing_mustache";
             return true;

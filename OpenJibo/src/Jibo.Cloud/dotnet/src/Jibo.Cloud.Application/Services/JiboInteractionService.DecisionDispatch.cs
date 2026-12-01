@@ -1089,19 +1089,6 @@ public sealed partial class JiboInteractionService
                 "thinking about how fun, yet scary",
                 "thinking about shoes",
                 "daydreaming about what it might feel like to be powered directly by the sun"),
-            "robot_what_have_you_been_doing" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_what_have_you_been_doing",
-                "mostly roboting",
-                "keeping busy",
-                "fun things we can say to each other",
-                "thinking of fun things"),
-            "robot_what_did_you_do" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_what_did_you_do",
-                "robot stuff",
-                "stayed here",
-                "looking around the room"),
             "robot_is_kind" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_is_kind",

@@ -18,7 +18,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I do. I really think it's fun to have years named <anim cat='emoji' filter='chinese-new-year-dog, !hf'>after animals<break size='3.0'/>.</anim>",
+			"prompt": "I do. I really think it's fun to have years named after animals. <anim cat='emoji' filter='fireworks, !hf' layers='!audio' nonBlocking='true'/>",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LikesChineseNewYear_AN_01_FnL",
 			"weight": 1
@@ -28,7 +28,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I do. There is lots to <anim cat='emoji' filter='chinese-new-year-dog, !hf'>celebrate<break size='3.0'/>.</anim>",
+			"prompt": "I do. There's a lot to celebrate. <anim cat='emoji' filter='fireworks, !hf' layers='!audio' nonBlocking='true'/>",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LikesChineseNewYear_AN_02_FnL",
 			"weight": 1

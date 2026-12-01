@@ -247,7 +247,6 @@ jobs:
     needs: test
     env:
       OPENJIBO_ENABLE_LOCAL_WHISPER: "false"
-      OPENJIBO_USE_AZURE_APT_MIRROR: "true"
       COMPOSE_PROFILES: self-hosted
     defaults:
       run:
@@ -276,7 +275,10 @@ jobs:
 
       - name: Build and start managed-compatible stack
         shell: bash
-        run: bash ./scripts/cloud/invoke-openjibo-self-hosted-stack.sh --run-migration
+        run: |
+          bash ./scripts/cloud/initialize-openjibo-compose-env.sh
+          docker compose build --build-arg USE_AZURE_APT_MIRROR=true api
+          bash ./scripts/cloud/invoke-openjibo-self-hosted-stack.sh --run-migration --skip-build
         env:
           OPENJIBO_POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
 

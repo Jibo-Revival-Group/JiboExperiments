@@ -92,7 +92,8 @@ jobs:
       fail-fast: false
       matrix:
         # Python 3.9 compatibility needs an image with published interpreter builds.
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        # The Intel macOS runner avoids the Arm runner queue while the tests still exercise Arm fixtures.
+        os: [ubuntu-24.04, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

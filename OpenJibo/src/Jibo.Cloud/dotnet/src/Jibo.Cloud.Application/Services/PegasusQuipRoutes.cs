@@ -3134,6 +3134,29 @@ public static class PegasusQuipRoutes
                 return (command, suffix.Contains(" tell", StringComparison.Ordinal));
         }
 
+        // Treat a clipped hot chocolate offer as an unfinished clause so the
+        // audio watchdog can wait for the rest of the word.
+        var chocolateStart = phrase.LastIndexOf(" hot ch", StringComparison.Ordinal);
+        if (chocolateStart < 0) return null;
+        var ending = phrase[(chocolateStart + 1)..];
+        const string hotChocolate = "hot chocolate";
+        if (ending != "hot cha" &&
+            (ending.Length >= hotChocolate.Length || !hotChocolate.StartsWith(ending, StringComparison.Ordinal)))
+            return null;
+
+        foreach (var joiner in new[] { " and then ", " and ", " then " })
+        {
+            var boundary = phrase.LastIndexOf(joiner, chocolateStart, StringComparison.Ordinal);
+            if (boundary < 0) continue;
+            var request = phrase[..boundary];
+            var offer = phrase[(boundary + joiner.Length)..(chocolateStart + 1)] + hotChocolate;
+            if (offer.StartsWith("do you would you ", StringComparison.Ordinal))
+                offer = offer["do you ".Length..];
+            if (!SpokenIntents[offer].Contains("robot_wants_hot_cocoa")) continue;
+            var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
+            if (command is not null && IsCompleteClause(command)) return (command, true);
+        }
+
         return null;
 
         bool IsCompleteClause(string clause) =>

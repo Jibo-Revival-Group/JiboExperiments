@@ -8759,6 +8759,14 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("tell me the weather today then tell me the weather tomorrow then tell me your cloud", true, false,
         false, null, "compound_request_incomplete", null,
         "tell me the weather today then tell me the weather tomorrow then tell me your cloud")]
+    [InlineData("do you want mac and cheese and would you like some hot cha", false, true, false,
+        "do you want mac and cheese and would you like some hot chocolate", "compound_pegasus_quips",
+        null, "do you want mac and cheese and would you like some hot chocolate")]
+    [InlineData("do you want some mac and cheese and then do you would you like some hot choc", false, true, false,
+        "do you want some mac and cheese and then do you would you like some hot chocolate", "compound_pegasus_quips",
+        null, "do you want some mac and cheese and then do you would you like some hot chocolate")]
+    [InlineData("do you want mac and cheese and would you like some hot cha", true, false, false,
+        null, "compound_request_incomplete", null, "do you want mac and cheese and would you like some hot cha")]
     [InlineData("what are your plans for nascar but", false, true, false,
         "what are your plans for nascar but tell me a riddle", "knowledge_search_not_found",
         null, "what are your plans for nascar but tell me a riddle")]

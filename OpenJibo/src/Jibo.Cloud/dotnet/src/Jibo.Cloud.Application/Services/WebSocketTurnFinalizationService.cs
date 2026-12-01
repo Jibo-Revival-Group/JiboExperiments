@@ -3481,9 +3481,12 @@ public sealed class WebSocketTurnFinalizationService(
             normalized = NormalizeUsableTranscript(commandTranscript);
 
         var unfinishedClause = PegasusQuipRoutes.FindUnfinishedClause(normalized, turn.RawTranscript ?? normalized);
-        if (turnState.DeferredPegasusClauseTranscript is null && turnAge < hardAge &&
+        // Once the next probe hears words beyond the joiner, keep the turn open for the rest of that clause.
+        if (unfinishedClause is { } clause && turnAge < hardAge &&
             !HasReceivedOggEndOfStream(turnState) && IsHotphraseOggProbeCandidate(turnState) &&
-            unfinishedClause is not null)
+            (turnState.DeferredPegasusClauseTranscript is not { } previous ||
+             clause.HasSecondCommandWords &&
+             PegasusQuipRoutes.FindUnfinishedClause(NormalizeLaunchCommand(previous), previous) == (clause.Request, false)))
         {
             reason = "pegasus_clause_incomplete";
             return true;
@@ -3566,14 +3569,14 @@ public sealed class WebSocketTurnFinalizationService(
                turnState.BufferedAudioBytes <= ReadProbedAudioBytes(turn, turnState)
             ? CloneTurnWithTranscript(turn, previous.Request)
             : turn;
+    }
 
-        static string NormalizeLaunchCommand(string text)
-        {
-            var normalized = NormalizeUsableTranscript(text);
-            return TranscriptTextNormalizer.ExtractWakePhraseCommand(normalized) is { Length: > 0 } command
-                ? NormalizeUsableTranscript(command)
-                : normalized;
-        }
+    private static string NormalizeLaunchCommand(string text)
+    {
+        var normalized = NormalizeUsableTranscript(text);
+        return TranscriptTextNormalizer.ExtractWakePhraseCommand(normalized) is { Length: > 0 } command
+            ? NormalizeUsableTranscript(command)
+            : normalized;
     }
 
     private static TurnContext CompleteIncompleteLaunchTranscriptIfClosing(

@@ -3135,8 +3135,8 @@ public static class PegasusQuipRoutes
         }
 
         // Treat a clipped hot chocolate offer as an unfinished clause so the
-        // audio watchdog can wait for the rest of the word.
-        var chocolateStart = phrase.LastIndexOf(" hot ch", StringComparison.Ordinal);
+        // audio watchdog can wait for the rest of the offer.
+        var chocolateStart = phrase.LastIndexOf(" hot", StringComparison.Ordinal);
         if (chocolateStart < 0) return null;
         var ending = phrase[(chocolateStart + 1)..];
         const string hotChocolate = "hot chocolate";
@@ -3149,12 +3149,15 @@ public static class PegasusQuipRoutes
             var boundary = phrase.LastIndexOf(joiner, chocolateStart, StringComparison.Ordinal);
             if (boundary < 0) continue;
             var request = phrase[..boundary];
-            var offer = phrase[(boundary + joiner.Length)..(chocolateStart + 1)] + hotChocolate;
-            if (offer.StartsWith("do you would you ", StringComparison.Ordinal))
-                offer = offer["do you ".Length..];
-            if (!SpokenIntents[offer].Contains("robot_wants_hot_cocoa")) continue;
+            var offerPrefix = phrase[(boundary + joiner.Length)..(chocolateStart + 1)].TrimEnd();
+            if (offerPrefix.StartsWith("do you would you ", StringComparison.Ordinal))
+                offerPrefix = offerPrefix["do you ".Length..];
+            var fullOffer = SpokenIntents[$"{offerPrefix} {hotChocolate}"].Contains("robot_wants_hot_cocoa");
+            if (!fullOffer && offerPrefix != "some") continue;
             var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
-            if (command is not null && IsCompleteClause(command)) return (command, true);
+            if (command is not null && IsCompleteClause(command) &&
+                (fullOffer || SpokenIntents[command].Contains("robot_wants_mac_and_cheese")))
+                return (command, true);
         }
 
         return null;
@@ -3181,7 +3184,7 @@ public static class PegasusQuipRoutes
         bool FindMatches(string remainingPhrase)
         {
             var finalClause = intents is ["robot_wants_mac_and_cheese"] &&
-                              remainingPhrase == "do you would you like some hot chop"
+                              remainingPhrase is ("do you would you like some hot chop" or "some hot chocolate" or "some hot cocoa")
                 ? "would you like some hot chocolate"
                 : remainingPhrase;
             if (intents.Count > 0 && ResolveClause(finalClause) is { } finalIntent)

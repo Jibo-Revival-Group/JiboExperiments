@@ -8767,6 +8767,12 @@ public sealed class JiboWebSocketServiceTests
         null, "do you want some mac and cheese and then do you would you like some hot chocolate")]
     [InlineData("do you want mac and cheese and would you like some hot cha", true, false, false,
         null, "compound_request_incomplete", null, "do you want mac and cheese and would you like some hot cha")]
+    [InlineData("would you like some mac and cheese and", false, true, false,
+        "would you like some mac and cheese and some hot", "compound_pegasus_quips",
+        "would you like some mac and cheese and some hot chocolate",
+        "would you like some mac and cheese and some hot chocolate", false, false)]
+    [InlineData("would you like some mac and cheese and some hot", true, false, false,
+        null, "compound_request_incomplete", null, "would you like some mac and cheese and some hot")]
     [InlineData("what are your plans for nascar but", false, true, false,
         "what are your plans for nascar but tell me a riddle", "knowledge_search_not_found",
         null, "what are your plans for nascar but tell me a riddle")]
@@ -8780,7 +8786,7 @@ public sealed class JiboWebSocketServiceTests
     public async Task BufferedHotphraseOggAudio_PegasusRequestDefersOnlyWhileMoreAudioMayHelp(
         string initialTranscript, bool endOfStream, bool shouldDefer, bool slowProbe, string? continuation,
         string expectedIntent, string? finalTranscript = null, string? expectedTranscript = null,
-        bool appendDuringFirstProbe = false)
+        bool appendDuringFirstProbe = false, bool appendDuringSecondProbe = true)
     {
         var stateStore = new InMemoryCloudStateStore();
         var blockingStt = slowProbe ? new BlockingBufferedAudioSttStrategy(initialTranscript) : null;
@@ -8808,7 +8814,7 @@ public sealed class JiboWebSocketServiceTests
         {
             queuedStt.BeforeTranscriptAsync = async probe =>
             {
-                if (probe == 1 ? appendDuringFirstProbe : finalTranscript is not null)
+                if (probe == 1 ? appendDuringFirstProbe : finalTranscript is not null && appendDuringSecondProbe)
                     Assert.Empty(await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x00))));
             };
         }
@@ -8871,7 +8877,9 @@ public sealed class JiboWebSocketServiceTests
                     if (session.TurnState.AutoFinalizeBlockedUntilUtc.HasValue)
                         session.TurnState.AutoFinalizeBlockedUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(-1);
                     session.TurnState.LastAutoFinalizeAttemptUtc = DateTimeOffset.UtcNow.AddMilliseconds(-350);
-                    replies = await service.HandleIdleAsync(session, envelope);
+                    replies = appendDuringSecondProbe
+                        ? await service.HandleIdleAsync(session, envelope)
+                        : await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x00)));
                 }
             }
             else

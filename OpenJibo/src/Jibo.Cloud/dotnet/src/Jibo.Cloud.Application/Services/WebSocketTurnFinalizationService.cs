@@ -3489,9 +3489,17 @@ public sealed class WebSocketTurnFinalizationService(
             return true;
         }
 
-        // A retry can also start before the final word arrives. Allow one more
-        // probe only if audio arrived during that retry.
         var bufferedAudioGrew = turnState.BufferedAudioBytes > ReadProbedAudioBytes(turn, turnState);
+        // Two complete clauses can be the prefix of a three-command turn. Retry
+        // only if the current probe missed audio that is already buffered.
+        if (bufferedAudioGrew && turnState.IncompletePegasusDeferralCount < 3 && turnAge < hardAge &&
+            IsHotphraseOggProbeCandidate(turnState) &&
+            PegasusQuipRoutes.FindCompoundRequest(normalized, turn.RawTranscript ?? normalized) is { Length: 2 })
+        {
+            reason = "pegasus_request_incomplete";
+            return true;
+        }
+
         if (turnState.IncompletePegasusDeferralCount < 2 && turnAge < hardAge &&
             IsHotphraseOggProbeCandidate(turnState) &&
             (bufferedAudioGrew ||

@@ -8712,6 +8712,14 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("are you stubborn and spell your name and tell me", false, true, false,
         "are you stubborn and spell your name and tell me a riddle", "compound_pegasus_quips",
         null, "are you stubborn and spell your name and tell me a riddle")]
+    [InlineData("tell me the weather today then tell me the weather tomorrow", false, true, false,
+        "tell me the weather today then tell me the weather tomorrow then tell me your cloud version", "compound_conversation",
+        null, "tell me the weather today then tell me the weather tomorrow then tell me your cloud version", true)]
+    [InlineData("tell me the weather today then tell me the weather tomorrow", false, false, false, null,
+        "compound_conversation", null, "tell me the weather today then tell me the weather tomorrow")]
+    [InlineData("tell me the weather today tell me the weather tomorrow then tell", false, true, false,
+        "tell me the weather today tell me the weather tomorrow then tell me your cloud version", "compound_conversation",
+        null, "tell me the weather today tell me the weather tomorrow then tell me your cloud version")]
     [InlineData("what are your plans for nascar but", false, true, false,
         "what are your plans for nascar but tell me a riddle", "knowledge_search_not_found",
         null, "what are your plans for nascar but tell me a riddle")]
@@ -8724,7 +8732,8 @@ public sealed class JiboWebSocketServiceTests
         "compound_request_incomplete", null, "what are your plans for nascar and tell me")]
     public async Task BufferedHotphraseOggAudio_PegasusRequestDefersOnlyWhileMoreAudioMayHelp(
         string initialTranscript, bool endOfStream, bool shouldDefer, bool slowProbe, string? continuation,
-        string expectedIntent, string? finalTranscript = null, string? expectedTranscript = null)
+        string expectedIntent, string? finalTranscript = null, string? expectedTranscript = null,
+        bool appendDuringFirstProbe = false)
     {
         var stateStore = new InMemoryCloudStateStore();
         var blockingStt = slowProbe ? new BlockingBufferedAudioSttStrategy(initialTranscript) : null;
@@ -8748,11 +8757,11 @@ public sealed class JiboWebSocketServiceTests
             Binary = binary
         };
 
-        if (finalTranscript is not null)
+        if (finalTranscript is not null || appendDuringFirstProbe)
         {
             queuedStt.BeforeTranscriptAsync = async probe =>
             {
-                if (probe > 1)
+                if (probe == 1 ? appendDuringFirstProbe : finalTranscript is not null)
                     Assert.Empty(await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x00))));
             };
         }

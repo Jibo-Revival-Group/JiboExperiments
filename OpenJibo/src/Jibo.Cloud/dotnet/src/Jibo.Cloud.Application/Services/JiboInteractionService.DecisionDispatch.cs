@@ -96,10 +96,12 @@ public sealed partial class JiboInteractionService
                 return compoundDecision;
 
             if ((command.EndsWith(" and tell me", StringComparison.Ordinal) ||
-                 command.EndsWith(" then tell me", StringComparison.Ordinal)) &&
+                 command.EndsWith(" then tell me", StringComparison.Ordinal) ||
+                 command.EndsWith(" and tell", StringComparison.Ordinal) ||
+                 command.EndsWith(" then tell", StringComparison.Ordinal)) &&
                 PegasusQuipRoutes.FindUnfinishedClause(command, sourceTranscript) is { HasSecondCommandWords: true })
                 return new JiboInteractionDecision("compound_request_incomplete",
-                    "I missed the end of that. Could you repeat both requests?");
+                    "I missed the end of that. Could you repeat your requests?");
         }
 
         var personalReportDecision = await PersonalReportOrchestrator.TryBuildDecisionAsync(

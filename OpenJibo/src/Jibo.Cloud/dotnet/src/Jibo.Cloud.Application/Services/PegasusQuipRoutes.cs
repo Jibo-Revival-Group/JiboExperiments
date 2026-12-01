@@ -2930,7 +2930,8 @@ public static class PegasusQuipRoutes
             "doesJiboHaveThing", "ThingYouWear", "ClothesWinterArms"),
         new("robot_wants_gloves_or_mittens", "RI_JBO_WantsClothesWinterArms",
             ["do you want gloves", "do you want to wear mittens", "would you like some mittens"],
-            "doesJiboWantThing", "ThingYouWear", "ClothesWinterArms", AlternateEntity: "Clothing"),
+            "doesJiboWantThing", "ThingYouWear", "ClothesWinterArms", PreserveAnimation: true,
+            AlternateEntity: "Clothing"),
         new("robot_wants_winter_clothes", "RI_JBO_WantsClothesWinterHeadBody",
             ["do you want a winter coat", "do you want a winter hat", "do you want to wear hats"],
             "doesJiboWantThing", "ThingYouWear", "ClothesWinterHeadBody", AlternateEntity: "Clothing"),
@@ -3121,14 +3122,15 @@ public static class PegasusQuipRoutes
 
         phrase = SkipLeadingDisfluencies(NormalizeSpokenPhrase(phrase), sourceTranscript);
         foreach (var suffix in new[] { " and then tell me", " and tell me", " but tell me", " then tell me",
-                     " or tell me", " and then", " and", " but", " then", " or" })
+                     " or tell me", " and then tell", " and tell", " then tell", " and then", " and", " but", " then", " or" })
         {
             if (!phrase.EndsWith(suffix, StringComparison.Ordinal)) continue;
 
             var request = phrase[..^suffix.Length];
             var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
             if (command is not null && IsCompleteClause(command))
-                return (command, suffix.EndsWith(" tell me", StringComparison.Ordinal));
+                return (command, suffix.EndsWith(" tell me", StringComparison.Ordinal) ||
+                                 suffix.EndsWith(" tell", StringComparison.Ordinal));
         }
 
         return null;
@@ -3166,7 +3168,12 @@ public static class PegasusQuipRoutes
                 var separatorLength = remaining.StartsWith("and then ", StringComparison.Ordinal) ? 9 :
                     remaining.StartsWith("and ", StringComparison.Ordinal) ? 4 :
                     remaining.StartsWith("then ", StringComparison.Ordinal) ? 5 : 0;
-                if (separatorLength == 0 || ResolveClause(remainingPhrase[..boundary]) is not { } intent)
+                // ASR can drop the joiner between the two explicitly dated forecasts.
+                var adjacentForecast = separatorLength == 0 &&
+                                       remaining.StartsWith("tell me the weather tomorrow", StringComparison.Ordinal) &&
+                                       remainingPhrase[..boundary] == "tell me the weather today";
+                if ((!adjacentForecast && separatorLength == 0) ||
+                    ResolveClause(remainingPhrase[..boundary]) is not { } intent)
                     continue;
 
                 intents.Add(intent);
@@ -3180,6 +3187,9 @@ public static class PegasusQuipRoutes
         static string? ResolveClause(string clause)
         {
             clause = TranscriptTextNormalizer.StripTrailingCourtesyWords(clause);
+            // A speaker can restart "do you" as "would you" within a clause.
+            if (clause.StartsWith("do you would you ", StringComparison.Ordinal))
+                clause = clause["do you ".Length..];
             var matches = SpokenIntents[clause];
             if (!matches.Any())
             {

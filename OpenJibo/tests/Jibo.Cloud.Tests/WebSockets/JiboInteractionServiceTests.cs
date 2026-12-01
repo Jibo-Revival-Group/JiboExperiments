@@ -3473,12 +3473,14 @@ public sealed class JiboInteractionServiceTests
         Assert.False(string.IsNullOrWhiteSpace(spoken.ReplyText));
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_CompoundFoodOffers_KeepsTheAndInsideMacAndCheese()
+    [Theory]
+    [InlineData("Do you want mac and cheese and would you like some hot chocolate?")]
+    [InlineData("Do you want mac and cheese and do you would you like some hot chocolate?")]
+    public async Task BuildDecisionAsync_CompoundFoodOffers_KeepsTheAndInsideMacAndCheese(string transcript)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "Do you want mac and cheese and would you like some hot chocolate?"
+            RawTranscript = transcript
         });
 
         Assert.Equal("compound_pegasus_quips", decision.IntentName);
@@ -3558,6 +3560,7 @@ public sealed class JiboInteractionServiceTests
         var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
         Assert.Contains(esml.Descendants("anim"), node =>
             ((string?)node.Attribute("filter"))?.Contains("christmas-tree", StringComparison.Ordinal) == true);
+        Assert.Contains(esml.Descendants("anim"), node => (string?)node.Attribute("filter") == "mittens, !hf");
     }
 
     [Fact]

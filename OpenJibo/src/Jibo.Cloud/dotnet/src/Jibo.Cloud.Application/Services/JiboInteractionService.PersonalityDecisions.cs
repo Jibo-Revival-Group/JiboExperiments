@@ -837,43 +837,52 @@ public sealed partial class JiboInteractionService
     }
 
     private async Task<JiboInteractionDecision?> TryBuildCompoundDecisionAsync(
-        TurnContext turn, JiboExperienceCatalog catalog, (string First, string Second) intents,
+        TurnContext turn, JiboExperienceCatalog catalog, string[] intents,
         DateTimeOffset? referenceLocalTime, CancellationToken cancellationToken)
     {
-        if (intents.First == intents.Second && intents.First is "time" or "weather") return null;
-
-        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
-        if (await SelectAsync(intents.First) is not { } first || await SelectAsync(intents.Second) is not { } second)
+        if (intents.Where(intent => intent is "weather" or "weather_tomorrow" or "time")
+            .GroupBy(intent => intent).Any(group => group.Count() > 1))
             return null;
 
-        // Give a non-blocking animation more time on screen before the next reply starts.
-        var firstPlayback = new XElement("speak", PlaybackNodes(first));
-        var pause = firstPlayback.Descendants("anim").Any() ? "1.35" : "0.45";
-        firstPlayback.Add(new XElement("break", new XAttribute("size", pause)));
-        var secondPlayback = new XElement("speak", PlaybackNodes(second));
-        var isQuipPair = PegasusQuipRoutes.GetMimId(intents.First) is not null &&
-                         PegasusQuipRoutes.GetMimId(intents.Second) is not null;
-        var weather = first.WeatherPayload ?? second.WeatherPayload;
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
+        var segments = new List<(string Text, XElement Playback, IDictionary<string, object?>? Weather)>(intents.Length);
+        for (var index = 0; index < intents.Length; index++)
+        {
+            if (await SelectAsync(intents[index]) is not { } selection) return null;
+            var playback = new XElement("speak", PlaybackNodes(selection));
+            if (index < intents.Length - 1)
+            {
+                // Leave more time for a non-blocking animation between replies.
+                var pause = playback.Descendants("anim").Any() ? "1.35" : "0.45";
+                playback.Add(new XElement("break", new XAttribute("size", pause)));
+            }
+
+            segments.Add((selection.ReplyText, playback, selection.WeatherPayload));
+        }
+
+        var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null);
         var payload = new Dictionary<string, object?>
         {
-            ["esml"] = new XElement("speak", firstPlayback.Nodes(), secondPlayback.Nodes())
+            ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
                 .ToString(SaveOptions.DisableFormatting),
-            ["mim_id"] = isQuipPair ? "runtime-compound-quip" : "runtime-compound-conversation",
-            ["component_intents"] = new[] { intents.First, intents.Second }
+            ["mim_id"] = onlyQuips ? "runtime-compound-quip" : "runtime-compound-conversation",
+            ["component_intents"] = intents
         };
-        if (weather is not null && weather.TryGetValue("weather_view_enabled", out var enabled) && enabled is true)
+        if (segments.Any(segment =>
+                segment.Weather?.TryGetValue("weather_view_enabled", out var enabled) == true && enabled is true))
         {
-            payload["compound_weather"] = weather;
-            payload["compound_sections"] = new[]
+            payload["compound_sections"] = segments.Select((segment, index) => new Dictionary<string, object?>
             {
-                Section(intents.First, first.ReplyText, firstPlayback),
-                Section(intents.Second, second.ReplyText, secondPlayback)
-            };
+                ["kind"] = intents[index],
+                ["text"] = segment.Text,
+                ["esml"] = segment.Playback.ToString(SaveOptions.DisableFormatting),
+                ["weather_payload"] = segment.Weather
+            }).ToArray();
         }
 
         return new JiboInteractionDecision(
-            isQuipPair ? "compound_pegasus_quips" : "compound_conversation",
-            string.Join(' ', new[] { first.ReplyText, second.ReplyText }.Where(text => !string.IsNullOrWhiteSpace(text))),
+            onlyQuips ? "compound_pegasus_quips" : "compound_conversation",
+            string.Join(' ', segments.Select(segment => segment.Text).Where(text => !string.IsNullOrWhiteSpace(text))),
             "chitchat-skill",
             payload,
             ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
@@ -887,10 +896,22 @@ public sealed partial class JiboInteractionService
                 return (text, $"<speak><anim name='Emoji_Clock' nonBlocking='true'/>{EscapeForEsml(text)}</speak>", null);
             }
 
-            if (intent == "weather")
+            if (intent is "date" or "day")
             {
-                // Use the current day specified by the matched clause ahead of whole-turn NLU date entities.
-                var weather = await BuildWeatherReportDecisionAsync(turn, "how is the weather today", cancellationToken);
+                if (referenceLocalTime is not { } localTime)
+                    return ("I couldn't get the local date.", null, null);
+                var format = intent == "date" ? "MMMM d, yyyy" : "dddd";
+                return ($"Today is {localTime.ToString(format, CultureInfo.InvariantCulture)}.", null, null);
+            }
+
+            if (intent == "joke") return (BuildJokeDecision(catalog).ReplyText, null, null);
+            if (intent == "cloud_version") return (BuildCloudVersionDecision().ReplyText, null, null);
+
+            if (intent is "weather" or "weather_tomorrow")
+            {
+                // Use the date from this clause ahead of whole-turn NLU entities.
+                var query = intent == "weather_tomorrow" ? "how is the weather tomorrow" : "how is the weather today";
+                var weather = await BuildWeatherReportDecisionAsync(turn, query, cancellationToken);
                 var esml = weather.SkillPayload?.TryGetValue("esml", out var value) == true ? value as string : null;
                 return (weather.ReplyText, esml, weather.SkillPayload);
             }
@@ -907,13 +928,6 @@ public sealed partial class JiboInteractionService
         static IEnumerable<XNode> PlaybackNodes(
             (string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload) selection) =>
             selection.Esml is { } esml ? XElement.Parse(esml).Nodes() : [new XText(selection.ReplyText)];
-
-        static Dictionary<string, object?> Section(string intent, string text, XElement playback) => new()
-        {
-            ["kind"] = intent,
-            ["text"] = text,
-            ["esml"] = playback.ToString(SaveOptions.DisableFormatting)
-        };
     }
 
     private JiboInteractionDecision BuildPerformanceDecision(

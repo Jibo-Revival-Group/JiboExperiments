@@ -1049,17 +1049,13 @@ public sealed class ResponsePlanToSocketMessagesMapper
                                skillPayload.TryGetValue("compound_sections", out var compoundSectionsRaw)
             ? ReadPayloadObjectArray(compoundSectionsRaw!)
             : [];
-        var compoundWeatherView = compoundSections.Length == 2 &&
-                                  skillPayload!.TryGetValue("compound_weather", out var compoundWeather)
-            ? BuildWeatherHiLoView(ConvertObjectToDictionary(compoundWeather))
-            : null;
         var usePersonalReportSequence = isPersonalReport && personalReportSections.Length > 1;
         var useNewsSequence = isNewsSkill && newsSections.Length > 1;
 
-        if (compoundWeatherView is not null)
+        if (compoundSections.Length is 2 or 3)
         {
             useSequence = true;
-            jcpConfig["children"] = BuildReportSequenceChildren(compoundSections, compoundWeatherView,
+            jcpConfig["children"] = BuildReportSequenceChildren(compoundSections, null,
                 "cloudy", promptSubCategory, mimId, mimType, "Compound");
         }
         else if (weatherHiLoView is not null)
@@ -1522,10 +1518,12 @@ public sealed class ResponsePlanToSocketMessagesMapper
             var section = sections[index];
             var kind = ReadPayloadString(section, "kind") ?? $"section{index + 1}";
             var text = ReadPayloadString(section, "text");
-            if (string.IsNullOrWhiteSpace(text)) continue;
+            var suppliedEsml = ReadPayloadString(section, "esml");
+            if (string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(suppliedEsml)) continue;
 
             var isWeatherSection = string.Equals(kind, "kickoff_weather", StringComparison.OrdinalIgnoreCase) ||
-                                   string.Equals(kind, "weather", StringComparison.OrdinalIgnoreCase);
+                                   string.Equals(kind, "weather", StringComparison.OrdinalIgnoreCase) ||
+                                   string.Equals(kind, "weather_tomorrow", StringComparison.OrdinalIgnoreCase);
             var animCat = ReadPayloadString(section, "anim_cat");
             var animMeta = ReadPayloadString(section, "anim_meta");
             if (isWeatherSection && string.IsNullOrWhiteSpace(animCat))
@@ -1542,10 +1540,10 @@ public sealed class ResponsePlanToSocketMessagesMapper
                             string.Equals(animCat, "commute", StringComparison.OrdinalIgnoreCase)
                 ? "0.75"
                 : "0.35";
-            var esml = ReadPayloadString(section, "esml") ??
+            var esml = suppliedEsml ??
                 (!string.IsNullOrWhiteSpace(animCat) && !string.IsNullOrWhiteSpace(animMeta)
-                ? $"<speak><anim cat='{EscapeXml(animCat)}' meta='{EscapeXml(animMeta)}' nonBlocking='true' /><break size='{animBreak}'/><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXml(text)}</es></speak>"
-                : $"<speak><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXml(text)}</es></speak>");
+                ? $"<speak><anim cat='{EscapeXml(animCat)}' meta='{EscapeXml(animMeta)}' nonBlocking='true' /><break size='{animBreak}'/><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXml(text ?? string.Empty)}</es></speak>"
+                : $"<speak><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXml(text ?? string.Empty)}</es></speak>");
 
             var config = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
             {
@@ -1570,8 +1568,14 @@ public sealed class ResponsePlanToSocketMessagesMapper
                                     isNewsSection ||
                                     TryReadPayloadInt(section, "hold_timeout") is > 0;
 
-            if (isWeatherSection && weatherHiLoView is not null)
-                AttachPausedGuiView(config, "weatherHiLo", weatherHiLoView);
+            if (isWeatherSection)
+            {
+                var view = section.TryGetValue("weather_payload", out var sectionWeather)
+                    ? BuildWeatherHiLoView(ConvertObjectToDictionary(sectionWeather),
+                        kind == "weather_tomorrow" ? "weatherTempViewTomorrow" : "weatherTempView")
+                    : weatherHiLoView;
+                if (view is not null) AttachPausedGuiView(config, "weatherHiLo", view);
+            }
 
             if (shouldHoldSection)
             {
@@ -1835,7 +1839,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
         return dictionary;
     }
 
-    private static object? BuildWeatherHiLoView(IDictionary<string, object?>? payload)
+    private static object? BuildWeatherHiLoView(IDictionary<string, object?>? payload, string viewId = "weatherTempView")
     {
         if (!TryReadPayloadBool(payload, "weather_view_enabled")) return null;
 
@@ -1862,7 +1866,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
             ["viewConfig"] = new
             {
                 type = "View",
-                id = "weatherTempView",
+                id = viewId,
                 category = "gui"
             },
             ["open"] = new

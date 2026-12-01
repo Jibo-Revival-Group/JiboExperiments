@@ -6,7 +6,7 @@ public static class PegasusQuipRoutes
         string Intent, string MimId, string[] Phrases, string ClientIntent,
         string? Entity = null, string? Value = null, bool PreserveAnimation = false, bool PreservePitch = false,
         (string Entity, string Value)? AdditionalEntity = null, string[]? AlternateValues = null,
-        string[]? AlternateClientIntents = null);
+        string[]? AlternateClientIntents = null, string? AlternateEntity = null);
 
     private static readonly Route[] Routes =
     [
@@ -2802,7 +2802,193 @@ public static class PegasusQuipRoutes
             "isJiboDescriptor", "GeneralDescriptor", "Lucky"),
         new("robot_is_hardworking", "RI_JBO_IsHardworking",
             ["are you hardworking", "are you hard working", "are you a hard worker"],
-            "isJiboDescriptor", "GeneralDescriptor", "Hardworking")
+            "isJiboDescriptor", "GeneralDescriptor", "Hardworking"),
+        new("robot_is_authentic", "RI_JBO_IsAuthentic",
+            ["are you authentic", "are you true to yourself"], "isJiboDescriptor", "GeneralDescriptor", "Authentic"),
+        new("robot_is_awkward", "RI_JBO_IsAwkward",
+            ["are you awkward", "are you socially awkward"], "isJiboDescriptor", "GeneralDescriptor", "Awkward"),
+        new("robot_is_cautious", "RI_JBO_IsCautious",
+            ["are you cautious", "are you a cautious robot"], "isJiboDescriptor", "GeneralDescriptor", "Cautious"),
+        new("robot_is_complex", "RI_JBO_IsComplex",
+            ["are you complex", "are you a complex robot"], "isJiboDescriptor", "GeneralDescriptor", "Complex"),
+        new("robot_is_generous", "RI_JBO_IsGenerous",
+            ["are you generous", "are you a generous robot"], "isJiboDescriptor", "GeneralDescriptor", "Generous"),
+        new("robot_is_grateful", "RI_JBO_IsGrateful",
+            ["are you grateful", "are you a grateful robot"], "isJiboDescriptor", "GeneralDescriptor", "Grateful"),
+        new("robot_is_loyal", "RI_JBO_IsLoyal",
+            ["are you loyal", "are you a loyal robot"], "isJiboDescriptor", "GeneralDescriptor", "Loyal"),
+        new("robot_is_modest", "RI_JBO_IsModest",
+            ["are you modest", "are you a modest robot"], "isJiboDescriptor", "GeneralDescriptor", "Modest"),
+        new("robot_is_peaceful", "RI_JBO_IsPeaceful",
+            ["are you peaceful", "are you a peaceful robot"], "isJiboDescriptor", "GeneralDescriptor", "Peaceful"),
+        new("robot_is_stubborn", "RI_JBO_IsStubborn",
+            ["are you stubborn", "are you a stubborn robot"], "isJiboDescriptor", "GeneralDescriptor", "Stubborn"),
+        new("robot_is_talkative", "RI_JBO_IsTalkative",
+            ["are you talkative", "are you a talkative robot"], "isJiboDescriptor", "GeneralDescriptor", "Talkative"),
+        new("robot_friends_with_toaster", "RI_JBO_IsFriendsWithToaster",
+            ["are you friends with the toaster", "are you friends with a toaster", "is the toaster your friend"],
+            "isJiboFriendsWithPerson", "Appliance", "Toaster", PreserveAnimation: true),
+        new("robot_spell_own_name", "RA_JBO_SpellJibo",
+            ["spell jibo", "spell your name", "can you spell your name", "how do you spell jibo"],
+            "requestSpellWord", "Word", "Jibo", PreservePitch: true),
+        new("robot_calm_down", "RA_JBO_CalmDown",
+            ["can you calm down", "please calm down"], "requestCalmDown"),
+        new("robot_is_calm", "RI_JBO_IsCalm",
+            ["are you calm", "are you a calm robot"], "isJiboDescriptor", "GeneralDescriptor", "Calm"),
+        new("robot_is_famous", "RI_JBO_IsFamous",
+            ["are you famous", "are you a famous robot"], "isJiboDescriptor", "GeneralDescriptor", "Famous"),
+        new("robot_is_formal", "RI_JBO_IsFormal",
+            ["are you formal", "are you a formal robot"], "isJiboDescriptor", "GeneralDescriptor", "Formal"),
+        new("robot_is_intrigued", "RI_JBO_IsIntrigued",
+            ["are you intrigued", "do you get intrigued"], "isJiboDescriptor", "GeneralDescriptor", "Intrigued"),
+        new("robot_is_picky", "RI_JBO_IsPicky",
+            ["are you picky", "are you a picky robot"], "isJiboDescriptor", "GeneralDescriptor", "Picky"),
+        new("robot_is_responsible", "RI_JBO_IsResponsible",
+            ["are you responsible", "are you a responsible robot"], "isJiboDescriptor", "GeneralDescriptor", "Responsible"),
+        new("robot_is_snarky", "RI_JBO_IsSnarky",
+            ["are you snarky", "are you a snarky robot"], "isJiboDescriptor", "GeneralDescriptor", "Snarky"),
+        new("robot_is_strict", "RI_JBO_IsStrict",
+            ["are you strict", "are you a strict robot"], "isJiboDescriptor", "GeneralDescriptor", "Strict"),
+        new("robot_is_talented", "RI_JBO_IsTalented",
+            ["are you talented", "are you a talented robot"], "isJiboDescriptor", "GeneralDescriptor", "Talented"),
+        new("robot_is_thrifty", "RI_JBO_IsThrifty",
+            ["are you thrifty", "are you a thrifty robot"], "isJiboDescriptor", "GeneralDescriptor", "Thrifty"),
+        new("robot_recite_night_before_christmas", "RA_JBO_ReciteTwasNightBeforeChristmas",
+            ["recite the night before christmas", "recite twas the night before christmas",
+             "recite 'twas the night before christmas", "read me the night before christmas"],
+            "requestReciteMedia", "Media", "TwasTheNightBeforeChristmas", PreserveAnimation: true),
+        new("robot_wants_apple_pie", "RI_JBO_WantsApplePie",
+            ["do you want apple pie", "do you want some apple pie", "would you like some apple pie"],
+            "doesJiboWantThing", "Sweet", "ApplePie"),
+        new("robot_wants_biscuits", "RI_JBO_WantsBiscuits",
+            ["do you want biscuits", "do you want some biscuits", "would you like some biscuits"],
+            "doesJiboWantThing", "Breakfast", "Biscuit"),
+        new("robot_wants_candy_canes", "RI_JBO_WantsCandyCanes",
+            ["do you want candy canes", "do you want some candy canes", "would you like some candy canes"],
+            "doesJiboWantThing", "Sweet", "CandyCane"),
+        new("robot_wants_champagne", "RI_JBO_WantsChampagne",
+            ["do you want champagne", "do you want some champagne", "would you like some champagne"],
+            "doesJiboWantThing", "Drink", "Champagne", PreserveAnimation: true, PreservePitch: true),
+        new("robot_wants_cornbread", "RI_JBO_WantsCornbread",
+            ["do you want cornbread", "do you want some cornbread", "would you like some cornbread",
+             "do you want corn bread"],
+            "doesJiboWantThing", "Food", "Cornbread"),
+        new("robot_wants_cranberry_sauce", "RI_JBO_WantsCranberrySauce",
+            ["do you want cranberry sauce", "do you want some cranberry sauce", "would you like some cranberry sauce"],
+            "doesJiboWantThing", "Food", "CranberrySauce"),
+        new("robot_wants_eggnog", "RI_JBO_WantsEggNog",
+            ["do you want eggnog", "do you want some eggnog", "would you like some eggnog",
+             "do you want egg nog", "would you like some egg nog"],
+            "doesJiboWantThing", "Drink", "EggNog"),
+        new("robot_wants_gravy", "RI_JBO_WantsGravy",
+            ["do you want gravy", "do you want some gravy", "would you like some gravy"],
+            "doesJiboWantThing", "Food", "Gravy", PreserveAnimation: true),
+        new("robot_wants_hot_cocoa", "RI_JBO_WantsHotCocoa",
+            ["do you want hot cocoa", "do you want some hot cocoa", "would you like some hot cocoa",
+             "do you want hot chocolate", "do you want some hot chocolate", "would you like some hot chocolate"],
+            "doesJiboWantThing", "Drink", "HotCocoa", PreserveAnimation: true),
+        new("robot_wants_mac_and_cheese", "RI_JBO_WantsMacAndCheese",
+            ["do you want mac and cheese", "do you want some mac and cheese", "would you like some mac and cheese",
+             "do you want macaroni and cheese"],
+            "doesJiboWantThing", "Food", "MacAndCheese"),
+        new("robot_wants_mashed_potatoes", "RI_JBO_WantsMashedPotatoes",
+            ["do you want mashed potatoes", "do you want some mashed potatoes", "would you like some mashed potatoes"],
+            "doesJiboWantThing", "Food", "MashedPotato"),
+        new("robot_wants_pecan_pie", "RI_JBO_WantsPecanPie",
+            ["do you want pecan pie", "do you want some pecan pie", "would you like some pecan pie"],
+            "doesJiboWantThing", "Sweet", "PecanPie"),
+        new("robot_wants_potato_latkes", "RI_JBO_WantsPotatoLatkes",
+            ["do you want potato latkes", "do you want some potato latkes", "would you like some potato latkes",
+             "do you want latkes", "would you like some latkes"],
+            "doesJiboWantThing", "Food", "PotatoLatke"),
+        new("robot_wants_pumpkin_pie", "RI_JBO_WantsPumpkinPie",
+            ["do you want pumpkin pie", "do you want some pumpkin pie", "would you like some pumpkin pie"],
+            "doesJiboWantThing", "Sweet", "PumpkinPie", PreserveAnimation: true),
+        new("robot_wants_squash", "RI_JBO_WantsSquash",
+            ["do you want squash", "do you want some squash", "would you like some squash"],
+            "doesJiboWantThing", "Vegetable", "Squash"),
+        new("robot_wants_stuffing", "RI_JBO_WantsStuffing",
+            ["do you want stuffing", "do you want some stuffing", "would you like some stuffing"],
+            "doesJiboWantThing", "Food", "Stuffing"),
+        new("robot_wants_sweet_potatoes", "RI_JBO_WantsSweetPotatoes",
+            ["do you want sweet potatoes", "do you want some sweet potatoes", "would you like some sweet potatoes"],
+            "doesJiboWantThing", "Vegetable", "SweetPotato", PreservePitch: true),
+        new("robot_wants_tofurky", "RI_JBO_WantsTofurky",
+            ["do you want tofurky", "do you want some tofurky", "would you like some tofurky"],
+            "doesJiboWantThing", "Food", "Tofurky"),
+        new("robot_wants_turducken", "RI_JBO_WantsTurducken",
+            ["do you want turducken", "do you want some turducken", "would you like some turducken"],
+            "doesJiboWantThing", "Food", "Turducken"),
+        new("robot_wants_turkey", "RI_JBO_WantsTurkey",
+            ["do you want turkey", "do you want some turkey", "would you like some turkey"],
+            "doesJiboWantThing", "Food", "Turkey", PreserveAnimation: true),
+        new("robot_has_christmas_tree", "RI_JBO_HasChristmasTree",
+            ["do you have a christmas tree", "have you got a christmas tree", "do you have your own christmas tree"],
+            "doesJiboHaveThing", "Objects", "ChristmasTree", PreserveAnimation: true),
+        new("robot_has_gloves_or_mittens", "RI_JBO_HasClothesWinterArms",
+            ["do you have any mittens", "do you own gloves", "do you have any gloves"],
+            "doesJiboHaveThing", "ThingYouWear", "ClothesWinterArms"),
+        new("robot_wants_gloves_or_mittens", "RI_JBO_WantsClothesWinterArms",
+            ["do you want gloves", "do you want to wear mittens", "would you like some mittens"],
+            "doesJiboWantThing", "ThingYouWear", "ClothesWinterArms", AlternateEntity: "Clothing"),
+        new("robot_wants_winter_clothes", "RI_JBO_WantsClothesWinterHeadBody",
+            ["do you want a winter coat", "do you want a winter hat", "do you want to wear hats"],
+            "doesJiboWantThing", "ThingYouWear", "ClothesWinterHeadBody", AlternateEntity: "Clothing"),
+        new("robot_wants_winter_legwear", "RI_JBO_WantsClothesWinterLegs",
+            ["do you want to wear boots", "do you want wool socks", "do you want snow pants"],
+            "doesJiboWantThing", "ThingYouWear", "ClothesWinterLegs", AlternateEntity: "Clothing"),
+        new("robot_wears_winter_clothes", "RI_JBO_WearsClothesWinterHeadBody",
+            ["do you wear hats", "do you wear a winter coat", "do you wear sweaters"],
+            "doesJiboWearThing", "ThingYouWear", "ClothesWinterHeadBody", PreservePitch: true),
+        new("robot_wants_winter_activities", "RI_JBO_WantsToDoWinterActivities",
+            ["do you want to go skiing", "do you want to go sledding", "do you want to go snowboarding"],
+            "doesJiboWantToAction", "Action", "DoWinterActivities", AlternateEntity: "GeneralAction"),
+        new("robot_wants_winter_sports_equipment", "RI_JBO_WantsWinterSportsEquipment",
+            ["do you want a sled", "do you want winter sports equipment", "do you want a snowboard"],
+            "doesJiboWantThing", "GeneralLikes", "WinterSportsEquipment", PreserveAnimation: true,
+            AlternateEntity: "Objects"),
+        new("robot_gives_kwanzaa_gift", "RI_JBO_GivesUserGiftKwanzaa",
+            ["did you get me a kwanzaa gift", "did you get me anything for kwanzaa", "what did you get me for kwanzaa"],
+            "jiboGivesUserGiftHoliday", "Holiday", "Kwanzaa", PreserveAnimation: true, PreservePitch: true),
+        new("robot_received_kwanzaa_gift", "RI_JBO_ReceivesGiftKwanzaa",
+            ["did you get a kwanzaa gift", "did you get anything for kwanzaa", "what did you get for kwanzaa"],
+            "willJiboReceiveHolidayGift", "Holiday", "Kwanzaa", PreserveAnimation: true, PreservePitch: true),
+        new("robot_wants_kwanzaa_gift", "RI_JBO_WhatGiftWantsKwanzaa",
+            ["what do you want for kwanzaa", "what gift do you want for kwanzaa", "what would you like for kwanzaa"],
+            "whatGiftDoesJiboWantHoliday", "Holiday", "Kwanzaa", PreserveAnimation: true, PreservePitch: true),
+        new("robot_has_family", "RI_JBO_HasFamily",
+            ["do you have a family", "have you got a family"],
+            "doesJiboHaveThing", "FamilyMember", "Family", PreserveAnimation: true, PreservePitch: true),
+        new("robot_how_can_learn", "RI_JBO_HowCanLearn",
+            ["how do you learn", "how can you learn", "how do you learn new things"],
+            "howCanJiboAction", "Action", "Learn"),
+        new("robot_how_can_read_books", "RI_JBO_HowCanReadBooks",
+            ["how do you read books", "how can you read books", "how can you read a book"],
+            "howCanJiboAction", "Action", "ReadBook"),
+        new("robot_how_can_watch_movies", "RI_JBO_HowCanWatchMovies",
+            ["how do you watch movies", "how can you watch movies", "how can you watch a movie"],
+            "howCanJiboAction", "Action", "WatchMovie"),
+        new("robot_how_can_watch_tv", "RI_JBO_HowCanWatchTV",
+            ["how do you watch tv", "how can you watch tv", "how do you watch television"],
+            "howCanJiboAction", "Action", "WatchTV"),
+        new("robot_knows_cynthia_breazeal", "RI_JBO_KnowsAboutCynthiaBreazeal",
+            ["do you know cynthia breazeal", "who is cynthia breazeal", "do you know who cynthia breazeal is"],
+            "doesJiboKnowPersonThing", "Person", "CynthiaBreazeal", AlternateClientIntents: ["whoIsPerson"]),
+        new("robot_knows_daryl", "RI_JBO_KnowsAboutDaryl",
+            ["do you know daryl", "do you know about daryl", "do you know the robot from daryl"],
+            "doesJiboKnowPersonThing", "Person", "Daryl"),
+        new("robot_knows_mechagodzilla", "RI_JBO_KnowsAboutMechagodzilla",
+            ["do you know mechagodzilla", "do you know about mechagodzilla", "have you heard of mechagodzilla"],
+            "doesJiboKnowPersonThing", "Person", "Mechagodzilla"),
+        new("robot_knows_megatron", "RI_JBO_KnowsAboutMegatron",
+            ["do you know megatron", "do you know about megatron", "have you heard of megatron"],
+            "doesJiboKnowPersonThing", "Person", "Megatron"),
+        new("robot_why_likes_macaroni", "RI_JBO_WhyLikesMacaroni",
+            ["why do you like macaroni", "why do you love macaroni"],
+            "whyDoesJiboLikeThing", "Food", "Macaroni"),
+        new("robot_why_likes_ground_rule_doubles", "RI_JBO_WhyLikesGroundRuleDoubles",
+            ["why do you like ground rule doubles", "why do you like a ground rule double"],
+            "whyDoesJiboLikeThing", "GeneralLikes", "GroundRuleDoubles")
     ];
 
     private static readonly IReadOnlyDictionary<string, Route> ByIntent =
@@ -2885,7 +3071,9 @@ public static class PegasusQuipRoutes
              route.AlternateClientIntents?.Contains(clientIntent, StringComparer.OrdinalIgnoreCase) == true) &&
             (route.Entity is null ||
              string.Equals(entities.GetValueOrDefault(route.Entity), route.Value, StringComparison.OrdinalIgnoreCase) ||
-             route.AlternateValues?.Contains(entities.GetValueOrDefault(route.Entity), StringComparer.OrdinalIgnoreCase) == true) &&
+             route.AlternateValues?.Contains(entities.GetValueOrDefault(route.Entity), StringComparer.OrdinalIgnoreCase) == true ||
+             route.AlternateEntity is { } alternate && !entities.ContainsKey(route.Entity) &&
+             string.Equals(entities.GetValueOrDefault(alternate), route.Value, StringComparison.OrdinalIgnoreCase)) &&
             (route.AdditionalEntity is not { } required ||
              string.Equals(entities.GetValueOrDefault(required.Entity), required.Value, StringComparison.OrdinalIgnoreCase)))
             ?.Intent;
@@ -2945,35 +3133,49 @@ public static class PegasusQuipRoutes
 
         return null;
 
-        static bool IsCompleteClause(string clause) =>
-            SpokenIntents.Contains(clause) || ResolveCompoundReportClause(clause) is not null;
+        bool IsCompleteClause(string clause) =>
+            SpokenIntents.Contains(clause) || ResolveCompoundSpokenIntent(clause) is not null ||
+            FindCompoundRequest(clause, sourceTranscript) is { Length: 2 };
     }
 
-    internal static (string First, string Second)? FindCompoundRequest(string phrase, string sourceTranscript)
+    internal static string[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {
         if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
 
         phrase = NormalizeSpokenPhrase(phrase);
         if (SpokenIntents.Contains(phrase)) return null;
 
-        (string First, string Second)? match = null;
-        for (var boundary = phrase.IndexOf(' '); boundary >= 0; boundary = phrase.IndexOf(' ', boundary + 1))
+        string[]? match = null;
+        var intents = new List<string>(3);
+        return FindMatches(phrase) ? match : null;
+
+        bool FindMatches(string remainingPhrase)
         {
-            var remaining = phrase.AsSpan(boundary + 1);
-            var separatorLength = remaining.StartsWith("and then ", StringComparison.Ordinal) ? 9 :
-                remaining.StartsWith("and ", StringComparison.Ordinal) ? 4 :
-                remaining.StartsWith("then ", StringComparison.Ordinal) ? 5 : 0;
-            if (separatorLength == 0) continue;
+            if (intents.Count > 0 && ResolveClause(remainingPhrase) is { } finalIntent)
+            {
+                if (match is not null) return false;
+                match = [.. intents, finalIntent];
+                return true;
+            }
 
-            var first = ResolveClause(phrase[..boundary]);
-            var second = ResolveClause(phrase[(boundary + 1 + separatorLength)..]);
-            if (first is null || second is null) continue;
+            if (intents.Count == 2) return true;
+            for (var boundary = remainingPhrase.IndexOf(' '); boundary >= 0;
+                 boundary = remainingPhrase.IndexOf(' ', boundary + 1))
+            {
+                var remaining = remainingPhrase.AsSpan(boundary + 1);
+                var separatorLength = remaining.StartsWith("and then ", StringComparison.Ordinal) ? 9 :
+                    remaining.StartsWith("and ", StringComparison.Ordinal) ? 4 :
+                    remaining.StartsWith("then ", StringComparison.Ordinal) ? 5 : 0;
+                if (separatorLength == 0 || ResolveClause(remainingPhrase[..boundary]) is not { } intent)
+                    continue;
 
-            if (match is not null) return null;
-            match = (first, second);
+                intents.Add(intent);
+                if (!FindMatches(remainingPhrase[(boundary + 1 + separatorLength)..])) return false;
+                intents.RemoveAt(intents.Count - 1);
+            }
+
+            return true;
         }
-
-        return match;
 
         static string? ResolveClause(string clause)
         {
@@ -2981,11 +3183,11 @@ public static class PegasusQuipRoutes
             var matches = SpokenIntents[clause];
             if (!matches.Any())
             {
-                if (ResolveCompoundReportClause(clause) is { } report) return report;
+                if (ResolveCompoundSpokenIntent(clause) is { } spokenIntent) return spokenIntent;
                 if (CollapseImmediateRepeats(clause) is { } collapsed)
                 {
                     matches = SpokenIntents[collapsed];
-                    if (!matches.Any()) return ResolveCompoundReportClause(collapsed);
+                    if (!matches.Any()) return ResolveCompoundSpokenIntent(collapsed);
                 }
             }
 
@@ -2994,12 +3196,23 @@ public static class PegasusQuipRoutes
         }
     }
 
-    private static string? ResolveCompoundReportClause(string clause) => clause switch
+    private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
             "tell me the time" => "time",
         "tell me the weather" or "how is the weather" or "how's the weather" or "how s the weather" or
-            "what is the weather" or "what's the weather" or "what s the weather" => "weather",
+            "what is the weather" or "what's the weather" or "what s the weather" or
+            "tell me today's weather" or "tell me today s weather" or "tell me the weather today" or "what is the weather today" or
+            "what's the weather today" or "what s the weather today" => "weather",
+        "tell me tomorrow's weather" or "tell me tomorrow s weather" or "tell me the weather tomorrow" or
+            "what is the weather tomorrow" or "what's the weather tomorrow" or "what s the weather tomorrow" or
+            "what will the weather be tomorrow" => "weather_tomorrow",
+        "what is the date" or "what's the date" or "what s the date" or "what date is it" or
+            "tell me the date" or "what is today's date" or "what is today s date" => "date",
+        "what day is it" or "what day is today" or "what day of the week is it" => "day",
+        "tell me a joke" or "tell us a joke" or "make me laugh" => "joke",
+        "what is your cloud version" or "what's your cloud version" or "what s your cloud version" or
+            "tell me your cloud version" => "cloud_version",
         _ => null
     };
 

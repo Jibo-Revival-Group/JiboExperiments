@@ -1262,10 +1262,10 @@ public sealed partial class JiboInteractionService
             "what's my name",
             "who am i",
             "do you remember my name",
-            "do you know me",
             "do you remember me",
             "who is this",
-            "can you recognize me");
+            "can you recognize me") ||
+            Regex.IsMatch(loweredTranscript, @"\bdo you know me\b", RegexOptions.CultureInvariant);
     }
 
     private static bool IsVerifyMeRequest(string loweredTranscript)

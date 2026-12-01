@@ -6473,10 +6473,12 @@ public sealed class JiboWebSocketServiceTests
     }
 
     [Theory]
-    [InlineData("what time is it and tell me the weather", 0, 1)]
-    [InlineData("tell me the weather and what time is it", 1, 0)]
+    [InlineData("what time is it and tell me the weather", 0, 1, null)]
+    [InlineData("tell me the weather and what time is it", 1, 0, null)]
+    [InlineData("what time is it and tell me the weather and then are you friends with the toaster", 0, 1, "toaster")]
+    [InlineData("what time is it and tell me the weather and show me your mustache", 0, 1, "mustache")]
     public async Task ClientAsr_CompoundTimeAndWeather_PlaysClockAnimationAndWeatherCardInOrder(
-        string transcript, int clockIndex, int weatherIndex)
+        string transcript, int clockIndex, int weatherIndex, string? thirdAnimation)
     {
         var service = CreateService(new InMemoryCloudStateStore(), new StubWeatherReportProvider(
             new WeatherReportSnapshot("Boston, US", "light rain", 61, 65, 54, "rain", false)));
@@ -6488,7 +6490,7 @@ public sealed class JiboWebSocketServiceTests
         await service.HandleMessageAsync(Envelope(
             """{"type":"LISTEN","transID":"compound-visuals","data":{"hotphrase":true,"rules":["launch"]}}"""));
         await service.HandleMessageAsync(Envelope(
-            """{"type":"CONTEXT","transID":"compound-visuals","data":{"runtime":{"location":{"iso":"2026-11-30T13:45:00-06:00"}}}}"""));
+            """{"type":"CONTEXT","transID":"compound-visuals","data":{"runtime":{"location":{"iso":"2026-12-01T13:45:00-06:00"}}}}"""));
         var replies = await service.HandleMessageAsync(Envelope(JsonSerializer.Serialize(new
         {
             type = "CLIENT_ASR", transID = "compound-visuals", data = new { text = transcript }
@@ -6500,7 +6502,7 @@ public sealed class JiboWebSocketServiceTests
             .GetProperty("config").GetProperty("jcp");
         Assert.Equal("SEQUENCE", jcp.GetProperty("type").GetString());
         var children = jcp.GetProperty("children");
-        Assert.Equal(2, children.GetArrayLength());
+        Assert.Equal(thirdAnimation is null ? 2 : 3, children.GetArrayLength());
         var clock = children[clockIndex].GetProperty("config");
         var weather = children[weatherIndex].GetProperty("config");
         var clockEsml = clock.GetProperty("play").GetProperty("esml").GetString();
@@ -6513,6 +6515,56 @@ public sealed class JiboWebSocketServiceTests
         var view = weather.GetProperty("display").GetProperty("view").GetProperty("context");
         Assert.True(view.GetProperty("pause").GetBoolean());
         Assert.Equal("weatherTempView", view.GetProperty("data").GetProperty("viewConfig").GetProperty("id").GetString());
+        if (thirdAnimation is not null)
+        {
+            var quip = children[2].GetProperty("config");
+            Assert.False(quip.TryGetProperty("display", out _));
+            Assert.Contains(thirdAnimation, quip.GetProperty("play").GetProperty("esml").GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData("tell me the weather today and what is the weather tomorrow and tell me your cloud version", 0, 1)]
+    [InlineData("what will the weather be tomorrow and then tell me today's weather and tell me your cloud version", 1, 0)]
+    public async Task ClientAsr_CompoundForecasts_ShowEachDaysCardBeforeSpeakingCloudVersion(
+        string transcript, int todayIndex, int tomorrowIndex)
+    {
+        var service = CreateService(new InMemoryCloudStateStore(), new StubWeatherReportProvider(
+            new WeatherReportSnapshot("Boston, US", "light rain", 61, 65, 54, "rain", false),
+            new WeatherReportSnapshot("Boston, US", "snow", 29, 33, 25, "snow", false)));
+        var replies = await service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com", Path = "/listen", Kind = "neo-hub-listen",
+            Token = "hub-compound-forecast-visuals", Text = JsonSerializer.Serialize(new
+            {
+                type = "CLIENT_ASR", transID = "compound-forecasts", data = new { text = transcript }
+            })
+        });
+
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var sequence = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp");
+        Assert.Equal("SEQUENCE", sequence.GetProperty("type").GetString());
+        var sections = sequence.GetProperty("children");
+        Assert.Equal(3, sections.GetArrayLength());
+        AssertCard(sections[todayIndex], "weatherTempView", "65°", "light rain");
+        AssertCard(sections[tomorrowIndex], "weatherTempViewTomorrow", "33°", "snow");
+        var version = sections[2].GetProperty("config");
+        Assert.False(version.TryGetProperty("display", out _));
+        Assert.Contains("My cloud version is", version.GetProperty("play").GetProperty("esml").GetString());
+
+        static void AssertCard(JsonElement section, string expectedId, string expectedHigh, string condition)
+        {
+            var config = section.GetProperty("config");
+            var view = config.GetProperty("display").GetProperty("view").GetProperty("context").GetProperty("data");
+            Assert.Equal(expectedId, view.GetProperty("viewConfig").GetProperty("id").GetString());
+            var high = Assert.Single(view.GetProperty("componentConfigs").EnumerateArray(),
+                component => component.GetProperty("id").GetString() == "hiNumLabel");
+            Assert.Equal(expectedHigh, high.GetProperty("text").GetString());
+            Assert.Contains(condition, config.GetProperty("play").GetProperty("esml").GetString(),
+                StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Theory]
@@ -8657,6 +8709,9 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("what time is it and then tell me", false, true, false,
         "what time is it and then tell me the weather", "compound_conversation",
         null, "what time is it and then tell me the weather")]
+    [InlineData("are you stubborn and spell your name and tell me", false, true, false,
+        "are you stubborn and spell your name and tell me a riddle", "compound_pegasus_quips",
+        null, "are you stubborn and spell your name and tell me a riddle")]
     [InlineData("what are your plans for nascar but", false, true, false,
         "what are your plans for nascar but tell me a riddle", "knowledge_search_not_found",
         null, "what are your plans for nascar but tell me a riddle")]
@@ -11232,13 +11287,14 @@ public sealed class JiboWebSocketServiceTests
         return frame;
     }
 
-    private sealed class StubWeatherReportProvider(WeatherReportSnapshot snapshot) : IWeatherReportProvider
+    private sealed class StubWeatherReportProvider(
+        WeatherReportSnapshot snapshot, WeatherReportSnapshot? tomorrow = null) : IWeatherReportProvider
     {
         public Task<WeatherReportSnapshot?> GetReportAsync(
             WeatherReportRequest request,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult<WeatherReportSnapshot?>(snapshot);
+            return Task.FromResult(request.IsTomorrow ? tomorrow ?? snapshot : (WeatherReportSnapshot?)snapshot);
         }
     }
 

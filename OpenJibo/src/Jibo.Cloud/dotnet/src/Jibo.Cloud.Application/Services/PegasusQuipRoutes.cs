@@ -257,6 +257,9 @@ public static class PegasusQuipRoutes
         new("robot_can_be_sarcastic", "RI_JBO_CanBeSarcastic",
             ["can you be sarcastic", "are you sarcastic", "do you use sarcasm", "do you know how to be sarcastic"],
             "canJiboAction", "Action", "BeSarcastic"),
+        new("robot_can_dance", "RI_JBO_CanDance",
+            ["are you capable of dancing", "are you able to dance"],
+            "canJiboAction", "Action", "Dance", PreserveAnimation: true),
         new("robot_afraid_of_dark", "RI_JBO_FeelsAfraidAboutDark",
             ["are you afraid of the dark", "are you scared of the dark", "does the dark scare you"],
             "doesJiboFeelEmotionAboutThing", "Emotion", "Afraid", AdditionalEntity: ("GeneralLikes", "Dark")),
@@ -472,8 +475,37 @@ public static class PegasusQuipRoutes
             "doesJiboHaveOpinionAboutThing", "GeneralLikes", "Singularity", PreserveAnimation: true),
         new("robot_opinion_of_lunar_new_year", "RI_JBO_HasOpinionAboutChineseNewYear",
             ["what do you think of the chinese new year", "what do you think of chinese new year",
-             "what do you think about lunar new year"],
+             "what do you think about the chinese new year", "what do you think about chinese new year",
+             "what do you think about lunar new year", "what do you think about the lunar new year",
+             "what do you think of lunar new year", "what do you think of the lunar new year"],
             "doesJiboHaveOpinionAboutThing", "Holiday", "ChineseNewYear", PreserveAnimation: true),
+        new("robot_opinion_of_easter", "RI_JBO_HasOpinionAboutEaster",
+            ["how do you feel about easter", "what are your thoughts on easter"],
+            "doesJiboHaveOpinionAboutThing", "Holiday", "Easter", PreserveAnimation: true),
+        new("robot_opinion_of_passover", "RI_JBO_HasOpinionAboutPassover",
+            ["how do you feel about passover", "what are your thoughts on passover"],
+            "doesJiboHaveOpinionAboutThing", "Holiday", "Passover", PreserveAnimation: true),
+        new("robot_opinion_of_mardi_gras", "RI_JBO_HasOpinionAboutMardiGras",
+            ["what are your thoughts on mardi gras", "how do you feel about mardi gras", "what do you think of mardi gras"],
+            "doesJiboHaveOpinionAboutThing", "Holiday", "MardiGras"),
+        new("robot_opinion_of_martin_luther_king_day", "RI_JBO_HasOpinionAboutMartinLutherKingDay",
+            ["how do you feel about mlk weekend", "how do you feel about martin luther king day"],
+            "doesJiboHaveOpinionAboutThing", "Holiday", "MartinLutherKingDay", PreservePitch: true),
+        new("robot_opinion_of_lincolns_birthday", "RI_JBO_HasOpinionAboutAbrahamLincolnBirthday",
+            ["how do you feel about abraham lincoln's birthday", "what do you think about lincoln's birthday"],
+            "doesJiboHaveOpinionAboutThing", "Holiday", "AbrahamLincolnBirthday", PreserveAnimation: true, PreservePitch: true),
+        new("robot_opinion_of_st_patricks_day", "RI_JBO_HasOpinionAboutStPatricksDay",
+            ["how do you feel about st patrick's day", "how do you feel about saint patrick's day"],
+            "doesJiboHaveOpinionAboutThing", "Holiday", "StPatricksDay", PreserveAnimation: true),
+        new("robot_opinion_of_valentines_day", "RI_JBO_HasOpinionAboutValentinesDay",
+            ["how do you feel about valentines day", "how do you feel about valentine's day"],
+            "doesJiboHaveOpinionAboutThing", "Holiday", "ValentinesDay", PreserveAnimation: true),
+        new("robot_opinion_of_presidents_day", "RI_JBO_HasOpinionAboutPresidentsDay",
+            ["how do you feel about president's day", "how do you feel about presidents day"],
+            "doesJiboHaveOpinionAboutThing", "Holiday", "PresidentsDay", PreserveAnimation: true),
+        new("robot_opinion_of_ash_wednesday", "RI_JBO_HasOpinionAboutAshWednesday",
+            ["how do you feel about ash wednesday", "what do you think about ash wednesday"],
+            "doesJiboHaveOpinionAboutThing", "Holiday", "AshWednesday"),
         new("robot_opinion_of_halloween", "RI_JBO_HasOpinionAboutHalloween",
             ["what do you think of halloween", "what do you think about halloween"],
             "doesJiboHaveOpinionAboutThing", "Holiday", "Halloween", PreserveAnimation: true, PreservePitch: true),
@@ -3293,12 +3325,17 @@ public static class PegasusQuipRoutes
                 var separatorLength = remaining.StartsWith("and then ", StringComparison.Ordinal) ? 9 :
                     remaining.StartsWith("and ", StringComparison.Ordinal) ? 4 :
                     remaining.StartsWith("then ", StringComparison.Ordinal) ? 5 : 0;
-                // ASR can drop the joiner between the two explicitly dated forecasts.
+                // The recognizer can join these specific pairs without a conjunction.
                 var adjacentForecast = separatorLength == 0 &&
                                        remaining.StartsWith("tell me the weather tomorrow", StringComparison.Ordinal) &&
                                        remainingPhrase[..boundary] == "tell me the weather today";
-                if ((!adjacentForecast && separatorLength == 0) ||
-                    ResolveClause(remainingPhrase[..boundary]) is not { } intent)
+                var adjacentActivity = separatorLength == 0 &&
+                                       remainingPhrase.StartsWith("do you know r", StringComparison.Ordinal) &&
+                                       remaining.StartsWith("what ", StringComparison.Ordinal) &&
+                                       ResolveClause(remaining.ToString()) is ("robot_what_have_you_been_doing" or "robot_what_did_you_do");
+                if ((!adjacentForecast && !adjacentActivity && separatorLength == 0) ||
+                    ResolveClause(remainingPhrase[..boundary]) is not { } intent ||
+                    adjacentActivity && intent != "robot_knows_r2d2")
                     continue;
 
                 intents.Add(intent);

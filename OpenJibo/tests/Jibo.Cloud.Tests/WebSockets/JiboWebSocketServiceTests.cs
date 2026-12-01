@@ -8756,6 +8756,8 @@ public sealed class JiboWebSocketServiceTests
         "tell me the weather today tell me the weather tomorrow then tell me your", "compound_conversation",
         "tell me the weather today tell me the weather tomorrow then tell me your cloud version",
         "tell me the weather today tell me the weather tomorrow then tell me your cloud version", true)]
+    [InlineData("do you know r2d2 what were you up to today", false, false, false, null,
+        "compound_pegasus_quips", null, "do you know r2d2 what were you up to today")]
     [InlineData("tell me the weather today then tell me the weather tomorrow then tell me your cloud", true, false,
         false, null, "compound_request_incomplete", null,
         "tell me the weather today then tell me the weather tomorrow then tell me your cloud")]

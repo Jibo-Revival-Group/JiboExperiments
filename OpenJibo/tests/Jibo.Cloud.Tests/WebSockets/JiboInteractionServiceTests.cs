@@ -3571,6 +3571,16 @@ public sealed class JiboInteractionServiceTests
     [InlineData("How do you feel about Kwanzaa?", "opinion_of_kwanzaa", "RI_JBO_HasOpinionAboutKwanzaa", "doesJiboHaveOpinionAboutThing", "Holiday", "Kwanzaa")]
     [InlineData("How do you feel about New Year's?", "opinion_of_new_years", "RI_JBO_HasOpinionAboutNewYears", "doesJiboHaveOpinionAboutThing", "Holiday", "NewYears")]
     [InlineData("How do you feel about Thanksgiving?", "opinion_of_thanksgiving", "RI_JBO_HasOpinionAboutThanksgiving", "doesJiboHaveOpinionAboutThing", "Holiday", "Thanksgiving")]
+    [InlineData("How do you feel about Easter?", "opinion_of_easter", "RI_JBO_HasOpinionAboutEaster", "doesJiboHaveOpinionAboutThing", "Holiday", "Easter")]
+    [InlineData("How do you feel about Passover?", "opinion_of_passover", "RI_JBO_HasOpinionAboutPassover", "doesJiboHaveOpinionAboutThing", "Holiday", "Passover")]
+    [InlineData("What are your thoughts on Mardi Gras?", "opinion_of_mardi_gras", "RI_JBO_HasOpinionAboutMardiGras", "doesJiboHaveOpinionAboutThing", "Holiday", "MardiGras")]
+    [InlineData("How do you feel about MLK weekend?", "opinion_of_martin_luther_king_day", "RI_JBO_HasOpinionAboutMartinLutherKingDay", "doesJiboHaveOpinionAboutThing", "Holiday", "MartinLutherKingDay")]
+    [InlineData("How do you feel about Abraham Lincoln's birthday?", "opinion_of_lincolns_birthday", "RI_JBO_HasOpinionAboutAbrahamLincolnBirthday", "doesJiboHaveOpinionAboutThing", "Holiday", "AbrahamLincolnBirthday")]
+    [InlineData("How do you feel about St Patrick's Day?", "opinion_of_st_patricks_day", "RI_JBO_HasOpinionAboutStPatricksDay", "doesJiboHaveOpinionAboutThing", "Holiday", "StPatricksDay")]
+    [InlineData("How do you feel about Valentine's Day?", "opinion_of_valentines_day", "RI_JBO_HasOpinionAboutValentinesDay", "doesJiboHaveOpinionAboutThing", "Holiday", "ValentinesDay")]
+    [InlineData("How do you feel about Presidents Day?", "opinion_of_presidents_day", "RI_JBO_HasOpinionAboutPresidentsDay", "doesJiboHaveOpinionAboutThing", "Holiday", "PresidentsDay")]
+    [InlineData("How do you feel about Ash Wednesday?", "opinion_of_ash_wednesday", "RI_JBO_HasOpinionAboutAshWednesday", "doesJiboHaveOpinionAboutThing", "Holiday", "AshWednesday")]
+    [InlineData("Are you capable of dancing?", "can_dance", "RI_JBO_CanDance", "canJiboAction", "Action", "Dance")]
     public async Task BuildDecisionAsync_PegasusConversationalFollowUps_UseAuthoredReplies(
         string transcript, string route, string mimId, string clientIntent, string entity, string value,
         string? emotion = null)
@@ -3599,6 +3609,7 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("Are you looking forward to Lunar New Year?", "robot_looks_forward_to_lunar_new_year")]
     [InlineData("What do you think about Lunar New Year?", "robot_opinion_of_lunar_new_year")]
+    [InlineData("What do you think about the Lunar New Year?", "robot_opinion_of_lunar_new_year")]
     [InlineData("Do you like Lunar New Year?", "robot_likes_lunar_new_year")]
     public async Task BuildDecisionAsync_LunarNewYearUsesYearIndependentPlayback(string transcript, string intent)
     {
@@ -3644,6 +3655,21 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("compound_pegasus_quips", decision.IntentName);
         Assert.Equal(new[] { "robot_feels_angry_at_user", "robot_knows_user_feelings" },
             Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+    }
+
+    [Theory]
+    [InlineData("Do you know R2D2 what were you up to today", "robot_what_have_you_been_doing", "mostly roboting")]
+    [InlineData("Do you know R-2-D-2? What were you doing yesterday?", "robot_what_did_you_do", "robot stuff")]
+    public async Task BuildDecisionAsync_PegasusR2D2AndActivity_AnswersBothQuestionsInOrder(
+        string transcript, string activityIntent, string activityReply)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { "robot_knows_r2d2", activityIntent },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.Contains("I know R2D2", decision.ReplyText);
+        Assert.EndsWith(activityReply + ".", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

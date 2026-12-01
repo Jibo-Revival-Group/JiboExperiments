@@ -91,15 +91,12 @@ public sealed partial class JiboInteractionService
             var command = NormalizeCommandPhrase(lowered);
             var sourceTranscript = turn.RawTranscript ?? transcript;
             if (PegasusQuipRoutes.FindCompoundRequest(command, sourceTranscript) is { } compound &&
-                await TryBuildCompoundDecisionAsync(turn, catalog, compound, referenceLocalTime, cancellationToken)
+                await TryBuildCompoundDecisionAsync(turn, catalog, compound, referenceLocalTime, greetingPresence,
+                    cancellationToken)
                     is { } compoundDecision)
                 return compoundDecision;
 
-            if ((command.EndsWith(" and tell me", StringComparison.Ordinal) ||
-                 command.EndsWith(" then tell me", StringComparison.Ordinal) ||
-                 command.EndsWith(" and tell", StringComparison.Ordinal) ||
-                 command.EndsWith(" then tell", StringComparison.Ordinal)) &&
-                PegasusQuipRoutes.FindUnfinishedClause(command, sourceTranscript) is { HasSecondCommandWords: true })
+            if (PegasusQuipRoutes.FindUnfinishedClause(command, sourceTranscript) is { HasSecondCommandWords: true })
                 return new JiboInteractionDecision("compound_request_incomplete",
                     "I missed the end of that. Could you repeat your requests?");
         }

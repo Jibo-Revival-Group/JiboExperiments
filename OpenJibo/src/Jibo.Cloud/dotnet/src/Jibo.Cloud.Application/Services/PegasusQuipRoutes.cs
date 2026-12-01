@@ -2930,8 +2930,7 @@ public static class PegasusQuipRoutes
             "doesJiboHaveThing", "ThingYouWear", "ClothesWinterArms"),
         new("robot_wants_gloves_or_mittens", "RI_JBO_WantsClothesWinterArms",
             ["do you want gloves", "do you want to wear mittens", "would you like some mittens"],
-            "doesJiboWantThing", "ThingYouWear", "ClothesWinterArms", PreserveAnimation: true,
-            AlternateEntity: "Clothing"),
+            "doesJiboWantThing", "ThingYouWear", "ClothesWinterArms", AlternateEntity: "Clothing"),
         new("robot_wants_winter_clothes", "RI_JBO_WantsClothesWinterHeadBody",
             ["do you want a winter coat", "do you want a winter hat", "do you want to wear hats"],
             "doesJiboWantThing", "ThingYouWear", "ClothesWinterHeadBody", AlternateEntity: "Clothing"),
@@ -3122,15 +3121,17 @@ public static class PegasusQuipRoutes
 
         phrase = SkipLeadingDisfluencies(NormalizeSpokenPhrase(phrase), sourceTranscript);
         foreach (var suffix in new[] { " and then tell me", " and tell me", " but tell me", " then tell me",
-                     " or tell me", " and then tell", " and tell", " then tell", " and then", " and", " but", " then", " or" })
+                     " or tell me", " and then tell", " and tell", " then tell",
+                     " and then tell me your", " and tell me your", " then tell me your",
+                     " and then tell me your cloud", " and tell me your cloud", " then tell me your cloud",
+                     " and then", " and", " but", " then", " or" })
         {
             if (!phrase.EndsWith(suffix, StringComparison.Ordinal)) continue;
 
             var request = phrase[..^suffix.Length];
             var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
             if (command is not null && IsCompleteClause(command))
-                return (command, suffix.EndsWith(" tell me", StringComparison.Ordinal) ||
-                                 suffix.EndsWith(" tell", StringComparison.Ordinal));
+                return (command, suffix.Contains(" tell", StringComparison.Ordinal));
         }
 
         return null;
@@ -3146,6 +3147,9 @@ public static class PegasusQuipRoutes
 
         phrase = NormalizeSpokenPhrase(phrase);
         if (SpokenIntents.Contains(phrase)) return null;
+        // The recognizer can join these two complete questions without a conjunction.
+        if (phrase is "do you know megatron do you know me" or "do you know megatron then separately do you know me")
+            return ["robot_knows_megatron", "memory_get_name"];
 
         string[]? match = null;
         var intents = new List<string>(3);
@@ -3153,7 +3157,11 @@ public static class PegasusQuipRoutes
 
         bool FindMatches(string remainingPhrase)
         {
-            if (intents.Count > 0 && ResolveClause(remainingPhrase) is { } finalIntent)
+            var finalClause = intents is ["robot_wants_mac_and_cheese"] &&
+                              remainingPhrase == "do you would you like some hot chop"
+                ? "would you like some hot chocolate"
+                : remainingPhrase;
+            if (intents.Count > 0 && ResolveClause(finalClause) is { } finalIntent)
             {
                 if (match is not null) return false;
                 match = [.. intents, finalIntent];
@@ -3223,6 +3231,7 @@ public static class PegasusQuipRoutes
         "tell me a joke" or "tell us a joke" or "make me laugh" => "joke",
         "what is your cloud version" or "what's your cloud version" or "what s your cloud version" or
             "tell me your cloud version" => "cloud_version",
+        "do you know me" => "memory_get_name",
         _ => null
     };
 

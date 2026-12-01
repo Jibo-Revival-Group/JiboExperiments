@@ -6472,6 +6472,38 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal("compound_pegasus_quips", _store.FindSessionByToken(token)?.LastIntent);
     }
 
+    [Fact]
+    public async Task ClientAsr_CompoundWinterQuips_PlaysMittensInItsOwnSection()
+    {
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com", Path = "/listen", Kind = "neo-hub-listen",
+            Token = "hub-compound-winter-visuals", Text = JsonSerializer.Serialize(new
+            {
+                type = "CLIENT_ASR", transID = "compound-winter", data = new
+                {
+                    text = "do you have a christmas tree and do you want to wear mittens"
+                }
+            })
+        });
+
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var sequence = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp");
+        Assert.Equal("SEQUENCE", sequence.GetProperty("type").GetString());
+        var children = sequence.GetProperty("children");
+        Assert.Equal(2, children.GetArrayLength());
+        Assert.Contains("christmas-tree", ReadEsml(children[0]));
+        var mittens = System.Xml.Linq.XElement.Parse(ReadEsml(children[1]));
+        var clip = Assert.Single(mittens.Elements("anim"));
+        Assert.Equal("emoji_mittens_01", (string?)clip.Attribute("name"));
+        Assert.Empty(clip.Nodes());
+
+        static string ReadEsml(JsonElement child) =>
+            child.GetProperty("config").GetProperty("play").GetProperty("esml").GetString()!;
+    }
+
     [Theory]
     [InlineData("what time is it and tell me the weather", 0, 1, null)]
     [InlineData("tell me the weather and what time is it", 1, 0, null)]
@@ -8720,6 +8752,13 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("tell me the weather today tell me the weather tomorrow then tell", false, true, false,
         "tell me the weather today tell me the weather tomorrow then tell me your cloud version", "compound_conversation",
         null, "tell me the weather today tell me the weather tomorrow then tell me your cloud version")]
+    [InlineData("tell me the weather today tell me the weather tomorrow", false, true, false,
+        "tell me the weather today tell me the weather tomorrow then tell me your", "compound_conversation",
+        "tell me the weather today tell me the weather tomorrow then tell me your cloud version",
+        "tell me the weather today tell me the weather tomorrow then tell me your cloud version", true)]
+    [InlineData("tell me the weather today then tell me the weather tomorrow then tell me your cloud", true, false,
+        false, null, "compound_request_incomplete", null,
+        "tell me the weather today then tell me the weather tomorrow then tell me your cloud")]
     [InlineData("what are your plans for nascar but", false, true, false,
         "what are your plans for nascar but tell me a riddle", "knowledge_search_not_found",
         null, "what are your plans for nascar but tell me a riddle")]
@@ -8821,6 +8860,8 @@ public sealed class JiboWebSocketServiceTests
                     Assert.Empty(replies);
                     Assert.Equal(2, session.TurnState.IncompletePegasusDeferralCount);
                     Assert.Null(session.LastIntent);
+                    if (session.TurnState.AutoFinalizeBlockedUntilUtc.HasValue)
+                        session.TurnState.AutoFinalizeBlockedUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(-1);
                     session.TurnState.LastAutoFinalizeAttemptUtc = DateTimeOffset.UtcNow.AddMilliseconds(-350);
                     replies = await service.HandleIdleAsync(session, envelope);
                 }

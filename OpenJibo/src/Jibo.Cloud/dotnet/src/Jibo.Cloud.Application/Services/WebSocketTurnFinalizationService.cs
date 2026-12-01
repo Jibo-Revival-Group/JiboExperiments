@@ -3490,11 +3490,12 @@ public sealed class WebSocketTurnFinalizationService(
         }
 
         var bufferedAudioGrew = turnState.BufferedAudioBytes > ReadProbedAudioBytes(turn, turnState);
-        // Two complete clauses can be the prefix of a three-command turn. Retry
-        // only if the current probe missed audio that is already buffered.
+        // Both a complete two-clause prefix and a clipped third clause can come
+        // from a probe that missed audio that is already buffered.
         if (bufferedAudioGrew && turnState.IncompletePegasusDeferralCount < 3 && turnAge < hardAge &&
             IsHotphraseOggProbeCandidate(turnState) &&
-            PegasusQuipRoutes.FindCompoundRequest(normalized, turn.RawTranscript ?? normalized) is { Length: 2 })
+            (unfinishedClause is not null ||
+             PegasusQuipRoutes.FindCompoundRequest(normalized, turn.RawTranscript ?? normalized) is { Length: 2 }))
         {
             reason = "pegasus_request_incomplete";
             return true;

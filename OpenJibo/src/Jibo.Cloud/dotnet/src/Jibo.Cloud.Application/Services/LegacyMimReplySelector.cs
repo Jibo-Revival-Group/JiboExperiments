@@ -45,7 +45,8 @@ internal static class LegacyMimReplySelector
 
         var chosen = ChooseWeighted(randomizer, pool);
         var isSantaTracker = string.Equals(chosen.MimId, "RA_JBO_ShowSantaTracker", StringComparison.OrdinalIgnoreCase);
-        var isMittens = string.Equals(chosen.MimId, "RA_JBO_ShowMittens", StringComparison.OrdinalIgnoreCase);
+        var isMittens = string.Equals(chosen.MimId, "RA_JBO_ShowMittens", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(chosen.MimId, "RI_JBO_WantsClothesWinterArms", StringComparison.OrdinalIgnoreCase);
         var replyText = LegacyMimTemplateRenderer.Render(chosen.Reply, displayName);
         return new LegacyMimSelection
         {

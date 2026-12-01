@@ -838,7 +838,8 @@ public sealed partial class JiboInteractionService
 
     private async Task<JiboInteractionDecision?> TryBuildCompoundDecisionAsync(
         TurnContext turn, JiboExperienceCatalog catalog, string[] intents,
-        DateTimeOffset? referenceLocalTime, CancellationToken cancellationToken)
+        DateTimeOffset? referenceLocalTime, GreetingPresenceProfile greetingPresence,
+        CancellationToken cancellationToken)
     {
         if (intents.Where(intent => intent is "weather" or "weather_tomorrow" or "time")
             .GroupBy(intent => intent).Any(group => group.Count() > 1))
@@ -868,7 +869,9 @@ public sealed partial class JiboInteractionService
             ["mim_id"] = onlyQuips ? "runtime-compound-quip" : "runtime-compound-conversation",
             ["component_intents"] = intents
         };
-        if (segments.Any(segment =>
+        // Give the full-length mittens clip its own playback section.
+        if (intents.Contains("robot_wants_gloves_or_mittens") || intents.Contains("robot_show_mittens") ||
+            segments.Any(segment =>
                 segment.Weather?.TryGetValue("weather_view_enabled", out var enabled) == true && enabled is true))
         {
             payload["compound_sections"] = segments.Select((segment, index) => new Dictionary<string, object?>
@@ -905,6 +908,7 @@ public sealed partial class JiboInteractionService
             }
 
             if (intent == "joke") return (BuildJokeDecision(catalog).ReplyText, null, null);
+            if (intent == "memory_get_name") return (BuildRecallNameDecision(turn, greetingPresence).ReplyText, null, null);
             if (intent == "cloud_version") return (BuildCloudVersionDecision().ReplyText, null, null);
 
             if (intent is "weather" or "weather_tomorrow")

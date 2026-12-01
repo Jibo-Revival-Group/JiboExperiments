@@ -3476,6 +3476,7 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("Do you want mac and cheese and would you like some hot chocolate?")]
     [InlineData("Do you want mac and cheese and do you would you like some hot chocolate?")]
+    [InlineData("Do you want mac and cheese and do you would you like some hot chop?")]
     public async Task BuildDecisionAsync_CompoundFoodOffers_KeepsTheAndInsideMacAndCheese(string transcript)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext
@@ -3543,6 +3544,23 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
+    public async Task BuildDecisionAsync_MegatronThenIdentity_AnswersBothQuestionsInOrder()
+    {
+        var service = CreateService();
+        await service.BuildDecisionAsync(new TurnContext { RawTranscript = "My name is Jake" });
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Do you know Megatron? Do you know me?"
+        });
+
+        Assert.Equal("compound_conversation", decision.IntentName);
+        Assert.Equal(new[] { "robot_knows_megatron", "memory_get_name" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.StartsWith("I do know Megatron.", decision.ReplyText);
+        Assert.EndsWith("You told me your name is Jake.", decision.ReplyText);
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_CompoundWinterQuips_KeepsTheTreeAnimationAndAnswersBoth()
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext
@@ -3560,7 +3578,9 @@ public sealed class JiboInteractionServiceTests
         var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
         Assert.Contains(esml.Descendants("anim"), node =>
             ((string?)node.Attribute("filter"))?.Contains("christmas-tree", StringComparison.Ordinal) == true);
-        Assert.Contains(esml.Descendants("anim"), node => (string?)node.Attribute("filter") == "mittens, !hf");
+        var mittens = Assert.Single(esml.Descendants("anim"), node => (string?)node.Attribute("name") == "emoji_mittens_01");
+        Assert.Empty(mittens.Nodes());
+        Assert.Equal("!audio", (string?)mittens.Attribute("layers"));
     }
 
     [Fact]

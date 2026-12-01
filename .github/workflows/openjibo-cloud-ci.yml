@@ -247,6 +247,7 @@ jobs:
     needs: test
     env:
       OPENJIBO_ENABLE_LOCAL_WHISPER: "false"
+      OPENJIBO_USE_AZURE_APT_MIRROR: "true"
       COMPOSE_PROFILES: self-hosted
     defaults:
       run:

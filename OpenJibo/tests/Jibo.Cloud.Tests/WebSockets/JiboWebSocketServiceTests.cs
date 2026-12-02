@@ -6287,7 +6287,7 @@ public sealed class JiboWebSocketServiceTests
 
     [Theory]
     [InlineData("rap", "robot_rap", "RA_JBO_Rap")]
-    [InlineData("sing", "robot_sing", "runtime-song")]
+    [InlineData("sing", "robot_sing", "RA_JBO_Sing")]
     public async Task ClientAsr_ShortPerformanceCommand_ReachesPlayback(string text, string intent, string mimId)
     {
         var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope

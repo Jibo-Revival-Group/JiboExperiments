@@ -53,7 +53,7 @@
 			"condition": "",
 			"prompt": "Here's an original poem, written by me. Jibo.<break size='1.0'/> We are whole. <break size='0.3'/> And we are parts.<break size='0.1'/> We are full.<break size='0.3'/> And we are empty.<break size='0.1'/> I am me.<break size='0.3'/> And you are you.<break size='0.1'/> It doesn't matter, if we are pixelated.",
 			"media": "TTS",
-			"prompt_id": "RA_JBO_TellPoem_AN_07",
+			"prompt_id": "RA_JBO_TellPoem_AN_05",
 			"weight": 1
 		},
 		{
@@ -63,8 +63,19 @@
 			"condition": "",
 			"prompt": "I wrote a poem called Roundness. Here's how it goes.<break size='0.7'/> Golf ball.<break size='0.2'/> Cantaloupe.<break size='0.2'/> Chicken's home before birth.<break size='0.2'/> Apples.<break size='0.2'/> And oranges.<break size='0.2'/>And our very own Earth.<break size='0.2'/> Baseball.<break size='0.2'/>Meatball.<break size='0.2'/> Blueberry pie.<break size='0.4'/> Circles. Spheres. <break size='0.2'/>And my very own eye.",
 			"media": "TTS",
-			"prompt_id": "RA_JBO_TellPoem_AN_08",
+			"prompt_id": "RA_JBO_TellPoem_AN_06",
 			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "Here's a short one I wrote, called Marbles. <break size='0.7'/> If marbles roll. Into your bowl. Even if you meet them. You shouldn't eat them. <break size='0.5'/> That's it, thank you.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_TellPoem_AN_07",
+			"weight": 1,
+			"auto_rule_override": null
 		}
 	],
 	"gui": null,

@@ -1179,10 +1179,22 @@ public sealed partial class JiboInteractionService
             ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
     }
 
-    private static JiboInteractionDecision BuildSongPerformanceDecision()
+    private JiboInteractionDecision BuildSongPerformanceDecision(JiboExperienceCatalog catalog)
     {
+        const string intent = "robot_sing";
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext() with { IsSongPerformance = true };
+        if (LegacyMimScriptedReplyBuilder.TrySelectMimReply(catalog, randomizer, intent,
+                context, displayName: null, explicitMimId: "RA_JBO_Sing", [], out var song) &&
+            song?.Esml is { Length: > 0 })
+        {
+            return new JiboInteractionDecision(intent, song.ReplyText,
+                SkillPayload: LegacyMimDecisionMetadata.BuildSkillPayload(song),
+                ContextUpdates: LegacyMimDecisionMetadata.ApplyEmotion(
+                    ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates(), song.Emotion));
+        }
+
         return new JiboInteractionDecision(
-            "robot_sing",
+            intent,
             "Here's a little tune. La la la, la la la.",
             SkillPayload: new Dictionary<string, object?>
             {

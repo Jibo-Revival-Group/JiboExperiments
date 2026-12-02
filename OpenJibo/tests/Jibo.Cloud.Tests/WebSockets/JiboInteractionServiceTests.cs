@@ -1444,13 +1444,13 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("Tell me a poem.", null, null, "robot_tell_poem", "RA_JBO_TellPoem")]
     [InlineData("Did you have a dream?", null, null, "robot_tell_dream", "RA_JBO_TellDream")]
-    [InlineData("Please sing for us.", null, null, "robot_sing", "runtime-song")]
+    [InlineData("Please sing for us.", null, null, "robot_sing", "RA_JBO_Sing")]
     [InlineData("Give us some dirty jokes.", null, null, "robot_declines_dirty_joke", "RA_JBO_TellADirtyJoke")]
     [InlineData("Rap.", null, null, "robot_rap", "RA_JBO_Rap")]
     [InlineData("", "requestTellJiboContent", "Poem", "robot_tell_poem", "RA_JBO_TellPoem")]
     [InlineData("", "requestTellJiboContent", "Dream", "robot_tell_dream", "RA_JBO_TellDream")]
     [InlineData("", "requestTellJiboContent", "DirtyJoke", "robot_declines_dirty_joke", "RA_JBO_TellADirtyJoke")]
-    [InlineData("", "requestSingSong", null, "robot_sing", "runtime-song")]
+    [InlineData("", "requestSingSong", null, "robot_sing", "RA_JBO_Sing")]
     [InlineData("", "requestRap", null, "robot_rap", "RA_JBO_Rap")]
     public async Task BuildDecisionAsync_PegasusPerformanceRequests_SelectTheirOwnMim(
         string transcript, string? clientIntent, string? content, string intent, string mimId)
@@ -1478,9 +1478,45 @@ public sealed class JiboInteractionServiceTests
         {
             var esml = Assert.IsType<string>(decision.SkillPayload!["esml"]);
             var root = System.Xml.Linq.XElement.Parse(esml);
-            Assert.Equal(6, root.Descendants("pitch").Count());
-            Assert.NotEmpty(root.Descendants("duration"));
+            Assert.NotEmpty(root.Descendants("pitch"));
         }
+    }
+
+    [Theory]
+    [InlineData(0, "RA_JBO_Sing_AN_04", "stream", "microphone")]
+    [InlineData(0.25, "RA_JBO_Sing_AN_06", "star", null)]
+    [InlineData(0.45, "RA_JBO_Sing_AN_07", "spider", null)]
+    [InlineData(0.6, "RA_JBO_Sing_AN_08", "mountain", "mountain, !hf")]
+    [InlineData(0.9, "RA_JBO_Sing_AN_09", "Schmidt", null)]
+    public async Task BuildDecisionAsync_PegasusSong_UsesOriginalPitchAndAnimation(
+        double roll, string promptId, string text, string? animation)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer(roll));
+        var performance = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Sing me a song." });
+        Assert.Equal(promptId, performance.SkillPayload?["prompt_id"]);
+        Assert.Contains(text, performance.ReplyText);
+        Assert.DoesNotContain("<pitch", performance.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(performance.SkillPayload?["esml"]));
+        Assert.NotEmpty(esml.Descendants("pitch"));
+        if (animation is not null)
+            Assert.Contains(esml.Descendants("anim"), element => (string?)element.Attribute("filter") == animation);
+
+        var ability = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Can you sing?" });
+        Assert.Equal("robot_can_sing", ability.IntentName);
+        Assert.Contains("singing", ability.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.False(ability.SkillPayload?.ContainsKey("esml") == true);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusPoem_CanReciteMarbles()
+    {
+        var decision = await CreateService(randomizer: new LastItemRandomizer())
+            .BuildDecisionAsync(new TurnContext { RawTranscript = "Tell me a poem." });
+
+        Assert.Equal("RA_JBO_TellPoem_AN_07", decision.SkillPayload?["prompt_id"]);
+        Assert.Contains("called Marbles", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.NotEmpty(esml.Descendants("break"));
     }
 
     [Theory]

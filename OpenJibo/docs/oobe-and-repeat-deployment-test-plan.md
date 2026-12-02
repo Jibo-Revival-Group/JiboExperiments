@@ -57,6 +57,25 @@ Welcome package under test. Close WELCOME-01 with the redacted Cancel receipt
 and rollback result. Track account setup, credential issuance and speech
 under OOBE-02.
 
+### WELCOME-01E · Wi-Fi dropdown
+
+The dropdown was skipped in the Welcome 0.2.6 study run. Carry this case into
+the next Welcome trial and record the archive SHA-256 with the result.
+
+1. On the study unit, open Wi-Fi setup. Look at the text in the closed
+   selector, then open the native menu and look at the option text and row
+   spacing.
+2. Scroll if several networks are visible. Select a long network name if
+   available and confirm the field shows the selected network. Leave Connect
+   untouched. Record whether the rows can be tapped reliably.
+3. Follow the trial rollback and record whether the stock waiting screen
+   returned and cleanup reported `registryAndFilesRestored: true`.
+
+The offline 0.2.6 preview showed 24-pixel computed option and control text
+and a 60-pixel closed control at 640 × 288 and 800 × 480. Selecting a long
+name cleared and masked the previous passphrase without starting a join.
+The native Jibo popup row height and fingertip accuracy remain open.
+
 ## Detached provisioning prerequisite
 
 On Ubuntu, use the [offline provisioning lab](../robot/startup-launcher/OFFLINE-PROVISIONING.md).

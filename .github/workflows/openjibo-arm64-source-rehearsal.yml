@@ -92,9 +92,107 @@ jobs:
               unchangedMigrationRows:{state:$state,memory:$memory}, robotDeploymentVerified:false}' > "$evidence/result.json"
           cat "$evidence/result.json"
 
+      - name: Capture and restore the backup into separate ARM64 volumes
+        run: |
+          umask 077
+          evidence="$RUNNER_TEMP/arm64-source-rehearsal"
+          backup="$RUNNER_TEMP/arm64-private-backup"
+          target="$RUNNER_TEMP/arm64-source-restore"
+          restore_project="${COMPOSE_PROJECT_NAME}-restore"
+          overlay=scripts/cloud/compose-speech-audio-candidate.yml
+          marker=/data/arm64-rehearsal.txt
+          source_image=$(jq -er .localImageId "$evidence/result.json")
+
+          docker compose exec -T api sh -ec 'printf %s arm64-source-volume > /data/arm64-rehearsal.txt'
+          docker compose stop --timeout 45 api migrate
+          captured=$(python3 -B scripts/cloud/backup-self-hosted.py capture --directory . \
+            --project-name "$COMPOSE_PROJECT_NAME" --env-file .env --compose-file docker-compose.yml \
+            --compose-file "$overlay" --writers-stopped --output "$backup")
+          manifest=$(jq -er 'select(.backupCompleted) | .manifestSha256' <<< "$captured")
+          python3 -B scripts/cloud/backup-self-hosted.py verify --backup "$backup" \
+            --expected-manifest-sha256 "$manifest" | jq -e '.backupBytesVerified == true' >/dev/null
+
+          mkdir "$target"
+          cmp .env "$backup/configuration.env"
+          install -m 600 "$backup/configuration.env" "$target/.env"
+          mkdir -m 755 -p "$target/scripts/cloud/postgres-init"
+          install -m 644 docker-compose.yml "$target/docker-compose.yml"
+          install -m 755 scripts/cloud/postgres-init/01-create-databases.sh "$target/scripts/cloud/postgres-init/"
+          grep -qx '      - "127.0.0.1:8080:8080"' "$overlay"
+          sed 's/127\.0\.0\.1:8080:8080/127.0.0.1:8081:8080/' "$overlay" > "$target/$overlay"
+          restore=(docker compose --project-name "$restore_project" --project-directory "$target"
+            --env-file "$target/.env" --file "$target/docker-compose.yml" --file "$target/$overlay")
+          test "$(docker image inspect openjibo-cloud:self-hosted --format '{{.Id}}')" = "$source_image"
+          restore_volumes=$(docker volume ls --quiet --filter "label=com.docker.compose.project=$restore_project")
+          test -z "$restore_volumes"
+          "${restore[@]}" up -d --no-build --wait --wait-timeout 90 postgres
+
+          for component in state memory; do
+            db="openjibo_$component"
+            test "$("${restore[@]}" exec -T postgres psql -X -qAt -U openjibo -d "$db" \
+              -c "SELECT to_regclass('public.arm64_rehearsal_marker') IS NULL;")" = t
+            "${restore[@]}" exec -T postgres pg_restore --exit-on-error --no-owner --no-acl \
+              -U openjibo -d "$db" < "$backup/$component.dump"
+          done
+          "${restore[@]}" run --rm --no-deps -T --pull never --entrypoint tar api -xpf - -C /data < "$backup/api-data.tar"
+          "${restore[@]}" up -d --no-build migrate api
+          docker compose start api
+          for port in 8080 8081; do
+            curl -fsS --max-time 3 --retry 30 --retry-delay 2 --retry-max-time 100 --retry-all-errors \
+              "http://127.0.0.1:$port/health" >/dev/null
+          done
+
+          restored_api=$("${restore[@]}" ps -q api)
+          source_api=$(docker compose ps -q api)
+          test -n "$restored_api"
+          test -n "$source_api"
+          test "$restored_api" != "$source_api"
+          test "$(docker inspect "$restored_api" --format '{{.Image}}')" = "$source_image"
+          test "$("${restore[@]}" exec -T api cat "$marker")" = arm64-source-volume
+          "${restore[@]}" exec -T api sh -ec 'printf %s arm64-restored-volume > /data/arm64-rehearsal.txt'
+          test "$(docker compose exec -T api cat "$marker")" = arm64-source-volume
+          test "$("${restore[@]}" exec -T api cat "$marker")" = arm64-restored-volume
+
+          for db in openjibo_state openjibo_memory; do
+            test "$("${restore[@]}" exec -T postgres psql -X -qAt -U openjibo -d "$db" \
+              -c 'SELECT value FROM arm64_rehearsal_marker;')" = "$db"
+            "${restore[@]}" exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U openjibo -d "$db" \
+              -c 'SELECT scriptname, checksum, appliedutc FROM openjiboschemamigrations ORDER BY scriptname;' \
+              > "$evidence/$db-ledger-restored.txt"
+            cmp "$evidence/$db-ledger-after.txt" "$evidence/$db-ledger-restored.txt"
+            "${restore[@]}" exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U openjibo -d "$db" \
+              -c "UPDATE arm64_rehearsal_marker SET value = 'restored';"
+            test "$(docker compose exec -T postgres psql -X -qAt -U openjibo -d "$db" \
+              -c 'SELECT value FROM arm64_rehearsal_marker;')" = "$db"
+          done
+          "${restore[@]}" down
+          "${restore[@]}" up -d --no-build migrate api
+          test "$("${restore[@]}" ps -q api)" != "$restored_api"
+          curl -fsS --max-time 3 --retry 30 --retry-delay 2 --retry-max-time 100 --retry-all-errors \
+            http://127.0.0.1:8081/health >/dev/null
+          test "$("${restore[@]}" exec -T api cat "$marker")" = arm64-restored-volume
+          for db in openjibo_state openjibo_memory; do
+            test "$("${restore[@]}" exec -T postgres psql -X -qAt -U openjibo -d "$db" \
+              -c 'SELECT value FROM arm64_rehearsal_marker;')" = restored
+          done
+          cmp .env "$target/.env"
+          jq -n --arg source "$GITHUB_SHA" --arg image "$source_image" \
+            '{sourceRevision:$source, localImageId:$image, platform:"linux/arm64", backupBytesVerified:true,
+              freshRestoreVolumes:true, bothDatabasesRestored:true, migrationLedgersRestored:true, apiDataRestored:true,
+              configurationPreserved:true, sourceAndRestoreHealthy:true, isolationProvedBySeparateWrites:true,
+              restoredStackRestartPassed:true,
+              robotDeploymentVerified:false}' > "$evidence/restore-result.json"
+          cat "$evidence/restore-result.json"
+
       - name: Remove disposable stack
         if: always()
         run: |
+          target="$RUNNER_TEMP/arm64-source-restore"
+          overlay="$target/scripts/cloud/compose-speech-audio-candidate.yml"
+          if [ -f "$overlay" ]; then
+            docker compose --project-name "${COMPOSE_PROJECT_NAME}-restore" --project-directory "$target" \
+              --env-file "$target/.env" --file "$target/docker-compose.yml" --file "$overlay" down --volumes
+          fi
           if [ -f .env ]; then
             docker compose ps --all
             docker compose down --volumes

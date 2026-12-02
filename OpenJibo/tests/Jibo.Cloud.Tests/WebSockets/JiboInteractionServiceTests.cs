@@ -3336,6 +3336,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("whatDidJiboAction", "GeneralAction", "See", "robot_what_are_you_looking_at")]
     [InlineData("whatDoesJiboAction", "GeneralAction", "Eat", "robot_what_do_you_eat")]
     [InlineData("doesJiboLikeThing", "Food", "HotCocoa", "robot_likes_hot_cocoa")]
+    [InlineData("doesJiboLikeThing", "Food", "Pumpkin", "robot_likes_pumpkins")]
     [InlineData("whoDoesJiboSupportInContest", "Contest", "WorldSeries", "robot_supports_someone_for_world_series")]
     public async Task BuildDecisionAsync_PegasusQuip_AcceptsNativeIntentWithoutTranscript(
         string clientIntent, string? entity, string? value, string expectedIntent,
@@ -12338,6 +12339,31 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("RA_JBO_GiveRose", decision.SkillPayload?["mim_id"]);
         var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
         Assert.Single(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"));
+    }
+
+    [Theory]
+    [InlineData("Show me a jack-o'-lantern", "2026-10-31", 0.55, "RA_JBO_ShowJackOLantern_AN_04", "jiboji_jackolantern_03", true)]
+    [InlineData("Show me a jack-o'-lantern", "2026-11-01", 0.55, "RA_JBO_ShowJackOLantern_AN_06", "jiboji_pumpkin_carving_01", false)]
+    [InlineData("Do you like pumpkins?", "2026-10-31", 0.6, "RI_JBO_LikesPumpkin_AN_03", "jiboji_jackolantern_01", true)]
+    [InlineData("Do you like pumpkins?", "2026-11-01", 0, "RI_JBO_LikesPumpkin_AN_04", "emoji_pumpkin_01", false)]
+    [InlineData("Do you like jack-o'-lanterns?", "2026-10-31", 0.5, "RI_JBO_LikesJackOLantern_AN_02", "jiboji_jackolantern_01", true)]
+    [InlineData("Show me candy corn", "2026-10-31", 0.5, "RA_JBO_ShowCandyCorn_AN_02", "emoji_candy_corn_01", true)]
+    public async Task BuildDecisionAsync_PegasusHalloweenQuips_PreserveSeasonAndSpeaker(
+        string transcript, string date, double roll, string promptId, string animation, bool usesName)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = $$$$"""{"runtime":{"location":{"iso":"{{{{date}}}}T12:00:00-05:00"},"perception":{"speaker":"speaker-1"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]}}}"""
+            }
+        });
+
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        var markup = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains(animation, markup);
+        Assert.Equal(usesName, decision.ReplyText.Contains("Casey", StringComparison.Ordinal));
     }
 
     [Theory]

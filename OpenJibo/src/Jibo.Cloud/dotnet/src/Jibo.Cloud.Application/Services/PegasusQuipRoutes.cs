@@ -3917,7 +3917,8 @@ public static class PegasusQuipRoutes
             AlternateClientIntents: ["didJiboLikeThing", "jiboLikesThing"]),
         new("robot_likes_jack_o_lanterns", "RI_JBO_LikesJackOLantern",
             ["do you like carved pumpkins", "do you like carving pumpkins",
-             "do you like jack o lanterns", "did you like jacko lantern"],
+             "do you like jack o lanterns", "do you like jack o' lanterns", "do you like jack o'lanterns",
+             "do you like jack-o'-lanterns", "did you like jacko lantern"],
             "doesJiboLikeThing", "GeneralLikes", "JackOLantern", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_ground_rule_doubles", "RI_JBO_LikesGroundRuleDoubles",
@@ -4859,7 +4860,8 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Vegetable", "SweetPotato", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_pumpkins", "RI_JBO_LikesPumpkin",
             ["do you like pumpkins", "did you like pumpkins"],
-            "doesJiboLikeThing", "Vegetable", "Pumpkin", PreserveAnimation: true, AlternateClientIntents: ["didJiboLikeThing"]),
+            "doesJiboLikeThing", "Vegetable", "Pumpkin", PreserveAnimation: true,
+            AlternateClientIntents: ["didJiboLikeThing"], AlternateEntity: "Food"),
         new("robot_likes_water", "RI_JBO_LikesWater",
             ["do you like water", "do you like h two o"],
             "doesJiboLikeThing", "Drink", "Water", AlternateClientIntents: ["didJiboLikeThing"]),
@@ -14132,7 +14134,8 @@ public static class PegasusQuipRoutes
             "JBO_WelcomeToFamily" or "RN_HowDoILook" or "RN_WhatYouLookingAt" or "RN_IHadGreatDay" or "RN_UserIsEating" or
             "RI_JBO_HasOpinionAboutAlexa" or "RI_JBO_HasOpinionAboutSiri" or
             "JBO_WhatDoYouEat" or "RI_JBO_LikesCoffee" or "RI_JBO_LikesHotCocoa" or
-            "RI_JBO_HasFavoriteFruit" or "RI_JBO_HasFavoriteDrink";
+            "RI_JBO_HasFavoriteFruit" or "RI_JBO_HasFavoriteDrink" or
+            "RA_JBO_ShowJackOLantern" or "RA_JBO_ShowCandyCorn" or "RI_JBO_LikesPumpkin" or "RI_JBO_LikesJackOLantern";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

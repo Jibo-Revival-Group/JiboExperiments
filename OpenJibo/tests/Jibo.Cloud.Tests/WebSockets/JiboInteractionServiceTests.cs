@@ -229,8 +229,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Shake your booty.")]
     [InlineData("do a dance")]
     [InlineData("will you dance with me")]
+    [InlineData("Can you do another dance?")]
     [InlineData("", "requestDance")]
-    public async Task BuildDecisionAsync_Dance_UsesCatalogBackedAnimation(string transcript, string? clientIntent = null)
+    public async Task BuildDecisionAsync_Dance_UsesAuthoredSpeechAndAnimation(string transcript, string? clientIntent = null)
     {
         var service = CreateService();
 
@@ -243,13 +244,12 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal("dance", decision.IntentName);
         Assert.Equal("chitchat-skill", decision.SkillName);
-        var catalog =
-            await new InMemoryJiboExperienceContentRepository()
-                .GetCatalogAsync(); // Ensure catalog is loaded for test coverage
-        Assert.Contains(decision.ReplyText, catalog.DanceReplies);
-        Assert.Equal(
-            "<speak>Okay.<break size='0.2'/> Watch this.<anim cat='dance' filter='music, rom-upbeat' /></speak>",
-            decision.SkillPayload!["esml"]);
+        Assert.Equal("RA_JBO_Dance", decision.SkillPayload?["mim_id"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        var animation = Assert.Single(esml.Descendants("anim"));
+        Assert.Equal("dance", (string?)animation.Attribute("cat"));
+        Assert.Equal("&(music),!(beat-box,house,short)", (string?)animation.Attribute("filter"));
+        Assert.Equal("true", (string?)animation.Attribute("endNeutral"));
     }
 
     [Fact]
@@ -268,19 +268,28 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("I love to dance. Tell me to dance and I will show you a move.", decision.ReplyText);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_TwerkQuestion_PrefersSpecificTwerkIntent()
+    [Theory]
+    [InlineData("can you twerk", null)]
+    [InlineData("", "requestTwerk")]
+    public async Task BuildDecisionAsync_TwerkRequest_UsesTheAuthoredTwerk(string transcript, string? clientIntent)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "can you twerk",
-            NormalizedTranscript = "can you twerk"
+            RawTranscript = transcript,
+            NormalizedTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
         });
 
         Assert.Equal("twerk", decision.IntentName);
         Assert.Equal("chitchat-skill", decision.SkillName);
+        Assert.Equal("RA_JBO_Twerk", decision.SkillPayload?["mim_id"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        var animation = Assert.Single(esml.Descendants("anim"));
+        Assert.Equal("dance", (string?)animation.Attribute("cat"));
+        Assert.Equal("&(music, twerk), !(short)", (string?)animation.Attribute("filter"));
+        Assert.Equal(esml.Value.Trim(), decision.ReplyText);
     }
 
     [Fact]

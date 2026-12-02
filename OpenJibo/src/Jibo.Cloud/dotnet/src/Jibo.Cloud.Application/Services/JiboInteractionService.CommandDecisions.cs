@@ -79,8 +79,16 @@ public sealed partial class JiboInteractionService
             context.HasLocalDate && LegacyMimConditionEvaluator.Matches(reply.Condition, context);
     }
 
-    private JiboInteractionDecision BuildRandomDanceDecision(JiboExperienceCatalog catalog)
+    private JiboInteractionDecision BuildRequestedDanceDecision(JiboExperienceCatalog catalog, string intent)
     {
+        var mimId = intent == "twerk" ? "RA_JBO_Twerk" : "RA_JBO_Dance";
+        var authored = BuildPerformanceDecision(catalog, intent, string.Empty, mimId);
+        if (authored.SkillPayload?.TryGetValue("esml", out var markup) == true && markup is string)
+            return authored with { SkillName = "chitchat-skill" };
+
+        if (intent == "twerk")
+            return BuildDanceDecision(intent, "rom-twerk", "Watch me twerk.");
+
         var dance = randomizer.Choose(catalog.DanceAnimations);
         var replyText = randomizer.Choose(catalog.DanceReplies);
         return BuildDanceDecision("dance", dance, replyText);

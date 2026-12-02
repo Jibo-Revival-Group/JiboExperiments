@@ -900,7 +900,9 @@ public sealed partial class JiboInteractionService
         if (IsFriendQuestion(loweredTranscript) || HasParsedFriendReferent(clientIntent, clientEntities))
             return "robot_has_friends";
 
-        if (IsTwerkCommand(loweredTranscript)) return "twerk";
+        if (IsTwerkCommand(loweredTranscript) ||
+            (spokenRequest.Length == 0 && string.Equals(clientIntent, "requestTwerk", StringComparison.OrdinalIgnoreCase)))
+            return "twerk";
 
         if (string.Equals(clientIntent, "requestShuffle", StringComparison.OrdinalIgnoreCase) ||
             MatchesAny(

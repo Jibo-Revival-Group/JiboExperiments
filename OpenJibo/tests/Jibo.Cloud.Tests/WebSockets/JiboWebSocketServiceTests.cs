@@ -9518,7 +9518,9 @@ public sealed class JiboWebSocketServiceTests
             .GetProperty("esml")
             .GetString();
 
-        Assert.Contains("<anim cat='dance' filter='music, ", esml, StringComparison.Ordinal);
+        var animation = Assert.Single(System.Xml.Linq.XElement.Parse(esml!).Descendants("anim"));
+        Assert.Equal("dance", (string?)animation.Attribute("cat"));
+        Assert.Equal("&(music),!(beat-box,house,short)", (string?)animation.Attribute("filter"));
         Assert.Equal("chitchat-skill",
             skillPayload.RootElement.GetProperty("data").GetProperty("skill").GetProperty("id").GetString());
     }

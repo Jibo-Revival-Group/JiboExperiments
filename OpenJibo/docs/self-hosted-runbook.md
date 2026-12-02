@@ -126,6 +126,16 @@ databases. The [hosted CI run](https://github.com/transcendentsoftware-jd/JiboEx
 covers the same source revision. Speech, physical robot use and cross-version
 upgrades require their own acceptance checks.
 
+The [native Ubuntu 24.04 ARM64 rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46853989172)
+used the Bash source launcher at `cf3ca7f9` with portable Whisper enabled and
+the API bound to loopback. The fresh startup built one `linux/arm64` image for
+both the API and migrator. After `docker compose down`, the second launch with
+`--run-migration --skip-build` created new API and PostgreSQL containers using
+the original application image. It preserved `.env`, 19 state and three memory
+migration rows, and a synthetic marker in each database. This rehearsal covers
+startup and restart on a hosted Ubuntu ARM64 runner. Raspberry Pi, a restore to
+separate volumes, and a signed ARM64 download have separate acceptance checks.
+
 Rebuild is required any time you change `OPENJIBO_ENABLE_LOCAL_WHISPER` or `OPENJIBO_WHISPER_MODEL`, since those are Docker build arguments, not just runtime environment variables.
 
 Local Whisper compilation defaults to two concurrent jobs instead of the host's

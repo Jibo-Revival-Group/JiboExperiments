@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Ubuntu lab only. Reads an image file through a read-only loop, never mounts it.
+set -euo pipefail
+umask 077
+
+if [[ $# != 4 || ! $2 =~ ^[0-9a-f]{64}$ || ! $4 =~ ^[0-9a-f]{64}$ ]]; then
+  echo "Usage: bash $0 IMAGE IMAGE_SHA256 V3_ZIP ZIP_SHA256" >&2
+  exit 2
+fi
+image=$(realpath -e -- "$1")
+bundle=$(realpath -e -- "$3")
+[[ -f $image && -f $bundle ]]
+printf '%s  %s\n' "$2" "$image" "$4" "$bundle" | sha256sum --strict -c -
+
+work=$(mktemp -d /tmp/openjibo-study-rehearsal.XXXXXX)
+echo "Private rehearsal directory is $work"
+printf '{"backupSha256":"%s","bundleSha256":"%s","syntheticCredentials":true}\n' \
+  "$2" "$4" > "$work/inputs.json"
+mkdir "$work/tool"
+python3 -m zipfile -e "$bundle" "$work/tool"
+(
+  cd "$work/tool"
+  python3 -B -m unittest -q
+)
+sudo -v
+
+loop=
+created_loop=false
+prepared=false
+run_trial() {
+  sudo -n python3 -B "$work/tool/offline_provisioning.py" "$1" \
+    --root "$work/copy" --state "$work/journal" "${@:2}"
+}
+
+cleanup() {
+  local code=$?
+  trap - EXIT
+  if [[ $prepared == true ]] || sudo -n test -f "$work/journal/journal.json"; then
+    if ! run_trial rollback | tee "$work/rollback.json" ||
+       ! run_trial status | tee "$work/final-status.json" ||
+       ! python3 - "$work/final-status.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as receipt:
+    result = json.load(receipt)
+verified = (result["baselineRestored"] is True and result["rollbackStarted"] is True
+            and result["unexpectedChanges"] is False and result["pendingStagedFiles"] == 0)
+raise SystemExit(0 if verified else 1)
+PY
+    then
+      echo "Rollback could not be verified. Keep this directory and journal private." >&2
+      code=1
+    fi
+  fi
+  if [[ $created_loop == true ]] && ! sudo -n losetup --detach "$loop"; then
+    echo "Could not detach the read-only loop $loop." >&2
+    code=1
+  fi
+  exit "$code"
+}
+trap cleanup EXIT
+
+attached=$(sudo -n losetup -j "$image")
+if [[ -z $attached ]]; then
+  loop=$(sudo -n losetup --find --show --read-only --partscan "$image")
+  created_loop=true
+  sudo -n udevadm settle
+else
+  [[ $attached != *$'\n'* ]]
+  loop=${attached%%:*}
+fi
+[[ $loop =~ ^/dev/loop[0-9]+$ && $(lsblk -dnro RO "$loop") == 1 ]]
+services="${loop}p4"
+var="${loop}p5"
+[[ $(lsblk -dnro PARTLABEL "$services") == services && $(lsblk -dnro RO "$services") == 1 ]]
+[[ $(lsblk -dnro PARTLABEL "$var") == var && $(lsblk -dnro RO "$var") == 1 ]]
+
+service_entries=$(sudo -n debugfs -R 'ls -p /etc' "$services")
+var_entries=$(sudo -n debugfs -R 'ls -p /jibo' "$var")
+[[ $service_entries =~ /10[0-7]{4}/[0-9]+/[0-9]+/jibo-server-service\.json/[0-9]+/ ]]
+[[ $var_entries =~ /10[0-7]{4}/[0-9]+/[0-9]+/mode\.json/[0-9]+/ ]]
+if [[ $service_entries == */jibo-jetstream-service.json/* || $var_entries == */credentials.json/* ]]; then
+  echo "The image contains a standard Jetstream or credentials file. Use the matching offline profile." >&2
+  exit 1
+fi
+sudo -n install -d -m 700 "$work/copy" "$work/copy/usr/local/etc" "$work/copy/var/jibo" "$work/journal"
+sudo -n debugfs -R "dump -p /etc/jibo-server-service.json $work/copy/usr/local/etc/jibo-server-service.json" "$services"
+sudo -n debugfs -R "dump -p /jibo/mode.json $work/copy/var/jibo/mode.json" "$var"
+sudo -n test -s "$work/copy/usr/local/etc/jibo-server-service.json"
+sudo -n test -s "$work/copy/var/jibo/mode.json"
+
+sudo -n sh -c 'umask 077; set -C; cat > "$1"' sh "$work/issued.json" <<'JSON'
+{
+  "allowMissingJetstreamForOfflineRehearsal": true,
+  "credentials": {
+    "accessKeyId": "synthetic-study-key",
+    "secretAccessKey": "synthetic-study-secret-offline-only",
+    "region": "lab"
+  },
+  "apiHost": "api.study.home.arpa",
+  "apiPort": 443,
+  "hubHost": "hub.study.home.arpa",
+  "hubPort": 443,
+  "socketSuffix": "-socket.study.home.arpa",
+  "mode": "normal"
+}
+JSON
+run_trial prepare --input "$work/issued.json" | tee "$work/prepare.json"
+prepared=true
+run_trial apply | tee "$work/apply.json"

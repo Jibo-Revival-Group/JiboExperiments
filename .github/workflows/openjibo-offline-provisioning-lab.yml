@@ -1,0 +1,86 @@
+name: Open Jibo offline provisioning lab
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/openjibo-offline-provisioning-lab.yml'
+      - 'LICENSE'
+      - 'OpenJibo/robot/startup-launcher/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  detached-gpt-rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check tools for the synthetic disk image
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v sgdisk >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends gdisk
+          fi
+          for tool in mkfs.ext4 debugfs losetup udevadm; do command -v "$tool"; done
+      - name: Rehearse apply and rollback with real read-only Linux loop devices
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          lab=OpenJibo/robot/startup-launcher
+          work=$(mktemp -d "$RUNNER_TEMP/openjibo-offline-provisioning.XXXXXX")
+          bundle="$work/openjibo-provisioning-offline-v3.zip"
+          image="$work/synthetic-emmc.img"
+          bundle_sha=e8cc6b0d20e55d78f43cc8197610230028f2678d462a38eab4b5d025cb2de76b
+          python3 -B "$lab/build-offline-provisioning-lab.py" "$bundle"
+          printf '%s  %s\n' "$bundle_sha" "$bundle" | sha256sum --strict -c -
+
+          mkdir -p "$work/services/etc" "$work/var/jibo"
+          printf '%s\n' '{"NotificationSubsystem":{"serverURLSuffix":"-stock.example.test"}}' \
+            > "$work/services/etc/jibo-server-service.json"
+          printf '%s\n' '{"mode":"oobe"}' > "$work/var/jibo/mode.json"
+          for partition in services var; do
+            truncate -s 16M "$work/$partition.ext4"
+            mkfs.ext4 -q -F -d "$work/$partition" "$work/$partition.ext4"
+          done
+
+          truncate -s 40M "$image"
+          sgdisk --new=4:2048:34815 --change-name=4:services \
+            --new=5:34816:67583 --change-name=5:var "$image"
+          dd if="$work/services.ext4" of="$image" bs=512 seek=2048 conv=notrunc status=none
+          dd if="$work/var.ext4" of="$image" bs=512 seek=34816 conv=notrunc status=none
+          image_sha=$(sha256sum < "$image" | cut -d ' ' -f1)
+          test -z "$(sudo -n losetup -j "$image")"
+          bash "$lab/rehearse-study-backup.sh" "$image" "$image_sha" "$bundle" "$bundle_sha" |
+            tee "$work/transcript.txt"
+          sudo -n udevadm settle
+          test -z "$(sudo -n losetup -j "$image")"
+          printf '%s  %s\n' "$image_sha" "$image" | sha256sum --strict -c -
+
+          copy=$(sed -n 's/^Private rehearsal directory is //p' "$work/transcript.txt")
+          [[ "$copy" =~ ^/tmp/openjibo-study-rehearsal\.[a-zA-Z0-9]+$ ]]
+          sudo -n cmp "$copy/copy/usr/local/etc/jibo-server-service.json" "$work/services/etc/jibo-server-service.json"
+          sudo -n cmp "$copy/copy/var/jibo/mode.json" "$work/var/jibo/mode.json"
+          sudo -n test ! -e "$copy/copy/usr/local/etc/jibo-jetstream-service.json"
+          sudo -n test ! -e "$copy/copy/var/jibo/credentials.json"
+          python3 - "$copy" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          root = Path(sys.argv[1])
+          def read(name):
+              return json.loads((root / name).read_bytes())
+          assert read('prepare.json')['syntheticJetstream'] is True
+          assert read('apply.json')['candidateInstalled'] is True
+          final = read('final-status.json')
+          assert final['baselineRestored'] is True and final['unexpectedChanges'] is False
+          assert final['pendingStagedFiles'] == 0
+          print('Synthetic GPT image unchanged, read-only loop detached, and baseline files restored.')
+          PY

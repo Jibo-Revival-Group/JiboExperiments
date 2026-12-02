@@ -28,6 +28,8 @@ internal static class LegacyMimReplySelector
         var matchingReplies = replies
             .Where(reply => LegacyMimConditionEvaluator.Matches(reply.Condition, context))
             .Where(reply => MatchesSpeakerRequirement(reply.Condition, context.HasSpeaker))
+            .Where(reply => !string.IsNullOrWhiteSpace(context.LocationCity) ||
+                            !reply.Reply.Contains("${location.city}", StringComparison.Ordinal))
             .ToArray();
 
         var pool = legacySnippets.Length > 0
@@ -58,7 +60,7 @@ internal static class LegacyMimReplySelector
                                      "RA_JBO_ShowFootball" or "RA_JBO_ShowNecktie" or "RA_JBO_ShowPretzel" or "RA_JBO_Rap" or
                                      "RI_JBO_WhatSeesThroughTelescope" or "JF_GuessWhat" or
                                      "RA_JBO_SingChristmasSongUnknown" or "RA_JBO_TellFortune" or
-                                     "JF_TrickOrTreat" or "JF_BeMyValentine") &&
+                                     "JF_TrickOrTreat" or "JF_BeMyValentine" or "JBO_WhoWillWinWorldSeries") &&
                                  pool[0].MimId?.StartsWith("WeatherComment", StringComparison.Ordinal) != true);
         var isSantaTracker = string.Equals(chosen.MimId, "RA_JBO_ShowSantaTracker", StringComparison.OrdinalIgnoreCase);
         var isMittens = string.Equals(chosen.MimId, "RA_JBO_ShowMittens", StringComparison.OrdinalIgnoreCase) ||

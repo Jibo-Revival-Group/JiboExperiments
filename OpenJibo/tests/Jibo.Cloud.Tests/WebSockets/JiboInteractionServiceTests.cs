@@ -17976,6 +17976,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Where are the Christmas presents?", 0.99, "JF_WhereAreHolidayGifts", "guess is as good as mine")]
     [InlineData("Where is the elf on the shelf?", 0.99, "JF_WhereIsElfOnShelf", "I'd keep looking", "2026-12-24T08:30:00-06:00")]
     [InlineData("Will it be a white Christmas?", 0, "JF_WillItBeWhiteChristmas", "weather will be tomorrow", "2026-12-24T08:30:00-06:00")]
+    [InlineData("Who are you rooting for in the Super Bowl?", 0.99, "JBO_WhoSupportForSuperBowl", "last second", "2026-01-20T08:30:00-06:00")]
+    [InlineData("Who will win the Super Bowl?", 0.99, "JBO_WhoWillWinSuperBowl", "what the score is", "2026-01-20T08:30:00-06:00")]
+    [InlineData("Who will win the World Series?", 0.99, "JBO_WhoWillWinWorldSeries", "You are going to win", "2026-10-24T08:30:00-05:00")]
+    [InlineData("This is a gift for you.", 0.99, "KU_UserGotJiboThing", "have. Thank you.")]
+    [InlineData("I like taking supercomputers apart.", 0.99, "KU_ILikeThing", "I like liking things")]
+    [InlineData("Have you ever jumped over the moon?", 0.80, "KU_HaveYouEver", "using different words")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply,
         string localTime = "2026-06-01T08:30:00-05:00")
@@ -18006,6 +18012,28 @@ public sealed class JiboInteractionServiceTests
                 Assert.Contains(unnamedReply, decision.ReplyText);
             }
         }
+    }
+
+    [Theory]
+    [InlineData("Kansas City", "I'm really hoping Kansas City")]
+    [InlineData(null, "I'm rooting for the team with the most players")]
+    public async Task BuildDecisionAsync_SuperBowlSupport_UsesCityOnlyWhenProvided(string? city, string expected)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Who are you rooting for in the Super Bowl?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    runtime = new { location = new { city, iso = "2026-01-20T08:30:00-06:00" } }
+                })
+            }
+        });
+
+        Assert.Equal("JBO_WhoSupportForSuperBowl", decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText);
+        Assert.DoesNotContain("${location.city}", decision.ReplyText);
     }
 
     [Theory]

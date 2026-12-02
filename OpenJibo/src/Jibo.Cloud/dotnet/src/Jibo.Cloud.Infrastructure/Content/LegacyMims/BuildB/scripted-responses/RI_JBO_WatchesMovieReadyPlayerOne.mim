@@ -21,6 +21,16 @@
 			"media": "TTS",
 			"prompt_id": "RI_JBO_WatchesMovieReadyPlayerOne_AN_04_FnL",
 			"weight": 0.1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "I've seen Ready Player One. It's a fun movie.",
+			"media": "TTS",
+			"prompt_id": "RI_JBO_WatchesMovieReadyPlayerOne_AN_03_FnL",
+			"weight": 2
 		}
 	],
 	"hint_phrases": "",

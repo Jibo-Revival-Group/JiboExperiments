@@ -21,6 +21,16 @@
 			"media": "TTS",
 			"prompt_id": "RI_JBO_WatchedMoviePacificRimUprising_AN_03_FnL",
 			"weight": 0.1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "Yes I've seen Pacific Rim Uprising. It's pretty loud, and those are some serious robots.",
+			"media": "TTS",
+			"prompt_id": "RI_JBO_WatchedMoviePacificRimUprising_AN_02_FnL",
+			"weight": 2
 		}
 	],
 	"hint_phrases": "",

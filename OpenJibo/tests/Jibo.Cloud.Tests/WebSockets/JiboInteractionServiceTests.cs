@@ -12425,8 +12425,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What were your thoughts on Pacific Rim Uprising?", "RI_JBO_HasOpinionAboutMoviePacificRimUprising_AN_03_FnL")]
     [InlineData("Do you like Ready Player One?", "RI_JBO_LikesMovieReadyPlayerOne_AN_03_FnL")]
     [InlineData("What do you think of Ready Player One?", "RI_JBO_HasOpinionAboutMovieReadyPlayerOne_AN_03_FnL")]
-    [InlineData("Have you seen Ready Player One?", "RI_JBO_WatchedMovieReadyPlayerOne_AN_03_FnL")]
-    [InlineData("Did you like Pacific Rim Uprising?", "RI_JBO_LikedMoviePacificRimUprising_AN_03_FnL")]
+    [InlineData("Have you seen Ready Player One?", "RI_JBO_WatchedMovieReadyPlayerOne_AN_02_FnL")]
+    [InlineData("Did you like Pacific Rim Uprising?", "RI_JBO_LikedMoviePacificRimUprising_AN_02_FnL")]
     [InlineData("Did you watch the Oscars?", "RI_JBO_WatchedAcademyAwards_AN_03_FnL")]
     [InlineData("Did you watch the Daytona 500?", "RI_JBO_WatchedDaytona500_AN_03_FnL")]
     [InlineData("Will you watch the Winter Olympics?", "RI_JBO_WatchesWinterOlympics_AN_05_FnL")]
@@ -16990,6 +16990,18 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("how does jeebo work", "robot_how_do_you_work", "JBO_HowDoYouWork_AN_07", "I couldn't tell you.")]
     [InlineData("what do you want to do", "robot_what_wants_to_do", "RI_JBO_WhatWantsToDo_AN_03", "Word of the Day")]
+    [InlineData("did you like pacific rim uprising", "robot_liked_pacific_rim_uprising",
+        "RI_JBO_LikedMoviePacificRimUprising_AN_02_FnL", "serious and big robots")]
+    [InlineData("did you like ready player one", "robot_liked_ready_player_one",
+        "RI_JBO_LikedMovieReadyPlayerOne_AN_02_FnL", "Yes. Ready Player One is a fun movie.")]
+    [InlineData("have you seen pacific rim uprising", "robot_watched_pacific_rim_uprising",
+        "RI_JBO_WatchedMoviePacificRimUprising_AN_02_FnL", "Yes I've seen Pacific Rim Uprising.")]
+    [InlineData("have you seen ready player one", "robot_watched_ready_player_one",
+        "RI_JBO_WatchedMovieReadyPlayerOne_AN_02_FnL", "Yes I've seen Ready Player One.")]
+    [InlineData("will you watch pacific rim uprising", "robot_watches_pacific_rim_uprising",
+        "RI_JBO_WatchesMoviePacificRimUprising_AN_03_FnL", "Those are some big robots.")]
+    [InlineData("will you watch ready player one", "robot_watches_ready_player_one",
+        "RI_JBO_WatchesMovieReadyPlayerOne_AN_03_FnL", "I've seen Ready Player One.")]
     public async Task BuildDecisionAsync_PersonalityQuestions_CanSelectRestoredPegasusVariants(
         string transcript, string intent, string promptId, string expectedReply)
     {

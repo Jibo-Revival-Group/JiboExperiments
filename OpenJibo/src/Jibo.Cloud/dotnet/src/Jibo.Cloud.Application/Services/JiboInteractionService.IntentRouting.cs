@@ -1122,14 +1122,6 @@ public sealed partial class JiboInteractionService
 
         if (MatchesAny(
                 loweredTranscript,
-                "where do you live",
-                "where s your home",
-                "where is your home",
-                "what is your home"))
-            return "robot_where_do_you_live";
-
-        if (MatchesAny(
-                loweredTranscript,
                 "where were you born",
                 "where were you made",
                 "where were you put together"))

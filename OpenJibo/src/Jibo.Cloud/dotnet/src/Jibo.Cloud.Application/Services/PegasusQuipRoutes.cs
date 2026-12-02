@@ -11501,6 +11501,9 @@ public static class PegasusQuipRoutes
             ["did you like blue", "do you love the color blue", "do you love the colour blue"],
             "doesJiboLikeThing", "Color", "Blue", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
+        new("robot_where_do_you_live", "JBO_WhereDoYouLive",
+            ["where do you live", "where s your home", "where is your home", "what is your home"],
+            "whereIsJiboHome"),
         new("robot_this_is_your_home", "CCThisIsYourHome",
             ["this is our apartment", "this is your home", "this is your new home", "welcome home",
              "welcome to our apartment", "is this your home", "is this home to you"],
@@ -14226,6 +14229,10 @@ public static class PegasusQuipRoutes
             "JF_WhereIsElfOnShelf" or "JF_WillItBeWhiteChristmas" or
             "JBO_WhoSupportForSuperBowl" or "JBO_WhoWillWinSuperBowl" or "JBO_WhoWillWinWorldSeries" or
             "KU_UserGotJiboThing" or "KU_ILikeThing" or "KU_HaveYouEver";
+
+    public static bool UsesLocationCity(string? mimId) =>
+        mimId is "RI_JBO_HowIsDay" or "JBO_WhoSupportForSuperBowl" or
+            "CCThisIsYourHome" or "RI_JBO_LikesThisHome" or "JBO_WhereDoYouLive";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

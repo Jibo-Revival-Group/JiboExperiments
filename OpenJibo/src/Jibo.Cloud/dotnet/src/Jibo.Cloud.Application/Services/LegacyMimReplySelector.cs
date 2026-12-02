@@ -25,12 +25,7 @@ internal static class LegacyMimReplySelector
         string? fallbackMimId = null,
         params string[] legacySnippets)
     {
-        var matchingReplies = replies
-            .Where(reply => LegacyMimConditionEvaluator.Matches(reply.Condition, context))
-            .Where(reply => MatchesSpeakerRequirement(reply.Condition, context.HasSpeaker))
-            .Where(reply => !string.IsNullOrWhiteSpace(context.LocationCity) ||
-                            !reply.Reply.Contains("${location.city}", StringComparison.Ordinal))
-            .ToArray();
+        var matchingReplies = FilterMatchingReplies(replies, context);
 
         var pool = legacySnippets.Length > 0
             ? FilterByLegacySnippets(matchingReplies, legacySnippets)
@@ -197,14 +192,13 @@ internal static class LegacyMimReplySelector
         var matchingReplies = replies
             .Where(reply => LegacyMimConditionEvaluator.Matches(reply.Condition, context))
             .Where(reply => MatchesSpeakerRequirement(reply.Condition, context.HasSpeaker))
+            .Where(reply => !string.IsNullOrWhiteSpace(context.LocationCity) ||
+                            !reply.Reply.Contains("${location.city}", StringComparison.Ordinal))
             .ToArray();
 
-        if (matchingReplies.Length == 0) return [];
-
-        var snippetMatches = FilterByLegacySnippets(matchingReplies, legacySnippets);
-        if (legacySnippets.Length == 0) return matchingReplies;
-
-        return snippetMatches;
+        return matchingReplies.Length == 0 || legacySnippets.Length == 0
+            ? matchingReplies
+            : FilterByLegacySnippets(matchingReplies, legacySnippets);
     }
 
     private static bool MatchesSpeakerRequirement(string? condition, bool hasSpeaker)

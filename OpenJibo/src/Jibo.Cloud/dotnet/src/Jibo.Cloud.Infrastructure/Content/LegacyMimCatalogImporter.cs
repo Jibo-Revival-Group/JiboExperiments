@@ -86,6 +86,7 @@ public static class LegacyMimCatalogImporter
                     template,
                     preservePlaceholders || isChanceGame || isCalendarEvent || PegasusQuipRoutes.UsesRecognizedSpeaker(mimId) ||
                     PegasusQuipRoutes.UsesLoopBirthdayReferent(mimId) || PegasusQuipRoutes.UsesLoopPersonReferent(mimId) ||
+                    PegasusQuipRoutes.UsesLocationCity(mimId) ||
                     mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RN_HappyHolidays" or "USR_HowOldAmI"
                          or "USR_HowOldAmIMinutes" or "USR_HowOldAmISeconds"
                          or "RI_JBO_KnowsHappyBirthdaySong" or "JBO_WhatIsYourSign" or "RN_WhatCityTownIsThis"

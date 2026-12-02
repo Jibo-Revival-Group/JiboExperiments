@@ -18043,6 +18043,39 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Welcome home!", "CCThisIsYourHome", "JBO_ThisIsYourHome_AN_05", "JBO_ThisIsYourHome_AN_04", "Affection_01")]
+    [InlineData("Do you like your home?", "RI_JBO_LikesThisHome", "RI_JBO_LikesThisHome_AN_06", "RI_JBO_LikesThisHome_AN_05", "Affection_01")]
+    [InlineData("Where do you live?", "JBO_WhereDoYouLive", "JBO_WhereDoYouLive_AN_03", "JBO_WhereDoYouLive_AN_02", null)]
+    public async Task BuildDecisionAsync_PegasusHomeReplies_UseRobotCityWhenAvailable(
+        string transcript, string mimId, string localPrompt, string genericPrompt, string? animationName)
+    {
+        foreach (var city in new string?[] { "Kansas City", null })
+        {
+            var decision = await CreateService(randomizer: new LastItemRandomizer()).BuildDecisionAsync(new TurnContext
+            {
+                RawTranscript = transcript,
+                Attributes = new Dictionary<string, object?>
+                {
+                    ["context"] = System.Text.Json.JsonSerializer.Serialize(new { runtime = new { location = new { city } } })
+                }
+            });
+
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.Equal(city is null ? genericPrompt : localPrompt, decision.SkillPayload?["prompt_id"]);
+            Assert.DoesNotContain("${location.city}", decision.ReplyText);
+            if (city is null) continue;
+
+            Assert.Contains(city, decision.ReplyText);
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+            Assert.Contains(city, esml.Value);
+            if (animationName is not null)
+                Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute("name") == animationName);
+            else
+                Assert.Contains(esml.Descendants("break"), pause => (string?)pause.Attribute("size") == "0.3");
+        }
+    }
+
+    [Theory]
     [InlineData("Kansas City", "I'm really hoping Kansas City")]
     [InlineData(null, "I'm rooting for the team with the most players")]
     public async Task BuildDecisionAsync_SuperBowlSupport_UsesCityOnlyWhenProvided(string? city, string expected)

@@ -491,13 +491,6 @@ public sealed partial class JiboInteractionService
                 "non-eating robot",
                 "I don't eat or drink"),
             "robot_what_do_you_drink" => BuildScriptedPersonalityDecision(catalog, "robot_what_do_you_drink"),
-            "robot_where_do_you_live" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_where_do_you_live",
-                "we're in my home",
-                "my home is here",
-                "planet earth",
-                "my home is the planet earth"),
             "robot_where_were_you_born" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_where_were_you_born",

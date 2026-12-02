@@ -1364,7 +1364,7 @@ public sealed partial class JiboInteractionService
 
     private static string? ResolvePegasusReplyCity(TurnContext turn, string? mimId)
     {
-        if (mimId is not ("RI_JBO_HowIsDay" or "JBO_WhoSupportForSuperBowl") ||
+        if (!PegasusQuipRoutes.UsesLocationCity(mimId) ||
             !TryGetContextRuntime(turn, out var runtime) ||
             !runtime.TryGetProperty("location", out var location) || location.ValueKind != JsonValueKind.Object ||
             TryReadStringProperty(location, "city") is not { } city)

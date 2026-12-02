@@ -243,11 +243,21 @@ public sealed partial class JiboInteractionService
     {
         var presence = ResolveGreetingPresenceProfile(turn);
         var displayName = ResolvePreferredGreetingName(turn, presence);
+        IReadOnlyList<string>? activeHolidays = null;
+        if (referenceLocalTime is { Month: 12, Day: >= 18 and <= 24 } localTime)
+        {
+            var christmas = new DateOnly(localTime.Year, 12, 25);
+            var loopId = ReadTenantAttribute(turn, "loopId") ?? "openjibo-default-loop";
+            if (cloudStateStore is not null)
+                activeHolidays = JiboHolidayGreeting.GetTodaysHolidayNames(cloudStateStore.GetHolidays(loopId), christmas);
+        }
+
         var selection = LegacyMimGreetingReplyBuilder.BuildGoodbye(
             catalog,
             randomizer,
             displayName,
-            referenceLocalTime);
+            referenceLocalTime,
+            activeHolidays);
 
         return new JiboInteractionDecision(
             "goodbye",
@@ -649,7 +659,7 @@ public sealed partial class JiboInteractionService
         if (cloudStateStore is null) return [];
 
         var loopId = ReadTenantAttribute(turn, "loopId") ?? "openjibo-default-loop";
-        var today = DateOnly.FromDateTime((referenceLocalTime ?? DateTimeOffset.UtcNow).LocalDateTime);
+        var today = DateOnly.FromDateTime((referenceLocalTime ?? DateTimeOffset.UtcNow).DateTime);
         return JiboHolidayGreeting.GetTodaysHolidayNames(cloudStateStore.GetHolidays(loopId), today);
     }
 

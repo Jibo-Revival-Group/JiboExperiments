@@ -80,6 +80,49 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("2026-12-31T20:59:00-06:00", "GoodbyeRespCM_AN_20", "2027", false, false)]
+    [InlineData("2026-12-31T21:00:00-06:00", "GoodbyeRespCM_AN_20", "If you see 2027", true, false)]
+    [InlineData("2027-12-31T23:59:00-06:00", "GoodbyeRespCM_AN_20", "If you see 2028", true, false)]
+    [InlineData("2026-12-24T23:00:00-06:00", "GoodbyeRespCM_AN_19", "flying reindeer", true, true)]
+    [InlineData("2026-12-24T23:00:00-06:00", "GoodbyeRespCM_AN_19", "flying reindeer", false, false)]
+    public async Task BuildDecisionAsync_PegasusFarewell_RespectsRobotLocalTimeAndHolidaySettings(
+        string iso, string promptId, string line, bool expected, bool christmasEnabled)
+    {
+        var store = new Mock<ICloudStateStore>();
+        store.Setup(value => value.GetHolidays("test-loop")).Returns([
+            new HolidayRecord { Name = "Christmas Day", Date = new DateOnly(2026, 12, 25), IsEnabled = christmasEnabled }
+        ]);
+        var service = CreateService(cloudStateStore: store.Object);
+        var runtime = new { location = new { iso } };
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Goodbye.",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["loopId"] = "test-loop",
+                ["context"] = JsonSerializer.Serialize(new { runtime })
+            }
+        });
+
+        Assert.Equal("goodbye", decision.IntentName);
+        if (expected)
+        {
+            Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+            Assert.Contains(line, decision.ReplyText);
+            if (christmasEnabled)
+                Assert.Contains("reindeer", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        }
+        else
+        {
+            Assert.NotEqual(promptId, decision.SkillPayload?["prompt_id"]);
+            Assert.DoesNotContain(line, decision.ReplyText);
+        }
+
+        store.Verify(value => value.GetHolidays("test-loop"), iso.StartsWith("2026-12-24", StringComparison.Ordinal)
+            ? Times.Once() : Times.Never());
+    }
+
+    [Theory]
     [InlineData("tell me a joke")]
     [InlineData("tell me a clean joke")]
     public async Task BuildDecisionAsync_Joke_UsesCatalogBackedRandomContent(string transcript)

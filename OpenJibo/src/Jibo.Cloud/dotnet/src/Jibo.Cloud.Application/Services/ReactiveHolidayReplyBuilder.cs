@@ -34,7 +34,7 @@ internal static class ReactiveHolidayReplyBuilder
                     BuildContextUpdates("HolidayGreeting"), genericSelection.Emotion));
         }
 
-        var currentDate = DateOnly.FromDateTime((referenceLocalTime ?? DateTimeOffset.UtcNow).LocalDateTime);
+        var currentDate = DateOnly.FromDateTime((referenceLocalTime ?? DateTimeOffset.UtcNow).DateTime);
         var isHolidayToday = JiboHolidayGreeting.IsClaimedHolidayToday(holidayClaim, todaysHolidayNames);
         var context = new LegacyMimConditionEvaluator.Context(
             holidayClaim,

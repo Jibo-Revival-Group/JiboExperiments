@@ -165,7 +165,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "_now.isInRange('12/31', '12/31') && _now.getLocalTime().hour >= 21",
-			"prompt": "Goodbye ${loopMember}. If you see 2018, tell it I said hello.",
+			"prompt": "Goodbye ${loopMember}. If you see ${dt.nextYear}, tell it I said hello.",
 			"media": "TTS",
 			"prompt_id": "GoodbyeRespCM_AN_20",
 			"weight": 4,

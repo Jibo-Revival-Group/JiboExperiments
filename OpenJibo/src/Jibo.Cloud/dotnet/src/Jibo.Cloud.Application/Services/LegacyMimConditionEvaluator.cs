@@ -25,7 +25,9 @@ internal static class LegacyMimConditionEvaluator
         int? DaysFromHanukkahStart = null,
         bool HasLocalDate = false,
         string? LoopMemberList = null,
-        bool IsSongPerformance = false);
+        bool IsSongPerformance = false,
+        int? LocalHour = null,
+        IReadOnlyList<string>? ActiveHolidays = null);
 
     internal static bool Matches(string? condition, Context context)
     {
@@ -76,6 +78,13 @@ internal static class LegacyMimConditionEvaluator
                    atom[hanukkahRange.Length..^1].Split(',') is [var first, var last] &&
                    int.TryParse(first, out var start) && int.TryParse(last, out var end) &&
                    day >= start && day <= end;
+
+        if (atom == "_now.getLocalTime().hour >= 21") return context.LocalHour is >= 21;
+
+        const string activeHolidays = "activeHolidays.has(";
+        if (atom.StartsWith(activeHolidays, StringComparison.Ordinal) && atom.EndsWith(')'))
+            return context.ActiveHolidays is { } names &&
+                   JiboHolidayGreeting.IsClaimedHolidayToday(Unquote(atom[activeHolidays.Length..^1]), names);
 
         if (atom is "!!dt.day" or "!!dt.dayOfYear" or "!!dt.date")
             return context.HasLocalDate;

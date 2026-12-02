@@ -101,6 +101,7 @@ internal static class LegacyMimReplySelector
             var culture = CultureInfo.InvariantCulture;
             reply = reply.Replace("${dt.day}", date.ToString("dddd", culture), StringComparison.Ordinal)
                 .Replace("${dt.dayOfYear}", FormatOrdinal(date.DayOfYear), StringComparison.Ordinal)
+                .Replace("${dt.nextYear}", (date.Year + 1).ToString(culture), StringComparison.Ordinal)
                 .Replace("${dt.date}", $"{date.ToString("MMMM", culture)} {FormatOrdinal(date.Day)}",
                     StringComparison.Ordinal);
         }

@@ -105,6 +105,15 @@ future bundles.
 
 ## Rehearse recovery into a separate installation
 
+The [native Ubuntu 24.04 ARM64 source rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46854987292)
+verified the backup files and restored both PostgreSQL databases, the API data
+volume and `.env` into a new Compose project. The restored stack used the same
+locally built image. Both migration ledgers matched the source byte-for-byte.
+Writes to the recovered databases and API volume survived a full restart and
+left the original markers intact. The run used synthetic records and loopback
+ports. Encrypted integration content, post-restore robot sockets and hardware
+recovery require their own evidence.
+
 The command deliberately provides no automatic restore. Before an upgrade,
 rehearse the following on a new Compose project with fresh, separate volumes,
 loopback-only ports and robot traffic disconnected:

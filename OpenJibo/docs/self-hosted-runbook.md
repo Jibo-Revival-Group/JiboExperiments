@@ -133,8 +133,10 @@ both the API and migrator. After `docker compose down`, the second launch with
 `--run-migration --skip-build` created new API and PostgreSQL containers using
 the original application image. It preserved `.env`, 19 state and three memory
 migration rows, and a synthetic marker in each database. This rehearsal covers
-startup and restart on a hosted Ubuntu ARM64 runner. Raspberry Pi, a restore to
-separate volumes, and a signed ARM64 download have separate acceptance checks.
+startup and restart on a hosted Ubuntu ARM64 runner. The
+[ARM64 recovery rehearsal](self-hosted-recovery.md#rehearse-recovery-into-a-separate-installation)
+also verified restoration into separate volumes. Raspberry Pi and a signed
+ARM64 download have separate acceptance checks.
 
 Rebuild is required any time you change `OPENJIBO_ENABLE_LOCAL_WHISPER` or `OPENJIBO_WHISPER_MODEL`, since those are Docker build arguments, not just runtime environment variables.
 

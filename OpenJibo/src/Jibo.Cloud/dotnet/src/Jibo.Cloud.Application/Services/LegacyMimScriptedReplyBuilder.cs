@@ -129,6 +129,7 @@ internal static class LegacyMimScriptedReplyBuilder
         return new LegacyMimConditionEvaluator.Context(
             HolidayClaim: null,
             Holiday: null,
-            CurrentDate: DateOnly.FromDateTime(localTime.DateTime));
+            CurrentDate: DateOnly.FromDateTime(localTime.DateTime),
+            HasLocalDate: referenceLocalTime.HasValue);
     }
 }

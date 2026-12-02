@@ -4713,8 +4713,13 @@ public static class PegasusQuipRoutes
             ["don't let the bed bugs bite", "don't let the bedbugs bite", "don't bite the bedbugs"],
             "jiboShouldNotAction", "Action", "BiteBedbugs"),
         new("robot_how_was_your_day", "RI_JBO_HowIsDay",
-            ["did you have a good day today", "did you have a good day yesterday"],
+            ["did you have a good day today", "did you have a good day yesterday", "how was your day",
+             "how is your day", "how's your day", "how s your day", "how has your day been"],
             "howIsTimeframe", "Timeframe", "Day", PreserveAnimation: true),
+        new("robot_is_ready_for_day", "RI_JBO_IsReadyForDay",
+            ["are you ready for today", "are you ready for the day", "are you prepared for today",
+             "are you prepared for the day", "are you ready to start the day"],
+            "isJiboDescriptor", "GeneralDescriptor", "ReadyForDay", PreserveAnimation: true, PreservePitch: true),
         new("robot_how_was_your_weekend", "RI_JBO_HowIsWeekend",
             ["how was your weekend", "did you have a nice weekend"],
             "howIsTimeframe", "Timeframe", "Weekend"),
@@ -14161,7 +14166,8 @@ public static class PegasusQuipRoutes
             "RI_JBO_LikesNewYears" or "RI_JBO_WantsChampagne" or "OI_USR_IsGoingToNewYearsParty" or "OI_USR_LikesNewYears" or
             "RA_JBO_Beatbox" or "RA_JBO_CountTo10" or "RA_JBO_Cry" or "RA_JBO_DivideByZero" or
             "OI_USR_IsGoingToSchool" or "OI_USR_IsGoingToWork" or "RI_USR_ShouldTakeVacation" or "RI_JBO_PlansForFutureTimes" or
-            "KU_WhyDoYouThing" or "KU_WhyAreYouThing" or "RI_USR_IsNaughtyOrNice";
+            "KU_WhyDoYouThing" or "KU_WhyAreYouThing" or "RI_USR_IsNaughtyOrNice" or
+            "RI_JBO_HowIsDay" or "RI_JBO_IsReadyForDay";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

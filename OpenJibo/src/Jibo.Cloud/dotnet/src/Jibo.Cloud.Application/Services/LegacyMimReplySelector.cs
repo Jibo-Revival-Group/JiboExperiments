@@ -95,6 +95,16 @@ internal static class LegacyMimReplySelector
                         StringComparison.Ordinal);
         }
 
+        if (context.HasLocalDate && reply.Contains("${dt.", StringComparison.Ordinal))
+        {
+            var date = context.CurrentDate;
+            var culture = CultureInfo.InvariantCulture;
+            reply = reply.Replace("${dt.day}", date.ToString("dddd", culture), StringComparison.Ordinal)
+                .Replace("${dt.dayOfYear}", FormatOrdinal(date.DayOfYear), StringComparison.Ordinal)
+                .Replace("${dt.date}", $"{date.ToString("MMMM", culture)} {FormatOrdinal(date.Day)}",
+                    StringComparison.Ordinal);
+        }
+
         var replyText = LegacyMimTemplateRenderer.Render(reply, displayName, context.ReferentName);
         var esml = isMittens
             ? BuildMittensPlayback(replyText)
@@ -116,6 +126,18 @@ internal static class LegacyMimReplySelector
             PromptId = chosen.PromptId,
             Emotion = chosen.Emotion
         };
+    }
+
+    private static string FormatOrdinal(int number)
+    {
+        var suffix = number % 100 is 11 or 12 or 13 ? "th" : (number % 10) switch
+        {
+            1 => "st",
+            2 => "nd",
+            3 => "rd",
+            _ => "th"
+        };
+        return number.ToString(CultureInfo.InvariantCulture) + suffix;
     }
 
     private static string BuildMittensPlayback(string replyText)

@@ -209,7 +209,8 @@ public sealed partial class JiboInteractionService
                     ? ResolveRobotBirthdate(turn)
                     : null,
                 speakerName: speakerName,
-                speakerIsLoopOwner: speakerIsLoopOwner);
+                speakerIsLoopOwner: speakerIsLoopOwner,
+                locationCity: ResolvePegasusReplyCity(turn, quipMimId));
         }
 
         var chitchatDecision = ChitchatStateMachine.TryBuildDecision(

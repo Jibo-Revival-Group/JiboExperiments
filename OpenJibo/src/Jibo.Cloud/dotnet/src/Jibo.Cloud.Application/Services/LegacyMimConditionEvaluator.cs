@@ -22,7 +22,8 @@ internal static class LegacyMimConditionEvaluator
         string? RobotColor = null,
         string? LocationCity = null,
         bool? SpeakerIsLoopOwner = null,
-        int? DaysFromHanukkahStart = null);
+        int? DaysFromHanukkahStart = null,
+        bool HasLocalDate = false);
 
     internal static bool Matches(string? condition, Context context)
     {
@@ -69,6 +70,9 @@ internal static class LegacyMimConditionEvaluator
                    atom[hanukkahRange.Length..^1].Split(',') is [var first, var last] &&
                    int.TryParse(first, out var start) && int.TryParse(last, out var end) &&
                    day >= start && day <= end;
+
+        if (atom is "!!dt.day" or "!!dt.dayOfYear" or "!!dt.date")
+            return context.HasLocalDate;
 
         if (atom == "!!location.city")
             return !string.IsNullOrWhiteSpace(context.LocationCity);

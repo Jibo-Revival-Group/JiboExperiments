@@ -12040,7 +12040,6 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("how are things")]
-    [InlineData("how is your day")]
     [InlineData("how is it going")]
     [InlineData("how are you feeling")]
     [InlineData("how ya doing")]
@@ -13183,6 +13182,42 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("emotion_query", decision.IntentName);
         Assert.NotNull(decision.ContextUpdates);
         Assert.Equal("EmotionQuery", decision.ContextUpdates![ChitchatRouteKey]);
+    }
+
+    [Theory]
+    [InlineData("How's your day?", "2024-02-29T23:45:00-06:00", 0.51, false, null, "This is a good Thursday")]
+    [InlineData("How is your day?", "2024-02-29T23:45:00-06:00", 0.51, false, null, "This is a good Thursday")]
+    [InlineData("How was your day?", "2024-02-29T23:45:00-06:00", 0.71, false, null, "60th day of the year")]
+    [InlineData("How was your day?", "2024-02-29T23:45:00-06:00", 0.81, false, null, "February 29th")]
+    [InlineData("How was your day?", "2024-03-01T00:05:00+06:00", 0.81, false, null, "March 1st")]
+    [InlineData("How was your day?", "2024-02-29T23:45:00-06:00", 0.89, true, "Pleasant Hill", "Casey it's a Thursday, I'm in Pleasant Hill")]
+    [InlineData("How was your day?", null, 0.99, false, "Pleasant Hill", "My day has been great")]
+    [InlineData("Are you ready to start the day?", "2024-02-29T23:45:00-06:00", 0, false, null, "ready for a Thursday")]
+    [InlineData("Are you ready for today?", null, 0, false, null, "ready for a good one")]
+    public async Task BuildDecisionAsync_PegasusDayReplies_UseRobotLocalDate(
+        string transcript, string? iso, double roll, bool recognized, string? city, string expected)
+    {
+        var runtime = new
+        {
+            location = new { iso, city },
+            perception = new { speaker = recognized ? "speaker-1" : "unknown" },
+            loop = new { users = new[] { new { id = "speaker-1", firstName = "Casey" } } }
+        };
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime })
+            }
+        });
+
+        Assert.Contains(expected, decision.ReplyText);
+        Assert.DoesNotContain("${", decision.ReplyText);
+        Assert.Equal(transcript.StartsWith("Are you ready", StringComparison.Ordinal)
+            ? "RI_JBO_IsReadyForDay" : "RI_JBO_HowIsDay", decision.SkillPayload?["mim_id"]);
+        if (decision.SkillPayload?.TryGetValue("esml", out var markup) == true && markup is string esml)
+            Assert.DoesNotContain("${", esml);
     }
 
     [Theory]

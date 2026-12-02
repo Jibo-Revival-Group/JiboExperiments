@@ -1282,6 +1282,7 @@ public sealed partial class JiboInteractionService
             {
                 HasSpeaker = !string.IsNullOrWhiteSpace(speakerName),
                 SpeakerIsLoopOwner = speakerIsLoopOwner,
+                LocationCity = ResolvePegasusReplyCity(turn, mimId),
                 DaysFromHanukkahStart = GetHanukkahDayOffset(mimId, context.CurrentDate),
                 RobotBirthdate = intent == "robot_user_wishes_jibo_happy_birthday" ? ResolveRobotBirthdate(turn) : null
             };
@@ -1315,6 +1316,17 @@ public sealed partial class JiboInteractionService
             : (name, false);
     }
 
+    private static string? ResolvePegasusReplyCity(TurnContext turn, string? mimId)
+    {
+        if (mimId != "RI_JBO_HowIsDay" ||
+            !TryGetContextRuntime(turn, out var runtime) ||
+            !runtime.TryGetProperty("location", out var location) || location.ValueKind != JsonValueKind.Object ||
+            TryReadStringProperty(location, "city") is not { } city)
+            return null;
+
+        return NormalizeLocationForSpeech(city);
+    }
+
     private int? GetHanukkahDayOffset(string? mimId, DateOnly date)
     {
         if (mimId is not ("RI_JBO_GivesUserGiftHanukkah" or "RI_JBO_ReceivesGiftHanukkah" or
@@ -1341,7 +1353,8 @@ public sealed partial class JiboInteractionService
         string? homeCountryCode = null,
         string? speakerName = null,
         DateOnly? speakerBirthdate = null,
-        bool? speakerIsLoopOwner = null)
+        bool? speakerIsLoopOwner = null,
+        string? locationCity = null)
     {
         var contextUpdates = ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates();
         var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
@@ -1354,6 +1367,7 @@ public sealed partial class JiboInteractionService
                     HasSpeaker = !string.IsNullOrWhiteSpace(speakerName),
                     SpeakerBirthdate = speakerBirthdate,
                     SpeakerIsLoopOwner = speakerIsLoopOwner,
+                    LocationCity = locationCity,
                     DaysFromHanukkahStart = GetHanukkahDayOffset(mimId, context.CurrentDate)
                 },
                 displayName: speakerName, explicitMimId: mimId, [], out var selection) &&

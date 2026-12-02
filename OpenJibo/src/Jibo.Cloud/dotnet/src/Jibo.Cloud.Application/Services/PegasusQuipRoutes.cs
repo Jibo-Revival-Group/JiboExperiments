@@ -14232,7 +14232,8 @@ public static class PegasusQuipRoutes
 
     public static bool UsesLocationCity(string? mimId) =>
         mimId is "RI_JBO_HowIsDay" or "JBO_WhoSupportForSuperBowl" or
-            "CCThisIsYourHome" or "RI_JBO_LikesThisHome" or "JBO_WhereDoYouLive";
+            "CCThisIsYourHome" or "RI_JBO_LikesThisHome" or "JBO_WhereDoYouLive" or
+            "KU_WeAreIn" or "KU_WeAreNotIn" or "JBO_WhoSupportForWorldSeries";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

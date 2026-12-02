@@ -18076,6 +18076,39 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("We're in the car.", 0.99, "St. Louis", "2026-10-15", "KU_WeAreIn_AN_06", "St. Louis")]
+    [InlineData("We're in the car.", 0.99, null, "2026-10-15", "KU_WeAreIn_AN_07", "planet Earth")]
+    [InlineData("We're not in Kansas anymore.", 0.99, "St. Louis", "2026-10-15", "KU_WeAreNotIn_AN_03", "St. Louis")]
+    [InlineData("We're not in Kansas anymore.", 0.99, null, "2026-10-15", "KU_WeAreNotIn_AN_04", "planet earth")]
+    [InlineData("Who are you rooting for in the World Series?", 0.65, "St. Louis", "2026-10-15",
+        "JBO_WhatTeamSupportForWorldSeries_AN_03", "St. Louis robots")]
+    [InlineData("Who are you rooting for in the World Series?", 0.65, null, "2026-10-15",
+        "JBO_WhatTeamSupportForWorldSeries_AN_04", "team that's batting")]
+    [InlineData("Who are you rooting for in the World Series?", 0.65, "St. Louis", "2026-03-15",
+        "JBO_WhatTeamSupportForWorldSeries_AN_05", "root for the ball")]
+    public async Task BuildDecisionAsync_PegasusLocationQuips_RespectCityAndSeason(
+        string transcript, double roll, string? city, string date, string prompt, string expectedReply)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    runtime = new { location = new { city, iso = date + "T08:30:00-05:00" } }
+                })
+            }
+        });
+
+        Assert.Equal(prompt, decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(expectedReply, decision.ReplyText);
+        Assert.DoesNotContain("${location.city}", decision.ReplyText);
+        if (decision.SkillPayload?.TryGetValue("esml", out var markup) == true)
+            Assert.DoesNotContain("${location.city}", Assert.IsType<string>(markup));
+    }
+
+    [Theory]
     [InlineData("Kansas City", "I'm really hoping Kansas City")]
     [InlineData(null, "I'm rooting for the team with the most players")]
     public async Task BuildDecisionAsync_SuperBowlSupport_UsesCityOnlyWhenProvided(string? city, string expected)

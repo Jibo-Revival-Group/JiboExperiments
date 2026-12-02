@@ -21,9 +21,10 @@ calendar. This initialization does not change the configuration-only scope of
 
 ## Run
 
-Use a runtime built from source containing `GET /health/self-hosted`. Older
-published previews without that route return an attention report, not success.
-No existing deployment or image is upgraded by this command.
+Use a runtime with `GET /health/self-hosted`. The signed
+[`runtime-preview-41768412801` portable release](integration-transfer-runtime-preview-20261103.md)
+exposes this route. Older previews without it return an attention report.
+This command leaves the deployed runtime and image in place.
 
 Windows, from `OpenJibo`:
 
@@ -109,3 +110,10 @@ CI exports synthetic packets on all three OSes and checks the actual disposable
 runtime route before and after stack restart. That verifies the wire contract
 and process availability. It does not certify real robot deployment, data survival,
 host installation, recovery or a newly published runtime image.
+
+The [signed portable rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46829987207)
+also exported a matching target from the running release on a disposable Linux
+Docker bridge. The reviewed AutoMod planner accepted the exact target and
+retained its missing audit, calibration and storage recovery blockers. This
+proves the configuration-to-plan handoff for that release. Reachability from a
+physical Jibo, Hub sockets, ownership and conversion still require separate evidence.

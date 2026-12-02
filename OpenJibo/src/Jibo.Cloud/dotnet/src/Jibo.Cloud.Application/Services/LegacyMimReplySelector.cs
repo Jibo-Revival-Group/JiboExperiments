@@ -48,7 +48,9 @@ internal static class LegacyMimReplySelector
         // Keep rare authored variants eligible for replies that use relative prompt weights.
         var chosen = ChooseWeighted(randomizer, pool,
             preferHighestWeight: context.CoinFace is null && context.Dice is null &&
-                                 pool[0].MimId is not ("RN_HappyHolidays" or "RI_JBO_HowCanLearn") &&
+                                 pool[0].MimId is not ("RN_HappyHolidays" or "RI_JBO_HowCanLearn" or
+                                     "CCMeaningOfLife" or "CCWhatDoYouDreamAbout" or "JF_WhatIsLove" or
+                                     "JBO_WhatAreYouAfraidOf" or "RA_JBO_Beatbox" or "RA_JBO_DrawPicture") &&
                                  pool[0].MimId?.StartsWith("WeatherComment", StringComparison.Ordinal) != true);
         var isSantaTracker = string.Equals(chosen.MimId, "RA_JBO_ShowSantaTracker", StringComparison.OrdinalIgnoreCase);
         var isMittens = string.Equals(chosen.MimId, "RA_JBO_ShowMittens", StringComparison.OrdinalIgnoreCase) ||

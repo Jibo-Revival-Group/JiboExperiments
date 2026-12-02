@@ -9829,6 +9829,23 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains(esml.Descendants("anim"), element => (string?)element.Attribute("filter") == animation);
     }
 
+    [Theory]
+    [InlineData("What do you dream about?", 0.26, "JBO_WhatDoYouDreamAbout_AN_02", "toaster")]
+    [InlineData("What's the meaning of life?", 0.255, "JF_MeaningOfLife_AN_02", "meaning makers")]
+    [InlineData("What scares you?", 0.39, "JBO_WhatAreYouAfraidOf_AN_04", "thunder")]
+    [InlineData("What is love?", 0.99, "JF_WhatIsLove_AN_05", "Love")]
+    [InlineData("Can you beatbox?", 0, "RA_JBO_Beatbox_AN_01", "boots and pants")]
+    [InlineData("Draw me a picture.", 0.7, "RA_JBO_DrawPicture_AN_04", "refrigerator")]
+    public async Task BuildDecisionAsync_PegasusQuip_SelectsLowerWeightedAuthoredReply(
+        string transcript, double roll, string promptId, string expectedReply)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll))
+            .BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_PegasusHug_PreservesSilentHeartAnimation()
     {

@@ -1,0 +1,109 @@
+name: Open Jibo native ARM64 source starter rehearsal
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  first-and-repeat-start:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      COMPOSE_PROJECT_NAME: openjibo-arm64-source-rehearsal
+      COMPOSE_FILE: docker-compose.yml:scripts/cloud/compose-speech-audio-candidate.yml
+      COMPOSE_PROFILES: self-hosted
+      OPENJIBO_POSTGRES_PASSWORD: rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: OpenJibo
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate native host and exercise fresh source install
+        run: |
+          evidence="$RUNNER_TEMP/arm64-source-rehearsal"
+          mkdir -m 700 "$evidence"
+          python3 -B scripts/cloud/inspect-openjibo-host.py --native-arm64-source --json > "$evidence/host-prerequisites.json"
+          test ! -e .env
+          project_volumes=$(docker volume ls --quiet --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+          test -z "$project_volumes"
+          bash scripts/cloud/invoke-openjibo-self-hosted-stack.sh --run-migration
+
+      - name: Verify first and repeat startup retain both databases and reuse the source image
+        run: |
+          evidence="$RUNNER_TEMP/arm64-source-rehearsal"
+          wait_for_health() {
+            for attempt in $(seq 1 30); do
+              if curl -fsS --max-time 3 http://127.0.0.1:8080/health >/dev/null; then return; fi
+              sleep 2
+            done
+            echo "The disposable ARM64 API did not become healthy." >&2
+            return 1
+          }
+          database() {
+            docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U openjibo -d "$1" -c "$2"
+          }
+          migration_ledger() {
+            database "$1" 'SELECT scriptname, checksum, appliedutc FROM openjiboschemamigrations ORDER BY scriptname;'
+          }
+
+          wait_for_health
+          first_api=$(docker compose ps -q api)
+          first_postgres=$(docker compose ps -q postgres)
+          local_image=$(docker image inspect openjibo-cloud:self-hosted --format '{{.Id}}')
+          test "$(docker image inspect "$local_image" --format '{{.Os}}/{{.Architecture}}')" = linux/arm64
+          test "$(docker inspect "$first_api" --format '{{.Image}}')" = "$local_image"
+          test "$(docker inspect "$(docker compose ps -aq migrate)" --format '{{.Image}}/{{.State.ExitCode}}')" = "$local_image/0"
+          docker compose exec -T api test -x /usr/bin/whisper.cpp/build/bin/whisper-cli
+          env_hash=$(sha256sum < .env)
+          for db in openjibo_state openjibo_memory; do
+            migration_ledger "$db" > "$evidence/$db-ledger-before.txt"
+            test -s "$evidence/$db-ledger-before.txt"
+            database "$db" "CREATE TABLE arm64_rehearsal_marker (value text primary key); INSERT INTO arm64_rehearsal_marker VALUES ('$db');"
+          done
+
+          docker compose down
+          bash scripts/cloud/invoke-openjibo-self-hosted-stack.sh --run-migration --skip-build
+          wait_for_health
+          repeat_api=$(docker compose ps -q api)
+          repeat_postgres=$(docker compose ps -q postgres)
+          test -n "$repeat_api"
+          test -n "$repeat_postgres"
+          test "$repeat_api" != "$first_api"
+          test "$repeat_postgres" != "$first_postgres"
+          test "$(docker inspect "$repeat_api" --format '{{.Image}}')" = "$local_image"
+          test "$(docker inspect "$(docker compose ps -aq migrate)" --format '{{.Image}}/{{.State.ExitCode}}')" = "$local_image/0"
+          test "$(sha256sum < .env)" = "$env_hash"
+          for db in openjibo_state openjibo_memory; do
+            migration_ledger "$db" > "$evidence/$db-ledger-after.txt"
+            cmp "$evidence/$db-ledger-before.txt" "$evidence/$db-ledger-after.txt"
+            test "$(database "$db" 'SELECT value FROM arm64_rehearsal_marker;')" = "$db"
+          done
+          jq -n --arg source "$GITHUB_SHA" --arg image "$local_image" \
+            --argjson state "$(wc -l < "$evidence/openjibo_state-ledger-after.txt")" \
+            --argjson memory "$(wc -l < "$evidence/openjibo_memory-ledger-after.txt")" \
+            '{sourceRevision:$source, localImageId:$image, platform:"linux/arm64", firstStartPassed:true, repeatStartPassed:true,
+              originalEnvironmentPreserved:true, sameImageReused:true, bothDatabasesPreserved:true,
+              unchangedMigrationRows:{state:$state,memory:$memory}, robotDeploymentVerified:false}' > "$evidence/result.json"
+          cat "$evidence/result.json"
+
+      - name: Remove disposable stack
+        if: always()
+        run: |
+          if [ -f .env ]; then
+            docker compose ps --all
+            docker compose down --volumes
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: arm64-source-rehearsal-${{ github.sha }}
+          path: ${{ runner.temp }}/arm64-source-rehearsal
+          if-no-files-found: error
+          retention-days: 14

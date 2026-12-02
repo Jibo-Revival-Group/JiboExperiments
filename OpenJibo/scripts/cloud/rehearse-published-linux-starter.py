@@ -44,8 +44,8 @@ def compose(directory, name):
 
 
 def resources(project, resource):
-    args = ["ps", "-aq"] if resource == "containers" else [resource, "ls", "-q"]
-    return set(run(["docker", *args, "--filter", f"label=com.docker.compose.project={project}"],
+    args = {"containers": ["ps", "-aq"], "volumes": ["volume", "ls", "-q"], "networks": ["network", "ls", "-q"]}
+    return set(run(["docker", *args[resource], "--filter", f"label=com.docker.compose.project={project}"],
                    f"List test {resource}").splitlines())
 
 

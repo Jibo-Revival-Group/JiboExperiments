@@ -14,6 +14,14 @@ SPEC.loader.exec_module(rehearsal)
 
 
 class RestoreTests(unittest.TestCase):
+    def test_inventory_uses_the_docker_resource_commands(self):
+        with patch.object(rehearsal, "run", return_value=b"") as run:
+            for resource, command in (("containers", ["ps", "-aq"]), ("volumes", ["volume", "ls", "-q"]),
+                                      ("networks", ["network", "ls", "-q"])):
+                self.assertEqual(rehearsal.resources("openjibo-check", resource), set())
+                self.assertEqual(run.call_args.args[0], ["docker", *command, "--filter",
+                                                        "label=com.docker.compose.project=openjibo-check"])
+
     def test_uses_separate_stack_and_preserves_binary_streams(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)

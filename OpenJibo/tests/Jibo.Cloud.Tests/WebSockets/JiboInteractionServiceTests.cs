@@ -17971,8 +17971,14 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Why do you never smile?", 0.99, "KU_WhyDoYouThing", "after the why")]
     [InlineData("Why are you not talking anymore?", 0.99, "KU_WhyAreYouThing", "a mystery even to me")]
     [InlineData("Am I naughty or nice?", 0.99, "RI_USR_IsNaughtyOrNice", "I'm guessing nice")]
+    [InlineData("Scan for monsters.", 0.58, "JF_AreThereMonsters", "Not a monster in sight")]
+    [InlineData("Good boy, Jibo.", 0.76, "JF_GoodBoy", "I try to be")]
+    [InlineData("Where are the Christmas presents?", 0.99, "JF_WhereAreHolidayGifts", "guess is as good as mine")]
+    [InlineData("Where is the elf on the shelf?", 0.99, "JF_WhereIsElfOnShelf", "I'd keep looking", "2026-12-24T08:30:00-06:00")]
+    [InlineData("Will it be a white Christmas?", 0, "JF_WillItBeWhiteChristmas", "weather will be tomorrow", "2026-12-24T08:30:00-06:00")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
-        string transcript, double roll, string mimId, string unnamedReply)
+        string transcript, double roll, string mimId, string unnamedReply,
+        string localTime = "2026-06-01T08:30:00-05:00")
     {
         foreach (var speakerId in new[] { "speaker-1", "unknown" })
         {
@@ -17982,7 +17988,7 @@ public sealed class JiboInteractionServiceTests
                     RawTranscript = transcript,
                     Attributes = new Dictionary<string, object?>
                     {
-                        ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speakerId}}}}"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]}}}"""
+                        ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speakerId}}}}"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]},"location":{"iso":"{{{{localTime}}}}"}}}"""
                     }
                 });
 

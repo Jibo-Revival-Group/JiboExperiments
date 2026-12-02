@@ -168,12 +168,13 @@ class PublicSiteTests(unittest.TestCase):
         page = (ROOT / 'downloads.html').read_text(encoding='utf-8')
         options = page.split('id="setup-options"', 1)[1].split('</section>', 1)[0]
         for link in ('href="#check"', 'windows-portable-runtime-preview-20261103.md',
+                     'platform-setup-guide.md#check-prerequisites-first',
                      'platform-setup-guide.md#host-and-architecture-matrix',
                      'offline-conversion-review-preview-20261104.md',
                      'https://www.jiborevival.com/', 'https://servers.jiborevival.com/',
                      'https://cloud.openjibo.com/'):
             self.assertIn(link, options)
-        for limit in ('qualified native preview is pending', 'with sample inputs',
+        for limit in ('experimental build from source', 'Signed previews are x86-64.', 'with sample inputs',
                       'Public signup is closed.'):
             self.assertIn(limit, options)
 

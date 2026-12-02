@@ -9102,6 +9102,16 @@ public sealed class JiboInteractionServiceTests
         "canJiboAction", "Action", "GiveUserThing")]
     [InlineData("Give me a rocket ship.", "give_unknown_thing", "KU_GiveMeA",
         "requestJiboGiveThing", null, null)]
+    [InlineData("How does one fold a paper crane?", "how_to_unavailable", "KU_HowDoesOne",
+        "howCanUserAction", null, null)]
+    [InlineData("What's the best way to hang a wind chime?", "best_method_unavailable", "KU_WhatIsTheBestWayTo",
+        "whichMethodIsBest", null, null)]
+    [InlineData("Where can I buy a kite?", "store_unavailable", "KU_WhereCanIGet",
+        "whatStoreCarriesThing", null, null)]
+    [InlineData("Is it possible to juggle five balls?", "possibility_unknown", "KU_IsItPossibleThing",
+        "isThingPossible", null, null)]
+    [InlineData("What's the worst paper for origami?", "worst_thing_unknown", "KU_WhatIsTheWorst",
+        "whichThingIsWorst", null, null)]
     [InlineData("Do you have an opinion on global warming?", "opinion_of_climate_change", "RI_JBO_HasOpinionAboutClimateChange",
         "doesJiboHaveOpinionAboutThing", "GeneralLikes", "ClimateChange")]
     [InlineData("Who are you going to vote for?", "asked_who_it_votes_for", "JBO_WhoAreYouVotingFor",
@@ -11575,6 +11585,11 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Show me the lyrics for the moonlight song.", "requestLyrics")]
     [InlineData("Show me the lyrics for the moonlight song.", null)]
     [InlineData("What do you think of wind chimes?", "doesJiboHaveOpinionAboutThing")]
+    [InlineData("How does one fold a paper crane?", "howCanUserAction")]
+    [InlineData("What's the best way to hang a wind chime?", "whichMethodIsBest")]
+    [InlineData("Where can I buy a kite?", "whatStoreCarriesThing")]
+    [InlineData("Is it possible to juggle five balls?", "isThingPossible")]
+    [InlineData("What's the worst paper for origami?", "whichThingIsWorst")]
     public async Task BuildDecisionAsync_PegasusCapabilityReplies_PreserveSearchResults(string transcript, string? intent)
     {
         var search = new StubKnowledgeSearchService(

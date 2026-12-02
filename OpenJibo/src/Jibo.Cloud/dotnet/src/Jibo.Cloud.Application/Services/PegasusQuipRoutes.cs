@@ -60,9 +60,28 @@ public static class PegasusQuipRoutes
         RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
 
     private const string OpinionFallbackIntent = "robot_opinion_unavailable";
-    private static readonly Regex OpinionRequest = new(
-        @"\Awhat do you think (?:of|about) \S",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+    private const string HowToFallbackIntent = "robot_how_to_unavailable";
+    private const string BestMethodFallbackIntent = "robot_best_method_unavailable";
+    private const string StoreFallbackIntent = "robot_store_unavailable";
+    private const string PossibilityFallbackIntent = "robot_possibility_unknown";
+    private const string WorstThingFallbackIntent = "robot_worst_thing_unknown";
+
+    private static readonly (string Prefix, string Intent)[] SearchFallbackPrefixes =
+    [
+        ("what do you think of ", OpinionFallbackIntent),
+        ("what do you think about ", OpinionFallbackIntent),
+        ("how do i ", HowToFallbackIntent),
+        ("how does one ", HowToFallbackIntent),
+        ("what is the best way to ", BestMethodFallbackIntent),
+        ("what's the best way to ", BestMethodFallbackIntent),
+        ("what s the best way to ", BestMethodFallbackIntent),
+        ("where can i get ", StoreFallbackIntent),
+        ("where can i buy ", StoreFallbackIntent),
+        ("is it possible to ", PossibilityFallbackIntent),
+        ("what is the worst ", WorstThingFallbackIntent),
+        ("what's the worst ", WorstThingFallbackIntent),
+        ("what s the worst ", WorstThingFallbackIntent)
+    ];
 
     private sealed record Route(
         string Intent, string MimId, string[] Phrases, string? ClientIntent,
@@ -13471,7 +13490,17 @@ public static class PegasusQuipRoutes
             ["can you give me a rocket ship", "can you give me a spaceship"], "canJiboAction", "Action", "GiveUserThing",
             PreserveAnimation: true, PreservePitch: true, SearchFallbackOnly: true),
         new("robot_give_unknown_thing", "KU_GiveMeA", ["give me a rocket ship", "give me a spaceship"],
-            "requestJiboGiveThing", PreserveAnimation: true, PreservePitch: true, SearchFallbackOnly: true)
+            "requestJiboGiveThing", PreserveAnimation: true, PreservePitch: true, SearchFallbackOnly: true),
+        new(HowToFallbackIntent, "KU_HowDoesOne", [], "howCanUserAction", "Action",
+            PreserveAnimation: true, PreservePitch: true, SearchFallbackOnly: true),
+        new(BestMethodFallbackIntent, "KU_WhatIsTheBestWayTo", [], "whichMethodIsBest",
+            SearchFallbackOnly: true),
+        new(StoreFallbackIntent, "KU_WhereCanIGet", [], "whatStoreCarriesThing",
+            SearchFallbackOnly: true),
+        new(PossibilityFallbackIntent, "KU_IsItPossibleThing", [], "isThingPossible",
+            SearchFallbackOnly: true),
+        new(WorstThingFallbackIntent, "KU_WhatIsTheWorst", [], "whichThingIsWorst",
+            SearchFallbackOnly: true)
     ];
 
     private static readonly IReadOnlyDictionary<string, Route> ByIntent =
@@ -13494,7 +13523,8 @@ public static class PegasusQuipRoutes
         SearchFallbackIntents.GetValueOrDefault(phrase) ??
         (TranslationRequest.IsMatch(phrase) ? TranslationFallbackIntent : null) ??
         (LyricsRequest.IsMatch(phrase) ? LyricsFallbackIntent : null) ??
-        (OpinionRequest.IsMatch(phrase) ? OpinionFallbackIntent : null);
+        SearchFallbackPrefixes.FirstOrDefault(entry =>
+            phrase.Length > entry.Prefix.Length && phrase.StartsWith(entry.Prefix, StringComparison.Ordinal)).Intent;
 
     private static readonly (string Intent, Regex Pattern)[] LoopBirthdayPatterns = Routes
         .Where(route => route.BirthdayPhrases is not null)

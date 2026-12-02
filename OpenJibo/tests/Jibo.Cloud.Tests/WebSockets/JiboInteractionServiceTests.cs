@@ -920,7 +920,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("How old am I?", null, false, "robot_user_age", "Older than me I assume")]
     [InlineData("How old am I?", null, true, "robot_user_age", "spun on its axis about 732 times", true)]
     [InlineData("How old am I in minutes?", null, true, "robot_user_age_minutes", "1052640 minutes")]
-    [InlineData("", "Second", true, "robot_user_age_seconds", "63158400 seconds")]
+    [InlineData("", "Second", true, "robot_user_age_seconds", "About 63158400 seconds")]
+    [InlineData("How many minutes old am I?", null, true, "robot_user_age_minutes", "Casey you have been alive for about 1052640 minutes")]
+    [InlineData("How many seconds old am I?", null, true, "robot_user_age_seconds", "About 63158400 seconds")]
     [InlineData("How old am I in seconds?", null, false, "robot_user_age_seconds", "full birth date")]
     public async Task BuildDecisionAsync_UserAge_UsesOnlyRecognizedLoopMemberBirthDate(
         string transcript, string? unit, bool recognized, string expectedIntent, string expectedReply,
@@ -952,8 +954,15 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal(expectedIntent, decision.IntentName);
         Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
-        if (expectedIntent == "robot_user_age")
-            Assert.Equal("USR_HowOldAmI", decision.SkillPayload?["mim_id"]);
+        var expectedMim = expectedIntent switch
+        {
+            "robot_user_age_minutes" when recognized => "USR_HowOldAmIMinutes",
+            "robot_user_age_seconds" when recognized => "USR_HowOldAmISeconds",
+            "robot_user_age" => "USR_HowOldAmI",
+            _ => null
+        };
+        Assert.Equal(expectedMim, decision.SkillPayload?["mim_id"]);
+        Assert.DoesNotContain("${", decision.ReplyText);
         if (chooseEarthAnimation)
             Assert.Contains("earth, !hf", Assert.IsType<string>(decision.SkillPayload?["esml"]));
     }

@@ -139,9 +139,14 @@ public sealed partial class JiboInteractionService
             : null;
         if (birthdate > today) birthdate = null;
 
-        if (intent == "robot_user_age")
+        var mimId = intent switch
         {
-            const string mimId = "USR_HowOldAmI";
+            "robot_user_age_minutes" => "USR_HowOldAmIMinutes",
+            "robot_user_age_seconds" => "USR_HowOldAmISeconds",
+            _ => "USR_HowOldAmI"
+        };
+        if (intent == "robot_user_age" || birthdate is not null)
+        {
             var context = new LegacyMimConditionEvaluator.Context(
                 null, null, today, HasSpeaker: birthdate is not null, SpeakerBirthdate: birthdate, HasReferent: false);
             var displayName = birthdate is not null ? member?.FirstName : null;

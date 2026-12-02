@@ -63,7 +63,7 @@ internal static class LegacyMimReplySelector
         {
             reply = reply.Replace("${speaker.birthday}", speakerBirthdate.ToString("MMMM d", CultureInfo.InvariantCulture),
                 StringComparison.Ordinal);
-            if (chosen.MimId == "USR_HowOldAmI")
+            if (chosen.MimId is "USR_HowOldAmI" or "USR_HowOldAmIMinutes" or "USR_HowOldAmISeconds")
             {
                 var years = JiboInteractionService.ComputeAgeYears(context.CurrentDate, speakerBirthdate);
                 var days = context.CurrentDate.DayNumber - speakerBirthdate.DayNumber;
@@ -73,6 +73,7 @@ internal static class LegacyMimReplySelector
                     .Replace("${speaker.age.days.value - 1}", Math.Max(0, days - 1).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
                     .Replace("${speaker.age.days}", days.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
                     .Replace("${speaker.age.minutes.supplemented}", JiboInteractionService.FormatAgeUnit(1440L * days, "minute"), StringComparison.Ordinal)
+                    .Replace("${speaker.age.seconds}", JiboInteractionService.FormatAgeUnit(86400L * days, "second"), StringComparison.Ordinal)
                     .Replace("${speaker.age}", years.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
             }
         }

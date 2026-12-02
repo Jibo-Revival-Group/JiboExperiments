@@ -65,6 +65,10 @@ public static class PegasusQuipRoutes
     private const string StoreFallbackIntent = "robot_store_unavailable";
     private const string PossibilityFallbackIntent = "robot_possibility_unknown";
     private const string WorstThingFallbackIntent = "robot_worst_thing_unknown";
+    private const string BestPlaceFallbackIntent = "robot_best_place_unknown";
+    private const string BestPersonFallbackIntent = "robot_best_person_unknown";
+    private const string WorstPersonFallbackIntent = "robot_worst_person_unknown";
+    private const string AdviceFallbackIntent = "robot_situation_advice_unavailable";
 
     private static readonly (string Prefix, string Intent)[] SearchFallbackPrefixes =
     [
@@ -80,7 +84,18 @@ public static class PegasusQuipRoutes
         ("is it possible to ", PossibilityFallbackIntent),
         ("what is the worst ", WorstThingFallbackIntent),
         ("what's the worst ", WorstThingFallbackIntent),
-        ("what s the worst ", WorstThingFallbackIntent)
+        ("what s the worst ", WorstThingFallbackIntent),
+        ("where is the best ", BestPlaceFallbackIntent),
+        ("where's the best ", BestPlaceFallbackIntent),
+        ("where s the best ", BestPlaceFallbackIntent),
+        ("who is the best ", BestPersonFallbackIntent),
+        ("who's the best ", BestPersonFallbackIntent),
+        ("who s the best ", BestPersonFallbackIntent),
+        ("who is the worst ", WorstPersonFallbackIntent),
+        ("who's the worst ", WorstPersonFallbackIntent),
+        ("who s the worst ", WorstPersonFallbackIntent),
+        ("what should i do if ", AdviceFallbackIntent),
+        ("what should i do when ", AdviceFallbackIntent)
     ];
 
     private sealed record Route(
@@ -13499,7 +13514,15 @@ public static class PegasusQuipRoutes
             SearchFallbackOnly: true),
         new(PossibilityFallbackIntent, "KU_IsItPossibleThing", [], "isThingPossible",
             SearchFallbackOnly: true),
+        new(BestPlaceFallbackIntent, "KU_WhereIsTheBest", [], "whichThingIsBest", "Location", "*",
+            SearchFallbackOnly: true),
+        new(BestPersonFallbackIntent, "KU_WhoIsTheBest", [], "whichThingIsBest", "Person", "*",
+            SearchFallbackOnly: true),
+        new(WorstPersonFallbackIntent, "KU_WhoIsTheWorst", [], "whichThingIsWorst", "Person", "*",
+            SearchFallbackOnly: true),
         new(WorstThingFallbackIntent, "KU_WhatIsTheWorst", [], "whichThingIsWorst",
+            SearchFallbackOnly: true),
+        new(AdviceFallbackIntent, "KU_WhatShouldIDo", [], "whatShouldPersonDoInSituation", "Person", "User",
             SearchFallbackOnly: true)
     ];
 

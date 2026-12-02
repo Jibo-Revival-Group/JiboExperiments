@@ -9112,6 +9112,14 @@ public sealed class JiboInteractionServiceTests
         "isThingPossible", null, null)]
     [InlineData("What's the worst paper for origami?", "worst_thing_unknown", "KU_WhatIsTheWorst",
         "whichThingIsWorst", null, null)]
+    [InlineData("Where's the best place to fly a kite?", "best_place_unknown", "KU_WhereIsTheBest",
+        "whichThingIsBest", "Location", "Park")]
+    [InlineData("Who's the best kite designer?", "best_person_unknown", "KU_WhoIsTheBest",
+        "whichThingIsBest", "Person", "KiteDesigner")]
+    [InlineData("Who's the worst movie villain?", "worst_person_unknown", "KU_WhoIsTheWorst",
+        "whichThingIsWorst", "Person", "MovieVillain")]
+    [InlineData("What should I do if my kite gets stuck in a tree?", "situation_advice_unavailable", "KU_WhatShouldIDo",
+        "whatShouldPersonDoInSituation", "Person", "User")]
     [InlineData("Do you have an opinion on global warming?", "opinion_of_climate_change", "RI_JBO_HasOpinionAboutClimateChange",
         "doesJiboHaveOpinionAboutThing", "GeneralLikes", "ClimateChange")]
     [InlineData("Who are you going to vote for?", "asked_who_it_votes_for", "JBO_WhoAreYouVotingFor",
@@ -11590,6 +11598,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Where can I buy a kite?", "whatStoreCarriesThing")]
     [InlineData("Is it possible to juggle five balls?", "isThingPossible")]
     [InlineData("What's the worst paper for origami?", "whichThingIsWorst")]
+    [InlineData("Where's the best place to fly a kite?", "whichThingIsBest")]
+    [InlineData("Who's the best kite designer?", "whichThingIsBest")]
+    [InlineData("Who's the worst movie villain?", "whichThingIsWorst")]
+    [InlineData("What should I do if my kite gets stuck in a tree?", "whatShouldPersonDoInSituation")]
     public async Task BuildDecisionAsync_PegasusCapabilityReplies_PreserveSearchResults(string transcript, string? intent)
     {
         var search = new StubKnowledgeSearchService(

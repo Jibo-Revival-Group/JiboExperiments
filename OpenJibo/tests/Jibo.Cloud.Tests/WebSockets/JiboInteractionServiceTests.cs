@@ -12296,6 +12296,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What are your plans for Palm Sunday?", "2026-03-29T12:00:00-05:00", "RI_JBO_PlansForPalmSunday_AN_02_FnL")]
     [InlineData("What are your plans for Orthodox Easter?", "2026-04-05T12:00:00-05:00", "RI_JBO_PlansForOrthodoxEaster_AN_01_FnL")]
     [InlineData("What are your plans for Orthodox Easter?", "2026-04-12T12:00:00-05:00", "RI_JBO_PlansForOrthodoxEaster_AN_02_FnL")]
+    [InlineData("What are your plans for MLK Day?", "2026-01-18T23:59:00-06:00", "RI_JBO_PlansForMartinLutherKingDay_AN_01_FnL")]
+    [InlineData("What are your plans for MLK Day?", "2026-01-19T00:01:00-06:00", "RI_JBO_PlansForMartinLutherKingDay_AN_02_FnL")]
+    [InlineData("What are your plans for MLK Day?", "2026-01-20T00:01:00-06:00", "RI_JBO_PlansForMartinLutherKingDay_AN_03_FnL")]
+    [InlineData("What are your plans for Presidents Day?", "2026-02-15T23:59:00-06:00", "RI_JBO_PlansForPresidentsDay_AN_01_FnL")]
+    [InlineData("What are your plans for Presidents Day?", "2026-02-16T00:01:00-06:00", "RI_JBO_PlansForPresidentsDay_AN_02_FnL")]
+    [InlineData("What are your plans for Presidents Day?", "2026-02-17T00:01:00-06:00", "RI_JBO_PlansForPresidentsDay_AN_03_FnL")]
     public async Task BuildDecisionAsync_PegasusMovableHolidays_UseRobotLocalHolidayDate(
         string transcript, string localTime, string promptId)
     {

@@ -6277,6 +6277,7 @@ public static class PegasusQuipRoutes
             "doesJiboHavePlansForEvent", "Holiday", "Passover", PreserveAnimation: true),
         new("robot_plans_for_presidents_day", "RI_JBO_PlansForPresidentsDay",
             ["what are your plans for president's day", "do you have any plans for president's day",
+             "what are your plans for presidents day", "do you have any plans for presidents day",
              "what are your plans for president s day", "do you have any plans for president s day"],
             "doesJiboHavePlansForEvent", "Holiday", "PresidentsDay", PreserveAnimation: true),
         new("robot_plans_for_purim", "RI_JBO_PlansForPurim",

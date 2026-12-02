@@ -61,6 +61,8 @@ internal static class JiboLegacyDateRange
             "usthanksgiving" => HolidayDateCalculator.NthWeekdayOfMonth(year, 11, DayOfWeek.Thursday, 4),
             "usmothersday" => HolidayDateCalculator.NthWeekdayOfMonth(year, 5, DayOfWeek.Sunday, 2),
             "usfathersday" => HolidayDateCalculator.NthWeekdayOfMonth(year, 6, DayOfWeek.Sunday, 3),
+            "usmartinlutherkingday" => HolidayDateCalculator.NthWeekdayOfMonth(year, 1, DayOfWeek.Monday, 3),
+            "uspresidentsday" => HolidayDateCalculator.NthWeekdayOfMonth(year, 2, DayOfWeek.Monday, 3),
             "westerneaster" => HolidayDateCalculator.CalculateWesternEasterSunday(year),
             "orthodoxeaster" => HolidayDateCalculator.CalculateOrthodoxEasterSunday(year),
             _ => (DateOnly?)null

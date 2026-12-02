@@ -1526,6 +1526,33 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("2026-10-31T20:00:00-06:00", 0, "RA_JBO_Rap_AN_01")]
+    [InlineData("2026-10-31T20:00:00-06:00", 0.7, "RA_JBO_Rap_AN_10")]
+    [InlineData("2026-10-15T23:00:00-06:00", 0.7, "RA_JBO_Rap_AN_11")]
+    [InlineData("2026-11-27T23:00:00-06:00", 0.73, "RA_JBO_Rap_AN_12")]
+    [InlineData("2026-11-28T00:00:00-06:00", 0.73, "RA_JBO_Rap_AN_09")]
+    [InlineData(null, 0.86, "RA_JBO_Rap_AN_14")]
+    public async Task BuildDecisionAsync_PegasusRap_PreservesSeasonalWeightsAndDelivery(
+        string? iso, double roll, string promptId)
+    {
+        var runtime = new { location = new { iso } };
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Rap for me.",
+            Attributes = new Dictionary<string, object?> { ["context"] = JsonSerializer.Serialize(new { runtime }) }
+        });
+
+        Assert.Equal("robot_rap", decision.IntentName);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        if (promptId is "RA_JBO_Rap_AN_10" or "RA_JBO_Rap_AN_11" or "RA_JBO_Rap_AN_12" or "RA_JBO_Rap_AN_14")
+        {
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+            Assert.NotEmpty(esml.Descendants("duration"));
+            if (promptId == "RA_JBO_Rap_AN_14") Assert.NotEmpty(esml.Descendants("pitch"));
+        }
+    }
+
+    [Theory]
     [InlineData(0, "RA_JBO_Sing_AN_04", "stream", "microphone")]
     [InlineData(0.25, "RA_JBO_Sing_AN_06", "star", null)]
     [InlineData(0.45, "RA_JBO_Sing_AN_07", "spider", null)]

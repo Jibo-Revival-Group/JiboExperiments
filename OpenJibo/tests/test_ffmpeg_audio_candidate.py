@@ -78,12 +78,23 @@ class AudioCandidateTests(unittest.TestCase):
         self.assertIn("--mode authenticated --robots 2", workflow)
         self.assertIn("provider=whisper-server-buffered-audio", workflow)
         self.assertIn("-page_duration 100000", workflow)
-        self.assertIn("compose down -v", workflow)
+        self.assertIn("compose --profile self-hosted down --volumes", workflow)
         self.assertNotIn("docker push", workflow)
         overlay = (ROOT / "OpenJibo/scripts/cloud/compose-speech-audio-candidate.yml").read_text()
         self.assertIn('OpenJibo__Stt__EnableAzureSpeech: "false"', overlay)
         self.assertIn('"127.0.0.1:8080:8080"', overlay)
         self.assertIn("ports: !reset []", overlay)
+
+    def test_native_arm64_rehearsal_has_a_single_portable_job(self):
+        workflow = (ROOT / ".github/workflows/openjibo-speech-build-preview.yml").read_text()
+        self.assertIn("options: [amd64, arm64]", workflow)
+        self.assertIn("default: amd64", workflow)
+        self.assertIn("'ubuntu-24.04-arm'", workflow)
+        self.assertIn("""== 'arm64' && '["portable"]' || '["portable","avx2"]'""", workflow)
+        self.assertIn("arm64:portable:aarch64", workflow)
+        self.assertIn('test "$daemon_platform" = "linux/$TARGET_ARCH"', workflow)
+        self.assertIn('--platform "linux/$TARGET_ARCH"', workflow)
+        self.assertIn('grep -q " Platform=linux/$TARGET_ARCH$"', workflow)
 
     def test_comparison_detects_duration_or_content_regressions(self):
         pcm = [1000, -1000] * 8000

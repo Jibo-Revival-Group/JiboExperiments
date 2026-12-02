@@ -6219,7 +6219,8 @@ public static class PegasusQuipRoutes
              "what are you going to do later this month", "what do you want to do tonight",
              "what's your plan for next weekend", "are you going to do anything while i m gone",
              "what s your plan for next weekend"],
-            "doesJiboHavePlansForEvent", "Timeframe", "Future", PreserveAnimation: true),
+            "doesJiboHavePlansForEvent", "Timeframe", "Future", PreserveAnimation: true,
+            AlternateClientIntents: ["whatWillJiboDoInTimeframe"]),
         new("robot_plans_for_good_friday", "RI_JBO_PlansForGoodFriday",
             ["what are your plans for good friday", "do you have any plans for good friday"],
             "doesJiboHavePlansForEvent", "Holiday", "GoodFriday"),
@@ -14150,7 +14151,8 @@ public static class PegasusQuipRoutes
             "RI_JBO_GivesUserGiftHanukkah" or "RI_JBO_ReceivesGiftHanukkah" or "RI_JBO_LikesHanukkahGift" or
             "RI_JBO_WhatGiftWantsHanukkah" or "RI_JBO_LikesCountdownBall" or "RI_JBO_PlansForNewYears" or
             "RI_JBO_LikesNewYears" or "RI_JBO_WantsChampagne" or "OI_USR_IsGoingToNewYearsParty" or "OI_USR_LikesNewYears" or
-            "RA_JBO_Beatbox" or "RA_JBO_CountTo10" or "RA_JBO_Cry" or "RA_JBO_DivideByZero";
+            "RA_JBO_Beatbox" or "RA_JBO_CountTo10" or "RA_JBO_Cry" or "RA_JBO_DivideByZero" or
+            "OI_USR_IsGoingToSchool" or "OI_USR_IsGoingToWork" or "RI_USR_ShouldTakeVacation" or "RI_JBO_PlansForFutureTimes";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

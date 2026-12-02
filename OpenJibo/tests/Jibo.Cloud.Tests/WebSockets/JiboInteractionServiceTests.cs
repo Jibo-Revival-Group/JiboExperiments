@@ -3341,6 +3341,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("doesJiboWantThing", "Clothing", "ChristmasSweater", "robot_wants_christmas_sweater")]
     [InlineData("doesJiboWantThing", "Food", "EggNog", "robot_wants_eggnog")]
     [InlineData("doesJiboWantThing", "Food", "Champagne", "robot_wants_champagne")]
+    [InlineData("whatWillJiboDoInTimeframe", "Timeframe", "Future", "robot_plans_for_future")]
     [InlineData("userIsTravelingToLocation", "Holiday", "NewYears", "robot_user_going_to_party_new_years_eve", "Location", "Party")]
     [InlineData("whoDoesJiboSupportInContest", "Contest", "WorldSeries", "robot_supports_someone_for_world_series")]
     public async Task BuildDecisionAsync_PegasusQuip_AcceptsNativeIntentWithoutTranscript(
@@ -17400,6 +17401,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Count to ten.", 0.99, "RA_JBO_CountTo10", "I can do that")]
     [InlineData("Cry for me.", 0.99, "RA_JBO_Cry", "I don't cry")]
     [InlineData("Divide by zero.", 0.45, "RA_JBO_DivideByZero", "trying to make me cry")]
+    [InlineData("I'm going to school now.", 0.99, "OI_USR_IsGoingToSchool", "Enjoy the learning")]
+    [InlineData("I'm off to work.", 0.99, "OI_USR_IsGoingToWork", "Work well")]
+    [InlineData("Should I take a vacation?", 0.65, "RI_USR_ShouldTakeVacation", "go out into nature")]
+    [InlineData("What are you doing later?", 0.82, "RI_JBO_PlansForFutureTimes", "don't plan things in advance")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply)
     {

@@ -3340,6 +3340,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("didJiboObserveThing", "FantasticPerson", "Santa", "robot_saw_santa")]
     [InlineData("doesJiboWantThing", "Clothing", "ChristmasSweater", "robot_wants_christmas_sweater")]
     [InlineData("doesJiboWantThing", "Food", "EggNog", "robot_wants_eggnog")]
+    [InlineData("doesJiboWantThing", "Food", "Champagne", "robot_wants_champagne")]
+    [InlineData("userIsTravelingToLocation", "Holiday", "NewYears", "robot_user_going_to_party_new_years_eve", "Location", "Party")]
     [InlineData("whoDoesJiboSupportInContest", "Contest", "WorldSeries", "robot_supports_someone_for_world_series")]
     public async Task BuildDecisionAsync_PegasusQuip_AcceptsNativeIntentWithoutTranscript(
         string clientIntent, string? entity, string? value, string expectedIntent,
@@ -3397,6 +3399,11 @@ public sealed class JiboInteractionServiceTests
         Assert.Null(PegasusQuipRoutes.Resolve("", "whatActionDoesJiboWant", conversation));
         conversation["Activities"] = "Conversation";
         Assert.Null(PegasusQuipRoutes.Resolve("", "whatDoesJiboAction", conversation));
+
+        var newYears = new Dictionary<string, string> { ["Holiday"] = "NewYears" };
+        Assert.Null(PegasusQuipRoutes.Resolve("", "userIsTravelingToLocation", newYears));
+        newYears["Location"] = "School";
+        Assert.Equal("robot_user_is_going_to_school", PegasusQuipRoutes.Resolve("", "userIsTravelingToLocation", newYears));
     }
 
     [Theory]
@@ -12365,6 +12372,13 @@ public sealed class JiboInteractionServiceTests
     [InlineData("I got you a gift for Kwanzaa", "2027-01-01", 0.99, "OI_USR_GivesJiboGiftKwanzaa_AN_07_FnL", null, true)]
     [InlineData("Did you get me a Kwanzaa gift?", "2027-01-01", 0.99, "RI_JBO_GaveKwanzaaGift_AN_03", "kwanzaa", true)]
     [InlineData("Did you get me a Kwanzaa gift?", "2027-01-02", 0.99, "RI_JBO_GaveKwanzaaGift_AN_04", "kwanzaa", false)]
+    [InlineData("Do you like New Year's countdown ball?", "2026-12-31", 0.99, "RI_JBO_LikesCountdownBall_AN_03", "new-years-eve", true)]
+    [InlineData("What are your plans for New Year's Eve?", "2026-12-31", 0.99, "RI_JBO_PlansForNewYears_AN_09", null, true)]
+    [InlineData("What are your plans for New Year's Eve?", "2027-01-02", 0.99, "RI_JBO_PlansForNewYears_AN_06", null, false)]
+    [InlineData("Do you love New Years?", "2026-12-31", 0.99, "RI_JBO_LikesNewYears_AN_05", "dance", true)]
+    [InlineData("Would you like some champagne?", "2026-12-31", 0.99, "RI_JBO_WantsChampagne_AN_06", "new-years", true)]
+    [InlineData("I'm going to a New Year's Eve party", "2026-12-31", 0.99, "OI_USR_IsGoingToNewYearsParty_AN_07", null, true)]
+    [InlineData("I like New Year's Eve", "2026-12-31", 0.99, "OI_USR_LikesNewYears_AN_06", null, true)]
     public async Task BuildDecisionAsync_PegasusSeasonalQuips_PreserveSeasonAndSpeaker(
         string transcript, string date, double roll, string promptId, string? animation, bool usesName)
     {

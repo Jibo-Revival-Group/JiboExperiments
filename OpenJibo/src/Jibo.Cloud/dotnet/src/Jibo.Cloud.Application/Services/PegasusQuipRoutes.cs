@@ -110,7 +110,10 @@ public static class PegasusQuipRoutes
         string[]? SupportedEventNames = null, string[]? BirthdayPhrases = null,
         (string Entity, string Value)? ThirdEntity = null, bool SearchFallbackOnly = false,
         bool ClientIntentRequiresEmptyPhrase = false, string? AlternateEntityValue = null,
-        (string Intent, string Entity, string Value)? LegacyClientBinding = null);
+        ClientBinding? LegacyClientBinding = null);
+
+    private sealed record ClientBinding(
+        string Intent, string Entity, string Value, (string Entity, string Value)? AdditionalEntity = null);
 
     private static readonly Route[] Routes =
     [
@@ -4363,7 +4366,8 @@ public static class PegasusQuipRoutes
             "doesJiboWantThing", "Sweet", "CandyCane"),
         new("robot_wants_champagne", "RI_JBO_WantsChampagne",
             ["do you want champagne", "do you want some champagne", "would you like some champagne"],
-            "doesJiboWantThing", "Drink", "Champagne", PreserveAnimation: true, PreservePitch: true),
+            "doesJiboWantThing", "Drink", "Champagne", PreserveAnimation: true, PreservePitch: true,
+            AlternateEntity: "Food"),
         new("robot_wants_cornbread", "RI_JBO_WantsCornbread",
             ["do you want cornbread", "do you want some cornbread", "would you like some cornbread",
              "do you want corn bread"],
@@ -9479,7 +9483,8 @@ public static class PegasusQuipRoutes
              "i'm going to a new year party", "we are going to new years event", "i m going to a new year s eve party",
              "we re going to a new year s eve party", "we re going to a new years eve celebration",
              "i m going to a new year party"],
-            "userIsGoingToHolidayParty", "Holiday", "NewYearsEve", PreserveAnimation: true),
+            "userIsGoingToHolidayParty", "Holiday", "NewYearsEve", PreserveAnimation: true,
+            LegacyClientBinding: new("userIsTravelingToLocation", "Holiday", "NewYears", ("Location", "Party"))),
         new("robot_gives_gift_christmas", "RI_JBO_GivesUserGiftChristmas",
             ["did you get me a gift for christmas", "are you getting me a christmas gift",
              "are you getting me a gift for christmas", "did you get me anything for christmas",
@@ -11239,7 +11244,7 @@ public static class PegasusQuipRoutes
             ["what do you want to talk about", "what would you like to talk about", "what do you want to chat about"],
             "whatDoesJiboAction", "Action", "Want",
             AdditionalEntity: ("Activity", "Conversation"),
-            LegacyClientBinding: ("whatActionDoesJiboWant", "Activities", "Conversation")),
+            LegacyClientBinding: new("whatActionDoesJiboWant", "Activities", "Conversation")),
         new("robot_who_do_you_love", "JBO_WhoDoYouLove",
             ["who do you love", "who are the people you love", "who do you care about",
              "what person do you love", "what robot are you in love with", "who are you in love with"],
@@ -13742,7 +13747,9 @@ public static class PegasusQuipRoutes
     {
         if (route.LegacyClientBinding is { } legacy &&
             string.Equals(legacy.Intent, clientIntent, StringComparison.OrdinalIgnoreCase))
-            return string.Equals(entities.GetValueOrDefault(legacy.Entity), legacy.Value, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(entities.GetValueOrDefault(legacy.Entity), legacy.Value, StringComparison.OrdinalIgnoreCase) &&
+                   (legacy.AdditionalEntity is not { } additional ||
+                    string.Equals(entities.GetValueOrDefault(additional.Entity), additional.Value, StringComparison.OrdinalIgnoreCase));
 
         return
             (string.Equals(route.ClientIntent, clientIntent, StringComparison.OrdinalIgnoreCase) ||
@@ -14141,7 +14148,8 @@ public static class PegasusQuipRoutes
             "OI_USR_GivesJiboGiftChristmas" or "OI_USR_GivesJiboGiftHanukkah" or "OI_USR_GivesJiboGiftKwanzaa" or
             "RI_JBO_GivesUserGiftChristmas" or "RI_JBO_ReceivesGiftChristmas" or "RI_JBO_GivesUserGiftKwanzaa" or
             "RI_JBO_GivesUserGiftHanukkah" or "RI_JBO_ReceivesGiftHanukkah" or "RI_JBO_LikesHanukkahGift" or
-            "RI_JBO_WhatGiftWantsHanukkah";
+            "RI_JBO_WhatGiftWantsHanukkah" or "RI_JBO_LikesCountdownBall" or "RI_JBO_PlansForNewYears" or
+            "RI_JBO_LikesNewYears" or "RI_JBO_WantsChampagne" or "OI_USR_IsGoingToNewYearsParty" or "OI_USR_LikesNewYears";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

@@ -116,6 +116,16 @@ explicitly; merely rerunning a launcher does not prove the API was replaced.
 - Migrations are a required, idempotent startup dependency: Compose runs `migrate` before `api` on every stack startup, and already-applied migration scripts are skipped by the migration ledger.
 - `-RunMigration` / `--run-migration` explicitly targets the migration service for visibility and compatibility with the initial bring-up/retry procedure; it is not a switch that disables migrations. Use `-SkipBuild` / `--skip-build` for repeat starts when the image does not need rebuilding.
 
+The Windows x86-64 PowerShell source path was rehearsed with Docker Desktop's
+Linux engine at commit `7fea3e3d`, with loopback ports and local Whisper
+disabled. From fresh volumes, the migrator applied 19 state and three memory
+migrations before the API started. A second launch with
+`-SkipBuild -RunMigration` replaced the API and migrator and preserved the
+configuration file, both migration ledgers and synthetic rows in both
+databases. The [hosted CI run](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46847281483)
+covers the same source revision. Speech, physical robot use and cross-version
+upgrades require their own acceptance checks.
+
 Rebuild is required any time you change `OPENJIBO_ENABLE_LOCAL_WHISPER` or `OPENJIBO_WHISPER_MODEL`, since those are Docker build arguments, not just runtime environment variables.
 
 Local Whisper compilation defaults to two concurrent jobs instead of the host's
@@ -249,7 +259,15 @@ docker compose exec postgres psql -U openjibo -d openjibo_state
 
 After `\password` succeeds, update `OPENJIBO_POSTGRES_PASSWORD` in `.env` to the same value, then recreate the API with the documented launcher (`-SkipBuild` / `--skip-build`). Test `/health` before reconnecting robots. If the old role password is unavailable, restore from a known-good backup or use an administrative PostgreSQL role; do not destroy `postgres-data` as a password-recovery shortcut.
 
-> **Data-loss warning:** `docker compose down -v` removes the persistent `postgres-data` and `api-data` volumes. Use ordinary `docker compose down` when stopping the stack. Use `down -v` only when intentionally resetting the entire self-hosted installation and after confirming backups.
+Use `docker compose --profile self-hosted down` to stop and remove the
+stack containers while preserving the named volumes. The explicit profile
+includes the API, migrator and database even when they were started by
+service name.
+
+> **Data-loss warning**
+>
+> Adding `--volumes` removes `postgres-data` and `api-data`. Use it only for
+> an intentional reset after confirming your backups.
 
 ## 5. Speech-to-text: local Whisper vs Azure Speech
 

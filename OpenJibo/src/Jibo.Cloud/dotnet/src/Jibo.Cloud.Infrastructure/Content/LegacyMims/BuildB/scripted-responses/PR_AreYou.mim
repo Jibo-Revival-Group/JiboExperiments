@@ -18,7 +18,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I don't remember what you're asking or saying I am, but I can tell that I'm a robot.",
+			"prompt": "I only caught the beginning. If you were going to ask if I'm a robot, I can answer that.",
 			"media": "TTS",
 			"prompt_id": "PR_AreYou_AN_01",
 			"weight": 1

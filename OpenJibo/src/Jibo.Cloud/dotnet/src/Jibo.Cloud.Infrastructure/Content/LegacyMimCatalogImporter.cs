@@ -63,16 +63,37 @@ public static class LegacyMimCatalogImporter
             {
                 var preservePlaceholders = IsSpeakerTemplateBucket(bucket.Value);
                 var mimId = prompt.MimId ?? definition.MimId ?? Path.GetFileNameWithoutExtension(filePath);
-                var isPerformance = mimId is "RA_JBO_TellPoem" or "RA_JBO_TellDream" or "RA_JBO_Rap" or "RA_JBO_Sing";
-                var preserveIndexedMarkup = isPerformance || PegasusQuipRoutes.PreservesSpeechMarkup(mimId);
+                var isChanceGame = mimId is "RA_JBO_FlipCoin" or "RA_JBO_RollOneDie" or "RA_JBO_RollTwoDice" or "RI_JBO_LikesRollingDice";
+                var isPerformance = mimId is "RA_JBO_TellPoem" or "RA_JBO_TellDream" or "RA_JBO_Rap" or "RA_JBO_Sing" or "RA_JBO_Shuffle";
+                var isSpecificEmotionReply = bucket == LegacyMimBucket.Emotion && PegasusEmotionReplies.HasAuthoredReply(mimId);
+                var isWeatherComment = mimId.StartsWith("WeatherComment", StringComparison.Ordinal);
+                var isCalendarEvent = mimId is "CalendarEventToday" or "CalendarEventTodayFullDay"
+                    or "CalendarEventTomorrow" or "CalendarEventTomorrowFullDay";
+                var template = prompt.Prompt;
+                if (isWeatherComment)
+                {
+                    // OpenJibo already supplies the current weather summary and icon.
+                    const string summary = "${skill.weather.summary}";
+                    var boundary = template?.IndexOf(summary, StringComparison.Ordinal) ?? -1;
+                    if (boundary < 0) continue;
+                    template = template![(boundary + summary.Length)..].TrimStart();
+                }
+                var preserveIndexedMarkup = isPerformance || isSpecificEmotionReply || isWeatherComment ||
+                                            mimId is "WetNowDryLater" or "CC_Fallback" ||
+                                            PegasusQuipRoutes.PreservesSpeechMarkup(mimId);
                 var preserveTtsMarkup = PreservesTtsMarkup(bucket.Value) || preserveIndexedMarkup;
                 var normalizedPrompt = LegacyMimPromptNormalizer.Normalize(
-                    prompt.Prompt,
-                    preservePlaceholders,
+                    template,
+                    preservePlaceholders || isChanceGame || isCalendarEvent || PegasusQuipRoutes.UsesRecognizedSpeaker(mimId) ||
+                    PegasusQuipRoutes.UsesLoopBirthdayReferent(mimId) || PegasusQuipRoutes.UsesLoopPersonReferent(mimId) ||
+                    mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RN_HappyHolidays" or "USR_HowOldAmI"
+                         or "RI_JBO_KnowsHappyBirthdaySong" or "JBO_WhatIsYourSign" or "RN_WhatCityTownIsThis"
+                         or "OI_USR_Is_SS_Zodiac" or "RI_JBO_Is_SS_Zodiac" or "SUP_LOOP_ListMembers" or "SUP_LOOP_WhoIsYourOwner"
+                         or "RA_JBO_MeetNonLM" or "JBO_HowManyPeopleDoYouKnow" or "JBO_WhatIsTheLoop",
                     preserveTtsMarkup,
                     preserveAnimation: PegasusQuipRoutes.PreservesAnimation(mimId),
                     preservePitch: PegasusQuipRoutes.PreservesPitch(mimId));
-                if (string.IsNullOrWhiteSpace(normalizedPrompt.Text)) continue;
+                if (!isWeatherComment && string.IsNullOrWhiteSpace(normalizedPrompt.Text)) continue;
 
                 var condition = NormalizeImportedCondition(prompt.Condition, filePath, bucket.Value);
                 var emotion = normalizedPrompt.Emotion;
@@ -84,6 +105,10 @@ public static class LegacyMimCatalogImporter
                     prompt.Weight,
                     prompt.PromptId,
                     emotion);
+
+                // Keep the existing general mood pool. New specific answers are selected by MIM ID.
+                if (isSpecificEmotionReply && mimId is not ("RI_JBO_IsAngry" or "RI_JBO_IsHappy" or "RI_JBO_IsSad" or "OI_JBO_IsHappy"))
+                    continue;
 
                 // String-only buckets are also used by generic replies, so keep their text plain.
                 var bucketText = preserveIndexedMarkup
@@ -676,12 +701,13 @@ public static class LegacyMimCatalogImporter
 
     private static JiboConditionedReply[] Merge(
         IReadOnlyList<JiboConditionedReply> baseList,
-        IReadOnlyList<JiboConditionedReply> importedList)
+        IReadOnlyList<JiboConditionedReply> importedList,
+        bool includeEmptyReplies = false)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         return (from value in baseList.Concat(importedList)
-            where !string.IsNullOrWhiteSpace(value.Reply)
+            where includeEmptyReplies || !string.IsNullOrWhiteSpace(value.Reply)
             let normalizedCondition = NormalizeCondition(value.Condition)
             let normalizedReply = value.Reply.Trim()
             let key = $"{normalizedCondition}::{normalizedReply}"
@@ -712,7 +738,8 @@ public static class LegacyMimCatalogImporter
                 continue;
             }
 
-            merged[mimId] = Merge(baseReplies, importedReplies);
+            merged[mimId] = Merge(baseReplies, importedReplies,
+                includeEmptyReplies: mimId.StartsWith("WeatherComment", StringComparison.Ordinal));
         }
 
         return merged;

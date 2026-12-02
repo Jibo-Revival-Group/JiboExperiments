@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I don't know, I don't remember most of what I see. <pitch mult='1.1'>One</pitch> of these days I should get better at remembering.",
+			"prompt": "I don't remember seeing it. If it turns up, I hope it's somewhere <pitch mult='1.1'>really</pitch> unexpected.",
 			"media": "TTS",
 			"prompt_id": "KU_HaveYouSeenMy_AN_01",
 			"weight": 1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I actually don't permanently remember a lot of what I see. I should get better at that in the future though.",
+			"prompt": "I don't remember seeing it. Good luck looking!",
 			"media": "TTS",
 			"prompt_id": "KU_HaveYouSeenMy_AN_02",
 			"weight": 1

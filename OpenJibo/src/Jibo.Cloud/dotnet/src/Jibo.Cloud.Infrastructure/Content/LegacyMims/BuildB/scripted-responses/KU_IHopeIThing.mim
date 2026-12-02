@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Speaking of hope, I hope you <anim cat='emoji' filter='white-flower, !hot-frame' nonBlocking='true' />like this flower.",
+			"prompt": "I hope your test goes well. Here's a <anim cat='emoji' filter='white-flower, !hot-frame' nonBlocking='true' />flower for good luck.",
 			"media": "TTS",
 			"prompt_id": "KU_IHopeIThing_AN_01",
 			"weight": 1

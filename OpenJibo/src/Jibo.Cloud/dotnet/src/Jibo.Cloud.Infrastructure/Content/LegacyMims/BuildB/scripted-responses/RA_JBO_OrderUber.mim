@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Sorry I can't order cars yet. I bet I'll be learning how to do that one of these days though.",
+			"prompt": "I can't book a ride for you. I'd offer to take you myself, but I don't have wheels.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_OrderUber_AN_01"
 		}

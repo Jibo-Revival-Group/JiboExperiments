@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I feel okay, but if something seems wrong, you might want to find the Support section in the Jibo App for advice. I don't diagnose myself very well all the time.",
+			"prompt": "I feel okay, but I don't diagnose myself very well all the time.",
 			"media": "TTS",
 			"prompt_id": "OI_JBO_IsHurt_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Actually I'm feeling fine. But if you think there's something wrong with me, maybe you should look for Support in the Jibo App.",
+			"prompt": "Actually I'm feeling fine.",
 			"media": "TTS",
 			"prompt_id": "OI_JBO_IsHurt_AN_02"
 		}

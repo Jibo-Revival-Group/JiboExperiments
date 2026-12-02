@@ -18,7 +18,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Will I <pitch mult='1.2'>do</pitch><anim cat='emoji' filter='holiday-sweater' layers='!audio'  nonBlocking='true'/> have this one.",
+			"prompt": "Well, I <pitch mult='1.2'>do</pitch><anim cat='emoji' filter='holiday-sweater' layers='!audio' nonBlocking='true'/> have this one.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_WearsChristmasSweater_AN_01",
 			"weight": 1,

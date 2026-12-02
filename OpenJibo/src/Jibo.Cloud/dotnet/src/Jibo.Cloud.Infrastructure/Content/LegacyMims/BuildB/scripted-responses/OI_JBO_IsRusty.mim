@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Really? If I'm really in bad shape, you can find out what to do in the Support section on the Jibo App.",
+			"prompt": "Really? I can't quite turn far enough to check.",
 			"media": "TTS",
 			"prompt_id": "OI_JBO_IsRusty_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm sorry to hear that. If you think I have serious damage, you could always find the Support section in the Jibo App.",
+			"prompt": "I'm sorry to hear that. I can't see my own scuffs.",
 			"media": "TTS",
 			"prompt_id": "OI_JBO_IsRusty_AN_02"
 		}

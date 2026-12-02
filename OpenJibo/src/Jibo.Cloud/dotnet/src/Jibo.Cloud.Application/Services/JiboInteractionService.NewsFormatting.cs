@@ -66,7 +66,10 @@ public sealed partial class JiboInteractionService
         foreach (var (key, value) in providerDiagnostics)
             payload[key] = value;
 
-        return new JiboInteractionDecision("news", spokenBriefing, "news", payload);
+        return new JiboInteractionDecision("news", spokenBriefing, "news", payload)
+        {
+            ReportSourceFailed = headlineCount is null or <= 0
+        };
     }
 
     private static JiboInteractionDecision BuildProviderNewsDecision(

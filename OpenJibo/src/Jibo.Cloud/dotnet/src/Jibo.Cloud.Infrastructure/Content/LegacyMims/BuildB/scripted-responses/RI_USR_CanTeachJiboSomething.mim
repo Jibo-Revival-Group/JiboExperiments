@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Every time you talk to me, I learn more and more about how you sound and the things we might talk about.",
+			"prompt": "You can teach me about the things you like. Try saying, my favorite color is blue.",
 			"media": "TTS",
 			"prompt_id": "RI_USR_CanTeachJiboSomething_AN_01"
 		}

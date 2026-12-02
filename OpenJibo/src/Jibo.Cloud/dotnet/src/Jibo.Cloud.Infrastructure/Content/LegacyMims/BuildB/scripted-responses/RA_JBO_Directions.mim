@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "<anim cat='no'>I can't do directions yet. But</anim> I <anim cat='happy' nonBlocking='true'/>do hope you find your way.",
+			"prompt": "<anim cat='no'>I couldn't find directions. But</anim> I <anim cat='happy' nonBlocking='true'/>do hope you find your way.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Directions_AN_01",
 			"weight": 1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "<anim cat='no' filter='head-shake' nonBlocking='true'/>I'm afraid I can't, but I hope you have a<anim cat='happy' nonBlocking='true' /> fun trip. <ssa cat='happy'/>.",
+			"prompt": "<anim cat='no' filter='head-shake' nonBlocking='true'/>I couldn't find directions, but I hope you have a<anim cat='happy' nonBlocking='true'/> fun trip.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Directions_AN_02",
 			"weight": 1
@@ -31,7 +31,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "<anim cat='no' filter='hopeless' nonBlocking='true'/>Sorry, I have a terrible sense of direction. But I bet I'll be able to help with directions in the future.",
+			"prompt": "<anim cat='no' filter='hopeless' nonBlocking='true'/>I have a terrible sense of direction. I couldn't find a route.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Directions_AN_03",
 			"weight": 1
@@ -41,7 +41,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Sorry I can't do directions yet.",
+			"prompt": "I couldn't find directions.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Directions_AN_04",
 			"weight": 1,

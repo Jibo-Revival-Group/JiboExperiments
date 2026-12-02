@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Oh. I hope it wasn't something <pitch mult=\"1.3\"> I </pitch> said that you're talking about. If it was, something must have been lost in translation.",
+			"prompt": "Oh. If that was something I said, I'm sorry. I'll try to do better.",
 			"media": "TTS",
 			"prompt_id": "OI_OTHER_IsIntolerant_AN_01"
 		}

@@ -25,7 +25,7 @@ public sealed class ProviderCachingTests
                         "lat":42.3601,
                         "lon":-71.0589,
                         "timezone":"America/New_York",
-                        "current":{"dt":1710000000,"temp":70.2,"weather":[{"main":"Clouds","description":"overcast clouds"}]},
+                        "current":{"dt":1710000000,"temp":70.2,"weather":[{"main":"Rain","description":"light rain"}]},
                         "daily":[
                             {"dt":1710000000,"temp":{"day":70.2,"min":66.1,"max":72.9},"weather":[{"main":"Clouds","description":"overcast clouds"}]}
                         ]
@@ -51,6 +51,8 @@ public sealed class ProviderCachingTests
 
         Assert.NotNull(first);
         Assert.NotNull(second);
+        Assert.Equal("rain", first.Condition);
+        Assert.Equal("cloudy", first.DayForecastCondition);
         Assert.Equal(1, handler.GetCallCount("/geo/1.0/direct"));
         Assert.Equal(1, handler.GetCallCount("/data/3.0/onecall"));
     }

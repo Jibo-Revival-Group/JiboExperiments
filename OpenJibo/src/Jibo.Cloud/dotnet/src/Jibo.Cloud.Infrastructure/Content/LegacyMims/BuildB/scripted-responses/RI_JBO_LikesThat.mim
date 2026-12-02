@@ -27,7 +27,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm don't remember what i'm liking or not liking.",
+			"prompt": "I don't remember what I'm liking or not liking.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LikesThat_AN_02",
 			"weight": 1

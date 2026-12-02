@@ -32,7 +32,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "If I'm not doing something you think I should be doing, you might be able to find out more in the Help section on the Jibo app.",
+			"prompt": "I might have misunderstood. You can try asking me another way.",
 			"media": "TTS",
 			"prompt_id": "KU_WhyWontYouThing_AN_03",
 			"weight": 1,

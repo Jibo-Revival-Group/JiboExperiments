@@ -67,14 +67,25 @@ public sealed partial class JiboInteractionService
         }
     }
 
-    private static string? TryReadRuntimeEmotion(TurnContext turn)
+    private static string? TryReadHomeCountryCode(TurnContext turn)
+    {
+        if (!TryGetContextRuntime(turn, out var runtime) ||
+            !runtime.TryGetProperty("location", out var location) || location.ValueKind != JsonValueKind.Object)
+            return null;
+
+        return TryReadStringProperty(location, "countryCode");
+    }
+
+    private static (string? Name, double? Valence) ReadRuntimeEmotion(TurnContext turn)
     {
         if (!TryGetContextRuntime(turn, out var runtime) ||
             !runtime.TryGetProperty("character", out var character) || character.ValueKind != JsonValueKind.Object ||
             !character.TryGetProperty("emotion", out var emotion) || emotion.ValueKind != JsonValueKind.Object)
-            return null;
+            return default;
 
-        return TryReadStringProperty(emotion, "name");
+        var valence = emotion.TryGetProperty("valence", out var value) && value.ValueKind == JsonValueKind.Number &&
+                      value.TryGetDouble(out var number) && double.IsFinite(number) ? (double?)number : null;
+        return (TryReadStringProperty(emotion, "name"), valence);
     }
 
     private static DateOnly ResolveRobotBirthdate(TurnContext turn)
@@ -84,17 +95,12 @@ public sealed partial class JiboInteractionService
 
     private static DateOnly? TryResolveRobotBirthdate(TurnContext turn)
     {
-        if (!TryGetContextRuntime(turn, out var runtime)) return null;
+        if (!TryGetRuntimeRobot(turn, out var jibo) ||
+            !jibo.TryGetProperty("birthdate", out var birthdateElement))
+            return null;
 
         try
         {
-            if (!runtime.TryGetProperty("loop", out var loop) ||
-                loop.ValueKind != JsonValueKind.Object ||
-                !loop.TryGetProperty("jibo", out var jibo) ||
-                jibo.ValueKind != JsonValueKind.Object ||
-                !jibo.TryGetProperty("birthdate", out var birthdateElement))
-                return null;
-
             long? epochMs = birthdateElement.ValueKind switch
             {
                 JsonValueKind.Number when birthdateElement.TryGetInt64(out var number) => number,
@@ -115,6 +121,14 @@ public sealed partial class JiboInteractionService
         {
             return null;
         }
+    }
+
+    private static bool TryGetRuntimeRobot(TurnContext turn, out JsonElement jibo)
+    {
+        jibo = default;
+        return TryGetContextRuntime(turn, out var runtime) &&
+               runtime.TryGetProperty("loop", out var loop) && loop.ValueKind == JsonValueKind.Object &&
+               loop.TryGetProperty("jibo", out jibo) && jibo.ValueKind == JsonValueKind.Object;
     }
 
     private static bool TryGetContextRuntime(TurnContext turn, out JsonElement runtime)
@@ -176,7 +190,7 @@ public sealed partial class JiboInteractionService
             : $"{FormatAgeUnit(years, "year")} and {FormatAgeUnit(months, "month")} old";
     }
 
-    private static int ComputeAgeYears(DateOnly referenceDate, DateOnly birthday)
+    internal static int ComputeAgeYears(DateOnly referenceDate, DateOnly birthday)
     {
         if (referenceDate < birthday) return 0;
 
@@ -188,7 +202,7 @@ public sealed partial class JiboInteractionService
         return Math.Max(years, 0);
     }
 
-    private static string FormatAgeUnit(int value, string singular)
+    internal static string FormatAgeUnit(long value, string singular)
     {
         var plural = value == 1 ? singular : $"{singular}s";
         return $"{value} {plural}";
@@ -1008,21 +1022,6 @@ public sealed partial class JiboInteractionService
         return true;
     }
 
-    private static bool IsWelcomeBackGreeting(string loweredTranscript)
-    {
-        return MatchesAny(
-            loweredTranscript,
-            "i am back",
-            "i m back",
-            "im back",
-            "i am home",
-            "i m home",
-            "im home",
-            "i'm back",
-            "i'm home",
-            "welcome back");
-    }
-
     private static bool IsGoodMorningGreeting(string loweredTranscript)
     {
         return MatchesAny(
@@ -1195,6 +1194,17 @@ public sealed partial class JiboInteractionService
                    "dance for us" or
                    "dance with me" or
                    "dance with us" or
+                   "can you do a cute little dance for everyone" or
+                   "can you do another dance" or
+                   "do you want to dance" or
+                   "give us a dance" or
+                   "have a dance party" or
+                   "let's see you dance" or
+                   "let s see you dance" or
+                   "why don't you dance" or
+                   "why don t you dance" or
+                   "shake your booty" or
+                   "will you dance with me" or
                    "bust a move" or
                    "bust some moves" or
                    "do some dancing" or
@@ -1231,6 +1241,7 @@ public sealed partial class JiboInteractionService
         if (MatchesAny(
                 normalized,
                 "when is your birthday",
+                "when was your birthday",
                 "when s your birthday",
                 "what s your birthday",
                 "what is your birthday",
@@ -2282,7 +2293,8 @@ public sealed partial class JiboInteractionService
 
         var normalizedTranscript = NormalizeCommandPhrase(loweredTranscript);
         return normalizedTranscript is "stop" or "stop it" or "stop that" or "stop talking" or "be quiet"
-                   or "be silent" or "shut up" or "silence" or "never mind" or "nevermind" or "forget it" ||
+                   or "be silent" or "shut up" or "silence" or "never mind" or "nevermind" or "forget it"
+                   or "why won't you stop" or "why won t you stop" ||
                MatchesAny(normalizedTranscript, "that s enough", "that will do", "that ll do", "cut it out",
                    "cut that out", "no more music", "no more dancing", "quiet down");
     }

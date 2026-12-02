@@ -44,6 +44,17 @@
 			"prompt_id": "RA_JBO_ShowGift_AN_03",
 			"weight": 1,
 			"auto_rule_override": null
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "This <anim cat='emoji' filter='gift, !hot-frame' nonBlocking='true'/>one's for you.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_ShowGiftEmoji_AN_01",
+			"weight": 1,
+			"auto_rule_override": null
 		}
 	],
 	"hint_phrases": "",

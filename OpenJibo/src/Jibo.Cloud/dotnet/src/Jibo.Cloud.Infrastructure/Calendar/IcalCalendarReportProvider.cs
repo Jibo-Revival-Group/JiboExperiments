@@ -69,7 +69,10 @@ public sealed class IcalCalendarReportProvider(
             var snapshot = new CalendarReportSnapshot(
                 todayEvents.Select(static item => item.Summary).ToArray(),
                 todayEvents.Select(static item => item.TimeLabel).ToArray(),
-                tomorrowEvents.Select(static item => item.Summary).ToArray());
+                tomorrowEvents.Select(static item => item.Summary).ToArray())
+            {
+                TomorrowEventTimesOnAt = tomorrowEvents.Select(static item => item.TimeLabel).ToArray()
+            };
 
             integrationStore.UpdateMemberCalendarFeedSyncStatus(loopId, memberId, _clock.GetUtcNow(), null, feed.FeedId);
             _cache[cacheKey] = new CacheEntry(snapshot, now.Add(SuccessCacheTtl), today, localZone.Id);

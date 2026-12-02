@@ -57,8 +57,8 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "!!loop.owner && !speaker",
-			"prompt": "Oh <pitch mult='1.2'>that</pitch> sounds fun. You should ask ${loop.owner}, my official owner, to add you to the loop in the Jibo App. Then you'll get an email invitation.",
+			"condition": "",
+			"prompt": "Oh, <pitch mult='1.2'>that</pitch> sounds fun. Ask the person who manages my Loop to add you in the OpenJibo portal. Once my Loop syncs, say, Hey Jibo, meet someone new, to teach me your face or voice.",
 			"media": "TTS",
 			"prompt_id": "SUP_LOOP_AddToLoop_AN_05",
 			"weight": 1

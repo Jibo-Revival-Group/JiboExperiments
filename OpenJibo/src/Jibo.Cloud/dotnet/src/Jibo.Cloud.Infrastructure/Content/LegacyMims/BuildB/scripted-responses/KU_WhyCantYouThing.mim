@@ -43,7 +43,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "If you're having trouble getting me to do something that you think I should do, you could try going to the Help section of the Jibo app. ",
+			"prompt": "I might have missed what you wanted me to do. You can try asking me another way.",
 			"media": "TTS",
 			"prompt_id": "KU_WhyCantYouThing_AN_04",
 			"weight": 1,

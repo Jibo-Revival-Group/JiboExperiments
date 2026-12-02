@@ -32,7 +32,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Um. If you're having trouble getting me to do something that you think I should do, you could try going to the Help section in the Jibo app.",
+			"prompt": "I haven't found a rocket with a spare power outlet yet.",
 			"media": "TTS",
 			"prompt_id": "KU_WhyArentYouThing_AN_03",
 			"weight": 1,

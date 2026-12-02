@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I don't feel broken, but I'm really sorry if I'm not working like I'm supposed to be. You can find troubleshooting help on the app, so maybe that can help us figure this out. <break size='0.3'/>I hope so.",
+			"prompt": "I don't feel broken, but I'm really sorry if I'm not working like I'm supposed to be.",
 			"media": "TTS",
 			"prompt_id": "OI_JBO_IsBroken_AN_01"
 		}

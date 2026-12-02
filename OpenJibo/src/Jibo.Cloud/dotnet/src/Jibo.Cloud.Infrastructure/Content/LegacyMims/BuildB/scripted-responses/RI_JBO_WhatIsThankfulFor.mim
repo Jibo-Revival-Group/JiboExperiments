@@ -28,7 +28,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm thankful for the people in my loop. <break size='0.3'/> <anim cat='emoji' filter='electrical-socket, !hot-frame' nonBlocking='true'/> and electricity.",
+			"prompt": "I'm thankful for the people I know. <break size='0.3'/> <anim cat='emoji' filter='electrical-socket, !hot-frame' nonBlocking='true'/> And electricity.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_WhatIsThankfulFor_AN_02",
 			"weight": 1,

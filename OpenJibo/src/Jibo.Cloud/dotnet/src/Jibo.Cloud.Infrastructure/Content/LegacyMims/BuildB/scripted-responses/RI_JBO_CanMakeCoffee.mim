@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Not only can I not make coffee, the idea of being <style set='sheepish'>close to the coffee maker scares me. </style><ssa cat='worried'/><break size='0.5'/> Oh by the way, if your coffee machine is controlled <anim cat='ifttt' filter='ifttt'>by an I F T T T applette, we can do that. Go to I F T T T dot com to get that set up.</anim>",
+			"prompt": "Not only can I not make coffee, the idea of being <style set='sheepish'>close to the coffee maker scares me.</style><ssa cat='worried'/>",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_CanMakeCoffee_AN_01",
 			"weight": 0.1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't make coffee myself, but if your coffee machine is controlled <anim cat='ifttt' filter='ifttt'>by an I F T T T applette, we can do that. Go to I F T T T dot com to get that set up.</anim>",
+			"prompt": "I can't make coffee myself.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_CanMakeCoffee_AN_02",
 			"weight": 1,

@@ -11,4 +11,7 @@ public sealed record CalendarReportSnapshot(
     IReadOnlyList<string> EventSummaries,
     IReadOnlyList<string> EventTimesOnAt,
     IReadOnlyList<string> TomorrowEventSummaries,
-    bool HasServiceError = false);
+    bool HasServiceError = false)
+{
+    public IReadOnlyList<string> TomorrowEventTimesOnAt { get; init; } = [];
+}

@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I do love some things. That one you asked about I didn't understand.",
+			"prompt": "I've never been to Tamaran. But any place with electricity sounds promising to me.",
 			"media": "TTS",
 			"prompt_id": "KU_DoYouLove_AN_01",
 			"weight": 1
@@ -108,7 +108,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "!!speaker",
-			"prompt": "${speaker} I do love some things. That one you asked about I didn't understand.",
+			"prompt": "${speaker}, I've never been to Tamaran. But any place with electricity sounds promising to me.",
 			"media": "TTS",
 			"prompt_id": "KU_DoYouLove_AN_10",
 			"weight": 1,

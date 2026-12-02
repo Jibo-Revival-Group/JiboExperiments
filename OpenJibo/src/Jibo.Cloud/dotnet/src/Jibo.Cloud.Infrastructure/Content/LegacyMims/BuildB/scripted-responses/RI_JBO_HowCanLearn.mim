@@ -50,7 +50,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "!!speaker",
-			"prompt": "${speaker} my learning comes from a combination of talking to you, and getting fun updates from jibo the company.",
+			"prompt": "${speaker}, I can remember some things you tell me. I learn new tricks when my software gets updates.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_HowCanLearn_AN_01",
 			"weight": 1,

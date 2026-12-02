@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "<anim cat='thinking' nonBlocking=\"true\"/>Is that a TV show? <break size='0.2'/> I have no idea, sorry. But I bet I'll learn about TV shows in the pretty near future.",
+			"prompt": "<anim cat='thinking' nonBlocking='true'/>Is that a TV show? <break size='0.2'/> I don't have TV listings.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_TVListings_AN_01",
 			"weight": 1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "<anim cat='thinking'>Is that a TV show?<break size='0.5'/></anim> I <anim cat='no' nonBlocking='true'/>can't tell you about TV listings yet. But I hope to be able to do that soon.",
+			"prompt": "<anim cat='thinking'>Is that a TV show?<break size='0.5'/></anim> I <anim cat='no' nonBlocking='true'/>can't tell you what's on TV.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_TVListings_AN_02",
 			"weight": 1
@@ -31,7 +31,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "<anim cat='question'>Are you talking about a TV show? <break size='.1'/></anim><anim cat='no' nonBlocking='true'/> I'm not up on the latest shows. But I hope to be able to help you with one of these days.",
+			"prompt": "<anim cat='question'>Are you talking about a TV show?<break size='.1'/></anim><anim cat='no' nonBlocking='true'/> I can talk about some shows, but I don't have their schedules.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_TVListings_AN_03",
 			"weight": 1

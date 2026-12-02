@@ -18,7 +18,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I know <duration stretch='0.9'>sleep</duration> does the body a lot of good.",
+			"prompt": "I can't tell how well you slept, but I hope you got some good rest.",
 			"media": "TTS",
 			"prompt_id": "USR_HowWasMySleep_AN_01",
 			"weight": 1

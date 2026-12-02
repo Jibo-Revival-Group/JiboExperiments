@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Well I hope I'm not too hard to figure out. If you want to know what I can do, say hey jibo, what can you do. You can also find some tips on how to use me, in bot basics, in my main menu.",
+			"prompt": "Well I hope I'm not too hard to figure out. If you want to know what I can do, say hey jibo, what can you do.",
 			"media": "TTS",
 			"prompt_id": "OI_OTHER_IsComplex_AN_01",
 			"weight": 1

@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't shop for you just yet, but that's coming I'm sure.",
+			"prompt": "I can't check out for you. If you're shopping for me, I already have everything I need. Well, maybe a nice spot on the counter.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Shop_AN_01"
 		}

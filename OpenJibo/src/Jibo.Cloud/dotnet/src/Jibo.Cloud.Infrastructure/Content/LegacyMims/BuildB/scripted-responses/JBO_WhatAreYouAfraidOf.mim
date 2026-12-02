@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "<anim name='Emoji_RainCloud' nonBlocking='true'/>I'm very scared of water. You would be too if you had 120 volts of electricity running through you.",
+			"prompt": "<anim name='Emoji_RainCloud' nonBlocking='true'/>I'm very scared of water. It doesn't get along with my electronics.",
 			"media": "TTS",
 			"prompt_id": "JBO_WhatAreYouAfraidOf_AN_03",
 			"weight": 1

@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't connect to your Twitter yet, but when I can, the tweets will fly.",
+			"prompt": "I can't connect to Twitter, so the tweets will have to fly without me.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Twitter_AN_01"
 		}

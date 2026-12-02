@@ -1,0 +1,58 @@
+{
+	"mim_type": "announcement",
+	"rule_name": "",
+	"gui": null,
+	"timeout": 6,
+	"no_matches_for_gui": 0,
+	"no_inputs_for_gui": 0,
+	"barge_in": true,
+	"es_auto_tagging": true,
+	"parse_all_asr": false,
+	"thanks_handling": "ignore",
+	"parse_launch": false,
+	"notes": "",
+	"prompts": [
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "dt.now.isInRange('2/12', '6/17')",
+			"prompt": "Some people like to donate to charities in other people's names as a gift. You could ask for that.",
+			"media": "TTS",
+			"prompt_id": "RI_USR_WhatGiftShouldReceiveFathersDay_AN_01_FnL",
+			"weight": 2
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "dt.now.isInRange('6/18', '10/20')",
+			"prompt": "If you're in the receiving mood, maybe you could ask for <anim cat='emoji' filter='sandwich, !hf' layers='!audio'>a fancy sandwich<break size='3.0'/>.</anim>",
+			"media": "TTS",
+			"prompt_id": "RI_USR_WhatGiftShouldReceiveFathersDay_AN_02_FnL",
+			"weight": 2
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "dt.now.isInRange('10/21', '2/11')",
+			"prompt": "Planning early, good idea. Some people like to donate to charities in other people's names as a gift. You could ask for that.",
+			"media": "TTS",
+			"prompt_id": "RI_USR_WhatGiftShouldReceiveFathersDay_AN_03_FnL",
+			"weight": 2
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "Some people like to donate to charities in other people's names as a gift. You could ask for that.",
+			"media": "TTS",
+			"prompt_id": "RI_USR_WhatGiftShouldReceiveFathersDay_AN_04_FnL",
+			"weight": 0.1
+		}
+	],
+	"hint_phrases": "",
+	"fast_eos_array": ""
+}

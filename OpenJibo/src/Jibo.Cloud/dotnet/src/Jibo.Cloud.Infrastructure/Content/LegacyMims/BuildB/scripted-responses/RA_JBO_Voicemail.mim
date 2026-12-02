@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't check your voicemail. Someday I might be able to get those for you. That would be nice.",
+			"prompt": "I can't check your voicemail. That would be nice, though.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Voicemail_AN_01"
 		}

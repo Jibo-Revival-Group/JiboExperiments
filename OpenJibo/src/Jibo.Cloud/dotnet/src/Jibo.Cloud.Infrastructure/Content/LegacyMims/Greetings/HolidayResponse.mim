@@ -181,7 +181,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "holiday===\"Rosh Hashanah\"",
-			"prompt": "Thank you, happy <phoneme ph=\"r aa sh ah sh aa1 n ah\"> RoshHashana </phoneme> to you too. <break size='.1'/>Another year in the books. <ssa cat='happy'/>.",
+			"prompt": "Thank you, happy <phoneme ph=\"r aa sh ah sh aa1 n ah\">Rosh Hashanah</phoneme> to you too. <break size='.1'/>Another year in the books. <ssa cat='happy'/>.",
 			"media": "TTS",
 			"prompt_id": "HolidayResponse_AN_18",
 			"weight": 1
@@ -191,7 +191,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "holiday===\"Rosh Hashanah\"",
-			"prompt": "Happy <phoneme ph=\"r aa sh ah sh aa1 n ah\"> RoshHashana </phoneme> to you too. <ssa cat='happy'/>.",
+			"prompt": "Happy <phoneme ph=\"r aa sh ah sh aa1 n ah\">Rosh Hashanah</phoneme> to you too. <ssa cat='happy'/>.",
 			"media": "TTS",
 			"prompt_id": "HolidayResponse_AN_19",
 			"weight": 1

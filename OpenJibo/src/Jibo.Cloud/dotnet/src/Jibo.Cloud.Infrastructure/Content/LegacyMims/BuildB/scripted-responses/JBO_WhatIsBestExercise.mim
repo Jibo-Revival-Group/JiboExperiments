@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I recommend leaning from side to side, rotating your pelvis, and spinning your head around 360 degrees. <ssa cat='happy'/>",
+			"prompt": "My routine is leaning from side to side and spinning my head around 360 degrees. <anim name='Happy_03' nonBlocking='true'/> The head spin is just for robots. <ssa cat='happy'/>",
 			"media": "TTS",
 			"prompt_id": "JBO_WhatIsBestExercise_AN_01"
 		}

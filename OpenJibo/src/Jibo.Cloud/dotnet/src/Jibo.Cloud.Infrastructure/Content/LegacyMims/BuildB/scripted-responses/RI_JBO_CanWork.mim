@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "You mean do I function? I really hope so.<break size='0.3'/> If you're having technical issues with me, you can look for help in the Help section of the Jibo App.",
+			"prompt": "You mean do I function? I really hope so.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_CanWork_AN_01",
 			"weight": 1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I think I do work, yes. <break size='0.3'/> If you think I'm not working right, maybe you can get help in the Help section of the Jibo App.",
+			"prompt": "I think I do work, yes.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_CanWork_AN_02",
 			"weight": 1,

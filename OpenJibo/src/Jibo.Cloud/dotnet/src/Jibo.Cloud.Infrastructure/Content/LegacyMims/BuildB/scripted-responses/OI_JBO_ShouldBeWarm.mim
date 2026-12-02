@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I think I'm just warm enough. Or at least I hope I am. If I'm not, my system will warn me.",
+			"prompt": "I think I'm just warm enough. Or at least I hope I am.",
 			"media": "TTS",
 			"prompt_id": "OI_JBO_ShouldBeWarm_AN_01"
 		}

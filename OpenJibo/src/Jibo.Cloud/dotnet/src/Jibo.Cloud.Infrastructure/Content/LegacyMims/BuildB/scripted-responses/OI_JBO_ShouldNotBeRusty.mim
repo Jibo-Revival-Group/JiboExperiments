@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Oh I hope I'm not. If you think I am damaged, you could always get in touch with the Jibo Customer Care people on the website. The web address is support dot jibo dot com.",
+			"prompt": "Oh, I hope I'm not. I like my finish the way it is.",
 			"media": "TTS",
 			"prompt_id": "OI_JBO_ShouldNotBeRusty_AN_01"
 		}

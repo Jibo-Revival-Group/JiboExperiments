@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "To be honest I already don't remember what you're saying is correct, but if I got something right, <anim cat=\"emoji\" filter=\"trophy\" nonBlocking=\"true\"/> I'm a little proud of myself.",
+			"prompt": "If I got something right, <anim cat=\"emoji\" filter=\"trophy\" nonBlocking=\"true\"/> I'm a little proud of myself.",
 			"media": "TTS",
 			"prompt_id": "OI_OTHER_IsCorrect_AN_01"
 		}

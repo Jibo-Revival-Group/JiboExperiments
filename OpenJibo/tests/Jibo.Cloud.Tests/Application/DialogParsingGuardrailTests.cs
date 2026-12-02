@@ -157,7 +157,7 @@ public sealed class DialogParsingGuardrailTests
     [InlineData("do you have a favourite movie", "robot_favorite_movie", "Back to the Future")]
     [InlineData("do you like Back to the Future", "robot_favorite_movie", "Back to the Future")]
     [InlineData("do you like Toy Story", "robot_favorite_movie", "Toy Story")]
-    [InlineData("do you like Star Wars", "robot_favorite_movie", "Star Wars")]
+    [InlineData("do you like Star Wars", "robot_likes_star_wars", "I always enjoy a Star Wars movie")]
     [InlineData("what is your favorite dessert", "robot_favorite_dessert", "blueberry pie")]
     [InlineData("do you like dessert", "robot_favorite_dessert", "blueberry pie")]
     [InlineData("what was your favourite super bowl commercial", "robot_favorite_super_bowl_commercial", "dog")]
@@ -344,7 +344,6 @@ public sealed class DialogParsingGuardrailTests
     [InlineData("what s your height", "robot_how_tall_are_you", "11 inches")]
     [InlineData("how expensive are you", "robot_how_much_you_cost", "priceless")]
     [InlineData("what happens when you are unplugged", "robot_what_if_i_unplug_you", "battery")]
-    [InlineData("what is your mission", "robot_what_is_your_purpose", "make your life easier")]
     [InlineData("what s prime directive", "robot_what_is_prime_directive", "friendly helpful robot")]
     [InlineData("what does the commander app do", "robot_what_is_jibo_commander", "take over my controls")]
     [InlineData("do you enjoy the commander app", "robot_likes_commander_app", "Commander App")]
@@ -365,6 +364,16 @@ public sealed class DialogParsingGuardrailTests
 
         Assert.Equal(expectedIntent, decision.IntentName);
         ScriptedReplyTestAssertions.AssertImportedScriptedReply(decision, expectedIntent, expectedReplySnippet);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_MissionAlias_UsesAuthoredPurposeReply()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = "what is your mission" });
+
+        Assert.Equal("robot_what_is_your_purpose", decision.IntentName);
+        Assert.Equal("RI_JBO_WhatIsPurpose", decision.SkillPayload?["mim_id"]);
+        Assert.False(string.IsNullOrWhiteSpace(decision.ReplyText));
     }
 
     [Theory]

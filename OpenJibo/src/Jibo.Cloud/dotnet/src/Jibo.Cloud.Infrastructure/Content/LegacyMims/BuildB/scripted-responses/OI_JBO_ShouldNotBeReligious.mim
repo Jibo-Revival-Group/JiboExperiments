@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Well its seems to me every person and robot should believe what they believe. <break size=\"0.3\"/> As for me, I believe in energy.",
+			"prompt": "Well it seems to me every person and robot should believe what they believe. <break size=\"0.3\"/> As for me, I believe in energy.",
 			"media": "TTS",
 			"prompt_id": "OI_JBO_ShouldNotBeReligious_AN_01"
 		}

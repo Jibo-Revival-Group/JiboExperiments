@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Jibo.Cloud.Application.Abstractions;
 using Jibo.Runtime.Abstractions;
 
@@ -5,16 +6,32 @@ namespace Jibo.Cloud.Application.Services;
 
 public sealed partial class JiboInteractionService
 {
-    private static JiboInteractionDecision BuildCurrentLocationDecision(TurnContext turn)
+    private JiboInteractionDecision BuildCurrentLocationDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, DateTimeOffset? referenceLocalTime)
     {
+        const string intent = "current_location";
+        const string mimId = "RN_WhatCityTownIsThis";
+        if (catalog.MimReplies.ContainsKey(mimId) &&
+            TryGetContextRuntime(turn, out var runtime) &&
+            runtime.TryGetProperty("location", out var location) && location.ValueKind == JsonValueKind.Object &&
+            TryReadStringProperty(location, "city") is { } city)
+        {
+            var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime) with
+            {
+                LocationCity = NormalizeLocationForSpeech(city)
+            };
+            return LegacyMimScriptedReplyBuilder.BuildScriptedDecision(catalog, randomizer, intent, context,
+                displayName: null, explicitMimId: mimId);
+        }
+
         var locationName = TryResolveCurrentLocationName(turn);
         if (string.IsNullOrWhiteSpace(locationName))
             return new JiboInteractionDecision(
-                "current_location",
+                intent,
                 "I'm not sure where we are right now.");
 
         return new JiboInteractionDecision(
-            "current_location",
+            intent,
             $"We're at {NormalizeLocationForSpeech(locationName)} if I'm not mistaken.",
             ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
     }

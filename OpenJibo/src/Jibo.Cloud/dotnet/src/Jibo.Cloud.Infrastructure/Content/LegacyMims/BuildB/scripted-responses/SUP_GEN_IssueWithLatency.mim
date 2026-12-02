@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Sometimes it takes me a little while to process things, but I should get faster as my technology gets better and better. If I seem to be acting really really slow, you could try moving me a little closer to your WiFi router.",
+			"prompt": "Sometimes it takes me a little while to process things. If my replies keep lagging, you could try moving me closer to your WiFi router.",
 			"media": "TTS",
 			"prompt_id": "SUP_GEN_IssueWithLatency_AN_01",
 			"weight": 1

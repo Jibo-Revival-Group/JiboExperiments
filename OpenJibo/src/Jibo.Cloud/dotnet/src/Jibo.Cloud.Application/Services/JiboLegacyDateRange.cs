@@ -58,7 +58,10 @@ internal static class JiboLegacyDateRange
             "usthanksgiving-1" => -1,
             "usthanksgiving" => 0,
             "usthanksgiving+1" => 1,
+            "usthanksgiving+2" => 2,
+            "usthanksgiving+3" => 3,
             "usthanksgiving+4" => 4,
+            "usthanksgiving+5" => 5,
             _ => (int?)null
         };
         if (thanksgivingOffset is not { } offset) return TryParseMonthDay(value, out month, out day);

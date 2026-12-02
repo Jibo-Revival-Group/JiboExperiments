@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't play music yet. But I think I should be able to do that one of these days.",
+			"prompt": "I can play the radio, but I can't choose a specific song. One of these days, maybe.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_CanPlay_SS_MusicType_AN_01",
 			"weight": 1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I wish I could. I can't play music yet though.",
+			"prompt": "I wish I could pick any song. I can play the radio, though.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_CanPlay_SS_MusicType_AN_02",
 			"weight": 1

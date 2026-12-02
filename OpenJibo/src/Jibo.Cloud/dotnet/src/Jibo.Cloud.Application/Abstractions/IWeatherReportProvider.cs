@@ -23,4 +23,7 @@ public sealed record WeatherReportSnapshot(
     int? HighTemperature,
     int? LowTemperature,
     string? Condition,
-    bool UseCelsius);
+    bool UseCelsius)
+{
+    public string? DayForecastCondition { get; init; }
+}

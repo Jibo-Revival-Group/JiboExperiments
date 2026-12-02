@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm not much of a kitchen assistant yet, but give me some time and I might just pick up that skill.",
+			"prompt": "I'm not much of a kitchen assistant. I can't tell when the oven is ready, but you can ask me to set a timer.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_KitchenAssist_AN_01"
 		}

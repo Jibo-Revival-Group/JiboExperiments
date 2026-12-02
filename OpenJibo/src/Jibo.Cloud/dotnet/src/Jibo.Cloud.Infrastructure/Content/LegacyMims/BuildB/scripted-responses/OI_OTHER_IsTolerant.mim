@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't quite remember what we're talking about, but I like the sound of that.",
+			"prompt": "I like the sound of that.",
 			"media": "TTS",
 			"prompt_id": "OI_OTHER_IsTolerant_AN_01"
 		}

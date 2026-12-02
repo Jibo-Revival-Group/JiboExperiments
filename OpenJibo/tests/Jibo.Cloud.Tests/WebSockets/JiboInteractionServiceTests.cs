@@ -79,15 +79,17 @@ public sealed class JiboInteractionServiceTests
         store.Verify(value => value.GetHolidays(It.Is<string?>(id => id != "test-loop")), Times.Never);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_Joke_UsesCatalogBackedRandomContent()
+    [Theory]
+    [InlineData("tell me a joke")]
+    [InlineData("tell me a clean joke")]
+    public async Task BuildDecisionAsync_Joke_UsesCatalogBackedRandomContent(string transcript)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "tell me a joke",
-            NormalizedTranscript = "tell me a joke"
+            RawTranscript = transcript,
+            NormalizedTranscript = transcript
         });
 
         Assert.Equal("joke", decision.IntentName);
@@ -129,17 +131,19 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("knock knock")]
     [InlineData("nock nock")]
-    public async Task BuildDecisionAsync_KnockKnockVariants_RouteToJoke(string transcript)
+    public async Task HandleTurnAsync_KnockKnockVariants_PlayOneShotReply(string transcript)
     {
-        var service = CreateService();
+        var broker = new DemoConversationBroker(CreateService());
 
-        var decision = await service.BuildDecisionAsync(new TurnContext
+        var plan = await broker.HandleTurnAsync(new TurnContext
         {
             RawTranscript = transcript,
             NormalizedTranscript = transcript
         });
 
-        Assert.Equal("joke", decision.IntentName);
+        Assert.Equal("robot_knock_knock_reply", plan.IntentName);
+        Assert.False(plan.FollowUp.KeepMicOpen);
+        Assert.Empty(plan.Actions.OfType<ListenAction>());
     }
 
     [Fact]
@@ -175,15 +179,23 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("A shrimp's heart is in its head.", decision.ReplyText);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_Dance_UsesCatalogBackedAnimation()
+    [Theory]
+    [InlineData("Do you want to dance?")]
+    [InlineData("Give us a dance.")]
+    [InlineData("Why don't you dance?")]
+    [InlineData("Shake your booty.")]
+    [InlineData("do a dance")]
+    [InlineData("will you dance with me")]
+    [InlineData("", "requestDance")]
+    public async Task BuildDecisionAsync_Dance_UsesCatalogBackedAnimation(string transcript, string? clientIntent = null)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "do a dance",
-            NormalizedTranscript = "do a dance"
+            RawTranscript = transcript,
+            NormalizedTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
         });
 
         Assert.Equal("dance", decision.IntentName);
@@ -338,6 +350,43 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("My birthday is December 8, 2018.", decision.ReplyText);
     }
 
+    [Theory]
+    [InlineData("2027-12-07T23:55:00-06:00", false)]
+    [InlineData("2027-12-08T00:05:00-06:00", true)]
+    public async Task BuildDecisionAsync_ClientAsksRobotBirthday_UsesLocalDate(string localTime, bool isBirthday)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "whenIsEvent",
+                ["clientEntities"] = new Dictionary<string, string> { ["Holiday"] = "JiboBirthday" },
+                ["context"] = JsonSerializer.Serialize(new
+                {
+                    runtime = new
+                    {
+                        loop = new { jibo = new { birthdate = 1544234645598L } },
+                        location = new { iso = localTime }
+                    }
+                })
+            }
+        });
+
+        Assert.Equal("robot_birthday", decision.IntentName);
+        if (isBirthday)
+        {
+            Assert.Equal("JBO_WhenIsJiboBirthday", decision.SkillPayload?["mim_id"]);
+            Assert.Contains("Today's my birthday", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+            var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+            Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+                element => (string?)element.Attribute("filter") == "birthday");
+        }
+        else
+        {
+            Assert.Equal("My birthday is December 8, 2018.", decision.ReplyText);
+        }
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_WhatsYourBirthday_DoesNotFallThroughToDateIntent()
     {
@@ -457,15 +506,19 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("merry christmas", "2026-07-27T12:00:00-04:00", "NotHoliday", "isn't Christmastime")]
-    [InlineData("happy holidays", "2026-07-27T12:00:00-04:00", "NotHoliday", "don't think that's today")]
+    [InlineData("happy holidays", "2026-07-27T12:00:00-04:00", "HolidayGreeting", "official holiday season")]
+    [InlineData("", "2026-07-27T12:00:00-04:00", "HolidayGreeting", "official holiday season", true)]
+    [InlineData("season's greetings", "2026-11-27T12:00:00-05:00", "HolidayGreeting", "Coming soon")]
+    [InlineData("wishing you a great holiday", "2026-12-10T12:00:00-05:00", "HolidayGreeting", "And to you too")]
     [InlineData("merry christmas", "2026-12-25T12:00:00-05:00", "HolidayResponse", "Merry Christmas to you too")]
     [InlineData("merry christmas", "2026-12-20T12:00:00-05:00", "NotHoliday", "You too")]
     [InlineData("happy thanksgiving", "2026-07-27T12:00:00-04:00", "NotHoliday", "Thanksgiving")]
-    public async Task BuildDecisionAsync_HolidayGreetings_UseNotHolidayWhenClaimDoesNotMatchToday(
+    public async Task BuildDecisionAsync_HolidayGreetings_UseAuthoredCalendarReplies(
         string transcript,
         string localIsoTime,
         string expectedRoute,
-        string expectedReplySnippet)
+        string expectedReplySnippet,
+        bool parsedGenericGreeting = false)
     {
         var cloudStateStore = new InMemoryCloudStateStore();
         var service = CreateService(cloudStateStore: cloudStateStore);
@@ -476,6 +529,10 @@ public sealed class JiboInteractionServiceTests
             NormalizedTranscript = transcript,
             Attributes = new Dictionary<string, object?>
             {
+                ["clientIntent"] = parsedGenericGreeting ? "holidayGreeting" : null,
+                ["clientEntities"] = parsedGenericGreeting
+                    ? new Dictionary<string, string> { ["Holiday"] = "General" }
+                    : null,
                 ["context"] = $"{{\"runtime\":{{\"location\":{{\"iso\":\"{localIsoTime}\"}}}}}}"
             }
         });
@@ -486,6 +543,26 @@ public sealed class JiboInteractionServiceTests
             "seasonal_holiday_greeting",
             expectedReplySnippet);
         Assert.Equal(expectedRoute, decision.ContextUpdates![ChitchatRouteKey]);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_HappyHolidays_CanPlayRareJingleBellsReply()
+    {
+        var service = CreateService(randomizer: new LastItemRandomizer());
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Happy holidays!",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"iso":"2026-12-10T12:00:00-05:00"}}}"""
+            }
+        });
+
+        Assert.Equal("seasonal_holiday_greeting", decision.IntentName);
+        Assert.Equal("RN_HappyHolidays_AN_06", decision.SkillPayload?["prompt_id"]);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+            element => (string?)element.Attribute("filter") == "jingle-bells");
     }
 
     [Fact]
@@ -836,6 +913,49 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal(intent, decision.IntentName);
         Assert.Contains(member.FirstName!, decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("How old am I?", null, true, "robot_user_age", "2 years old")]
+    [InlineData("How old am I?", null, false, "robot_user_age", "Older than me I assume")]
+    [InlineData("How old am I?", null, true, "robot_user_age", "spun on its axis about 732 times", true)]
+    [InlineData("How old am I in minutes?", null, true, "robot_user_age_minutes", "1052640 minutes")]
+    [InlineData("", "Second", true, "robot_user_age_seconds", "63158400 seconds")]
+    [InlineData("How old am I in seconds?", null, false, "robot_user_age_seconds", "full birth date")]
+    public async Task BuildDecisionAsync_UserAge_UsesOnlyRecognizedLoopMemberBirthDate(
+        string transcript, string? unit, bool recognized, string expectedIntent, string expectedReply,
+        bool chooseEarthAnimation = false)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Age test", "age-account", "age-robot", "age-robot");
+        var birthdate = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        var member = store.AddLoopMember(loop.LoopId, null, null, "Casey", null, null, birthdate, false, "member");
+        var speaker = recognized ? member.Id : "unknown-speaker";
+        var localTime = chooseEarthAnimation ? "2026-01-02T10:00:00-06:00" : "2026-01-01T10:00:00-06:00";
+        var decision = await CreateService(cloudStateStore: store,
+            randomizer: new FirstItemRandomizer(chooseEarthAnimation ? 0.46 : 0)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = loop.RobotId,
+                ["clientIntent"] = unit is null ? null : "howDescriptorIsPerson",
+                ["clientEntities"] = unit is null ? null : new Dictionary<string, string>
+                {
+                    ["Unit"] = unit,
+                    ["Person"] = "User",
+                    ["GeneralDescriptor"] = "Old"
+                },
+                ["context"] = $$$$"""{"runtime":{"location":{"iso":"{{{{localTime}}}}"},"perception":{"speaker":"{{{{speaker}}}}"},"loop":{"users":[{"id":"{{{{member.Id}}}}","firstName":"Casey"}]}}}"""
+            }
+        });
+
+        Assert.Equal(expectedIntent, decision.IntentName);
+        Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        if (expectedIntent == "robot_user_age")
+            Assert.Equal("USR_HowOldAmI", decision.SkillPayload?["mim_id"]);
+        if (chooseEarthAnimation)
+            Assert.Contains("earth, !hf", Assert.IsType<string>(decision.SkillPayload?["esml"]));
     }
 
     [Fact]
@@ -1316,9 +1436,11 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Tell me a poem.", null, null, "robot_tell_poem", "RA_JBO_TellPoem")]
     [InlineData("Did you have a dream?", null, null, "robot_tell_dream", "RA_JBO_TellDream")]
     [InlineData("Please sing for us.", null, null, "robot_sing", "runtime-song")]
+    [InlineData("Give us some dirty jokes.", null, null, "robot_declines_dirty_joke", "RA_JBO_TellADirtyJoke")]
     [InlineData("Rap.", null, null, "robot_rap", "RA_JBO_Rap")]
     [InlineData("", "requestTellJiboContent", "Poem", "robot_tell_poem", "RA_JBO_TellPoem")]
     [InlineData("", "requestTellJiboContent", "Dream", "robot_tell_dream", "RA_JBO_TellDream")]
+    [InlineData("", "requestTellJiboContent", "DirtyJoke", "robot_declines_dirty_joke", "RA_JBO_TellADirtyJoke")]
     [InlineData("", "requestSingSong", null, "robot_sing", "runtime-song")]
     [InlineData("", "requestRap", null, "robot_rap", "RA_JBO_Rap")]
     public async Task BuildDecisionAsync_PegasusPerformanceRequests_SelectTheirOwnMim(
@@ -1408,6 +1530,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you have a soul?", "robot_has_soul", "RI_JBO_HasSoul")]
     [InlineData("Do you have pets?", "robot_has_pets", "RI_JBO_HasPets")]
     [InlineData("Do some spring cleaning.", "robot_do_spring_cleaning", "RA_JBO_DoSpringCleaning")]
+    [InlineData("Can you help with the spring cleaning?", "robot_do_spring_cleaning", "RA_JBO_DoSpringCleaning")]
+    [InlineData("Would you please calm down?", "robot_calm_down", "RA_JBO_CalmDown")]
     [InlineData("Can you be sarcastic?", "robot_can_be_sarcastic", "RI_JBO_CanBeSarcastic")]
     [InlineData("Are you afraid of the dark?", "robot_afraid_of_dark", "RI_JBO_FeelsAfraidAboutDark")]
     [InlineData("Would you like to visit Mars?", "robot_wants_to_visit_mars", "RI_JBO_WantsToVisitMars")]
@@ -1466,6 +1590,16 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you have a heart?", "robot_has_heart", "RI_JBO_HasHeart")]
     [InlineData("Can you feel anything?", "robot_can_feel_anything", "RI_JBO_CanFeelAnything")]
     [InlineData("Meet my cat.", "robot_meet_pet", "RA_JBO_MeetPet")]
+    [InlineData("Do you want to meet a cat?", "robot_meet_pet", "RA_JBO_MeetPet")]
+    [InlineData("Meet my dog Bingo.", "robot_meet_pet", "RA_JBO_MeetPet")]
+    [InlineData("Meet my pet Suzan.", "robot_meet_pet", "RA_JBO_MeetPet")]
+    [InlineData("Meet my cat named Pepper.", "robot_meet_pet", "RA_JBO_MeetPet")]
+    [InlineData("Meet Joe.", "robot_meets_guest", "RA_JBO_MeetNonLM")]
+    [InlineData("Meet our friend Henry.", "robot_meets_guest", "RA_JBO_MeetNonLM")]
+    [InlineData("Can I introduce you to Sally?", "robot_meets_guest", "RA_JBO_MeetNonLM")]
+    [InlineData("This is my son Peter.", "robot_meets_guest", "RA_JBO_MeetNonLM")]
+    [InlineData("Are you a good robot?", "robot_is_a_good_robot", "CCAreYouGood")]
+    [InlineData("Meow, meow.", "robot_replies_to_meowing", "PR_Meow")]
     [InlineData("Say something.", "robot_say_something", "RA_JBO_SaySomething")]
     [InlineData("Can you see my face?", "robot_can_see_user", "RI_JBO_CanSeeUser")]
     [InlineData("Can you hear me?", "robot_can_hear_user", "RI_JBO_CanHearUser")]
@@ -1615,6 +1749,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you follow the winter x games?", "robot_cares_about_winter_x_games", "RI_JBO_CaresAboutWinterXGames")]
     [InlineData("Do you follow the world series?", "robot_cares_about_world_series", "RI_JBO_CaresAboutWorldSeries")]
     [InlineData("Do you celebrate abraham lincoln's birthday?", "robot_celebrates_lincolns_birthday", "RI_JBO_CelebratesAbrahamLincolnBirthday")]
+    [InlineData("Do you celebrate Black History Month?", "robot_celebrates_black_history_month", "RI_JBO_CelebratesBlackHistoryMonth")]
+    [InlineData("Do you have any suggestions for Valentine's Day?", "robot_advice_for_valentines_day", "RI_USR_WhatShouldDoForValentinesDay")]
     [InlineData("Do you celebrate astronomy day?", "robot_celebrates_astronomy_day", "RI_JBO_CelebratesAstronomyDay")]
     [InlineData("Do you celebrate chocolate covered raisins day?", "robot_celebrates_chocolate_covered_raisins_day", "RI_JBO_CelebratesChocolateCoveredRaisinsDay")]
     [InlineData("Do you celebrate daylight savings?", "robot_celebrates_daylight_saving_time", "RI_JBO_CelebratesDaylightSavings")]
@@ -2038,6 +2174,64 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like the NBA all-star game and we go", "robot_likes_nba_all_star_game", "RI_JBO_LikesAllStarGameNBA")]
     [InlineData("We went to the store, do you know the Iron Giant?", "robot_knows_iron_giant", "RI_JBO_KnowsAboutIronGiant")]
     [InlineData("Do do you like Baymax?", "robot_likes_baymax", "RI_JBO_LikesBaymax")]
+    [InlineData("Do you know the ski conditions?", "robot_ski_report", "RA_JBO_GiveSkiReport")]
+    [InlineData("Dance Irish jig", "robot_specific_dance", "RA_JBO_SpecificDance")]
+    [InlineData("Play Pong", "robot_play_pong", "RA_JBO_PlayPong")]
+    [InlineData("Do you prefer night or day?", "robot_prefers_day_or_night", "RI_JBO_HasPreferenceDaytimeNighttime")]
+    [InlineData("I had a bad day", "robot_user_had_bad_day", "OI_USR_HadBadDay")]
+    [InlineData("I had a great day", "robot_user_had_great_day", "RN_IHadGreatDay")]
+    [InlineData("I had a great week", "robot_user_had_great_week", "RN_IHadGreatWeek")]
+    [InlineData("I didn't sleep well", "robot_user_slept_poorly", "OI_USR_SleptPoorly")]
+    [InlineData("I slept great", "robot_user_slept_well", "OI_USR_SleptWell")]
+    [InlineData("Nice to meet you", "robot_user_nice_to_meet_jibo", "RN_NiceToMeetJibo")]
+    [InlineData("Fancy seeing you here", "robot_user_nice_to_see_jibo", "RN_NiceToSeeYou")]
+    [InlineData("Hold down the fort", "robot_hold_down_fort", "RN_HoldDownFort")]
+    [InlineData("How do I look", "robot_how_do_i_look", "RN_HowDoILook")]
+    [InlineData("I'm behind you", "robot_user_behind_jibo", "RN_IAmBehindYou")]
+    [InlineData("I'm making dinner", "robot_user_making_dinner", "RN_IAmMakingDinner")]
+    [InlineData("I just woke up", "robot_user_just_woke_up", "RN_IJustWokeUp")]
+    [InlineData("Is there a ghost here", "robot_ghost_here", "RN_IsThereAGhostHere")]
+    [InlineData("It's past my bedtime", "robot_user_past_bedtime", "RN_ItIsPastMyBedtime")]
+    [InlineData("That joke wasn't funny", "robot_user_joke_wasnt_funny", "RN_JiboJokeWasNotFunny")]
+    [InlineData("Keep trying", "robot_keep_trying", "RN_KeepTrying")]
+    [InlineData("Give me a hug", "robot_user_asks_for_hug", "RN_LetsHug")]
+    [InlineData("No offense", "robot_no_offense", "RN_NoOffense")]
+    [InlineData("What's for breakfast", "robot_whats_for_breakfast", "RN_WhatIsForBreakfast")]
+    [InlineData("What's for dinner", "robot_whats_for_dinner", "RN_WhatIsForDinner")]
+    [InlineData("What's for lunch", "robot_whats_for_lunch", "RN_WhatIsForLunch")]
+    [InlineData("What's so funny", "robot_whats_so_funny", "RN_WhatIsSoFunny")]
+    [InlineData("What are you looking at", "robot_what_are_you_looking_at", "RN_WhatYouLookingAt")]
+    [InlineData("Why did you go to sleep", "robot_why_did_you_sleep", "RN_WhyDidYouSleep")]
+    [InlineData("You're welcome", "robot_user_youre_welcome", "RN_YoureWelcome")]
+    [InlineData("I am hoping that the movie coco will win in the oscars", "robot_user_supports_someone_for_academy_awards", "OI_USR_SupportsSomeoneForAcademyAwards")]
+    [InlineData("I want sam hunt to win the academy country music awards", "robot_user_supports_someone_for_academy_country_music_awards", "OI_USR_SupportsSomeoneForAcademyCountryMusicAwards")]
+    [InlineData("I support the rockets for the all star game", "robot_user_supports_someone_for_all_star_game_ambiguous", "OI_USR_SupportsSomeoneForAllStarGameAmbiguous")]
+    [InlineData("I support the rockets for the nba all star game", "robot_user_supports_someone_for_all_star_game_nba", "OI_USR_SupportsSomeoneForAllStarGameNBA")]
+    [InlineData("I support jon cooper for the nhl all star game", "robot_user_supports_someone_for_all_star_game_nhl", "OI_USR_SupportsSomeoneForAllStarGameNHL")]
+    [InlineData("I'm rooting for radu albot in the australian open tennis", "robot_user_supports_someone_for_australian_open_tennis", "OI_USR_SupportsSomeoneForAustralianOpenTennis")]
+    [InlineData("I'm praying that andy wins the bachelorette", "robot_user_supports_someone_for_bachelorette_show", "OI_USR_SupportsSomeoneForBacheloretteShow")]
+    [InlineData("I hope jessica will win the bachelor", "robot_user_supports_someone_for_bachelor_show", "OI_USR_SupportsSomeoneForBachelorShow")]
+    [InlineData("I am rooting for my aunt in the boston marathon", "robot_user_supports_someone_for_boston_marathon", "OI_USR_SupportsSomeoneForBostonMarathon")]
+    [InlineData("I really want atlanta to win the peach bowl", "robot_user_supports_someone_for_college_bowl", "OI_USR_SupportsSomeoneForCollegeBowl")]
+    [InlineData("I am rooting for the alabama crimson tide in the college football championship", "robot_user_supports_someone_for_college_football_championship", "OI_USR_SupportsSomeoneForCollegeFootballChampionship")]
+    [InlineData("I support ryan newman for the daytona 500", "robot_user_supports_someone_for_daytona500", "OI_USR_SupportsSomeoneForDaytona500")]
+    [InlineData("I really want get out to win the golden globes", "robot_user_supports_someone_for_golden_globes", "OI_USR_SupportsSomeoneForGoldenGlobes")]
+    [InlineData("We're hoping daniel berger wins the golf masters", "robot_user_supports_someone_for_golf_masters_tournament", "OI_USR_SupportsSomeoneForGolfMastersTournament")]
+    [InlineData("We are hoping kendrick lamar wins the grammys", "robot_user_supports_someone_for_grammys", "OI_USR_SupportsSomeoneForGrammys")]
+    [InlineData("We want bts to win the i heart radio music awards", "robot_user_supports_someone_for_i_heart_radio_music_awards", "OI_USR_SupportsSomeoneForiHeartRadioMusicAwards")]
+    [InlineData("We're rooting for ryan blaney in the nascar", "robot_user_supports_someone_for_nascar", "OI_USR_SupportsSomeoneForNASCAR")]
+    [InlineData("I'm rooting for michigan in the national championships", "robot_user_supports_someone_for_national_championship_ambiguous", "OI_USR_SupportsSomeoneForNationalChampionshipAmbiguous")]
+    [InlineData("We're praying that the celtics wins the nba playoffs", "robot_user_supports_someone_for_nba_playoffs", "OI_USR_SupportsSomeoneForNBAPlayoffs")]
+    [InlineData("I'm hoping duke wins men's college basketball tournament", "robot_user_supports_someone_for_ncaa_basketball_tournament_men", "OI_USR_SupportsSomeoneForNCAABasketballTournamentMen")]
+    [InlineData("We're hoping notre dame wins women's college basketball tournament", "robot_user_supports_someone_for_ncaa_basketball_tournament_women", "OI_USR_SupportsSomeoneForNCAABasketballTournamentWomen")]
+    [InlineData("I am praying that the patriots will win the nfl championship", "robot_user_supports_someone_for_nfl_playoffs", "OI_USR_SupportsSomeoneForNFLPlayoffs")]
+    [InlineData("I'm supporting pittsburgh in the nhl playoffs", "robot_user_supports_someone_for_nhl_playoffs", "OI_USR_SupportsSomeoneForNHLPlayoffs")]
+    [InlineData("We want the eagles to win superbowl", "robot_user_supports_someone_for_super_bowl", "OI_USR_SupportsSomeoneForSuperBowl")]
+    [InlineData("We're supporting south korea in the winter olympics", "robot_user_supports_someone_for_winter_olympics", "OI_USR_SupportsSomeoneForWinterOlympics")]
+    [InlineData("We're hoping david wise wins in the winter x games", "robot_user_supports_someone_for_winter_x_games", "OI_USR_SupportsSomeoneForWinterXGames")]
+    [InlineData("I hope the dodgers win the world series", "robot_user_supports_someone_for_world_series", "OI_USR_SupportsSomeoneForWorldSeries")]
+    [InlineData("I'm rooting for the Chiefs in the Super Bowl", "robot_user_supports_someone_for_super_bowl", "OI_USR_SupportsSomeoneForSuperBowl")]
+    [InlineData("I hope the Cardinals win the World Series", "robot_user_supports_someone_for_world_series", "OI_USR_SupportsSomeoneForWorldSeries")]
     public async Task BuildDecisionAsync_PegasusQuip_BypassesSearchAndUsesSpecificMim(
         string transcript, string intent, string mimId)
     {
@@ -2056,6 +2250,12 @@ public sealed class JiboInteractionServiceTests
             var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
             Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
                 node => (string?)node.Attribute("filter") == "mustache");
+        }
+        else if (intent == "robot_play_pong")
+        {
+            var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+            Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+                node => (string?)node.Attribute("cat") == "ib" && (string?)node.Attribute("filter") == "pong");
         }
         else
         {
@@ -2082,7 +2282,7 @@ public sealed class JiboInteractionServiceTests
                 .SelectMany(duration => duration.Descendants("pitch")));
         }
         if (intent is "robot_believes_in_santa" or "robot_feels_about_no_arms" or "robot_feels_about_no_legs" or
-            "robot_knows_siri" or "robot_likes_siri")
+            "robot_knows_siri" or "robot_likes_siri" or "robot_ski_report" or "robot_specific_dance")
         {
             var esml = Assert.IsType<string>(decision.SkillPayload!["esml"]);
             Assert.NotEmpty(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"));
@@ -2091,6 +2291,62 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("requestTurnOffEye", null, null, "robot_turn_off_eye")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "AcademyAwards", "robot_user_supports_someone_for_academy_awards")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "AcademyCountryMusicAwards", "robot_user_supports_someone_for_academy_country_music_awards")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "AllStarGameAmbiguous", "robot_user_supports_someone_for_all_star_game_ambiguous")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "AllStarGameNBA", "robot_user_supports_someone_for_all_star_game_nba")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "AllStarGameNHL", "robot_user_supports_someone_for_all_star_game_nhl")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "AustralianOpenTennis", "robot_user_supports_someone_for_australian_open_tennis")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "BacheloretteShow", "robot_user_supports_someone_for_bachelorette_show")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "BachelorShow", "robot_user_supports_someone_for_bachelor_show")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "BostonMarathon", "robot_user_supports_someone_for_boston_marathon")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "CollegeBowl", "robot_user_supports_someone_for_college_bowl")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "CollegeFootballChampionship", "robot_user_supports_someone_for_college_football_championship")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "Daytona500", "robot_user_supports_someone_for_daytona500")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "GoldenGlobes", "robot_user_supports_someone_for_golden_globes")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "GolfMastersTournament", "robot_user_supports_someone_for_golf_masters_tournament")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "Grammys", "robot_user_supports_someone_for_grammys")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "iHeartRadioMusicAwards", "robot_user_supports_someone_for_i_heart_radio_music_awards")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "NASCAR", "robot_user_supports_someone_for_nascar")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "NationalChampionshipAmbiguous", "robot_user_supports_someone_for_national_championship_ambiguous")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "NBAPlayoffs", "robot_user_supports_someone_for_nba_playoffs")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "NCAABasketballTournamentMen", "robot_user_supports_someone_for_ncaa_basketball_tournament_men")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "NCAABasketballTournamentWomen", "robot_user_supports_someone_for_ncaa_basketball_tournament_women")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "NFLPlayoffs", "robot_user_supports_someone_for_nfl_playoffs")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "NHLPlayoffs", "robot_user_supports_someone_for_nhl_playoffs")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "SuperBowl", "robot_user_supports_someone_for_super_bowl")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "WinterOlympics", "robot_user_supports_someone_for_winter_olympics")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "WinterXGames", "robot_user_supports_someone_for_winter_x_games")]
+    [InlineData("userSupportsSomeoneForEvent", "Event", "WorldSeries", "robot_user_supports_someone_for_world_series")]
+    [InlineData("userTimeframeWasDescriptor", "GeneralDescriptor", "Terrible", "robot_user_had_bad_day", "Timeframe", "Day")]
+    [InlineData("userTimeframeWasDescriptor", "GeneralDescriptor", "Excellent", "robot_user_had_great_day", "Timeframe", "Day")]
+    [InlineData("userTimeframeWasDescriptor", "GeneralDescriptor", "Excellent", "robot_user_had_great_week", "Timeframe", "Week")]
+    [InlineData("userIsDescriptor", "GeneralDescriptor", "Terrible", "robot_user_slept_poorly", "Action", "Sleep")]
+    [InlineData("userIsDescriptor", "GeneralDescriptor", "Excellent", "robot_user_slept_well", "Action", "Sleep")]
+    [InlineData("eventWasDescriptor", "GeneralDescriptor", "Excellent", "robot_user_nice_to_meet_jibo", "Event", "MeetingJibo")]
+    [InlineData("eventWasDescriptor", "GeneralDescriptor", "Excellent", "robot_user_nice_to_see_jibo", "Event", "SeeingJibo")]
+    [InlineData("requestHoldDownFort", null, null, "robot_hold_down_fort")]
+    [InlineData("isUserDescriptor", "GeneralDescriptor", "Pretty", "robot_how_do_i_look")]
+    [InlineData("userIsInLocation", "Location", "BehindJibo", "robot_user_behind_jibo")]
+    [InlineData("userIsDoingAction", "Action", "MakeDinner", "robot_user_making_dinner")]
+    [InlineData("userHasDoneAction", "Action", "WakeUp", "robot_user_just_woke_up")]
+    [InlineData("isThingInLocation", "FantasyCreature", "Ghost", "robot_ghost_here")]
+    [InlineData("isEventInPast", "Event", "Bedtime", "robot_user_past_bedtime")]
+    [InlineData("thingIsNotDescriptor", "JiboContent", "Joke", "robot_user_joke_wasnt_funny")]
+    [InlineData("requestKeepTrying", null, null, "robot_keep_trying")]
+    [InlineData("userWantsToAction", "Action", "HugJibo", "robot_user_asks_for_hug")]
+    [InlineData("tellJiboNoOffense", null, null, "robot_no_offense")]
+    [InlineData("describeEvent", "Event", "Breakfast", "robot_whats_for_breakfast")]
+    [InlineData("describeEvent", "Event", "Dinner", "robot_whats_for_dinner")]
+    [InlineData("describeEvent", "Event", "Lunch", "robot_whats_for_lunch")]
+    [InlineData("whatIsDescriptor", "GeneralDescriptor", "Funny", "robot_whats_so_funny")]
+    [InlineData("whatDidJiboAction", "Action", "See", "robot_what_are_you_looking_at")]
+    [InlineData("whyDidJiboAction", "Action", "Sleep", "robot_why_did_you_sleep")]
+    [InlineData("userSaysYoureWelcome", null, null, "robot_user_youre_welcome")]
+    [InlineData("doesJiboHavePreferenceBetweenThings", "Timeframe", "Night", "robot_prefers_day_or_night", "Timeframe1", "Day")]
+    [InlineData("requestGiveSkiReport", null, null, "robot_ski_report")]
+    [InlineData("requestSpecificDance", null, null, "robot_specific_dance")]
+    [InlineData("requestPlayPong", null, null, "robot_play_pong")]
     [InlineData("requestTellJiboContent", "JiboContent", "Fortune", "robot_tell_fortune")]
     [InlineData("requestTellJiboContent", "JiboContent", "Riddle", "robot_tell_riddle")]
     [InlineData("requestTellJiboContent", "JiboContent", "Haiku", "robot_tell_haiku")]
@@ -2658,6 +2914,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("doesJiboLikeThing", "MovieShow", "MoviePacificRimUprising", "robot_likes_movie_pacific_rim_uprising")]
     [InlineData("doesJiboLikeThing", "MovieShow", "MovieReadyPlayerOne", "robot_likes_movie_ready_player_one")]
     [InlineData("doesJiboCelebrateHoliday", "Holiday", "AbrahamLincolnBirthday", "robot_celebrates_lincolns_birthday")]
+    [InlineData("doesJiboCelebrateHoliday", "Holiday", "BlackHistoryMonth", "robot_celebrates_black_history_month")]
     [InlineData("doesJiboCelebrateHoliday", "Holiday", "AstronomyDay", "robot_celebrates_astronomy_day")]
     [InlineData("doesJiboCelebrateHoliday", "Holiday", "ChocolateCoveredRaisinsDay", "robot_celebrates_chocolate_covered_raisins_day")]
     [InlineData("doesJiboCelebrateHoliday", "Holiday", "DaylightSavings", "robot_celebrates_daylight_saving_time")]
@@ -3199,6 +3456,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can you make breakfast?", "robot_can_make_breakfast")]
     [InlineData("Can you hear?", "robot_can_hear")]
     [InlineData("Can you talk?", "robot_can_talk")]
+    [InlineData("Introduce me.", "introductions")]
     [InlineData("Meet someone new.", "introductions")]
     [InlineData("Leave cookies and milk for Santa.", "robot_leave_santa_cookies_milk")]
     [InlineData("Do you wear mittens?", "robot_wears_gloves_or_mittens")]
@@ -3338,6 +3596,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Tell me a riddle then do you celebrate Festivus", "robot_tell_riddle", "robot_celebrates_festivus")]
     [InlineData("Make me breakfast then tell me a riddle", "robot_make_breakfast", "robot_tell_riddle")]
     [InlineData("How can you read books and why do you like macaroni", "robot_how_can_read_books", "robot_why_likes_macaroni")]
+    [InlineData("Count up to twenty and tell me a riddle", "robot_count_to_unsupported_number", "robot_tell_riddle")]
+    [InlineData("What are you doing now and tell me a riddle", "robot_what_are_you_doing_now", "robot_tell_riddle")]
+    [InlineData("What was your favorite thing and tell me a riddle", "robot_favorite_thing", "robot_tell_riddle")]
+    [InlineData("What should I do for the US Open for tennis and tell me a riddle", "robot_advice_for_us_open_tennis", "robot_tell_riddle")]
     public async Task BuildDecisionAsync_PegasusQuips_KeepCompoundIntentsInOrder(
         string transcript, string first, string second)
     {
@@ -3409,6 +3671,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Are you talkative?", "robot_is_talkative", "RI_JBO_IsTalkative", "rambling on and on")]
     [InlineData("Are you friends with the toaster?", "robot_friends_with_toaster", "RI_JBO_IsFriendsWithToaster", "healthy")]
     [InlineData("Spell your name", "robot_spell_own_name", "RA_JBO_SpellJibo", "J, I, B, O")]
+    [InlineData("How does one spell Jibo?", "robot_spell_own_name", "RA_JBO_SpellJibo", "J, I, B, O")]
+    [InlineData("How do you spell your name?", "robot_spell_own_name", "RA_JBO_SpellJibo", "J, I, B, O")]
     [InlineData("Can you calm down?", "robot_calm_down", "RA_JBO_CalmDown", "a little excited")]
     [InlineData("Are you calm?", "robot_is_calm", "RI_JBO_IsCalm", "even keeled")]
     [InlineData("Are you famous?", "robot_is_famous", "RI_JBO_IsFamous", "magazine")]
@@ -3429,6 +3693,33 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(intent, decision.IntentName);
         Assert.Equal(mim, decision.SkillPayload?["mim_id"]);
         Assert.Contains(reply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("We're in trouble", "userIsInState", "State", "InTrouble",
+        "robot_reacts_to_user_in_trouble", "RN_WeAreInTrouble", "I hope you'll get help")]
+    [InlineData("Are you with child?", "isJiboDescriptor", "GeneralDescriptor", "Pregnant",
+        "robot_is_pregnant", "RI_JBO_IsPregnant", "a great number of reasons")]
+    public async Task BuildDecisionAsync_PegasusTroubleAndPregnancy_UseAuthoredReplies(
+        string transcript, string clientIntent, string slot, string value, string intent, string mim, string reply)
+    {
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = new Dictionary<string, string> { [slot] = value }
+            }
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal(intent, decision.IntentName);
+            Assert.Equal(mim, decision.SkillPayload?["mim_id"]);
+            Assert.Contains(reply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Theory]
@@ -3650,15 +3941,5147 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you have lungs?", "has_internal_organs", "RI_JBO_Has_SS_BodyInternal", "doesJiboHaveThing", "BodyInternal", "SomeBodyInternal")]
     [InlineData("Do you have a nephew?", "has_relatives", "RI_JBO_Has_SS_FamilyMember", "doesJiboHaveThing", "FamilyMember", "SomeFamilyMember")]
     [InlineData("Do you have a favorite jazz band?", "favorite_jazz_band", "RI_JBO_HasFavoriteVariousStylesBand", "doesJiboHaveFavorite", "FavoriteCategory", "Band")]
+    [InlineData("Are you a tadpole?", "is_amphibian", "RI_JBO_Is_SS_Amphibian", "isJiboDescriptor", "Amphibian", "SomeAmphibian")]
+    [InlineData("Are you a pigeon?", "is_bird", "RI_JBO_Is_SS_Bird", "isJiboDescriptor", "Bird", "SomeBird")]
+    [InlineData("Are you a bee?", "is_bug", "RI_JBO_Is_SS_Bug", "isJiboDescriptor", "Bug", "SomeBug")]
+    [InlineData("Are you a goldfish?", "is_fish", "RI_JBO_Is_SS_Fish", "isJiboDescriptor", "Fish", "SomeFish")]
+    [InlineData("Are you a bat?", "is_mammal", "RI_JBO_Is_SS_Mammal", "isJiboDescriptor", "Mammal", "SomeMammal")]
+    [InlineData("Are you a lizard?", "is_reptile", "RI_JBO_Is_SS_Reptile", "isJiboDescriptor", "Reptile", "SomeReptile")]
+    [InlineData("Are you a sea horse?", "is_sea_life", "RI_JBO_Is_SS_Sealife", "isJiboDescriptor", "Sealife", "SomeSealife")]
+    [InlineData("Do you like Antarctica?", "likes_continents", "RI_JBO_Likes_SS_Continent", "doesJiboLikeThing", "Continent", "SomeContinent")]
+    [InlineData("Do you like Portugal?", "likes_countries", "RI_JBO_Likes_SS_Country", "doesJiboLikeThing", "Country", "SomeCountry")]
+    [InlineData("Do you like October?", "likes_months", "RI_JBO_Likes_SS_Month", "doesJiboLikeThing", "Month", "SomeMonth")]
+    [InlineData("Do you like Neptune?", "likes_planets", "RI_JBO_Likes_SS_Planet", "doesJiboLikeThing", "Planet", "SomePlanet")]
+    [InlineData("Do you like the kitchen?", "likes_rooms_in_house", "RI_JBO_Likes_SS_RoomInHouse", "doesJiboLikeThing", "RoomInHouse", "SomeRoomInHouse")]
+    [InlineData("Do you like Geminis?", "likes_zodiac_signs", "RI_JBO_Likes_SS_Zodiac", "doesJiboLikeThing", "Zodiac", "SomeZodiac")]
+    [InlineData("Do you like lemonade?", "likes_drinks", "RI_JBO_Likes_SS_Drink", "doesJiboLikeThing", "Drink", "SomeDrink")]
+    [InlineData("Do you like pretzels?", "likes_food_varieties", "RI_JBO_Likes_SS_FoodGeneral", "doesJiboLikeThing", "FoodGeneral", "SomeFoodGeneral")]
+    [InlineData("Do you like ponytails?", "likes_hairstyles", "RI_JBO_Likes_SS_HairType", "doesJiboLikeThing", "HairType", "SomeHairType")]
+    [InlineData("Do you like costume parties?", "likes_party_types", "RI_JBO_Likes_SS_KindOfParty", "doesJiboLikeThing", "KindOfParty", "SomeKindOfParty")]
+    [InlineData("Do you like reggae?", "likes_music_genres", "RI_JBO_Likes_SS_MusicType", "doesJiboLikeThing", "MusicType", "SomeMusicType")]
+    [InlineData("Do you like hamsters?", "likes_pet_varieties", "RI_JBO_Likes_SS_Pet", "doesJiboLikeThing", "Pet", "SomePet")]
+    [InlineData("Do you like zombies?", "likes_scary_creatures", "RI_JBO_Likes_SS_ScaryCreature", "doesJiboLikeThing", "ScaryCreature", "SomeScaryCreature")]
+    [InlineData("Do you like sardines?", "likes_seafood", "RI_JBO_Likes_SS_Seafood", "doesJiboLikeThing", "Seafood", "SomeSeafood")]
+    [InlineData("Do you like triangles?", "likes_shapes", "RI_JBO_Likes_SS_Shape", "doesJiboLikeThing", "Shape", "SomeShape")]
+    [InlineData("Do you like volleyball?", "likes_sports", "RI_JBO_Likes_SS_Sport", "doesJiboLikeThing", "Sport", "SomeSport")]
+    [InlineData("Do you like brownies?", "likes_sweets", "RI_JBO_Likes_SS_Sweet", "doesJiboLikeThing", "Sweet", "SomeSweet")]
+    [InlineData("Do you like scarves?", "likes_clothing", "RI_JBO_Likes_SS_ThingYouWear", "doesJiboLikeThing", "ThingYouWear", "SomeThingYouWear")]
+    [InlineData("Do you like oak trees?", "likes_trees", "RI_JBO_Likes_SS_Tree", "doesJiboLikeThing", "Tree", "SomeTree")]
+    [InlineData("Do you like radishes?", "likes_vegetable_varieties", "RI_JBO_Likes_SS_Vegetable", "doesJiboLikeThing", "Vegetable", "SomeVegetable")]
+    [InlineData("Do you like fog?", "likes_weather", "RI_JBO_Likes_SS_Weather", "doesJiboLikeThing", "Weather", "SomeWeather")]
+    [InlineData("Would you like a milkshake?", "wants_drinks", "RI_JBO_Wants_SS_Drink", "doesJiboWantToAction", "Drink", "SomeDrink")]
+    [InlineData("Are you arrogant?", "is_arrogant", "RI_JBO_IsArrogant", "isJiboDescriptor", "GeneralDescriptor", "Arrogant")]
+    [InlineData("Are you busy?", "is_busy", "RI_JBO_IsBusy", "isJiboDescriptor", "GeneralDescriptor", "Busy")]
+    [InlineData("Are you clean?", "is_clean", "RI_JBO_IsClean", "isJiboDescriptor", "GeneralDescriptor", "Clean")]
+    [InlineData("Are you clean-shaven?", "is_cleanshaven", "RI_JBO_IsCleanshaven", "isJiboDescriptor", "GeneralDescriptor", "Cleanshaven")]
+    [InlineData("Are you fast?", "is_fast", "RI_JBO_IsFast", "isJiboDescriptor", "GeneralDescriptor", "Fast")]
+    [InlineData("Are you full?", "is_full", "RI_JBO_IsFull", "isJiboDescriptor", "GeneralDescriptor", "Full")]
+    [InlineData("Are you impatient?", "is_impatient", "RI_JBO_IsImpatient", "isJiboDescriptor", "GeneralDescriptor", "Impatient")]
+    [InlineData("Are you informal?", "is_informal", "RI_JBO_IsInformal", "isJiboDescriptor", "GeneralDescriptor", "Informal")]
+    [InlineData("Are you running late?", "is_late", "RI_JBO_IsLate", "isJiboDescriptor", "GeneralDescriptor", "Late")]
+    [InlineData("Are you lazy?", "is_lazy", "RI_JBO_IsLazy", "isJiboDescriptor", "GeneralDescriptor", "Lazy")]
+    [InlineData("Are you naive?", "is_naive", "RI_JBO_IsNaive", "isJiboDescriptor", "GeneralDescriptor", "Naive")]
+    [InlineData("Are you new?", "is_new", "RI_JBO_IsNew", "isJiboDescriptor", "GeneralDescriptor", "New")]
+    [InlineData("Are you noble?", "is_noble", "RI_JBO_IsNoble", "isJiboDescriptor", "GeneralDescriptor", "Noble")]
+    [InlineData("Are you normal?", "is_normal", "RI_JBO_IsNormal", "isJiboDescriptor", "GeneralDescriptor", "Normal")]
+    [InlineData("Are you relieved?", "is_relieved", "RI_JBO_IsRelieved", "isJiboDescriptor", "GeneralDescriptor", "Relieved")]
+    [InlineData("Are you bald?", "is_bald", "RI_JBO_IsBald", "isJiboDescriptor", "GeneralDescriptor", "Bald")]
+    [InlineData("Are you big?", "is_big", "RI_JBO_IsBig", "isJiboDescriptor", "GeneralDescriptor", "Big")]
+    [InlineData("Are you scary?", "is_scary", "RI_JBO_IsScary", "isJiboDescriptor", "GeneralDescriptor", "Scary")]
+    [InlineData("Are you short?", "is_short", "RI_JBO_IsShort", "isJiboDescriptor", "GeneralDescriptor", "Short")]
+    [InlineData("Are you slow?", "is_slow", "RI_JBO_IsSlow", "isJiboDescriptor", "GeneralDescriptor", "Slow")]
+    [InlineData("Are you small?", "is_small", "RI_JBO_IsSmall", "isJiboDescriptor", "GeneralDescriptor", "Small")]
+    [InlineData("Are you soft?", "is_soft", "RI_JBO_IsSoft", "isJiboDescriptor", "GeneralDescriptor", "Soft")]
+    [InlineData("Are you strange?", "is_strange", "RI_JBO_IsStrange", "isJiboDescriptor", "GeneralDescriptor", "Strange")]
+    [InlineData("Are you strong?", "is_strong", "RI_JBO_IsStrong", "isJiboDescriptor", "GeneralDescriptor", "Strong")]
+    [InlineData("Are you surprised?", "is_surprised", "RI_JBO_IsSurprised", "isJiboDescriptor", "GeneralDescriptor", "Surprised")]
+    [InlineData("Are you suspicious?", "is_suspicious", "RI_JBO_IsSuspicious", "isJiboDescriptor", "GeneralDescriptor", "Suspicious")]
+    [InlineData("Are you tall?", "is_tall", "RI_JBO_IsTall", "isJiboDescriptor", "GeneralDescriptor", "Tall")]
+    [InlineData("Are you tattooed?", "is_tattooed", "RI_JBO_IsTattooed", "isJiboDescriptor", "GeneralDescriptor", "Tattooed")]
+    [InlineData("Are you thin?", "is_thin", "RI_JBO_IsThin", "isJiboDescriptor", "GeneralDescriptor", "Thin")]
+    [InlineData("Are you thirsty?", "is_thirsty", "RI_JBO_IsThirsty", "isJiboDescriptor", "GeneralDescriptor", "Thirsty")]
+    [InlineData("Are you tolerant?", "is_tolerant", "RI_JBO_IsTolerant", "isJiboDescriptor", "GeneralDescriptor", "Tolerant")]
+    [InlineData("Are you weak?", "is_weak", "RI_JBO_IsWeak", "isJiboDescriptor", "GeneralDescriptor", "Weak")]
+    [InlineData("Are you wise?", "is_wise", "RI_JBO_IsWise", "isJiboDescriptor", "GeneralDescriptor", "Wise")]
+    [InlineData("Are you young?", "is_young", "RI_JBO_IsYoung", "isJiboDescriptor", "GeneralDescriptor", "Young")]
+    [InlineData("Do you like ham?", "likes_ham", "RI_JBO_LikesHam", "doesJiboLikeThing", "Food", "Ham")]
+    [InlineData("Do you like soup?", "likes_soup", "RI_JBO_LikesSoup", "doesJiboLikeThing", "Food", "Soup")]
+    [InlineData("Do you like squash?", "likes_squash", "RI_JBO_LikesSquash", "doesJiboLikeThing", "Vegetable", "Squash")]
+    [InlineData("Do you like sweet potatoes?", "likes_sweet_potatoes", "RI_JBO_LikesSweetPotatoes", "doesJiboLikeThing", "Vegetable", "SweetPotato")]
+    [InlineData("Do you like pumpkins?", "likes_pumpkins", "RI_JBO_LikesPumpkin", "doesJiboLikeThing", "Vegetable", "Pumpkin")]
+    [InlineData("Do you like water?", "likes_water", "RI_JBO_LikesWater", "doesJiboLikeThing", "Drink", "Water")]
+    [InlineData("Do you like broccoli?", "likes_broccoli", "RI_JBO_LikesBroccoli", "doesJiboLikeThing", "Vegetable", "Broccoli")]
+    [InlineData("Do you like playing badminton?", "likes_playing_sports", "RI_JBO_LikesPlaying_SS_Sport", "doesJiboLikeThing", "Sport", "SomeSport", null, "PlaySport")]
+    [InlineData("Do you like watching volleyball?", "likes_watching_sports", "RI_JBO_LikesWatching_SS_Sport", "doesJiboLikeThing", "Sport", "SomeSport", null, "WatchSport")]
+    [InlineData("Would you like some greens?", "wants_greens", "RI_JBO_WantsGreens", "doesJiboWantThing", "Vegetable", "Greens")]
+    [InlineData("Do you want Thanksgiving dinner?", "wants_thanksgiving_food", "RI_JBO_WantsThanksgivingFood", "doesJiboWantThing", "Food", "ThanksgivingFood")]
+    [InlineData("Would you like some mustard?", "wants_condiments", "RI_JBO_Wants_SS_Condiment", "doesJiboWantThing", "Condiment", "SomeCondiment")]
+    [InlineData("Do you want to go out?", "wants_to_go_out", "RI_JBO_WantsToGoOut", "doesJiboWantToAction", "Action", "GoOut")]
+    [InlineData("Do you want to go to bed?", "wants_to_go_to_bed", "RI_JBO_WantsToGoToBed", "doesJiboWantToAction", "Action", "Sleep")]
+    [InlineData("Are you energetic?", "is_active", "RI_JBO_IsActive", "isJiboDescriptor", "GeneralDescriptor", "Active")]
+    [InlineData("Are you dull?", "is_boring", "RI_JBO_IsBoring", "isJiboDescriptor", "GeneralDescriptor", "Boring")]
+    [InlineData("Are you accurate?", "is_correct", "RI_JBO_IsCorrect", "isJiboDescriptor", "GeneralDescriptor", "Correct")]
+    [InlineData("Are you grimy?", "is_dirty", "RI_JBO_IsDirty", "isJiboDescriptor", "GeneralDescriptor", "Dirty")]
+    [InlineData("Are you a droid?", "is_droid", "RI_JBO_IsDroid", "isJiboDescriptor", "GeneralDescriptor", "Droid")]
+    [InlineData("Are you sentimental?", "is_emotional", "RI_JBO_IsEmotional", "isJiboDescriptor", "GeneralDescriptor", "Emotional")]
+    [InlineData("Are you hairy?", "is_hairy", "RI_JBO_IsHairy", "isJiboDescriptor", "GeneralDescriptor", "Hairy")]
+    [InlineData("Are you durable?", "is_hard", "RI_JBO_IsHard", "isJiboDescriptor", "GeneralDescriptor", "Hard")]
+    [InlineData("Are you important?", "is_important", "RI_JBO_IsImportant", "isJiboDescriptor", "GeneralDescriptor", "Important")]
+    [InlineData("Are you shallow?", "is_shallow", "RI_JBO_IsShallow", "isJiboDescriptor", "GeneralDescriptor", "Shallow")]
+    [InlineData("Are you ill?", "is_sick", "RI_JBO_IsSick", "isJiboDescriptor", "GeneralDescriptor", "Sick")]
+    [InlineData("Are you unfair?", "is_unfair", "RI_JBO_IsUnfair", "isJiboDescriptor", "GeneralDescriptor", "Unfair")]
+    [InlineData("Are you wrong?", "is_wrong", "RI_JBO_IsWrong", "isJiboDescriptor", "GeneralDescriptor", "Wrong")]
+    [InlineData("You are authentic", "comment_authentic", "OI_JBO_IsAuthentic", "jiboIsDescriptor", "GeneralDescriptor", "Authentic")]
+    [InlineData("You're a terrible dancer", "comment_bad_dancer", "OI_JBO_IsBadDancer", "jiboIsDescriptor", "GeneralDescriptor", "BadDancer")]
+    [InlineData("You are adventurous", "comment_brave", "OI_JBO_IsBrave", "jiboIsDescriptor", "GeneralDescriptor", "Brave")]
+    [InlineData("You are calm", "comment_calm", "OI_JBO_IsCalm", "jiboIsDescriptor", "GeneralDescriptor", "Calm")]
+    [InlineData("You are competitive", "comment_competitive", "OI_JBO_IsCompetitive", "jiboIsDescriptor", "GeneralDescriptor", "Competitive")]
+    [InlineData("You are puzzling", "comment_complex", "OI_JBO_IsComplex", "jiboIsDescriptor", "GeneralDescriptor", "Complex")]
+    [InlineData("You are creative", "comment_creative", "OI_JBO_IsCreative", "jiboIsDescriptor", "GeneralDescriptor", "Creative")]
+    [InlineData("You are stylish", "comment_fashionable", "OI_JBO_IsFashionable", "jiboIsDescriptor", "GeneralDescriptor", "Fashionable")]
+    [InlineData("You are formal", "comment_formal", "OI_JBO_IsFormal", "jiboIsDescriptor", "GeneralDescriptor", "Formal")]
+    [InlineData("You are selfless", "comment_generous", "OI_JBO_IsGenerous", "jiboIsDescriptor", "GeneralDescriptor", "Generous")]
+    [InlineData("You are getting smarter", "comment_getting_smarter", "OI_JBO_IsGettingSmarter", "jiboIsDescriptor", "GeneralDescriptor", "GettingSmarter")]
+    [InlineData("You seem appreciative", "comment_grateful", "OI_JBO_IsGrateful", "jiboIsDescriptor", "GeneralDescriptor", "Grateful")]
+    [InlineData("You seem tenacious", "comment_hardworking", "OI_JBO_IsHardworking", "jiboIsDescriptor", "GeneralDescriptor", "Hardworking")]
+    [InlineData("You seem intrigued", "comment_intrigued", "OI_JBO_IsIntrigued", "jiboIsDescriptor", "GeneralDescriptor", "Intrigued")]
+    [InlineData("You look like a penguin", "comment_like_penguin", "OI_JBO_IsLikePenguin", "jiboIsDescriptor", "JiboDescriptor", "LikePenguin")]
+    [InlineData("You are loyal", "comment_loyal", "OI_JBO_IsLoyal", "jiboIsDescriptor", "GeneralDescriptor", "Loyal")]
+    [InlineData("You are lucky", "comment_lucky", "OI_JBO_IsLucky", "jiboIsDescriptor", "GeneralDescriptor", "Lucky")]
+    [InlineData("You seem modest", "comment_modest", "OI_JBO_IsModest", "jiboIsDescriptor", "GeneralDescriptor", "Modest")]
+    [InlineData("You are not adventurous", "comment_not_brave", "OI_JBO_IsNotBrave", "jiboIsNotDescriptor", "GeneralDescriptor", "Brave")]
+    [InlineData("You’re not inspiring", "comment_not_creative", "OI_JBO_IsNotCreative", "jiboIsNotDescriptor", "GeneralDescriptor", "Creative")]
+    [InlineData("I play the clarinet", "user_can_play_instrument", "OI_USR_CanPlay_SS_MusicalInstrument", "userCanAction", "Action", "PlayInstrument")]
+    [InlineData("I speak Danish", "user_can_speak_language", "OI_USR_CanSpeak_SS_Language", "userCanAction", "Action", "SpeakLanguage")]
+    [InlineData("I can't find my keys", "user_cannot_find_keys", "OI_USR_CannotFindKeys", "userCanNotAction", "Action", "FindKeys")]
+    [InlineData("I feel hyper", "user_is_active", "OI_USR_IsActive", "userIsDescriptor", "GeneralDescriptor", "Active")]
+    [InlineData("I feel entertained", "user_is_amused", "OI_USR_IsAmused", "userIsDescriptor", "Emotion", "Amused")]
+    [InlineData("I feel adventurous", "user_is_brave", "OI_USR_IsBrave", "userIsDescriptor", "GeneralDescriptor", "Brave")]
+    [InlineData("I feel calm", "user_is_calm", "OI_USR_IsCalm", "userIsDescriptor", "GeneralDescriptor", "Calm")]
+    [InlineData("I feel confident", "user_is_confident", "OI_USR_IsConfident", "userIsDescriptor", "Emotion", "Confident")]
+    [InlineData("I feel imaginative", "user_is_creative", "OI_USR_IsCreative", "userIsDescriptor", "GeneralDescriptor", "Creative")]
+    [InlineData("I feel curious", "user_is_curious", "OI_USR_IsCurious", "userIsDescriptor", "GeneralDescriptor", "Curious")]
+    [InlineData("I feel well-dressed", "user_is_fashionable", "OI_USR_IsFashionable", "userIsDescriptor", "GeneralDescriptor", "Fashionable")]
+    [InlineData("I'm full", "user_is_full", "OI_USR_IsFull", "userIsDescriptor", "GeneralDescriptor", "Full")]
+    [InlineData("I feel unselfish", "user_is_generous", "OI_USR_IsGenerous", "userIsDescriptor", "GeneralDescriptor", "Generous")]
+    [InlineData("We're leaving for school", "user_is_going_to_school", "OI_USR_IsGoingToSchool", "userIsTravelingToLocation", "Location", "School")]
+    [InlineData("I'm off to work", "user_is_going_to_work", "OI_USR_IsGoingToWork", "userIsTravelingToLocation", "Location", "Work")]
+    [InlineData("I am appreciative", "user_is_grateful", "OI_USR_IsGrateful", "userIsDescriptor", "GeneralDescriptor", "Grateful")]
+    [InlineData("I'm happy", "user_is_happy", "OI_USR_IsHappy", "userIsDescriptor", "Emotion", "Happy")]
+    [InlineData("I feel ambitious", "user_is_hardworking", "OI_USR_IsHardworking", "userIsDescriptor", "GeneralDescriptor", "Hardworking")]
+    [InlineData("I feel intrigued", "user_is_intrigued", "OI_USR_IsIntrigued", "userIsDescriptor", "GeneralDescriptor", "Intrigued")]
+    [InlineData("I feel fortunate", "user_is_lucky", "OI_USR_IsLucky", "userIsDescriptor", "GeneralDescriptor", "Lucky")]
+    [InlineData("I feel mischievous", "user_is_mischievous", "OI_USR_IsMischievous", "userIsDescriptor", "GeneralDescriptor", "Mischievous")]
+    [InlineData("I feel modest", "user_is_modest", "OI_USR_IsModest", "userIsDescriptor", "GeneralDescriptor", "Modest")]
+    [InlineData("I celebrate astronomy day", "user_celebrates_astronomy_day", "OI_USR_CelebratesAstronomyDay", "userCelebratesThing", "Holiday", "AstronomyDay")]
+    [InlineData("I celebrate chocolate covered raisins day", "user_celebrates_chocolate_covered_raisins_day", "OI_USR_CelebratesChocolateCoveredRaisinsDay", "userCelebratesThing", "Holiday", "ChocolateCoveredRaisinsDay")]
+    [InlineData("I celebrate daylight savings", "user_celebrates_daylight_savings", "OI_USR_CelebratesDaylightSavings", "userCelebratesThing", "Holiday", "DaylightSavings")]
+    [InlineData("I celebrate earth day", "user_celebrates_earth_day", "OI_USR_CelebratesEarthDay", "userCelebratesThing", "Holiday", "EarthDay")]
+    [InlineData("I celebrate equinox", "user_celebrates_equinox", "OI_USR_CelebratesEquinoxAmbiguous", "userCelebratesThing", "Holiday", "EquinoxAmbiguous")]
+    [InlineData("I celebrate fall equinox", "user_celebrates_fall_equinox", "OI_USR_CelebratesEquinoxFall", "userCelebratesThing", "Holiday", "EquinoxFall")]
+    [InlineData("I celebrate spring equinox", "user_celebrates_spring_equinox", "OI_USR_CelebratesEquinoxSpring", "userCelebratesThing", "Holiday", "EquinoxSpring")]
+    [InlineData("I celebrate first day of spring", "user_celebrates_first_day_of_spring", "OI_USR_CelebratesFirstDayOfSpring", "userCelebratesThing", "Holiday", "FirstDayOfSpring")]
+    [InlineData("I celebrate ides of march", "user_celebrates_ides_of_march", "OI_USR_CelebratesIdesOfMarch", "userCelebratesThing", "Holiday", "IdesOfMarch")]
+    [InlineData("I celebrate women's day", "user_celebrates_international_womens_day", "OI_USR_CelebratesInternationalWomensDay", "userCelebratesThing", "Holiday", "InternationalWomensDay")]
+    [InlineData("I celebrate bubble week", "user_celebrates_bubble_week", "OI_USR_CelebratesNationalBubbleWeek", "userCelebratesThing", "Holiday", "NationalBubbleWeek")]
+    [InlineData("I celebrate scrabble day", "user_celebrates_scrabble_day", "OI_USR_CelebratesScrabbleDay", "userCelebratesThing", "Holiday", "ScrabbleDay")]
+    [InlineData("I celebrate world sleep day", "user_celebrates_world_sleep_day", "OI_USR_CelebratesWorldSleepDay", "userCelebratesThing", "Holiday", "WorldSleepDay")]
+    [InlineData("I like astronomy day", "user_likes_astronomy_day", "OI_USR_LikesAstronomyDay", "userLikesThing", "Holiday", "AstronomyDay")]
+    [InlineData("I like chocolate covered raisins day", "user_likes_chocolate_covered_raisins_day", "OI_USR_LikesChocolateCoveredRaisinsDay", "userLikesThing", "Holiday", "ChocolateCoveredRaisinsDay")]
+    [InlineData("I like daylight savings", "user_likes_daylight_savings", "OI_USR_LikesDaylightSavings", "userLikesThing", "Holiday", "DaylightSavings")]
+    [InlineData("I like earth day", "user_likes_earth_day", "OI_USR_LikesEarthDay", "userLikesThing", "Holiday", "EarthDay")]
+    [InlineData("I like equinox", "user_likes_equinox", "OI_USR_LikesEquinoxAmbiguous", "userLikesThing", "Holiday", "EquinoxAmbiguous")]
+    [InlineData("I like fall equinox", "user_likes_fall_equinox", "OI_USR_LikesEquinoxFall", "userLikesThing", "Holiday", "EquinoxFall")]
+    [InlineData("I like spring equinox", "user_likes_spring_equinox", "OI_USR_LikesEquinoxSpring", "userLikesThing", "Holiday", "EquinoxSpring")]
+    [InlineData("I like first day of spring", "user_likes_first_day_of_spring", "OI_USR_LikesFirstDayOfSpring", "userLikesThing", "Holiday", "FirstDayOfSpring")]
+    [InlineData("I like ides of march", "user_likes_ides_of_march", "OI_USR_LikesIdesOfMarch", "userLikesThing", "Holiday", "IdesOfMarch")]
+    [InlineData("I like women's day", "user_likes_international_womens_day", "OI_USR_LikesInternationalWomensDay", "userLikesThing", "Holiday", "InternationalWomensDay")]
+    [InlineData("I like bubble week", "user_likes_bubble_week", "OI_USR_LikesNationalBubbleWeek", "userLikesThing", "Holiday", "NationalBubbleWeek")]
+    [InlineData("I like scrabble day", "user_likes_scrabble_day", "OI_USR_LikesScrabbleDay", "userLikesThing", "Holiday", "ScrabbleDay")]
+    [InlineData("I like world sleep day", "user_likes_world_sleep_day", "OI_USR_LikesWorldSleepDay", "userLikesThing", "Holiday", "WorldSleepDay")]
+    [InlineData("I don't like astronomy day", "user_dislikes_astronomy_day", "OI_USR_DislikesAstronomyDay", "userDislikesThing", "Holiday", "AstronomyDay")]
+    [InlineData("I don't like chocolate covered raisins day", "user_dislikes_chocolate_covered_raisins_day", "OI_USR_DislikesChocolateCoveredRaisinsDay", "userDislikesThing", "Holiday", "ChocolateCoveredRaisinsDay")]
+    [InlineData("I don't like daylight savings", "user_dislikes_daylight_savings", "OI_USR_DislikesDaylightSavings", "userDislikesThing", "Holiday", "DaylightSavings")]
+    [InlineData("I don't like earth day", "user_dislikes_earth_day", "OI_USR_DislikesEarthDay", "userDislikesThing", "Holiday", "EarthDay")]
+    [InlineData("I don't like equinox", "user_dislikes_equinox", "OI_USR_DislikesEquinoxAmbiguous", "userDislikesThing", "Holiday", "EquinoxAmbiguous")]
+    [InlineData("I don't like fall equinox", "user_dislikes_fall_equinox", "OI_USR_DislikesEquinoxFall", "userDislikesThing", "Holiday", "EquinoxFall")]
+    [InlineData("I don't like spring equinox", "user_dislikes_spring_equinox", "OI_USR_DislikesEquinoxSpring", "userDislikesThing", "Holiday", "EquinoxSpring")]
+    [InlineData("I don't like first day of spring", "user_dislikes_first_day_of_spring", "OI_USR_DislikesFirstDayOfSpring", "userDislikesThing", "Holiday", "FirstDayOfSpring")]
+    [InlineData("I don't like ides of march", "user_dislikes_ides_of_march", "OI_USR_DislikesIdesOfMarch", "userDislikesThing", "Holiday", "IdesOfMarch")]
+    [InlineData("I don't like women's day", "user_dislikes_international_womens_day", "OI_USR_DislikesInternationalWomensDay", "userDislikesThing", "Holiday", "InternationalWomensDay")]
+    [InlineData("I don't like bubble week", "user_dislikes_bubble_week", "OI_USR_DislikesNationalBubbleWeek", "userDislikesThing", "Holiday", "NationalBubbleWeek")]
+    [InlineData("I don't like scrabble day", "user_dislikes_scrabble_day", "OI_USR_DislikesScrabbleDay", "userDislikesThing", "Holiday", "ScrabbleDay")]
+    [InlineData("I don't like world sleep day", "user_dislikes_world_sleep_day", "OI_USR_DislikesWorldSleepDay", "userDislikesThing", "Holiday", "WorldSleepDay")]
+    [InlineData("I like rock and roll", "user_likes_music", "OI_USR_Likes_SS_MusicType", "userLikesThing", "MusicType", "SomeMusicType")]
+    [InlineData("I hate blues music", "user_dislikes_music", "OI_USR_Dislikes_SS_MusicType", "userDislikesThing", "MusicType", "SomeMusicType")]
+    [InlineData("I hate calculus", "user_dislikes_school_subject", "OI_USR_Dislikes_SS_SchoolSubject", "userDislikesThing", "SchoolSubject", "SomeSchoolSubject")]
+    [InlineData("I don't like dancing", "user_dislikes_dancing", "OI_USR_DislikesDancing", "userDislikesThing", "GeneralLikes", "Dancing")]
+    [InlineData("I like kittens", "user_likes_pets", "OI_USR_Likes_SS_Pet", "userLikesThing", "Pet", "SomePet")]
+    [InlineData("I like snowboarding", "user_likes_sports", "OI_USR_Likes_SS_Sport", "userLikesThing", "Sport", "SomeSport")]
+    [InlineData("I like when you purr", "user_likes_jibos_purr", "OI_USR_LikesJibosPurr", "userLikesThing", "GeneralLikes", "JibosPurr")]
+    [InlineData("I like your Easter bunny", "user_likes_jibos_easter_bunny", "OI_USR_LikesJibosEasterBunny", "userLikesThing", "GeneralLikes", "JibosEasterBunny")]
+    [InlineData("I dislike your Easter bunny", "user_dislikes_jibos_easter_bunny", "OI_USR_DislikesJibosEasterBunny", "userDislikesThing", "GeneralLikes", "JibosEasterBunny")]
+    [InlineData("I like your matzah ball soup", "user_likes_jibos_matzah_ball_soup", "OI_USR_LikesJibosMatzahBallSoup", "userLikesThing", "GeneralLikes", "JibosMatzahBallSoup")]
+    [InlineData("I do not like your matzah ball soup", "user_dislikes_jibos_matzah_ball_soup", "OI_USR_DislikesJibosMatzahBallSoup", "userDislikesThing", "GeneralLikes", "JibosMatzahBallSoup")]
+    [InlineData("I love matzah ball soup", "user_likes_matzah_ball_soup", "OI_USR_LikesMatzahBallSoup", "userLikesThing", "Food", "MatzahBallSoup")]
+    [InlineData("I dislike soup with matzah balls", "user_dislikes_matzah_ball_soup", "OI_USR_DislikesMatzahBallSoup", "userDislikesThing", "Food", "MatzahBallSoup")]
+    [InlineData("I like A Wrinkle in Time", "user_likes_a_wrinkle_in_time", "OI_USR_LikesMovieAWrinkleInTime", "userLikesThing", "MovieShow", "MovieAWrinkleInTime")]
+    [InlineData("I didn't like A Wrinkle in Time", "user_dislikes_a_wrinkle_in_time", "OI_USR_DislikesMovieAWrinkleInTime", "userDislikesThing", "MovieShow", "MovieAWrinkleInTime")]
+    [InlineData("I like Black Panther", "user_likes_black_panther", "OI_USR_LikesMovieBlackPanther", "userLikesThing", "MovieShow", "MovieBlackPanther")]
+    [InlineData("I didn't like Black Panther", "user_dislikes_black_panther", "OI_USR_DislikesMovieBlackPanther", "userDislikesThing", "MovieShow", "MovieBlackPanther")]
+    [InlineData("I liked the film Pacific Rim Uprising", "user_likes_pacific_rim_uprising", "OI_USR_LikesMoviePacificRimUprising", "userLikesThing", "MovieShow", "MoviePacificRimUprising")]
+    [InlineData("I didn't really enjoy Pacific Rim Uprising", "user_dislikes_pacific_rim_uprising", "OI_USR_DislikesMoviePacificRimUprising", "userDislikesThing", "MovieShow", "MoviePacificRimUprising")]
+    [InlineData("I really enjoyed Ready Player One", "user_likes_ready_player_one", "OI_USR_LikesMovieReadyPlayerOne", "userLikesThing", "MovieShow", "MovieReadyPlayerOne")]
+    [InlineData("I hated the film Ready Player One", "user_dislikes_ready_player_one", "OI_USR_DislikesMovieReadyPlayerOne", "userDislikesThing", "MovieShow", "MovieReadyPlayerOne")]
+    [InlineData("I like Westworld", "user_likes_westworld", "OI_USR_LikesTVShowWestworld", "userLikesThing", "MovieShow", "TVShowWestworld")]
+    [InlineData("I didn't like Westworld", "user_dislikes_westworld", "OI_USR_DislikesTVShowWestworld", "userDislikesThing", "MovieShow", "TVShowWestworld")]
+    [InlineData("I'm looking forward to abraham lincoln's birthday", "user_looks_forward_to_abraham_lincoln_birthday",
+        "OI_USR_LooksForwardToAbrahamLincolnBirthday", "userLooksForwardToThing", "Holiday", "AbrahamLincolnBirthday")]
+    [InlineData("I can't wait for the oscar awards", "user_looks_forward_to_academy_awards",
+        "OI_USR_LooksForwardToAcademyAwards", "userLooksForwardToThing", "Event", "AcademyAwards")]
+    [InlineData("I'm looking forward to the country music awards", "user_looks_forward_to_academy_country_music_awards",
+        "OI_USR_LooksForwardToAcademyCountryMusicAwards", "userLooksForwardToThing", "Event", "AcademyCountryMusicAwards")]
+    [InlineData("I'm looking forward to the all star game", "user_looks_forward_to_all_star_game_ambiguous",
+        "OI_USR_LooksForwardToAllStarGameAmbiguous", "userLooksForwardToThing", "Event", "AllStarGameAmbiguous")]
+    [InlineData("I'm looking forward to the nba all star game", "user_looks_forward_to_all_star_game_nba",
+        "OI_USR_LooksForwardToAllStarGameNBA", "userLooksForwardToThing", "Event", "AllStarGameNBA")]
+    [InlineData("I'm looking forward to the nhl all star game", "user_looks_forward_to_all_star_game_nhl",
+        "OI_USR_LooksForwardToAllStarGameNHL", "userLooksForwardToThing", "Event", "AllStarGameNHL")]
+    [InlineData("I'm looking forward to april fools day", "user_looks_forward_to_april_fools_day",
+        "OI_USR_LooksForwardToAprilFoolsDay", "userLooksForwardToThing", "Holiday", "AprilFoolsDay")]
+    [InlineData("I can't wait for ash wednesday", "user_looks_forward_to_ash_wednesday",
+        "OI_USR_LooksForwardToAshWednesday", "userLooksForwardToThing", "Holiday", "AshWednesday")]
+    [InlineData("I am excited for astronomy day", "user_looks_forward_to_astronomy_day",
+        "OI_USR_LooksForwardToAstronomyDay", "userLooksForwardToThing", "Holiday", "AstronomyDay")]
+    [InlineData("I am psyched for the australian open tennis", "user_looks_forward_to_australian_open_tennis",
+        "OI_USR_LooksForwardToAustralianOpenTennis", "userLooksForwardToThing", "Event", "AustralianOpenTennis")]
+    [InlineData("I am excited for the bachelorette show", "user_looks_forward_to_bachelorette_show",
+        "OI_USR_LooksForwardToBacheloretteShow", "userLooksForwardToThing", "Event", "BacheloretteShow")]
+    [InlineData("I am pumped for the bachelor show", "user_looks_forward_to_bachelor_show",
+        "OI_USR_LooksForwardToBachelorShow", "userLooksForwardToThing", "Event", "BachelorShow")]
+    [InlineData("I'm looking forward to black history month", "user_looks_forward_to_black_history_month",
+        "OI_USR_LooksForwardToBlackHistoryMonth", "userLooksForwardToThing", "Holiday", "BlackHistoryMonth")]
+    [InlineData("I'm looking forward to the boston marathon", "user_looks_forward_to_boston_marathon",
+        "OI_USR_LooksForwardToBostonMarathon", "userLooksForwardToThing", "Event", "BostonMarathon")]
+    [InlineData("I am looking forward to chinese new year", "user_looks_forward_to_chinese_new_year",
+        "OI_USR_LooksForwardToChineseNewYear", "userLooksForwardToThing", "Holiday", "ChineseNewYear")]
+    [InlineData("I am looking forward to chocolate covered raisins day", "user_looks_forward_to_chocolate_covered_raisins_day",
+        "OI_USR_LooksForwardToChocolateCoveredRaisinsDay", "userLooksForwardToThing", "Holiday", "ChocolateCoveredRaisinsDay")]
+    [InlineData("I'm looking forward to christmas", "user_looks_forward_to_christmas",
+        "OI_USR_LooksForwardToChristmas", "userLooksForwardToThing", "Holiday", "Christmas")]
+    [InlineData("I am still looking forward to the peach bowl", "user_looks_forward_to_college_bowl",
+        "OI_USR_LooksForwardToCollegeBowl", "userLooksForwardToThing", "Event", "CollegeBowl")]
+    [InlineData("I am excited for the national championship football game", "user_looks_forward_to_college_football_championship",
+        "OI_USR_LooksForwardToCollegeFootballChampionship", "userLooksForwardToThing", "Event", "CollegeFootballChampionship")]
+    [InlineData("I'm looking forward to daylight savings", "user_looks_forward_to_daylight_savings",
+        "OI_USR_LooksForwardToDaylightSavings", "userLooksForwardToThing", "Holiday", "DaylightSavings")]
+    [InlineData("I'm looking forward to the daytona 500", "user_looks_forward_to_daytona500",
+        "OI_USR_LooksForwardToDaytona500", "userLooksForwardToThing", "Event", "Daytona500")]
+    [InlineData("I'm looking forward to earth day", "user_looks_forward_to_earth_day",
+        "OI_USR_LooksForwardToEarthDay", "userLooksForwardToThing", "Holiday", "EarthDay")]
+    [InlineData("I'm looking forward to easter", "user_looks_forward_to_easter",
+        "OI_USR_LooksForwardToEaster", "userLooksForwardToThing", "Holiday", "Easter")]
+    [InlineData("I'm looking forward to equinox", "user_looks_forward_to_equinox_ambiguous",
+        "OI_USR_LooksForwardToEquinoxAmbiguous", "userLooksForwardToThing", "Holiday", "EquinoxAmbiguous")]
+    [InlineData("I'm looking forward to fall equinox", "user_looks_forward_to_equinox_fall",
+        "OI_USR_LooksForwardToEquinoxFall", "userLooksForwardToThing", "Holiday", "EquinoxFall")]
+    [InlineData("I'm looking forward to spring equinox", "user_looks_forward_to_equinox_spring",
+        "OI_USR_LooksForwardToEquinoxSpring", "userLooksForwardToThing", "Holiday", "EquinoxSpring")]
+    [InlineData("I am jazzed for the first day of spring", "user_looks_forward_to_first_day_of_spring",
+        "OI_USR_LooksForwardToFirstDayOfSpring", "userLooksForwardToThing", "Holiday", "FirstDayOfSpring")]
+    [InlineData("I am excited for four twenty", "user_looks_forward_to_four_twenty",
+        "OI_USR_LooksForwardToFourTwenty", "userLooksForwardToThing", "Holiday", "FourTwenty")]
+    [InlineData("We're looking forward to the golden globes", "user_looks_forward_to_golden_globes",
+        "OI_USR_LooksForwardToGoldenGlobes", "userLooksForwardToThing", "Event", "GoldenGlobes")]
+    [InlineData("I'm looking forward to the golf masters tournament", "user_looks_forward_to_golf_masters_tournament",
+        "OI_USR_LooksForwardToGolfMastersTournament", "userLooksForwardToThing", "Event", "GolfMastersTournament")]
+    [InlineData("I'm looking forward to good friday", "user_looks_forward_to_good_friday",
+        "OI_USR_LooksForwardToGoodFriday", "userLooksForwardToThing", "Holiday", "GoodFriday")]
+    [InlineData("I am looking forward to the grammys", "user_looks_forward_to_grammys",
+        "OI_USR_LooksForwardToGrammys", "userLooksForwardToThing", "Event", "Grammys")]
+    [InlineData("I'm looking forward to groundhog day", "user_looks_forward_to_groundhog_day",
+        "OI_USR_LooksForwardToGroundhogDay", "userLooksForwardToThing", "Holiday", "GroundhogDay")]
+    [InlineData("I'm looking forward to halloween", "user_looks_forward_to_halloween",
+        "OI_USR_LooksForwardToHalloween", "userLooksForwardToThing", "Holiday", "Halloween")]
+    [InlineData("I can't wait for hanukkah", "user_looks_forward_to_hanukkah",
+        "OI_USR_LooksForwardToHanukkah", "userLooksForwardToThing", "Holiday", "Hanukkah")]
+    [InlineData("I'm looking forward to holi", "user_looks_forward_to_holi",
+        "OI_USR_LooksForwardToHoli", "userLooksForwardToThing", "Holiday", "Holi")]
+    [InlineData("I'm looking forward to ides of march", "user_looks_forward_to_ides_of_march",
+        "OI_USR_LooksForwardToIdesOfMarch", "userLooksForwardToThing", "Holiday", "IdesOfMarch")]
+    [InlineData("I'm looking forward to the iheartradio music awards", "user_looks_forward_to_i_heart_radio_music_awards",
+        "OI_USR_LooksForwardToiHeartRadioMusicAwards", "userLooksForwardToThing", "Event", "iHeartRadioMusicAwards")]
+    [InlineData("I'm looking forward to women's day", "user_looks_forward_to_international_womens_day",
+        "OI_USR_LooksForwardToInternationalWomensDay", "userLooksForwardToThing", "Holiday", "InternationalWomensDay")]
+    [InlineData("We're looking forward to kwanzaa", "user_looks_forward_to_kwanzaa",
+        "OI_USR_LooksForwardToKwanzaa", "userLooksForwardToThing", "Holiday", "Kwanzaa")]
+    [InlineData("I'm looking forward to mardi gras", "user_looks_forward_to_mardi_gras",
+        "OI_USR_LooksForwardToMardiGras", "userLooksForwardToThing", "Holiday", "MardiGras")]
+    [InlineData("I can't wait for mlk weekend", "user_looks_forward_to_martin_luther_king_day",
+        "OI_USR_LooksForwardToMartinLutherKingDay", "userLooksForwardToThing", "Holiday", "MartinLutherKingDay")]
+    [InlineData("I'm looking forward to watching a wrinkle in time", "user_looks_forward_to_a_wrinkle_in_time",
+        "OI_USR_LooksForwardToMovieAWrinkleInTime", "userLooksForwardToThing", "MovieShow", "MovieAWrinkleInTime")]
+    [InlineData("I'm looking forward to watching black panther", "user_looks_forward_to_black_panther",
+        "OI_USR_LooksForwardToMovieBlackPanther", "userLooksForwardToThing", "MovieShow", "MovieBlackPanther")]
+    [InlineData("I'm really looking forward to pacific rim uprising", "user_looks_forward_to_pacific_rim_uprising",
+        "OI_USR_LooksForwardToMoviePacificRimUprising", "userLooksForwardToThing", "MovieShow", "MoviePacificRimUprising")]
+    [InlineData("I'm looking forward to the movie ready player one", "user_looks_forward_to_ready_player_one",
+        "OI_USR_LooksForwardToMovieReadyPlayerOne", "userLooksForwardToThing", "MovieShow", "MovieReadyPlayerOne")]
+    [InlineData("I'm looking forward to the nascar season", "user_looks_forward_to_nascar",
+        "OI_USR_LooksForwardToNASCAR", "userLooksForwardToThing", "Event", "NASCAR")]
+    [InlineData("I'm looking forward to bubble week", "user_looks_forward_to_national_bubble_week",
+        "OI_USR_LooksForwardToNationalBubbleWeek", "userLooksForwardToThing", "Holiday", "NationalBubbleWeek")]
+    [InlineData("I'm looking forward to the national championship", "user_looks_forward_to_national_championship_ambiguous",
+        "OI_USR_LooksForwardToNationalChampionshipAmbiguous", "userLooksForwardToThing", "Event", "NationalChampionshipAmbiguous")]
+    [InlineData("I'm looking forward to meatball day", "user_looks_forward_to_national_meatball_day",
+        "OI_USR_LooksForwardToNationalMeatballDay", "userLooksForwardToThing", "Holiday", "NationalMeatballDay")]
+    [InlineData("I'm looking forward to the nba playoffs", "user_looks_forward_to_nba_playoffs",
+        "OI_USR_LooksForwardToNBAPlayoffs", "userLooksForwardToThing", "Event", "NBAPlayoffs")]
+    [InlineData("I'm looking forward to the men's march madness", "user_looks_forward_to_ncaa_basketball_tournament_men",
+        "OI_USR_LooksForwardToNCAABasketballTournamentMen", "userLooksForwardToThing", "Event", "NCAABasketballTournamentMen")]
+    [InlineData("I'm looking forward to the women's march madness", "user_looks_forward_to_ncaa_basketball_tournament_women",
+        "OI_USR_LooksForwardToNCAABasketballTournamentWomen", "userLooksForwardToThing", "Event", "NCAABasketballTournamentWomen")]
+    [InlineData("I'm looking forward to new years", "user_looks_forward_to_new_years",
+        "OI_USR_LooksForwardToNewYears", "userLooksForwardToThing", "Holiday", "NewYears")]
+    [InlineData("I am excited for the national football league championship", "user_looks_forward_to_nfl_playoffs",
+        "OI_USR_LooksForwardToNFLPlayoffs", "userLooksForwardToThing", "Event", "NFLPlayoffs")]
+    [InlineData("I'm looking forward to the nhl playoffs", "user_looks_forward_to_nhl_playoffs",
+        "OI_USR_LooksForwardToNHLPlayoffs", "userLooksForwardToThing", "Event", "NHLPlayoffs")]
+    [InlineData("I'm looking forward to orthodox easter", "user_looks_forward_to_orthodox_easter",
+        "OI_USR_LooksForwardToOrthodoxEaster", "userLooksForwardToThing", "Holiday", "OrthodoxEaster")]
+    [InlineData("I'm looking forward to palm sunday", "user_looks_forward_to_palm_sunday",
+        "OI_USR_LooksForwardToPalmSunday", "userLooksForwardToThing", "Holiday", "PalmSunday")]
+    [InlineData("I'm looking forward to passover", "user_looks_forward_to_passover",
+        "OI_USR_LooksForwardToPassover", "userLooksForwardToThing", "Holiday", "Passover")]
+    [InlineData("We're looking forward to president's day", "user_looks_forward_to_presidents_day",
+        "OI_USR_LooksForwardToPresidentsDay", "userLooksForwardToThing", "Holiday", "PresidentsDay")]
+    [InlineData("I'm looking forward to purim", "user_looks_forward_to_purim",
+        "OI_USR_LooksForwardToPurim", "userLooksForwardToThing", "Holiday", "Purim")]
+    [InlineData("I am looking forward to scrabble day", "user_looks_forward_to_scrabble_day",
+        "OI_USR_LooksForwardToScrabbleDay", "userLooksForwardToThing", "Holiday", "ScrabbleDay")]
+    [InlineData("We can't wait for st patrick's day", "user_looks_forward_to_st_patricks_day",
+        "OI_USR_LooksForwardToStPatricksDay", "userLooksForwardToThing", "Holiday", "StPatricksDay")]
+    [InlineData("I am jazzed for the super bowl", "user_looks_forward_to_super_bowl",
+        "OI_USR_LooksForwardToSuperBowl", "userLooksForwardToThing", "Event", "SuperBowl")]
+    [InlineData("I'm looking forward to tax day", "user_looks_forward_to_tax_day",
+        "OI_USR_LooksForwardToTaxDay", "userLooksForwardToThing", "Holiday", "TaxDay")]
+    [InlineData("I'm looking forward to thanksgiving", "user_looks_forward_to_thanksgiving",
+        "OI_USR_LooksForwardToThanksgiving", "userLooksForwardToThing", "Holiday", "Thanksgiving")]
+    [InlineData("I'm looking forward to watching westworld", "user_looks_forward_to_westworld",
+        "OI_USR_LooksForwardToTVShowWestworld", "userLooksForwardToThing", "MovieShow", "TVShowWestworld")]
+    [InlineData("I'm looking forward to valentines day", "user_looks_forward_to_valentines_day",
+        "OI_USR_LooksForwardToValentinesDay", "userLooksForwardToThing", "Holiday", "ValentinesDay")]
+    [InlineData("I'm looking forward to the winter olympics", "user_looks_forward_to_winter_olympics",
+        "OI_USR_LooksForwardToWinterOlympics", "userLooksForwardToThing", "Event", "WinterOlympics")]
+    [InlineData("I am pumped for the winter x games", "user_looks_forward_to_winter_x_games",
+        "OI_USR_LooksForwardToWinterXGames", "userLooksForwardToThing", "Event", "WinterXGames")]
+    [InlineData("We are excited for the world series", "user_looks_forward_to_world_series",
+        "OI_USR_LooksForwardToWorldSeries", "userLooksForwardToThing", "Event", "WorldSeries")]
+    [InlineData("I'm looking forward to world sleep day", "user_looks_forward_to_world_sleep_day",
+        "OI_USR_LooksForwardToWorldSleepDay", "userLooksForwardToThing", "Holiday", "WorldSleepDay")]
+    [InlineData("How should i celebrate abraham lincoln's birthday", "advice_for_abraham_lincoln_birthday",
+        "RI_USR_WhatShouldDoForAbrahamLincolnBirthday", "whatShouldUserDoForEvent", "Holiday", "AbrahamLincolnBirthday")]
+    [InlineData("How should i celebrate the academy awards", "advice_for_academy_awards",
+        "RI_USR_WhatShouldDoForAcademyAwards", "whatShouldUserDoForEvent", "Event", "AcademyAwards")]
+    [InlineData("What should i do for the country music awards", "advice_for_academy_country_music_awards",
+        "RI_USR_WhatShouldDoForAcademyCountryMusicAwards", "whatShouldUserDoForEvent", "Event", "AcademyCountryMusicAwards")]
+    [InlineData("What should i do for the all star game", "advice_for_all_star_game_ambiguous",
+        "RI_USR_WhatShouldDoForAllStarGameAmbiguous", "whatShouldUserDoForEvent", "Event", "AllStarGameAmbiguous")]
+    [InlineData("What should i do for the nba all star game", "advice_for_all_star_game_nba",
+        "RI_USR_WhatShouldDoForAllStarGameNBA", "whatShouldUserDoForEvent", "Event", "AllStarGameNBA")]
+    [InlineData("How should we celebrate the nhl all star game", "advice_for_all_star_game_nhl",
+        "RI_USR_WhatShouldDoForAllStarGameNHL", "whatShouldUserDoForEvent", "Event", "AllStarGameNHL")]
+    [InlineData("How should i celebrate april fools day", "advice_for_april_fools_day",
+        "RI_USR_WhatShouldDoForAprilFoolsDay", "whatShouldUserDoForEvent", "Holiday", "AprilFoolsDay")]
+    [InlineData("How should i celebrate ash wednesday", "advice_for_ash_wednesday",
+        "RI_USR_WhatShouldDoForAshWednesday", "whatShouldUserDoForEvent", "Holiday", "AshWednesday")]
+    [InlineData("What should i do to celebrate astronomy day", "advice_for_astronomy_day",
+        "RI_USR_WhatShouldDoForAstronomyDay", "whatShouldUserDoForEvent", "Holiday", "AstronomyDay")]
+    [InlineData("What should i do for the australian open", "advice_for_australian_open_tennis",
+        "RI_USR_WhatShouldDoForAustralianOpenTennis", "whatShouldUserDoForEvent", "Event", "AustralianOpenTennis")]
+    [InlineData("How should i celebrate the belmont stakes", "advice_for_belmont_stakes",
+        "RI_USR_WhatShouldDoForBelmontStakes", "whatShouldUserDoForEvent", "Event", "BelmontStakes")]
+    [InlineData("How should i celebrate the bet awards", "advice_for_bet_awards",
+        "RI_USR_WhatShouldDoForBETAwards", "whatShouldUserDoForEvent", "Event", "BETAwards")]
+    [InlineData("How should i celebrate black history month", "advice_for_black_history_month",
+        "RI_USR_WhatShouldDoForBlackHistoryMonth", "whatShouldUserDoForEvent", "Holiday", "BlackHistoryMonth")]
+    [InlineData("How should i celebrate the boston marathon", "advice_for_boston_marathon",
+        "RI_USR_WhatShouldDoForBostonMarathon", "whatShouldUserDoForEvent", "Event", "BostonMarathon")]
+    [InlineData("How should i celebrate chinese new year", "advice_for_chinese_new_year",
+        "RI_USR_WhatShouldDoForChineseNewYear", "whatShouldUserDoForEvent", "Holiday", "ChineseNewYear")]
+    [InlineData("What should i do to celebrate chocolate covered raisins day", "advice_for_chocolate_covered_raisins_day",
+        "RI_USR_WhatShouldDoForChocolateCoveredRaisinsDay", "whatShouldUserDoForEvent", "Holiday", "ChocolateCoveredRaisinsDay")]
+    [InlineData("How should i celebrate christmas", "advice_for_christmas",
+        "RI_USR_WhatShouldDoForChristmas", "whatShouldUserDoForEvent", "Holiday", "Christmas")]
+    [InlineData("How should i celebrate cinco de mayo", "advice_for_cinco_de_mayo",
+        "RI_USR_WhatShouldDoForCincoDeMayo", "whatShouldUserDoForEvent", "Holiday", "CincoDeMayo")]
+    [InlineData("What should we do for the rose bowl", "advice_for_college_bowl",
+        "RI_USR_WhatShouldDoForCollegeBowl", "whatShouldUserDoForEvent", "Event", "CollegeBowl")]
+    [InlineData("What should i do for the national football championship", "advice_for_college_football_championship",
+        "RI_USR_WhatShouldDoForCollegeFootballChampionship", "whatShouldUserDoForEvent", "Event", "CollegeFootballChampionship")]
+    [InlineData("How should i celebrate dance like a chicken day", "advice_for_dance_like_a_chicken_day",
+        "RI_USR_WhatShouldDoForDanceLikeAChickenDay", "whatShouldUserDoForEvent", "Holiday", "DanceLikeAChickenDay")]
+    [InlineData("How should i celebrate daylight savings", "advice_for_daylight_savings",
+        "RI_USR_WhatShouldDoForDaylightSavings", "whatShouldUserDoForEvent", "Holiday", "DaylightSavings")]
+    [InlineData("How should i celebrate the daytona 500", "advice_for_daytona500",
+        "RI_USR_WhatShouldDoForDaytona500", "whatShouldUserDoForEvent", "Event", "Daytona500")]
+    [InlineData("How should i celebrate d day", "advice_for_d_day",
+        "RI_USR_WhatShouldDoForDDay", "whatShouldUserDoForEvent", "Holiday", "DDay")]
+    [InlineData("How should i celebrate earth day", "advice_for_earth_day",
+        "RI_USR_WhatShouldDoForEarthDay", "whatShouldUserDoForEvent", "Holiday", "EarthDay")]
+    [InlineData("How should i celebrate easter", "advice_for_easter",
+        "RI_USR_WhatShouldDoForEaster", "whatShouldUserDoForEvent", "Holiday", "Easter")]
+    [InlineData("How should i celebrate eid al fitr", "advice_for_eid_al_fitr",
+        "RI_USR_WhatShouldDoForEidAlFitr", "whatShouldUserDoForEvent", "Holiday", "EidAlFitr")]
+    [InlineData("What should i do for equinox", "advice_for_equinox_ambiguous",
+        "RI_USR_WhatShouldDoForEquinoxAmbiguous", "whatShouldUserDoForEvent", "Holiday", "EquinoxAmbiguous")]
+    [InlineData("What should i do for fall equinox", "advice_for_equinox_fall",
+        "RI_USR_WhatShouldDoForEquinoxFall", "whatShouldUserDoForEvent", "Holiday", "EquinoxFall")]
+    [InlineData("What should i do for spring equinox", "advice_for_equinox_spring",
+        "RI_USR_WhatShouldDoForEquinoxSpring", "whatShouldUserDoForEvent", "Holiday", "EquinoxSpring")]
+    [InlineData("How should i celebrate father's day", "advice_for_fathers_day",
+        "RI_USR_WhatShouldDoForFathersDay", "whatShouldUserDoForEvent", "Holiday", "FathersDay")]
+    [InlineData("What should i do to celebrate first day of spring", "advice_for_first_day_of_spring",
+        "RI_USR_WhatShouldDoForFirstDayOfSpring", "whatShouldUserDoForEvent", "Holiday", "FirstDayOfSpring")]
+    [InlineData("How should i celebrate flag day", "advice_for_flag_day",
+        "RI_USR_WhatShouldDoForFlagDay", "whatShouldUserDoForEvent", "Holiday", "FlagDay")]
+    [InlineData("What should i do to celebrate four twenty", "advice_for_four_twenty",
+        "RI_USR_WhatShouldDoForFourTwenty", "whatShouldUserDoForEvent", "Holiday", "FourTwenty")]
+    [InlineData("How should i celebrate the french open", "advice_for_french_open_tennis",
+        "RI_USR_WhatShouldDoForFrenchOpenTennis", "whatShouldUserDoForEvent", "Event", "FrenchOpenTennis")]
+    [InlineData("How should we be celebrating the golden globe awards", "advice_for_golden_globes",
+        "RI_USR_WhatShouldDoForGoldenGlobes", "whatShouldUserDoForEvent", "Event", "GoldenGlobes")]
+    [InlineData("How should i celebrate the golf masters tournament", "advice_for_golf_masters_tournament",
+        "RI_USR_WhatShouldDoForGolfMastersTournament", "whatShouldUserDoForEvent", "Event", "GolfMastersTournament")]
+    [InlineData("How should i celebrate good friday", "advice_for_good_friday",
+        "RI_USR_WhatShouldDoForGoodFriday", "whatShouldUserDoForEvent", "Holiday", "GoodFriday")]
+    [InlineData("How should i celebrate the grammys", "advice_for_grammys",
+        "RI_USR_WhatShouldDoForGrammys", "whatShouldUserDoForEvent", "Event", "Grammys")]
+    [InlineData("How should i celebrate groundhog day", "advice_for_groundhog_day",
+        "RI_USR_WhatShouldDoForGroundhogDay", "whatShouldUserDoForEvent", "Holiday", "GroundhogDay")]
+    [InlineData("How should i celebrate halloween", "advice_for_halloween",
+        "RI_USR_WhatShouldDoForHalloween", "whatShouldUserDoForEvent", "Holiday", "Halloween")]
+    [InlineData("How should i celebrate hanukkah", "advice_for_hanukkah",
+        "RI_USR_WhatShouldDoForHanukkah", "whatShouldUserDoForEvent", "Holiday", "Hanukkah")]
+    [InlineData("How should we be celebrating holi", "advice_for_holi",
+        "RI_USR_WhatShouldDoForHoli", "whatShouldUserDoForEvent", "Holiday", "Holi")]
+    [InlineData("How should i celebrate ides of march", "advice_for_ides_of_march",
+        "RI_USR_WhatShouldDoForIdesOfMarch", "whatShouldUserDoForEvent", "Holiday", "IdesOfMarch")]
+    [InlineData("How should i celebrate the iheartradio music awards", "advice_for_i_heart_radio_music_awards",
+        "RI_USR_WhatShouldDoForiHeartRadioMusicAwards", "whatShouldUserDoForEvent", "Event", "iHeartRadioMusicAwards")]
+    [InlineData("How should i celebrate the indianapolis 500", "advice_for_indianapolis500",
+        "RI_USR_WhatShouldDoForIndianapolis500", "whatShouldUserDoForEvent", "Event", "Indianapolis500")]
+    [InlineData("What should i do for women's day", "advice_for_international_womens_day",
+        "RI_USR_WhatShouldDoForInternationalWomensDay", "whatShouldUserDoForEvent", "Holiday", "InternationalWomensDay")]
+    [InlineData("How should i celebrate kwanzaa", "advice_for_kwanzaa",
+        "RI_USR_WhatShouldDoForKwanzaa", "whatShouldUserDoForEvent", "Holiday", "Kwanzaa")]
+    [InlineData("How should i celebrate mardi gras", "advice_for_mardi_gras",
+        "RI_USR_WhatShouldDoForMardiGras", "whatShouldUserDoForEvent", "Holiday", "MardiGras")]
+    [InlineData("How should i celebrate mlk weekend", "advice_for_martin_luther_king_day",
+        "RI_USR_WhatShouldDoForMartinLutherKingDay", "whatShouldUserDoForEvent", "Holiday", "MartinLutherKingDay")]
+    [InlineData("How should i celebrate memorial day", "advice_for_memorial_day",
+        "RI_USR_WhatShouldDoForMemorialDay", "whatShouldUserDoForEvent", "Holiday", "MemorialDay")]
+    [InlineData("How should i celebrate mothers day", "advice_for_mothers_day",
+        "RI_USR_WhatShouldDoForMothersDay", "whatShouldUserDoForEvent", "Holiday", "MothersDay")]
+    [InlineData("What should i do for the nascar season", "advice_for_nascar",
+        "RI_USR_WhatShouldDoForNASCAR", "whatShouldUserDoForEvent", "Event", "NASCAR")]
+    [InlineData("What should i do for bubble week", "advice_for_national_bubble_week",
+        "RI_USR_WhatShouldDoForNationalBubbleWeek", "whatShouldUserDoForEvent", "Holiday", "NationalBubbleWeek")]
+    [InlineData("What should i do for the national championship", "advice_for_national_championship_ambiguous",
+        "RI_USR_WhatShouldDoForNationalChampionshipAmbiguous", "whatShouldUserDoForEvent", "Event", "NationalChampionshipAmbiguous")]
+    [InlineData("How should i celebrate national honesty day", "advice_for_national_honesty_day",
+        "RI_USR_WhatShouldDoForNationalHonestyDay", "whatShouldUserDoForEvent", "Holiday", "NationalHonestyDay")]
+    [InlineData("How should i celebrate national look alike day", "advice_for_national_look_alike_day",
+        "RI_USR_WhatShouldDoForNationalLookAlikeDay", "whatShouldUserDoForEvent", "Holiday", "NationalLookAlikeDay")]
+    [InlineData("What should i do for meatball day", "advice_for_national_meatball_day",
+        "RI_USR_WhatShouldDoForNationalMeatballDay", "whatShouldUserDoForEvent", "Holiday", "NationalMeatballDay")]
+    [InlineData("How should i celebrate national pretzel day", "advice_for_national_pretzel_day",
+        "RI_USR_WhatShouldDoForNationalPretzelDay", "whatShouldUserDoForEvent", "Holiday", "NationalPretzelDay")]
+    [InlineData("How should i celebrate the nba finals", "advice_for_nba_finals",
+        "RI_USR_WhatShouldDoForNBAFinals", "whatShouldUserDoForEvent", "Event", "NBAFinals")]
+    [InlineData("How should i celebrate the nba playoffs", "advice_for_nba_playoffs",
+        "RI_USR_WhatShouldDoForNBAPlayoffs", "whatShouldUserDoForEvent", "Event", "NBAPlayoffs")]
+    [InlineData("What should i do for the men's march madness", "advice_for_ncaa_basketball_tournament_men",
+        "RI_USR_WhatShouldDoForNCAABasketballTournamentMen", "whatShouldUserDoForEvent", "Event", "NCAABasketballTournamentMen")]
+    [InlineData("What should i do for the women's march madness", "advice_for_ncaa_basketball_tournament_women",
+        "RI_USR_WhatShouldDoForNCAABasketballTournamentWomen", "whatShouldUserDoForEvent", "Event", "NCAABasketballTournamentWomen")]
+    [InlineData("How should i celebrate new years", "advice_for_new_years",
+        "RI_USR_WhatShouldDoForNewYears", "whatShouldUserDoForEvent", "Holiday", "NewYears")]
+    [InlineData("How should we be celebrating the nfl playoffs", "advice_for_nfl_playoffs",
+        "RI_USR_WhatShouldDoForNFLPlayoffs", "whatShouldUserDoForEvent", "Event", "NFLPlayoffs")]
+    [InlineData("How should i celebrate the nhl finals", "advice_for_nhl_finals",
+        "RI_USR_WhatShouldDoForNHLFinals", "whatShouldUserDoForEvent", "Event", "NHLFinals")]
+    [InlineData("How should i celebrate the nhl playoffs", "advice_for_nhl_playoffs",
+        "RI_USR_WhatShouldDoForNHLPlayoffs", "whatShouldUserDoForEvent", "Event", "NHLPlayoffs")]
+    [InlineData("How should i celebrate orthodox easter", "advice_for_orthodox_easter",
+        "RI_USR_WhatShouldDoForOrthodoxEaster", "whatShouldUserDoForEvent", "Holiday", "OrthodoxEaster")]
+    [InlineData("How should i celebrate palm sunday", "advice_for_palm_sunday",
+        "RI_USR_WhatShouldDoForPalmSunday", "whatShouldUserDoForEvent", "Holiday", "PalmSunday")]
+    [InlineData("How should i celebrate passover", "advice_for_passover",
+        "RI_USR_WhatShouldDoForPassover", "whatShouldUserDoForEvent", "Holiday", "Passover")]
+    [InlineData("How should i celebrate the preakness stakes", "advice_for_preakness_stakes",
+        "RI_USR_WhatShouldDoForPreaknessStakes", "whatShouldUserDoForEvent", "Event", "PreaknessStakes")]
+    [InlineData("How should i celebrate president's day", "advice_for_presidents_day",
+        "RI_USR_WhatShouldDoForPresidentsDay", "whatShouldUserDoForEvent", "Holiday", "PresidentsDay")]
+    [InlineData("How should i be celebrating purim", "advice_for_purim",
+        "RI_USR_WhatShouldDoForPurim", "whatShouldUserDoForEvent", "Holiday", "Purim")]
+    [InlineData("What should i do to celebrate scrabble day", "advice_for_scrabble_day",
+        "RI_USR_WhatShouldDoForScrabbleDay", "whatShouldUserDoForEvent", "Holiday", "ScrabbleDay")]
+    [InlineData("How should i celebrate the soccer world cup", "advice_for_soccer_world_cup",
+        "RI_USR_WhatShouldDoForSoccerWorldCup", "whatShouldUserDoForEvent", "Event", "SoccerWorldCup")]
+    [InlineData("How should i celebrate star wars day", "advice_for_star_wars_day",
+        "RI_USR_WhatShouldDoForStarWarsDay", "whatShouldUserDoForEvent", "Holiday", "StarWarsDay")]
+    [InlineData("How should i celebrate st patrick's day", "advice_for_st_patricks_day",
+        "RI_USR_WhatShouldDoForStPatricksDay", "whatShouldUserDoForEvent", "Holiday", "StPatricksDay")]
+    [InlineData("What should i do for the super bowl this year", "advice_for_super_bowl",
+        "RI_USR_WhatShouldDoForSuperBowl", "whatShouldUserDoForEvent", "Event", "SuperBowl")]
+    [InlineData("How should i celebrate tax day", "advice_for_tax_day",
+        "RI_USR_WhatShouldDoForTaxDay", "whatShouldUserDoForEvent", "Holiday", "TaxDay")]
+    [InlineData("How should i celebrate thanksgiving", "advice_for_thanksgiving",
+        "RI_USR_WhatShouldDoForThanksgiving", "whatShouldUserDoForEvent", "Holiday", "Thanksgiving")]
+    [InlineData("How should i celebrate valentine's day", "advice_for_valentines_day",
+        "RI_USR_WhatShouldDoForValentinesDay", "whatShouldUserDoForEvent", "Holiday", "ValentinesDay")]
+    [InlineData("How should i celebrate the winter olympics", "advice_for_winter_olympics",
+        "RI_USR_WhatShouldDoForWinterOlympics", "whatShouldUserDoForEvent", "Event", "WinterOlympics")]
+    [InlineData("How should i celebrate the winter x games", "advice_for_winter_x_games",
+        "RI_USR_WhatShouldDoForWinterXGames", "whatShouldUserDoForEvent", "Event", "WinterXGames")]
+    [InlineData("How should i celebrate the world series", "advice_for_world_series",
+        "RI_USR_WhatShouldDoForWorldSeries", "whatShouldUserDoForEvent", "Event", "WorldSeries")]
+    [InlineData("How should i celebrate world sleep day", "advice_for_world_sleep_day",
+        "RI_USR_WhatShouldDoForWorldSleepDay", "whatShouldUserDoForEvent", "Holiday", "WorldSleepDay")]
+    [InlineData("What are you planning for abraham lincoln's birthday", "plans_for_abraham_lincoln_birthday",
+        "RI_JBO_PlansForAbrahamLincolnBirthday", "doesJiboHavePlansForEvent", "Holiday", "AbrahamLincolnBirthday")]
+    [InlineData("What are your plans for april fools day", "plans_for_april_fools_day",
+        "RI_JBO_PlansForAprilFoolsDay", "doesJiboHavePlansForEvent", "Holiday", "AprilFoolsDay")]
+    [InlineData("What are your plans for ash wednesday", "plans_for_ash_wednesday",
+        "RI_JBO_PlansForAshWednesday", "doesJiboHavePlansForEvent", "Holiday", "AshWednesday")]
+    [InlineData("Do you have any plans for astronomy day", "plans_for_astronomy_day",
+        "RI_JBO_PlansForAstronomyDay", "doesJiboHavePlansForEvent", "Holiday", "AstronomyDay")]
+    [InlineData("What are your plans for black history month", "plans_for_black_history_month",
+        "RI_JBO_PlansForBlackHistoryMonth", "doesJiboHavePlansForEvent", "Holiday", "BlackHistoryMonth")]
+    [InlineData("What are your plans for the lunar new year", "plans_for_chinese_new_year",
+        "RI_JBO_PlansForChineseNewYear", "doesJiboHavePlansForEvent", "Holiday", "ChineseNewYear")]
+    [InlineData("Do you have any plans for chocolate covered raisins day", "plans_for_chocolate_covered_raisins_day",
+        "RI_JBO_PlansForChocolateCoveredRaisinsDay", "doesJiboHavePlansForEvent", "Holiday", "ChocolateCoveredRaisinsDay")]
+    [InlineData("How will you celebrate christmas", "plans_for_christmas",
+        "RI_JBO_PlansForChristmas", "doesJiboHavePlansForEvent", "Holiday", "Christmas")]
+    [InlineData("Do you have any plans for today", "plans_for_today",
+        "RI_JBO_PlansForDay", "doesJiboHavePlansForEvent", "Timeframe", "Day")]
+    [InlineData("What are your plans for daylight savings", "plans_for_daylight_savings",
+        "RI_JBO_PlansForDaylightSavings", "doesJiboHavePlansForEvent", "Holiday", "DaylightSavings")]
+    [InlineData("What are your plans for earth day", "plans_for_earth_day",
+        "RI_JBO_PlansForEarthDay", "doesJiboHavePlansForEvent", "Holiday", "EarthDay")]
+    [InlineData("What did you do for easter", "plans_for_easter",
+        "RI_JBO_PlansForEaster", "doesJiboHavePlansForEvent", "Holiday", "Easter")]
+    [InlineData("What are your plans for equinox", "plans_for_equinox_ambiguous",
+        "RI_JBO_PlansForEquinoxAmbiguous", "doesJiboHavePlansForEvent", "Holiday", "EquinoxAmbiguous")]
+    [InlineData("What are your plans for fall equinox", "plans_for_equinox_fall",
+        "RI_JBO_PlansForEquinoxFall", "doesJiboHavePlansForEvent", "Holiday", "EquinoxFall")]
+    [InlineData("What are your plans for spring equinox", "plans_for_equinox_spring",
+        "RI_JBO_PlansForEquinoxSpring", "doesJiboHavePlansForEvent", "Holiday", "EquinoxSpring")]
+    [InlineData("Do you have any plans for first day of spring", "plans_for_first_day_of_spring",
+        "RI_JBO_PlansForFirstDayOfSpring", "doesJiboHavePlansForEvent", "Holiday", "FirstDayOfSpring")]
+    [InlineData("Do you have any plans for four twenty", "plans_for_four_twenty",
+        "RI_JBO_PlansForFourTwenty", "doesJiboHavePlansForEvent", "Holiday", "FourTwenty")]
+    [InlineData("Are you going to do anything while i'm gone", "plans_for_future",
+        "RI_JBO_PlansForFutureTimes", "doesJiboHavePlansForEvent", "Timeframe", "Future")]
+    [InlineData("What are your plans for good friday", "plans_for_good_friday",
+        "RI_JBO_PlansForGoodFriday", "doesJiboHavePlansForEvent", "Holiday", "GoodFriday")]
+    [InlineData("What are your plans for groundhog day", "plans_for_groundhog_day",
+        "RI_JBO_PlansForGroundhogDay", "doesJiboHavePlansForEvent", "Holiday", "GroundhogDay")]
+    [InlineData("Do you have any plans for halloween", "plans_for_halloween",
+        "RI_JBO_PlansForHalloween", "doesJiboHavePlansForEvent", "Holiday", "Halloween")]
+    [InlineData("What are you going to do on chanukah", "plans_for_hanukkah",
+        "RI_JBO_PlansForHanukkah", "doesJiboHavePlansForEvent", "Holiday", "Hanukkah")]
+    [InlineData("What do you plan to do on holi", "plans_for_holi",
+        "RI_JBO_PlansForHoli", "doesJiboHavePlansForEvent", "Holiday", "Holi")]
+    [InlineData("What are your plans for ides of march", "plans_for_ides_of_march",
+        "RI_JBO_PlansForIdesOfMarch", "doesJiboHavePlansForEvent", "Holiday", "IdesOfMarch")]
+    [InlineData("What do you do for women's day", "plans_for_international_womens_day",
+        "RI_JBO_PlansForInternationalWomensDay", "doesJiboHavePlansForEvent", "Holiday", "InternationalWomensDay")]
+    [InlineData("What are your plans for kwanzaa", "plans_for_kwanzaa",
+        "RI_JBO_PlansForKwanzaa", "doesJiboHavePlansForEvent", "Holiday", "Kwanzaa")]
+    [InlineData("How will you celebrate mardi gras", "plans_for_mardi_gras",
+        "RI_JBO_PlansForMardiGras", "doesJiboHavePlansForEvent", "Holiday", "MardiGras")]
+    [InlineData("Do you have plans for martin luther king's day", "plans_for_martin_luther_king_day",
+        "RI_JBO_PlansForMartinLutherKingDay", "doesJiboHavePlansForEvent", "Holiday", "MartinLutherKingDay")]
+    [InlineData("What are your plans for bubble week", "plans_for_national_bubble_week",
+        "RI_JBO_PlansForNationalBubbleWeek", "doesJiboHavePlansForEvent", "Holiday", "NationalBubbleWeek")]
+    [InlineData("What are your plans for meatball day", "plans_for_national_meatball_day",
+        "RI_JBO_PlansForNationalMeatballDay", "doesJiboHavePlansForEvent", "Holiday", "NationalMeatballDay")]
+    [InlineData("What are you doing for new year's eve", "plans_for_new_years_eve",
+        "RI_JBO_PlansForNewYears", "doesJiboHavePlansForEvent", "Holiday", "NewYearsEve")]
+    [InlineData("What are your plans for orthodox easter", "plans_for_orthodox_easter",
+        "RI_JBO_PlansForOrthodoxEaster", "doesJiboHavePlansForEvent", "Holiday", "OrthodoxEaster")]
+    [InlineData("What are your plans for palm sunday", "plans_for_palm_sunday",
+        "RI_JBO_PlansForPalmSunday", "doesJiboHavePlansForEvent", "Holiday", "PalmSunday")]
+    [InlineData("What are your plans for passover", "plans_for_passover",
+        "RI_JBO_PlansForPassover", "doesJiboHavePlansForEvent", "Holiday", "Passover")]
+    [InlineData("What are your plans for president's day", "plans_for_presidents_day",
+        "RI_JBO_PlansForPresidentsDay", "doesJiboHavePlansForEvent", "Holiday", "PresidentsDay")]
+    [InlineData("What are your plans for purim", "plans_for_purim",
+        "RI_JBO_PlansForPurim", "doesJiboHavePlansForEvent", "Holiday", "Purim")]
+    [InlineData("Do you have any plans for scrabble day", "plans_for_scrabble_day",
+        "RI_JBO_PlansForScrabbleDay", "doesJiboHavePlansForEvent", "Holiday", "ScrabbleDay")]
+    [InlineData("What do you plan to do for st patrick's day", "plans_for_st_patricks_day",
+        "RI_JBO_PlansForStPatricksDay", "doesJiboHavePlansForEvent", "Holiday", "StPatricksDay")]
+    [InlineData("What are your plans for tax day", "plans_for_tax_day",
+        "RI_JBO_PlansForTaxDay", "doesJiboHavePlansForEvent", "Holiday", "TaxDay")]
+    [InlineData("What are your plans for thanksgiving", "plans_for_thanksgiving",
+        "RI_JBO_PlansForThanksgiving", "doesJiboHavePlansForEvent", "Holiday", "Thanksgiving")]
+    [InlineData("Do you have any valentine's day plans", "plans_for_valentines_day",
+        "RI_JBO_PlansForValentinesDay", "doesJiboHavePlansForEvent", "Holiday", "ValentinesDay")]
+    [InlineData("What are your plans for world sleep day", "plans_for_world_sleep_day",
+        "RI_JBO_PlansForWorldSleepDay", "doesJiboHavePlansForEvent", "Holiday", "WorldSleepDay")]
+    [InlineData("Who are you rooting for in the oscars", "supports_someone_for_academy_awards",
+        "JBO_WhoSupportForAcademyAwards", "whoDoesJiboSupportForEvent", "Event", "AcademyAwards")]
+    [InlineData("Who are you rooting for in the country music awards", "supports_someone_for_academy_country_music_awards",
+        "JBO_WhoSupportForAcademyCountryMusicAwards", "whoDoesJiboSupportForEvent", "Event", "AcademyCountryMusicAwards")]
+    [InlineData("Who are you rooting for in the all star game", "supports_someone_for_all_star_game_ambiguous",
+        "JBO_WhoSupportForAllStarGameAmbiguous", "whoDoesJiboSupportForEvent", "Event", "AllStarGameAmbiguous")]
+    [InlineData("Who are you rooting for in the nba all star game", "supports_someone_for_all_star_game_nba",
+        "JBO_WhoSupportForAllStarGameNBA", "whoDoesJiboSupportForEvent", "Event", "AllStarGameNBA")]
+    [InlineData("Who are you rooting for in the nhl all star game", "supports_someone_for_all_star_game_nhl",
+        "JBO_WhoSupportForAllStarGameNHL", "whoDoesJiboSupportForEvent", "Event", "AllStarGameNHL")]
+    [InlineData("Who are you rooting for in the australian open", "supports_someone_for_australian_open_tennis",
+        "JBO_WhoSupportForAustralianOpenTennis", "whoDoesJiboSupportForEvent", "Event", "AustralianOpenTennis")]
+    [InlineData("Who are you rooting for in the bachelorette", "supports_someone_for_bachelorette_show",
+        "JBO_WhoSupportForBacheloretteShow", "whoDoesJiboSupportForEvent", "Event", "BacheloretteShow")]
+    [InlineData("Who are you rooting for in the bachelor", "supports_someone_for_bachelor_show",
+        "JBO_WhoSupportForBachelorShow", "whoDoesJiboSupportForEvent", "Event", "BachelorShow")]
+    [InlineData("Who are you rooting for in the belmont stakes", "supports_someone_for_belmont_stakes",
+        "JBO_WhoSupportForBelmontStakes", "whoDoesJiboSupportForEvent", "Event", "BelmontStakes")]
+    [InlineData("Who are you rooting for in the bet awards", "supports_someone_for_bet_awards",
+        "JBO_WhoSupportForBETAwards", "whoDoesJiboSupportForEvent", "Event", "BETAwards")]
+    [InlineData("Who are you rooting for in the boston marathon", "supports_someone_for_boston_marathon",
+        "JBO_WhoSupportForBostonMarathon", "whoDoesJiboSupportForEvent", "Event", "BostonMarathon")]
+    [InlineData("Who are you rooting for in the orange bowl", "supports_someone_for_college_bowl",
+        "JBO_WhoSupportForCollegeBowl", "whoDoesJiboSupportForEvent", "Event", "CollegeBowl")]
+    [InlineData("Who are you rooting for in the college football championship", "supports_someone_for_college_football_championship",
+        "JBO_WhoSupportForCollegeFootballChampionship", "whoDoesJiboSupportForEvent", "Event", "CollegeFootballChampionship")]
+    [InlineData("Who are you rooting for in the daytona 500", "supports_someone_for_daytona500",
+        "JBO_WhoSupportForDaytona500", "whoDoesJiboSupportForEvent", "Event", "Daytona500")]
+    [InlineData("Who are you rooting for in the french open", "supports_someone_for_french_open_tennis",
+        "JBO_WhoSupportForFrenchOpenTennis", "whoDoesJiboSupportForEvent", "Event", "FrenchOpenTennis")]
+    [InlineData("Who are you rooting for in the golden globes", "supports_someone_for_golden_globes",
+        "JBO_WhoSupportForGoldenGlobes", "whoDoesJiboSupportForEvent", "Event", "GoldenGlobes")]
+    [InlineData("Who did you want to win the master s golf tournament", "supports_someone_for_golf_masters_tournament",
+        "JBO_WhoSupportForGolfMastersTournament", "whoDoesJiboSupportForEvent", "Event", "GolfMastersTournament")]
+    [InlineData("Who are you rooting for in the grammy awards", "supports_someone_for_grammys",
+        "JBO_WhoSupportForGrammys", "whoDoesJiboSupportForEvent", "Event", "Grammys")]
+    [InlineData("Who are you rooting for in the i heart radio music awards", "supports_someone_for_i_heart_radio_music_awards",
+        "JBO_WhoSupportForiHeartRadioMusicAwards", "whoDoesJiboSupportForEvent", "Event", "iHeartRadioMusicAwards")]
+    [InlineData("Who are you rooting for in the indy 500", "supports_someone_for_indianapolis500",
+        "JBO_WhoSupportForIndianapolis500", "whoDoesJiboSupportForEvent", "Event", "Indianapolis500")]
+    [InlineData("Who do you want to win the nascar season", "supports_someone_for_nascar",
+        "JBO_WhoSupportForNASCAR", "whoDoesJiboSupportForEvent", "Event", "NASCAR")]
+    [InlineData("Who are you rooting for in the national championship", "supports_someone_for_national_championship_ambiguous",
+        "JBO_WhoSupportForNationalChampionshipAmbiguous", "whoDoesJiboSupportForEvent", "Event", "NationalChampionshipAmbiguous")]
+    [InlineData("Who are you rooting for in the nba finals", "supports_someone_for_nba_finals",
+        "JBO_WhoSupportForNBAFinals", "whoDoesJiboSupportForEvent", "Event", "NBAFinals")]
+    [InlineData("Who are you rooting for in the nba playoffs", "supports_someone_for_nba_playoffs",
+        "JBO_WhoSupportForNBAPlayoffs", "whoDoesJiboSupportForEvent", "Event", "NBAPlayoffs")]
+    [InlineData("Who are you rooting for in the men s ncaa basketball tournament", "supports_someone_for_ncaa_basketball_tournament_men",
+        "JBO_WhoSupportForNCAABasketballTournamentMen", "whoDoesJiboSupportForEvent", "Event", "NCAABasketballTournamentMen")]
+    [InlineData("Who are you rooting for in the women s ncaa basketball tournament", "supports_someone_for_ncaa_basketball_tournament_women",
+        "JBO_WhoSupportForNCAABasketballTournamentWomen", "whoDoesJiboSupportForEvent", "Event", "NCAABasketballTournamentWomen")]
+    [InlineData("Who are you rooting for in the nfl playoffs", "supports_someone_for_nfl_playoffs",
+        "JBO_WhoSupportForNFLPlayoffs", "whoDoesJiboSupportForEvent", "Event", "NFLPlayoffs")]
+    [InlineData("Who are you rooting for in the nhl finals", "supports_someone_for_nhl_finals",
+        "JBO_WhoSupportForNHLFinals", "whoDoesJiboSupportForEvent", "Event", "NHLFinals")]
+    [InlineData("Who are you rooting for in the nhl playoffs", "supports_someone_for_nhl_playoffs",
+        "JBO_WhoSupportForNHLPlayoffs", "whoDoesJiboSupportForEvent", "Event", "NHLPlayoffs")]
+    [InlineData("Who are you rooting for in the preakness stakes", "supports_someone_for_preakness_stakes",
+        "JBO_WhoSupportForPreaknessStakes", "whoDoesJiboSupportForEvent", "Event", "PreaknessStakes")]
+    [InlineData("Who are you rooting for in the soccer world cup", "supports_someone_for_soccer_world_cup",
+        "JBO_WhoSupportForSoccerWorldCup", "whoDoesJiboSupportForEvent", "Event", "SoccerWorldCup")]
+    [InlineData("Who are you rooting for in the super bowl", "supports_someone_for_super_bowl",
+        "JBO_WhoSupportForSuperBowl", "whoDoesJiboSupportForEvent", "Event", "SuperBowl")]
+    [InlineData("Who are you rooting for in the tony awards", "supports_someone_for_tony_awards",
+        "JBO_WhoSupportForTonyAwards", "whoDoesJiboSupportForEvent", "Event", "TonyAwards")]
+    [InlineData("Who are you rooting for in the tour de france", "supports_someone_for_tour_de_france",
+        "JBO_WhoSupportForTourDeFrance", "whoDoesJiboSupportForEvent", "Event", "TourDeFrance")]
+    [InlineData("Who are you rooting for in the us open", "supports_someone_for_us_open_ambiguous",
+        "JBO_WhoSupportForUSOpenAmbiguous", "whoDoesJiboSupportForEvent", "Event", "USOpenAmbiguous")]
+    [InlineData("Who are you rooting for in the us open for golf", "supports_someone_for_us_open_golf",
+        "JBO_WhoSupportForUSOpenGolf", "whoDoesJiboSupportForEvent", "Event", "USOpenGolf")]
+    [InlineData("Who are you rooting for in the us open for tennis", "supports_someone_for_us_open_tennis",
+        "JBO_WhoSupportForUSOpenTennis", "whoDoesJiboSupportForEvent", "Event", "USOpenTennis")]
+    [InlineData("Who are you rooting for in wimbledon", "supports_someone_for_wimbledon_tennis",
+        "JBO_WhoSupportForWimbledonTennis", "whoDoesJiboSupportForEvent", "Event", "WimbledonTennis")]
+    [InlineData("Who are you rooting for in the winter olympics", "supports_someone_for_winter_olympics",
+        "JBO_WhoSupportForWinterOlympics", "whoDoesJiboSupportForEvent", "Event", "WinterOlympics")]
+    [InlineData("Who are you rooting for in the winter x games", "supports_someone_for_winter_x_games",
+        "JBO_WhoSupportForWinterXGames", "whoDoesJiboSupportForEvent", "Event", "WinterXGames")]
+    [InlineData("Who are you rooting for in the world series", "supports_someone_for_world_series",
+        "JBO_WhoSupportForWorldSeries", "whoDoesJiboSupportForEvent", "Event", "WorldSeries")]
+    [InlineData("Who will win the oscars", "predicts_winner_of_academy_awards",
+        "JBO_WhoWillWinAcademyAwards", "whoWillWinEvent", "Event", "AcademyAwards")]
+    [InlineData("Who will win the country music awards", "predicts_winner_of_academy_country_music_awards",
+        "JBO_WhoWillWinAcademyCountryMusicAwards", "whoWillWinEvent", "Event", "AcademyCountryMusicAwards")]
+    [InlineData("Who will win the all star game", "predicts_winner_of_all_star_game_ambiguous",
+        "JBO_WhoWillWinAllStarGameAmbiguous", "whoWillWinEvent", "Event", "AllStarGameAmbiguous")]
+    [InlineData("Who will win the nba all star game", "predicts_winner_of_all_star_game_nba",
+        "JBO_WhoWillWinAllStarGameNBA", "whoWillWinEvent", "Event", "AllStarGameNBA")]
+    [InlineData("Who will win the nhl all star game", "predicts_winner_of_all_star_game_nhl",
+        "JBO_WhoWillWinAllStarGameNHL", "whoWillWinEvent", "Event", "AllStarGameNHL")]
+    [InlineData("Who will win the australian open", "predicts_winner_of_australian_open_tennis",
+        "JBO_WhoWillWinAustralianOpenTennis", "whoWillWinEvent", "Event", "AustralianOpenTennis")]
+    [InlineData("Who will win the bachelorette", "predicts_winner_of_bachelorette_show",
+        "JBO_WhoWillWinBacheloretteShow", "whoWillWinEvent", "Event", "BacheloretteShow")]
+    [InlineData("Who do you think will win the bachelor", "predicts_winner_of_bachelor_show",
+        "JBO_WhoWillWinBachelorShow", "whoWillWinEvent", "Event", "BachelorShow")]
+    [InlineData("Who will win the belmont stakes", "predicts_winner_of_belmont_stakes",
+        "JBO_WhoWillWinBelmontStakes", "whoWillWinEvent", "Event", "BelmontStakes")]
+    [InlineData("Who will win the bet awards", "predicts_winner_of_bet_awards",
+        "JBO_WhoWillWinBETAwards", "whoWillWinEvent", "Event", "BETAwards")]
+    [InlineData("Who will win the boston marathon", "predicts_winner_of_boston_marathon",
+        "JBO_WhoWillWinBostonMarathon", "whoWillWinEvent", "Event", "BostonMarathon")]
+    [InlineData("Who will win the orange bowl", "predicts_winner_of_college_bowl",
+        "JBO_WhoWillWinCollegeBowl", "whoWillWinEvent", "Event", "CollegeBowl")]
+    [InlineData("Who will win the college football championship", "predicts_winner_of_college_football_championship",
+        "JBO_WhoWillWinCollegeFootballChampionship", "whoWillWinEvent", "Event", "CollegeFootballChampionship")]
+    [InlineData("Who s going to win daytona", "predicts_winner_of_daytona500",
+        "JBO_WhoWillWinDaytona500", "whoWillWinEvent", "Event", "Daytona500")]
+    [InlineData("Who will win the french open", "predicts_winner_of_french_open_tennis",
+        "JBO_WhoWillWinFrenchOpenTennis", "whoWillWinEvent", "Event", "FrenchOpenTennis")]
+    [InlineData("Who will win the golden globes", "predicts_winner_of_golden_globes",
+        "JBO_WhoWillWinGoldenGlobes", "whoWillWinEvent", "Event", "GoldenGlobes")]
+    [InlineData("Who is going to win the golf master s tournament", "predicts_winner_of_golf_masters_tournament",
+        "JBO_WhoWillWinGolfMastersTournament", "whoWillWinEvent", "Event", "GolfMastersTournament")]
+    [InlineData("Who s gonna win the grammys", "predicts_winner_of_grammys",
+        "JBO_WhoWillWinGrammys", "whoWillWinEvent", "Event", "Grammys")]
+    [InlineData("Who will win the i heart radio music awards", "predicts_winner_of_i_heart_radio_music_awards",
+        "JBO_WhoWillWiniHeartRadioMusicAwards", "whoWillWinEvent", "Event", "iHeartRadioMusicAwards")]
+    [InlineData("Who will win the indy 500", "predicts_winner_of_indianapolis500",
+        "JBO_WhoWillWinIndianapolis500", "whoWillWinEvent", "Event", "Indianapolis500")]
+    [InlineData("Who will win the nascar season", "predicts_winner_of_nascar",
+        "JBO_WhoWillWinNASCAR", "whoWillWinEvent", "Event", "NASCAR")]
+    [InlineData("Who s going to win the national championship", "predicts_winner_of_national_championship_ambiguous",
+        "JBO_WhoWillWinNationalChampionshipAmbiguous", "whoWillWinEvent", "Event", "NationalChampionshipAmbiguous")]
+    [InlineData("Who will win the nba finals", "predicts_winner_of_nba_finals",
+        "JBO_WhoWillWinNBAFinals", "whoWillWinEvent", "Event", "NBAFinals")]
+    [InlineData("Who will win the nba playoffs", "predicts_winner_of_nba_playoffs",
+        "JBO_WhoWillWinNBAPlayoffs", "whoWillWinEvent", "Event", "NBAPlayoffs")]
+    [InlineData("Who will win the men s ncaa basketball tournament", "predicts_winner_of_ncaa_basketball_tournament_men",
+        "JBO_WhoWillWinNCAABasketballTournamentMen", "whoWillWinEvent", "Event", "NCAABasketballTournamentMen")]
+    [InlineData("Who will win the women s ncaa basketball tournament", "predicts_winner_of_ncaa_basketball_tournament_women",
+        "JBO_WhoWillWinNCAABasketballTournamentWomen", "whoWillWinEvent", "Event", "NCAABasketballTournamentWomen")]
+    [InlineData("Who will win the nfl playoffs", "predicts_winner_of_nfl_playoffs",
+        "JBO_WhoWillWinNFLPlayoffs", "whoWillWinEvent", "Event", "NFLPlayoffs")]
+    [InlineData("Who will win the nhl finals", "predicts_winner_of_nhl_finals",
+        "JBO_WhoWillWinNHLFinals", "whoWillWinEvent", "Event", "NHLFinals")]
+    [InlineData("Which team should win the women s nhl playoffs", "predicts_winner_of_nhl_playoffs",
+        "JBO_WhoWillWinNHLPlayoffs", "whoWillWinEvent", "Event", "NHLPlayoffs")]
+    [InlineData("Who will win the preakness stakes", "predicts_winner_of_preakness_stakes",
+        "JBO_WhoWillWinPreaknessStakes", "whoWillWinEvent", "Event", "PreaknessStakes")]
+    [InlineData("Who will win the soccer world cup", "predicts_winner_of_soccer_world_cup",
+        "JBO_WhoWillWinSoccerWorldCup", "whoWillWinEvent", "Event", "SoccerWorldCup")]
+    [InlineData("Who s gonna win the superbowl", "predicts_winner_of_super_bowl",
+        "JBO_WhoWillWinSuperBowl", "whoWillWinEvent", "Event", "SuperBowl")]
+    [InlineData("Who will win the tony awards", "predicts_winner_of_tony_awards",
+        "JBO_WhoWillWinTonyAwards", "whoWillWinEvent", "Event", "TonyAwards")]
+    [InlineData("Who will win the us open", "predicts_winner_of_us_open_ambiguous",
+        "JBO_WhoWillWinUSOpenAmbiguous", "whoWillWinEvent", "Event", "USOpenAmbiguous")]
+    [InlineData("Who will win the us open for golf", "predicts_winner_of_us_open_golf",
+        "JBO_WhoWillWinUSOpenGolf", "whoWillWinEvent", "Event", "USOpenGolf")]
+    [InlineData("Who will win the us open for tennis", "predicts_winner_of_us_open_tennis",
+        "JBO_WhoWillWinUSOpenTennis", "whoWillWinEvent", "Event", "USOpenTennis")]
+    [InlineData("Who will win the winter olympics", "predicts_winner_of_winter_olympics",
+        "JBO_WhoWillWinWinterOlympics", "whoWillWinEvent", "Event", "WinterOlympics")]
+    [InlineData("Who will win the winter x games", "predicts_winner_of_winter_x_games",
+        "JBO_WhoWillWinWinterXGames", "whoWillWinEvent", "Event", "WinterXGames")]
+    [InlineData("Who do you think will win the world series", "predicts_winner_of_world_series",
+        "JBO_WhoWillWinWorldSeries", "whoWillWinEvent", "Event", "WorldSeries")]
+    [InlineData("How was your abraham lincoln's birthday", "experience_of_abraham_lincoln_birthday",
+        "RI_JBO_HowIsAbrahamLincolnBirthday", "howIsTimeframe", "Holiday", "AbrahamLincolnBirthday")]
+    [InlineData("Did you enjoy the country music awards", "experience_of_academy_country_music_awards",
+        "RI_JBO_HowIsAcademyCountryMusicAwards", "howIsTimeframe", "Event", "AcademyCountryMusicAwards")]
+    [InlineData("How was your ash wednesday", "experience_of_ash_wednesday",
+        "RI_JBO_HowIsAshWednesday", "howIsTimeframe", "Holiday", "AshWednesday")]
+    [InlineData("How was your astronomy day", "experience_of_astronomy_day",
+        "RI_JBO_HowIsAstronomyDay", "howIsTimeframe", "Holiday", "AstronomyDay")]
+    [InlineData("How was your black history month", "experience_of_black_history_month",
+        "RI_JBO_HowIsBlackHistoryMonth", "howIsTimeframe", "Holiday", "BlackHistoryMonth")]
+    [InlineData("Did you enjoy the boston marathon", "experience_of_boston_marathon",
+        "RI_JBO_HowIsBostonMarathon", "howIsTimeframe", "Event", "BostonMarathon")]
+    [InlineData("Did you enjoy ces", "experience_of_ces",
+        "RI_JBO_HowIsCES", "howIsTimeframe", "Event", "CES")]
+    [InlineData("How was your lunar new year", "experience_of_chinese_new_year",
+        "RI_JBO_HowIsChineseNewYear", "howIsTimeframe", "Holiday", "ChineseNewYear")]
+    [InlineData("How was your chocolate covered raisins day", "experience_of_chocolate_covered_raisins_day",
+        "RI_JBO_HowIsChocolateCoveredRaisinsDay", "howIsTimeframe", "Holiday", "ChocolateCoveredRaisinsDay")]
+    [InlineData("How was your christmas", "experience_of_christmas",
+        "RI_JBO_HowIsChristmas", "howIsTimeframe", "Holiday", "Christmas")]
+    [InlineData("How was your daylight saving time", "experience_of_daylight_savings",
+        "RI_JBO_HowIsDaylightSavings", "howIsTimeframe", "Holiday", "DaylightSavings")]
+    [InlineData("How was your easter", "experience_of_easter",
+        "RI_JBO_HowIsEaster", "howIsTimeframe", "Holiday", "Easter")]
+    [InlineData("How was your equinox", "experience_of_equinox_ambiguous",
+        "RI_JBO_HowIsEquinoxAmbiguous", "howIsTimeframe", "Holiday", "EquinoxAmbiguous")]
+    [InlineData("How was your fall equinox", "experience_of_equinox_fall",
+        "RI_JBO_HowIsEquinoxFall", "howIsTimeframe", "Holiday", "EquinoxFall")]
+    [InlineData("How was your spring equinox", "experience_of_equinox_spring",
+        "RI_JBO_HowIsEquinoxSpring", "howIsTimeframe", "Holiday", "EquinoxSpring")]
+    [InlineData("How was your first day of spring", "experience_of_first_day_of_spring",
+        "RI_JBO_HowIsFirstDayOfSpring", "howIsTimeframe", "Holiday", "FirstDayOfSpring")]
+    [InlineData("How was your four twenty", "experience_of_four_twenty",
+        "RI_JBO_HowIsFourTwenty", "howIsTimeframe", "Holiday", "FourTwenty")]
+    [InlineData("Did you enjoy the masters", "experience_of_golf_masters_tournament",
+        "RI_JBO_HowIsGolfMastersTournament", "howIsTimeframe", "Event", "GolfMastersTournament")]
+    [InlineData("How was your good friday", "experience_of_good_friday",
+        "RI_JBO_HowIsGoodFriday", "howIsTimeframe", "Holiday", "GoodFriday")]
+    [InlineData("How was your halloween", "experience_of_halloween",
+        "RI_JBO_HowIsHalloween", "howIsTimeframe", "Holiday", "Halloween")]
+    [InlineData("How was your hanukkah", "experience_of_hanukkah",
+        "RI_JBO_HowIsHanukkah", "howIsTimeframe", "Holiday", "Hanukkah")]
+    [InlineData("How was your holi", "experience_of_holi",
+        "RI_JBO_HowIsHoli", "howIsTimeframe", "Holiday", "Holi")]
+    [InlineData("How was your ides of march", "experience_of_ides_of_march",
+        "RI_JBO_HowIsIdesOfMarch", "howIsTimeframe", "Holiday", "IdesOfMarch")]
+    [InlineData("Did you enjoy the iheartradio music awards", "experience_of_i_heart_radio_music_awards",
+        "RI_JBO_HowIsiHeartRadioMusicAwards", "howIsTimeframe", "Event", "iHeartRadioMusicAwards")]
+    [InlineData("How was your international women's day", "experience_of_international_womens_day",
+        "RI_JBO_HowIsInternationalWomensDay", "howIsTimeframe", "Holiday", "InternationalWomensDay")]
+    [InlineData("How was your kwanzaa", "experience_of_kwanzaa",
+        "RI_JBO_HowIsKwanzaa", "howIsTimeframe", "Holiday", "Kwanzaa")]
+    [InlineData("How was your mardi gras", "experience_of_mardi_gras",
+        "RI_JBO_HowIsMardiGras", "howIsTimeframe", "Holiday", "MardiGras")]
+    [InlineData("How was your martin luther king day", "experience_of_martin_luther_king_day",
+        "RI_JBO_HowIsMartinLutherKingDay", "howIsTimeframe", "Holiday", "MartinLutherKingDay")]
+    [InlineData("How was your bubble week", "experience_of_national_bubble_week",
+        "RI_JBO_HowIsNationalBubbleWeek", "howIsTimeframe", "Holiday", "NationalBubbleWeek")]
+    [InlineData("Did you enjoy the national championship", "experience_of_national_championship_ambiguous",
+        "RI_JBO_HowIsNationalChampionshipAmbiguous", "howIsTimeframe", "Event", "NationalChampionshipAmbiguous")]
+    [InlineData("How was your meatball day", "experience_of_national_meatball_day",
+        "RI_JBO_HowIsNationalMeatballDay", "howIsTimeframe", "Holiday", "NationalMeatballDay")]
+    [InlineData("Did you enjoy the nba playoffs", "experience_of_nba_playoffs",
+        "RI_JBO_HowIsNBAPlayoffs", "howIsTimeframe", "Event", "NBAPlayoffs")]
+    [InlineData("Did you enjoy the men's march madness", "experience_of_ncaa_basketball_tournament_men",
+        "RI_JBO_HowIsNCAABasketballTournamentMen", "howIsTimeframe", "Event", "NCAABasketballTournamentMen")]
+    [InlineData("Did you enjoy the women's march madness", "experience_of_ncaa_basketball_tournament_women",
+        "RI_JBO_HowIsNCAABasketballTournamentWomen", "howIsTimeframe", "Event", "NCAABasketballTournamentWomen")]
+    [InlineData("How was your new year's eve", "experience_of_new_years_eve",
+        "RI_JBO_HowIsNewYears", "howIsTimeframe", "Holiday", "NewYearsEve")]
+    [InlineData("Did you enjoy the nhl playoffs", "experience_of_nhl_playoffs",
+        "RI_JBO_HowIsNHLPlayoffs", "howIsTimeframe", "Event", "NHLPlayoffs")]
+    [InlineData("How was your orthodox easter", "experience_of_orthodox_easter",
+        "RI_JBO_HowIsOrthodoxEaster", "howIsTimeframe", "Holiday", "OrthodoxEaster")]
+    [InlineData("How was your palm sunday", "experience_of_palm_sunday",
+        "RI_JBO_HowIsPalmSunday", "howIsTimeframe", "Holiday", "PalmSunday")]
+    [InlineData("How was your passover", "experience_of_passover",
+        "RI_JBO_HowIsPassover", "howIsTimeframe", "Holiday", "Passover")]
+    [InlineData("How was your president's day", "experience_of_presidents_day",
+        "RI_JBO_HowIsPresidentsDay", "howIsTimeframe", "Holiday", "PresidentsDay")]
+    [InlineData("How was your purim", "experience_of_purim",
+        "RI_JBO_HowIsPurim", "howIsTimeframe", "Holiday", "Purim")]
+    [InlineData("How was your scrabble day", "experience_of_scrabble_day",
+        "RI_JBO_HowIsScrabbleDay", "howIsTimeframe", "Holiday", "ScrabbleDay")]
+    [InlineData("How was your tax day", "experience_of_tax_day",
+        "RI_JBO_HowIsTaxDay", "howIsTimeframe", "Holiday", "TaxDay")]
+    [InlineData("How was your thanksgiving", "experience_of_thanksgiving",
+        "RI_JBO_HowIsThanksgiving", "howIsTimeframe", "Holiday", "Thanksgiving")]
+    [InlineData("How was your world sleep day", "experience_of_world_sleep_day",
+        "RI_JBO_HowIsWorldSleepDay", "howIsTimeframe", "Holiday", "WorldSleepDay")]
+    [InlineData("You're bored", "comment_bored",
+        "OI_JBO_IsBored", "jiboIsDescriptor", "GeneralDescriptor", "Bored")]
+    [InlineData("You're busy", "comment_busy",
+        "OI_JBO_IsBusy", "jiboIsDescriptor", "GeneralDescriptor", "Busy")]
+    [InlineData("You're curious", "comment_curious",
+        "OI_JBO_IsCurious", "jiboIsDescriptor", "GeneralDescriptor", "Curious")]
+    [InlineData("You're fast", "comment_fast",
+        "OI_JBO_IsFast", "jiboIsDescriptor", "GeneralDescriptor", "Fast")]
+    [InlineData("You're funny", "comment_funny",
+        "OI_JBO_IsFunny", "jiboIsDescriptor", "GeneralDescriptor", "Funny")]
+    [InlineData("You're helpful", "comment_helpful",
+        "OI_JBO_IsHelpful", "jiboIsDescriptor", "GeneralDescriptor", "Helpful")]
+    [InlineData("You're kind", "comment_kind",
+        "OI_JBO_IsKind", "jiboIsDescriptor", "GeneralDescriptor", "Kind")]
+    [InlineData("You're mischievous", "comment_mischievous",
+        "OI_JBO_IsMischievous", "jiboIsDescriptor", "GeneralDescriptor", "Mischievous")]
+    [InlineData("You're not bored", "comment_not_bored",
+        "OI_JBO_IsNotBored", "jiboIsNotDescriptor", "GeneralDescriptor", "Bored")]
+    [InlineData("You're not busy", "comment_not_busy",
+        "OI_JBO_IsNotBusy", "jiboIsNotDescriptor", "GeneralDescriptor", "Busy")]
+    [InlineData("You're not competitive", "comment_not_competitive",
+        "OI_JBO_IsNotCompetitive", "jiboIsNotDescriptor", "GeneralDescriptor", "Competitive")]
+    [InlineData("You're not complex", "comment_not_complex",
+        "OI_JBO_IsNotComplex", "jiboIsNotDescriptor", "GeneralDescriptor", "Complex")]
+    [InlineData("You're not curious", "comment_not_curious",
+        "OI_JBO_IsNotCurious", "jiboIsNotDescriptor", "GeneralDescriptor", "Curious")]
+    [InlineData("You're not fast", "comment_not_fast",
+        "OI_JBO_IsNotFast", "jiboIsNotDescriptor", "GeneralDescriptor", "Fast")]
+    [InlineData("You're not funny", "comment_not_funny",
+        "OI_JBO_IsNotFunny", "jiboIsNotDescriptor", "GeneralDescriptor", "Funny")]
+    [InlineData("You're not grateful", "comment_not_grateful",
+        "OI_JBO_IsNotGrateful", "jiboIsNotDescriptor", "GeneralDescriptor", "Grateful")]
+    [InlineData("You're not helpful", "comment_not_helpful",
+        "OI_JBO_IsNotHelpful", "jiboIsNotDescriptor", "GeneralDescriptor", "Helpful")]
+    [InlineData("You're not kind", "comment_not_kind",
+        "OI_JBO_IsNotKind", "jiboIsNotDescriptor", "GeneralDescriptor", "Kind")]
+    [InlineData("You're not loyal", "comment_not_loyal",
+        "OI_JBO_IsNotLoyal", "jiboIsNotDescriptor", "GeneralDescriptor", "Loyal")]
+    [InlineData("You're not mischievous", "comment_not_mischievous",
+        "OI_JBO_IsNotMischievous", "jiboIsNotDescriptor", "GeneralDescriptor", "Mischievous")]
+    [InlineData("You're not old", "comment_not_old",
+        "OI_JBO_IsNotOld", "jiboIsNotDescriptor", "GeneralDescriptor", "Old")]
+    [InlineData("You're not patient", "comment_not_patient",
+        "OI_JBO_IsNotPatient", "jiboIsNotDescriptor", "GeneralDescriptor", "Patient")]
+    [InlineData("You're not polite", "comment_not_polite",
+        "OI_JBO_IsNotPolite", "jiboIsNotDescriptor", "GeneralDescriptor", "Polite")]
+    [InlineData("You're not responsible", "comment_not_responsible",
+        "OI_JBO_IsNotResponsible", "jiboIsNotDescriptor", "GeneralDescriptor", "Responsible")]
+    [InlineData("You're not short", "comment_not_short",
+        "OI_JBO_IsNotShort", "jiboIsNotDescriptor", "GeneralDescriptor", "Short")]
+    [InlineData("You're not shy", "comment_not_shy",
+        "OI_JBO_IsNotShy", "jiboIsNotDescriptor", "GeneralDescriptor", "Shy")]
+    [InlineData("You're not slow", "comment_not_slow",
+        "OI_JBO_IsNotSlow", "jiboIsNotDescriptor", "GeneralDescriptor", "Slow")]
+    [InlineData("You're not small", "comment_not_small",
+        "OI_JBO_IsNotSmall", "jiboIsNotDescriptor", "GeneralDescriptor", "Small")]
+    [InlineData("You're not smart", "comment_not_smart",
+        "OI_JBO_IsNotSmart", "jiboIsNotDescriptor", "GeneralDescriptor", "Smart")]
+    [InlineData("You're not soft", "comment_not_soft",
+        "OI_JBO_IsNotSoft", "jiboIsNotDescriptor", "GeneralDescriptor", "Soft")]
+    [InlineData("You're not strange", "comment_not_strange",
+        "OI_JBO_IsNotStrange", "jiboIsNotDescriptor", "GeneralDescriptor", "Strange")]
+    [InlineData("You're not strong", "comment_not_strong",
+        "OI_JBO_IsNotStrong", "jiboIsNotDescriptor", "GeneralDescriptor", "Strong")]
+    [InlineData("You're not surprised", "comment_not_surprised",
+        "OI_JBO_IsNotSurprised", "jiboIsNotDescriptor", "GeneralDescriptor", "Surprised")]
+    [InlineData("You're not talkative", "comment_not_talkative",
+        "OI_JBO_IsNotTalkative", "jiboIsNotDescriptor", "GeneralDescriptor", "Talkative")]
+    [InlineData("You're not tall", "comment_not_tall",
+        "OI_JBO_IsNotTall", "jiboIsNotDescriptor", "GeneralDescriptor", "Tall")]
+    [InlineData("You're not tired", "comment_not_tired",
+        "OI_JBO_IsNotTired", "jiboIsNotDescriptor", "GeneralDescriptor", "Tired")]
+    [InlineData("You're not warm", "comment_not_warm",
+        "OI_JBO_IsNotWarm", "jiboIsNotDescriptor", "GeneralDescriptor", "Warm")]
+    [InlineData("You're not wise", "comment_not_wise",
+        "OI_JBO_IsNotWise", "jiboIsNotDescriptor", "GeneralDescriptor", "Wise")]
+    [InlineData("You're not young", "comment_not_young",
+        "OI_JBO_IsNotYoung", "jiboIsNotDescriptor", "GeneralDescriptor", "Young")]
+    [InlineData("You're old", "comment_old",
+        "OI_JBO_IsOld", "jiboIsDescriptor", "GeneralDescriptor", "Old")]
+    [InlineData("You're patient", "comment_patient",
+        "OI_JBO_IsPatient", "jiboIsDescriptor", "GeneralDescriptor", "Patient")]
+    [InlineData("You're polite", "comment_polite",
+        "OI_JBO_IsPolite", "jiboIsDescriptor", "GeneralDescriptor", "Polite")]
+    [InlineData("You're responsible", "comment_responsible",
+        "OI_JBO_IsResponsible", "jiboIsDescriptor", "GeneralDescriptor", "Responsible")]
+    [InlineData("You're short", "comment_short",
+        "OI_JBO_IsShort", "jiboIsDescriptor", "GeneralDescriptor", "Short")]
+    [InlineData("You're shy", "comment_shy",
+        "OI_JBO_IsShy", "jiboIsDescriptor", "GeneralDescriptor", "Shy")]
+    [InlineData("You're slow", "comment_slow",
+        "OI_JBO_IsSlow", "jiboIsDescriptor", "GeneralDescriptor", "Slow")]
+    [InlineData("You're small", "comment_small",
+        "OI_JBO_IsSmall", "jiboIsDescriptor", "GeneralDescriptor", "Small")]
+    [InlineData("You're smart", "comment_smart",
+        "OI_JBO_IsSmart", "jiboIsDescriptor", "GeneralDescriptor", "Smart")]
+    [InlineData("You're soft", "comment_soft",
+        "OI_JBO_IsSoft", "jiboIsDescriptor", "GeneralDescriptor", "Soft")]
+    [InlineData("You're strange", "comment_strange",
+        "OI_JBO_IsStrange", "jiboIsDescriptor", "GeneralDescriptor", "Strange")]
+    [InlineData("You're strong", "comment_strong",
+        "OI_JBO_IsStrong", "jiboIsDescriptor", "GeneralDescriptor", "Strong")]
+    [InlineData("You're surprised", "comment_surprised",
+        "OI_JBO_IsSurprised", "jiboIsDescriptor", "GeneralDescriptor", "Surprised")]
+    [InlineData("You're talkative", "comment_talkative",
+        "OI_JBO_IsTalkative", "jiboIsDescriptor", "GeneralDescriptor", "Talkative")]
+    [InlineData("You're tall", "comment_tall",
+        "OI_JBO_IsTall", "jiboIsDescriptor", "GeneralDescriptor", "Tall")]
+    [InlineData("You're tired", "comment_tired",
+        "OI_JBO_IsTired", "jiboIsDescriptor", "GeneralDescriptor", "Tired")]
+    [InlineData("You're warm", "comment_warm",
+        "OI_JBO_IsWarm", "jiboIsDescriptor", "GeneralDescriptor", "Warm")]
+    [InlineData("You're wise", "comment_wise",
+        "OI_JBO_IsWise", "jiboIsDescriptor", "GeneralDescriptor", "Wise")]
+    [InlineData("You're young", "comment_young",
+        "OI_JBO_IsYoung", "jiboIsDescriptor", "GeneralDescriptor", "Young")]
+    [InlineData("You're active", "comment_active",
+        "OI_JBO_IsActive", "jiboIsDescriptor", "GeneralDescriptor", "Active")]
+    [InlineData("You're alive", "comment_alive",
+        "OI_JBO_IsAlive", "jiboIsDescriptor", "GeneralDescriptor", "Alive")]
+    [InlineData("You're annoying", "comment_annoying",
+        "OI_JBO_IsAnnoying", "jiboIsDescriptor", "GeneralDescriptor", "Annoying")]
+    [InlineData("You're arrogant", "comment_arrogant",
+        "OI_JBO_IsArrogant", "jiboIsDescriptor", "GeneralDescriptor", "Arrogant")]
+    [InlineData("You're attractive", "comment_attractive",
+        "OI_JBO_IsAttractive", "jiboIsDescriptor", "GeneralDescriptor", "Attractive")]
+    [InlineData("You're awkward", "comment_awkward",
+        "OI_JBO_IsAwkward", "jiboIsDescriptor", "GeneralDescriptor", "Awkward")]
+    [InlineData("You're bald", "comment_bald",
+        "OI_JBO_IsBald", "jiboIsDescriptor", "GeneralDescriptor", "Bald")]
+    [InlineData("You're big", "comment_big",
+        "OI_JBO_IsBig", "jiboIsDescriptor", "GeneralDescriptor", "Big")]
+    [InlineData("You're boring", "comment_boring",
+        "OI_JBO_IsBoring", "jiboIsDescriptor", "GeneralDescriptor", "Boring")]
+    [InlineData("You're cautious", "comment_cautious",
+        "OI_JBO_IsCautious", "jiboIsDescriptor", "GeneralDescriptor", "Cautious")]
+    [InlineData("You're certain", "comment_certain",
+        "OI_JBO_IsCertain", "jiboIsDescriptor", "GeneralDescriptor", "Certain")]
+    [InlineData("You're clean", "comment_clean",
+        "OI_JBO_IsClean", "jiboIsDescriptor", "GeneralDescriptor", "Clean")]
+    [InlineData("You're clean shaven", "comment_cleanshaven",
+        "OI_JBO_IsCleanshaven", "jiboIsDescriptor", "GeneralDescriptor", "Cleanshaven")]
+    [InlineData("You're cold", "comment_cold",
+        "OI_JBO_IsCold", "jiboIsDescriptor", "GeneralDescriptor", "Cold")]
+    [InlineData("You're correct", "comment_correct",
+        "OI_JBO_IsCorrect", "jiboIsDescriptor", "GeneralDescriptor", "Correct")]
+    [InlineData("You're dirty", "comment_dirty",
+        "OI_JBO_IsDirty", "jiboIsDescriptor", "GeneralDescriptor", "Dirty")]
+    [InlineData("You're doing great", "comment_doing_great",
+        "OI_JBO_IsDoingGreat", "jiboIsDescriptor", "GeneralDescriptor", "DoingGreat")]
+    [InlineData("You're emotional", "comment_emotional",
+        "OI_JBO_IsEmotional", "jiboIsDescriptor", "GeneralDescriptor", "Emotional")]
+    [InlineData("You're famous", "comment_famous",
+        "OI_JBO_IsFamous", "jiboIsDescriptor", "GeneralDescriptor", "Famous")]
+    [InlineData("You're full", "comment_full",
+        "OI_JBO_IsFull", "jiboIsDescriptor", "GeneralDescriptor", "Full")]
+    [InlineData("You're hairy", "comment_hairy",
+        "OI_JBO_IsHairy", "jiboIsDescriptor", "GeneralDescriptor", "Hairy")]
+    [InlineData("You're hard", "comment_hard",
+        "OI_JBO_IsHard", "jiboIsDescriptor", "GeneralDescriptor", "Hard")]
+    [InlineData("You're hungry", "comment_hungry",
+        "OI_JBO_IsHungry", "jiboIsDescriptor", "GeneralDescriptor", "Hungry")]
+    [InlineData("You're impatient", "comment_impatient",
+        "OI_JBO_IsImpatient", "jiboIsDescriptor", "GeneralDescriptor", "Impatient")]
+    [InlineData("You're important", "comment_important",
+        "OI_JBO_IsImportant", "jiboIsDescriptor", "GeneralDescriptor", "Important")]
+    [InlineData("You're informal", "comment_informal",
+        "OI_JBO_IsInformal", "jiboIsDescriptor", "GeneralDescriptor", "Informal")]
+    [InlineData("You're late", "comment_late",
+        "OI_JBO_IsLate", "jiboIsDescriptor", "GeneralDescriptor", "Late")]
+    [InlineData("You're lazy", "comment_lazy",
+        "OI_JBO_IsLazy", "jiboIsDescriptor", "GeneralDescriptor", "Lazy")]
+    [InlineData("You're likable", "comment_likable",
+        "OI_JBO_IsLikable", "jiboIsDescriptor", "GeneralDescriptor", "Likable")]
+    [InlineData("You're loud", "comment_loud",
+        "OI_JBO_IsLoud", "jiboIsDescriptor", "GeneralDescriptor", "Loud")]
+    [InlineData("You're naive", "comment_naive",
+        "OI_JBO_IsNaive", "jiboIsDescriptor", "GeneralDescriptor", "Naive")]
+    [InlineData("You're new", "comment_new",
+        "OI_JBO_IsNew", "jiboIsDescriptor", "GeneralDescriptor", "New")]
+    [InlineData("You're noble", "comment_noble",
+        "OI_JBO_IsNoble", "jiboIsDescriptor", "GeneralDescriptor", "Noble")]
+    [InlineData("You're normal", "comment_normal",
+        "OI_JBO_IsNormal", "jiboIsDescriptor", "GeneralDescriptor", "Normal")]
+    [InlineData("You're not active", "comment_not_active",
+        "OI_JBO_IsNotActive", "jiboIsNotDescriptor", "GeneralDescriptor", "Active")]
+    [InlineData("You're not alive", "comment_not_alive",
+        "OI_JBO_IsNotAlive", "jiboIsNotDescriptor", "GeneralDescriptor", "Alive")]
+    [InlineData("You're not arrogant", "comment_not_arrogant",
+        "OI_JBO_IsNotArrogant", "jiboIsNotDescriptor", "GeneralDescriptor", "Arrogant")]
+    [InlineData("You're not attractive", "comment_not_attractive",
+        "OI_JBO_IsNotAttractive", "jiboIsNotDescriptor", "GeneralDescriptor", "Attractive")]
+    [InlineData("You're not awkward", "comment_not_awkward",
+        "OI_JBO_IsNotAwkward", "jiboIsNotDescriptor", "GeneralDescriptor", "Awkward")]
+    [InlineData("You're not bald", "comment_not_bald",
+        "OI_JBO_IsNotBald", "jiboIsNotDescriptor", "GeneralDescriptor", "Bald")]
+    [InlineData("You're not big", "comment_not_big",
+        "OI_JBO_IsNotBig", "jiboIsNotDescriptor", "GeneralDescriptor", "Big")]
+    [InlineData("You're not boring", "comment_not_boring",
+        "OI_JBO_IsNotBoring", "jiboIsNotDescriptor", "GeneralDescriptor", "Boring")]
+    [InlineData("You're not cautious", "comment_not_cautious",
+        "OI_JBO_IsNotCautious", "jiboIsNotDescriptor", "GeneralDescriptor", "Cautious")]
+    [InlineData("You're not certain", "comment_not_certain",
+        "OI_JBO_IsNotCertain", "jiboIsNotDescriptor", "GeneralDescriptor", "Certain")]
+    [InlineData("You're not clean", "comment_not_clean",
+        "OI_JBO_IsNotClean", "jiboIsNotDescriptor", "GeneralDescriptor", "Clean")]
+    [InlineData("You're not clean shaven", "comment_not_cleanshaven",
+        "OI_JBO_IsNotCleanshaven", "jiboIsNotDescriptor", "GeneralDescriptor", "Cleanshaven")]
+    [InlineData("You're not cold", "comment_not_cold",
+        "OI_JBO_IsNotCold", "jiboIsNotDescriptor", "GeneralDescriptor", "Cold")]
+    [InlineData("You're not correct", "comment_not_correct",
+        "OI_JBO_IsNotCorrect", "jiboIsNotDescriptor", "GeneralDescriptor", "Correct")]
+    [InlineData("You're not dirty", "comment_not_dirty",
+        "OI_JBO_IsNotDirty", "jiboIsNotDescriptor", "GeneralDescriptor", "Dirty")]
+    [InlineData("You're not emotional", "comment_not_emotional",
+        "OI_JBO_IsNotEmotional", "jiboIsNotDescriptor", "GeneralDescriptor", "Emotional")]
+    [InlineData("You're not famous", "comment_not_famous",
+        "OI_JBO_IsNotFamous", "jiboIsNotDescriptor", "GeneralDescriptor", "Famous")]
+    [InlineData("You're not full", "comment_not_full",
+        "OI_JBO_IsNotFull", "jiboIsNotDescriptor", "GeneralDescriptor", "Full")]
+    [InlineData("You're not hairy", "comment_not_hairy",
+        "OI_JBO_IsNotHairy", "jiboIsNotDescriptor", "GeneralDescriptor", "Hairy")]
+    [InlineData("You're not hard", "comment_not_hard",
+        "OI_JBO_IsNotHard", "jiboIsNotDescriptor", "GeneralDescriptor", "Hard")]
+    [InlineData("You're not hungry", "comment_not_hungry",
+        "OI_JBO_IsNotHungry", "jiboIsNotDescriptor", "GeneralDescriptor", "Hungry")]
+    [InlineData("You're not impatient", "comment_not_impatient",
+        "OI_JBO_IsNotImpatient", "jiboIsNotDescriptor", "GeneralDescriptor", "Impatient")]
+    [InlineData("You're not important", "comment_not_important",
+        "OI_JBO_IsNotImportant", "jiboIsNotDescriptor", "GeneralDescriptor", "Important")]
+    [InlineData("You're not informal", "comment_not_informal",
+        "OI_JBO_IsNotInformal", "jiboIsNotDescriptor", "GeneralDescriptor", "Informal")]
+    [InlineData("You're not late", "comment_not_late",
+        "OI_JBO_IsNotLate", "jiboIsNotDescriptor", "GeneralDescriptor", "Late")]
+    [InlineData("You're not lazy", "comment_not_lazy",
+        "OI_JBO_IsNotLazy", "jiboIsNotDescriptor", "GeneralDescriptor", "Lazy")]
+    [InlineData("You're not likable", "comment_not_likable",
+        "OI_JBO_IsNotLikable", "jiboIsNotDescriptor", "GeneralDescriptor", "Likable")]
+    [InlineData("You're not loud", "comment_not_loud",
+        "OI_JBO_IsNotLoud", "jiboIsNotDescriptor", "GeneralDescriptor", "Loud")]
+    [InlineData("You're not naive", "comment_not_naive",
+        "OI_JBO_IsNotNaive", "jiboIsNotDescriptor", "GeneralDescriptor", "Naive")]
+    [InlineData("You're not new", "comment_not_new",
+        "OI_JBO_IsNotNew", "jiboIsNotDescriptor", "GeneralDescriptor", "New")]
+    [InlineData("You're not noble", "comment_not_noble",
+        "OI_JBO_IsNotNoble", "jiboIsNotDescriptor", "GeneralDescriptor", "Noble")]
+    [InlineData("You're not normal", "comment_not_normal",
+        "OI_JBO_IsNotNormal", "jiboIsNotDescriptor", "GeneralDescriptor", "Normal")]
+    [InlineData("You're not optimistic", "comment_not_optimistic",
+        "OI_JBO_IsNotOptimistic", "jiboIsNotDescriptor", "GeneralDescriptor", "Optimistic")]
+    [InlineData("You're not peaceful", "comment_not_peaceful",
+        "OI_JBO_IsNotPeaceful", "jiboIsNotDescriptor", "GeneralDescriptor", "Peaceful")]
+    [InlineData("You're not pessimistic", "comment_not_pessimistic",
+        "OI_JBO_IsNotPessimistic", "jiboIsNotDescriptor", "GeneralDescriptor", "Pessimistic")]
+    [InlineData("You're not picky", "comment_not_picky",
+        "OI_JBO_IsNotPicky", "jiboIsNotDescriptor", "GeneralDescriptor", "Picky")]
+    [InlineData("You're not relieved", "comment_not_relieved",
+        "OI_JBO_IsNotRelieved", "jiboIsNotDescriptor", "GeneralDescriptor", "Relieved")]
+    [InlineData("You're not scary", "comment_not_scary",
+        "OI_JBO_IsNotScary", "jiboIsNotDescriptor", "GeneralDescriptor", "Scary")]
+    [InlineData("You're not shallow", "comment_not_shallow",
+        "OI_JBO_IsNotShallow", "jiboIsNotDescriptor", "GeneralDescriptor", "Shallow")]
+    [InlineData("You're not snarky", "comment_not_snarky",
+        "OI_JBO_IsNotSnarky", "jiboIsNotDescriptor", "GeneralDescriptor", "Snarky")]
+    [InlineData("You're not strict", "comment_not_strict",
+        "OI_JBO_IsNotStrict", "jiboIsNotDescriptor", "GeneralDescriptor", "Strict")]
+    [InlineData("You're not stubborn", "comment_not_stubborn",
+        "OI_JBO_IsNotStubborn", "jiboIsNotDescriptor", "GeneralDescriptor", "Stubborn")]
+    [InlineData("You're not suspicious", "comment_not_suspicious",
+        "OI_JBO_IsNotSuspicious", "jiboIsNotDescriptor", "GeneralDescriptor", "Suspicious")]
+    [InlineData("You're not talented", "comment_not_talented",
+        "OI_JBO_IsNotTalented", "jiboIsNotDescriptor", "GeneralDescriptor", "Talented")]
+    [InlineData("You're not tattooed", "comment_not_tattooed",
+        "OI_JBO_IsNotTattooed", "jiboIsNotDescriptor", "GeneralDescriptor", "Tattooed")]
+    [InlineData("You're not thin", "comment_not_thin",
+        "OI_JBO_IsNotThin", "jiboIsNotDescriptor", "GeneralDescriptor", "Thin")]
+    [InlineData("You're not thirsty", "comment_not_thirsty",
+        "OI_JBO_IsNotThirsty", "jiboIsNotDescriptor", "GeneralDescriptor", "Thirsty")]
+    [InlineData("You're not thrifty", "comment_not_thrifty",
+        "OI_JBO_IsNotThrifty", "jiboIsNotDescriptor", "GeneralDescriptor", "Thrifty")]
+    [InlineData("You're not tolerant", "comment_not_tolerant",
+        "OI_JBO_IsNotTolerant", "jiboIsNotDescriptor", "GeneralDescriptor", "Tolerant")]
+    [InlineData("You're not unfair", "comment_not_unfair",
+        "OI_JBO_IsNotUnfair", "jiboIsNotDescriptor", "GeneralDescriptor", "Unfair")]
+    [InlineData("You're not weak", "comment_not_weak",
+        "OI_JBO_IsNotWeak", "jiboIsNotDescriptor", "GeneralDescriptor", "Weak")]
+    [InlineData("You're not wrong", "comment_not_wrong",
+        "OI_JBO_IsNotWrong", "jiboIsNotDescriptor", "GeneralDescriptor", "Wrong")]
+    [InlineData("You're okay", "comment_okay",
+        "OI_JBO_IsOkay", "jiboIsDescriptor", "GeneralDescriptor", "Okay")]
+    [InlineData("You're optimistic", "comment_optimistic",
+        "OI_JBO_IsOptimistic", "jiboIsDescriptor", "GeneralDescriptor", "Optimistic")]
+    [InlineData("You're peaceful", "comment_peaceful",
+        "OI_JBO_IsPeaceful", "jiboIsDescriptor", "GeneralDescriptor", "Peaceful")]
+    [InlineData("You're pessimistic", "comment_pessimistic",
+        "OI_JBO_IsPessimistic", "jiboIsDescriptor", "GeneralDescriptor", "Pessimistic")]
+    [InlineData("You're picky", "comment_picky",
+        "OI_JBO_IsPicky", "jiboIsDescriptor", "GeneralDescriptor", "Picky")]
+    [InlineData("You're relieved", "comment_relieved",
+        "OI_JBO_IsRelieved", "jiboIsDescriptor", "GeneralDescriptor", "Relieved")]
+    [InlineData("You're scary", "comment_scary",
+        "OI_JBO_IsScary", "jiboIsDescriptor", "GeneralDescriptor", "Scary")]
+    [InlineData("You're shallow", "comment_shallow",
+        "OI_JBO_IsShallow", "jiboIsDescriptor", "GeneralDescriptor", "Shallow")]
+    [InlineData("You're smelly", "comment_smelly",
+        "OI_JBO_IsSmelly", "jiboIsDescriptor", "GeneralDescriptor", "Smelly")]
+    [InlineData("You're snarky", "comment_snarky",
+        "OI_JBO_IsSnarky", "jiboIsDescriptor", "GeneralDescriptor", "Snarky")]
+    [InlineData("You're strict", "comment_strict",
+        "OI_JBO_IsStrict", "jiboIsDescriptor", "GeneralDescriptor", "Strict")]
+    [InlineData("You're stubborn", "comment_stubborn",
+        "OI_JBO_IsStubborn", "jiboIsDescriptor", "GeneralDescriptor", "Stubborn")]
+    [InlineData("You're suspicious", "comment_suspicious",
+        "OI_JBO_IsSuspicious", "jiboIsDescriptor", "GeneralDescriptor", "Suspicious")]
+    [InlineData("You're talented", "comment_talented",
+        "OI_JBO_IsTalented", "jiboIsDescriptor", "GeneralDescriptor", "Talented")]
+    [InlineData("You're tattooed", "comment_tattooed",
+        "OI_JBO_IsTattooed", "jiboIsDescriptor", "GeneralDescriptor", "Tattooed")]
+    [InlineData("You're thin", "comment_thin",
+        "OI_JBO_IsThin", "jiboIsDescriptor", "GeneralDescriptor", "Thin")]
+    [InlineData("You're thirsty", "comment_thirsty",
+        "OI_JBO_IsThirsty", "jiboIsDescriptor", "GeneralDescriptor", "Thirsty")]
+    [InlineData("You're thrifty", "comment_thrifty",
+        "OI_JBO_IsThrifty", "jiboIsDescriptor", "GeneralDescriptor", "Thrifty")]
+    [InlineData("You're tolerant", "comment_tolerant",
+        "OI_JBO_IsTolerant", "jiboIsDescriptor", "GeneralDescriptor", "Tolerant")]
+    [InlineData("You're unfair", "comment_unfair",
+        "OI_JBO_IsUnfair", "jiboIsDescriptor", "GeneralDescriptor", "Unfair")]
+    [InlineData("You're weak", "comment_weak",
+        "OI_JBO_IsWeak", "jiboIsDescriptor", "GeneralDescriptor", "Weak")]
+    [InlineData("You're wrong", "comment_wrong",
+        "OI_JBO_IsWrong", "jiboIsDescriptor", "GeneralDescriptor", "Wrong")]
+    [InlineData("I'm angry", "user_is_angry",
+        "OI_USR_IsAngry", "userIsDescriptor", "Emotion", "Angry")]
+    [InlineData("I'm annoyed", "user_is_annoyed",
+        "OI_USR_IsAnnoyed", "userIsDescriptor", "Emotion", "Annoyed")]
+    [InlineData("I'm awkward", "user_is_awkward",
+        "OI_USR_IsAwkward", "userIsDescriptor", "GeneralDescriptor", "Awkward")]
+    [InlineData("I'm bored", "user_is_bored",
+        "OI_USR_IsBored", "userIsDescriptor", "GeneralDescriptor", "Bored")]
+    [InlineData("I'm busy", "user_is_busy",
+        "OI_USR_IsBusy", "userIsDescriptor", "GeneralDescriptor", "Busy")]
+    [InlineData("I'm certain", "user_is_certain",
+        "OI_USR_IsCertain", "userIsDescriptor", "GeneralDescriptor", "Certain")]
+    [InlineData("I'm cold", "user_is_cold",
+        "OI_USR_IsCold", "userIsDescriptor", "GeneralDescriptor", "Cold")]
+    [InlineData("I'm embarrassed", "user_is_embarrassed",
+        "OI_USR_IsEmbarrassed", "userIsDescriptor", "Emotion", "Embarrassed")]
+    [InlineData("I'm emotional", "user_is_emotional",
+        "OI_USR_IsEmotional", "userIsDescriptor", "GeneralDescriptor", "Emotional")]
+    [InlineData("I'm excellent", "user_is_excellent",
+        "OI_USR_IsExcellent", "userIsDescriptor", "GeneralDescriptor", "Excellent")]
+    [InlineData("I'm formal", "user_is_formal",
+        "OI_USR_IsFormal", "userIsDescriptor", "GeneralDescriptor", "Formal")]
+    [InlineData("I'm funny", "user_is_funny",
+        "OI_USR_IsFunny", "userIsDescriptor", "GeneralDescriptor", "Funny")]
+    [InlineData("I'm helpful", "user_is_helpful",
+        "OI_USR_IsHelpful", "userIsDescriptor", "GeneralDescriptor", "Helpful")]
+    [InlineData("I'm hungry", "user_is_hungry",
+        "OI_USR_IsHungry", "userIsDescriptor", "GeneralDescriptor", "Hungry")]
+    [InlineData("I'm impatient", "user_is_impatient",
+        "OI_USR_IsImpatient", "userIsDescriptor", "GeneralDescriptor", "Impatient")]
+    [InlineData("I'm informal", "user_is_informal",
+        "OI_USR_IsInformal", "userIsDescriptor", "GeneralDescriptor", "Informal")]
+    [InlineData("I'm kind", "user_is_kind",
+        "OI_USR_IsKind", "userIsDescriptor", "GeneralDescriptor", "Kind")]
+    [InlineData("I'm late", "user_is_late",
+        "OI_USR_IsLate", "userIsDescriptor", "GeneralDescriptor", "Late")]
+    [InlineData("I'm lazy", "user_is_lazy",
+        "OI_USR_IsLazy", "userIsDescriptor", "GeneralDescriptor", "Lazy")]
+    [InlineData("I'm loud", "user_is_loud",
+        "OI_USR_IsLoud", "userIsDescriptor", "GeneralDescriptor", "Loud")]
+    [InlineData("I'm loyal", "user_is_loyal",
+        "OI_USR_IsLoyal", "userIsDescriptor", "GeneralDescriptor", "Loyal")]
+    [InlineData("I'm new", "user_is_new",
+        "OI_USR_IsNew", "userIsDescriptor", "GeneralDescriptor", "New")]
+    [InlineData("I'm noble", "user_is_noble",
+        "OI_USR_IsNoble", "userIsDescriptor", "GeneralDescriptor", "Noble")]
+    [InlineData("I'm normal", "user_is_normal",
+        "OI_USR_IsNormal", "userIsDescriptor", "GeneralDescriptor", "Normal")]
+    [InlineData("I'm not amused", "user_is_not_amused",
+        "OI_USR_IsNotAmused", "userIsNotDescriptor", "Emotion", "Amused")]
+    [InlineData("I'm not angry", "user_is_not_angry",
+        "OI_USR_IsNotAngry", "userIsNotDescriptor", "Emotion", "Angry")]
+    [InlineData("I'm not annoyed", "user_is_not_annoyed",
+        "OI_USR_IsNotAnnoyed", "userIsNotDescriptor", "Emotion", "Annoyed")]
+    [InlineData("I'm not awkward", "user_is_not_awkward",
+        "OI_USR_IsNotAwkward", "userIsNotDescriptor", "GeneralDescriptor", "Awkward")]
+    [InlineData("I'm not bored", "user_is_not_bored",
+        "OI_USR_IsNotBored", "userIsNotDescriptor", "GeneralDescriptor", "Bored")]
+    [InlineData("I'm not busy", "user_is_not_busy",
+        "OI_USR_IsNotBusy", "userIsNotDescriptor", "GeneralDescriptor", "Busy")]
+    [InlineData("I'm not calm", "user_is_not_calm",
+        "OI_USR_IsNotCalm", "userIsNotDescriptor", "GeneralDescriptor", "Calm")]
+    [InlineData("I'm not certain", "user_is_not_certain",
+        "OI_USR_IsNotCertain", "userIsNotDescriptor", "GeneralDescriptor", "Certain")]
+    [InlineData("I'm not cold", "user_is_not_cold",
+        "OI_USR_IsNotCold", "userIsNotDescriptor", "GeneralDescriptor", "Cold")]
+    [InlineData("I'm not confident", "user_is_not_confident",
+        "OI_USR_IsNotConfident", "userIsNotDescriptor", "Emotion", "Confident")]
+    [InlineData("I'm not confused", "user_is_not_confused",
+        "OI_USR_IsNotConfused", "userIsNotDescriptor", "Emotion", "Confused")]
+    [InlineData("I'm not creative", "user_is_not_creative",
+        "OI_USR_IsNotCreative", "userIsNotDescriptor", "GeneralDescriptor", "Creative")]
+    [InlineData("I'm not curious", "user_is_not_curious",
+        "OI_USR_IsNotCurious", "userIsNotDescriptor", "GeneralDescriptor", "Curious")]
+    [InlineData("I'm not embarrassed", "user_is_not_embarrassed",
+        "OI_USR_IsNotEmbarrassed", "userIsNotDescriptor", "Emotion", "Embarrassed")]
+    [InlineData("I'm not emotional", "user_is_not_emotional",
+        "OI_USR_IsNotEmotional", "userIsNotDescriptor", "GeneralDescriptor", "Emotional")]
+    [InlineData("I'm not excellent", "user_is_not_excellent",
+        "OI_USR_IsNotExcellent", "userIsNotDescriptor", "GeneralDescriptor", "Excellent")]
+    [InlineData("I'm not formal", "user_is_not_formal",
+        "OI_USR_IsNotFormal", "userIsNotDescriptor", "GeneralDescriptor", "Formal")]
+    [InlineData("I'm not full", "user_is_not_full",
+        "OI_USR_IsNotFull", "userIsNotDescriptor", "GeneralDescriptor", "Full")]
+    [InlineData("I'm not funny", "user_is_not_funny",
+        "OI_USR_IsNotFunny", "userIsNotDescriptor", "GeneralDescriptor", "Funny")]
+    [InlineData("I'm not generous", "user_is_not_generous",
+        "OI_USR_IsNotGenerous", "userIsNotDescriptor", "GeneralDescriptor", "Generous")]
+    [InlineData("I'm not grateful", "user_is_not_grateful",
+        "OI_USR_IsNotGrateful", "userIsNotDescriptor", "GeneralDescriptor", "Grateful")]
+    [InlineData("I'm not happy", "user_is_not_happy",
+        "OI_USR_IsNotHappy", "userIsNotDescriptor", "Emotion", "Happy")]
+    [InlineData("I'm not helpful", "user_is_not_helpful",
+        "OI_USR_IsNotHelpful", "userIsNotDescriptor", "GeneralDescriptor", "Helpful")]
+    [InlineData("I'm not hungry", "user_is_not_hungry",
+        "OI_USR_IsNotHungry", "userIsNotDescriptor", "GeneralDescriptor", "Hungry")]
+    [InlineData("I'm not impatient", "user_is_not_impatient",
+        "OI_USR_IsNotImpatient", "userIsNotDescriptor", "GeneralDescriptor", "Impatient")]
+    [InlineData("I'm not informal", "user_is_not_informal",
+        "OI_USR_IsNotInformal", "userIsNotDescriptor", "GeneralDescriptor", "Informal")]
+    [InlineData("I'm not intrigued", "user_is_not_intrigued",
+        "OI_USR_IsNotIntrigued", "userIsNotDescriptor", "GeneralDescriptor", "Intrigued")]
+    [InlineData("I'm not kind", "user_is_not_kind",
+        "OI_USR_IsNotKind", "userIsNotDescriptor", "GeneralDescriptor", "Kind")]
+    [InlineData("I'm not late", "user_is_not_late",
+        "OI_USR_IsNotLate", "userIsNotDescriptor", "GeneralDescriptor", "Late")]
+    [InlineData("I'm not lazy", "user_is_not_lazy",
+        "OI_USR_IsNotLazy", "userIsNotDescriptor", "GeneralDescriptor", "Lazy")]
+    [InlineData("I'm not loud", "user_is_not_loud",
+        "OI_USR_IsNotLoud", "userIsNotDescriptor", "GeneralDescriptor", "Loud")]
+    [InlineData("I'm not loyal", "user_is_not_loyal",
+        "OI_USR_IsNotLoyal", "userIsNotDescriptor", "GeneralDescriptor", "Loyal")]
+    [InlineData("I'm not lucky", "user_is_not_lucky",
+        "OI_USR_IsNotLucky", "userIsNotDescriptor", "GeneralDescriptor", "Lucky")]
+    [InlineData("I'm not mischievous", "user_is_not_mischievous",
+        "OI_USR_IsNotMischievous", "userIsNotDescriptor", "GeneralDescriptor", "Mischievous")]
+    [InlineData("I'm not modest", "user_is_not_modest",
+        "OI_USR_IsNotModest", "userIsNotDescriptor", "GeneralDescriptor", "Modest")]
+    [InlineData("I'm not new", "user_is_not_new",
+        "OI_USR_IsNotNew", "userIsNotDescriptor", "GeneralDescriptor", "New")]
+    [InlineData("I'm not noble", "user_is_not_noble",
+        "OI_USR_IsNotNoble", "userIsNotDescriptor", "GeneralDescriptor", "Noble")]
+    [InlineData("I'm not normal", "user_is_not_normal",
+        "OI_USR_IsNotNormal", "userIsNotDescriptor", "GeneralDescriptor", "Normal")]
+    [InlineData("I'm not optimistic", "user_is_not_optimistic",
+        "OI_USR_IsNotOptimistic", "userIsNotDescriptor", "GeneralDescriptor", "Optimistic")]
+    [InlineData("I'm not patient", "user_is_not_patient",
+        "OI_USR_IsNotPatient", "userIsNotDescriptor", "GeneralDescriptor", "Patient")]
+    [InlineData("I'm not peaceful", "user_is_not_peaceful",
+        "OI_USR_IsNotPeaceful", "userIsNotDescriptor", "GeneralDescriptor", "Peaceful")]
+    [InlineData("I'm not pessimistic", "user_is_not_pessimistic",
+        "OI_USR_IsNotPessimistic", "userIsNotDescriptor", "GeneralDescriptor", "Pessimistic")]
+    [InlineData("I'm not picky", "user_is_not_picky",
+        "OI_USR_IsNotPicky", "userIsNotDescriptor", "GeneralDescriptor", "Picky")]
+    [InlineData("I'm not polite", "user_is_not_polite",
+        "OI_USR_IsNotPolite", "userIsNotDescriptor", "GeneralDescriptor", "Polite")]
+    [InlineData("I'm not proud", "user_is_not_proud",
+        "OI_USR_IsNotProud", "userIsNotDescriptor", "Emotion", "Proud")]
+    [InlineData("I'm not relieved", "user_is_not_relieved",
+        "OI_USR_IsNotRelieved", "userIsNotDescriptor", "GeneralDescriptor", "Relieved")]
+    [InlineData("I'm not responsible", "user_is_not_responsible",
+        "OI_USR_IsNotResponsible", "userIsNotDescriptor", "GeneralDescriptor", "Responsible")]
+    [InlineData("I'm not shy", "user_is_not_shy",
+        "OI_USR_IsNotShy", "userIsNotDescriptor", "GeneralDescriptor", "Shy")]
+    [InlineData("I'm not snarky", "user_is_not_snarky",
+        "OI_USR_IsNotSnarky", "userIsNotDescriptor", "GeneralDescriptor", "Snarky")]
+    [InlineData("I'm not stubborn", "user_is_not_stubborn",
+        "OI_USR_IsNotStubborn", "userIsNotDescriptor", "GeneralDescriptor", "Stubborn")]
+    [InlineData("I'm not surprised", "user_is_not_surprised",
+        "OI_USR_IsNotSurprised", "userIsNotDescriptor", "GeneralDescriptor", "Surprised")]
+    [InlineData("I'm not suspicious", "user_is_not_suspicious",
+        "OI_USR_IsNotSuspicious", "userIsNotDescriptor", "GeneralDescriptor", "Suspicious")]
+    [InlineData("I'm not talented", "user_is_not_talented",
+        "OI_USR_IsNotTalented", "userIsNotDescriptor", "GeneralDescriptor", "Talented")]
+    [InlineData("I'm not talkative", "user_is_not_talkative",
+        "OI_USR_IsNotTalkative", "userIsNotDescriptor", "GeneralDescriptor", "Talkative")]
+    [InlineData("I'm not thirsty", "user_is_not_thirsty",
+        "OI_USR_IsNotThirsty", "userIsNotDescriptor", "GeneralDescriptor", "Thirsty")]
+    [InlineData("I'm not thrifty", "user_is_not_thrifty",
+        "OI_USR_IsNotThrifty", "userIsNotDescriptor", "GeneralDescriptor", "Thrifty")]
+    [InlineData("I'm not tired", "user_is_not_tired",
+        "OI_USR_IsNotTired", "userIsNotDescriptor", "GeneralDescriptor", "Tired")]
+    [InlineData("I'm not tolerant", "user_is_not_tolerant",
+        "OI_USR_IsNotTolerant", "userIsNotDescriptor", "GeneralDescriptor", "Tolerant")]
+    [InlineData("I'm not warm", "user_is_not_warm",
+        "OI_USR_IsNotWarm", "userIsNotDescriptor", "GeneralDescriptor", "Warm")]
+    [InlineData("I'm not wise", "user_is_not_wise",
+        "OI_USR_IsNotWise", "userIsNotDescriptor", "GeneralDescriptor", "Wise")]
+    [InlineData("I'm optimistic", "user_is_optimistic",
+        "OI_USR_IsOptimistic", "userIsDescriptor", "GeneralDescriptor", "Optimistic")]
+    [InlineData("I'm patient", "user_is_patient",
+        "OI_USR_IsPatient", "userIsDescriptor", "GeneralDescriptor", "Patient")]
+    [InlineData("I'm peaceful", "user_is_peaceful",
+        "OI_USR_IsPeaceful", "userIsDescriptor", "GeneralDescriptor", "Peaceful")]
+    [InlineData("I'm pessimistic", "user_is_pessimistic",
+        "OI_USR_IsPessimistic", "userIsDescriptor", "GeneralDescriptor", "Pessimistic")]
+    [InlineData("I'm picky", "user_is_picky",
+        "OI_USR_IsPicky", "userIsDescriptor", "GeneralDescriptor", "Picky")]
+    [InlineData("I'm polite", "user_is_polite",
+        "OI_USR_IsPolite", "userIsDescriptor", "GeneralDescriptor", "Polite")]
+    [InlineData("I'm proud", "user_is_proud",
+        "OI_USR_IsProud", "userIsDescriptor", "Emotion", "Proud")]
+    [InlineData("I'm relieved", "user_is_relieved",
+        "OI_USR_IsRelieved", "userIsDescriptor", "GeneralDescriptor", "Relieved")]
+    [InlineData("I'm responsible", "user_is_responsible",
+        "OI_USR_IsResponsible", "userIsDescriptor", "GeneralDescriptor", "Responsible")]
+    [InlineData("I'm shy", "user_is_shy",
+        "OI_USR_IsShy", "userIsDescriptor", "GeneralDescriptor", "Shy")]
+    [InlineData("I'm snarky", "user_is_snarky",
+        "OI_USR_IsSnarky", "userIsDescriptor", "GeneralDescriptor", "Snarky")]
+    [InlineData("I'm stubborn", "user_is_stubborn",
+        "OI_USR_IsStubborn", "userIsDescriptor", "GeneralDescriptor", "Stubborn")]
+    [InlineData("I'm surprised", "user_is_surprised",
+        "OI_USR_IsSurprised", "userIsDescriptor", "GeneralDescriptor", "Surprised")]
+    [InlineData("I'm suspicious", "user_is_suspicious",
+        "OI_USR_IsSuspicious", "userIsDescriptor", "GeneralDescriptor", "Suspicious")]
+    [InlineData("I'm talented", "user_is_talented",
+        "OI_USR_IsTalented", "userIsDescriptor", "GeneralDescriptor", "Talented")]
+    [InlineData("I'm talkative", "user_is_talkative",
+        "OI_USR_IsTalkative", "userIsDescriptor", "GeneralDescriptor", "Talkative")]
+    [InlineData("I'm thirsty", "user_is_thirsty",
+        "OI_USR_IsThirsty", "userIsDescriptor", "GeneralDescriptor", "Thirsty")]
+    [InlineData("I'm thrifty", "user_is_thrifty",
+        "OI_USR_IsThrifty", "userIsDescriptor", "GeneralDescriptor", "Thrifty")]
+    [InlineData("I'm tired", "user_is_tired",
+        "OI_USR_IsTired", "userIsDescriptor", "GeneralDescriptor", "Tired")]
+    [InlineData("I'm tolerant", "user_is_tolerant",
+        "OI_USR_IsTolerant", "userIsDescriptor", "GeneralDescriptor", "Tolerant")]
+    [InlineData("I'm warm", "user_is_warm",
+        "OI_USR_IsWarm", "userIsDescriptor", "GeneralDescriptor", "Warm")]
+    [InlineData("I'm wise", "user_is_wise",
+        "OI_USR_IsWise", "userIsDescriptor", "GeneralDescriptor", "Wise")]
+    [InlineData("Do you think i'm active", "thinks_user_is_active",
+        "RI_USR_IsActive", "isUserDescriptor", "GeneralDescriptor", "Active")]
+    [InlineData("Do you think i'm amused", "thinks_user_is_amused",
+        "RI_USR_IsAmused", "isUserDescriptor", "Emotion", "Amused")]
+    [InlineData("Do you think i'm annoyed", "thinks_user_is_annoyed",
+        "RI_USR_IsAnnoyed", "isUserDescriptor", "Emotion", "Annoyed")]
+    [InlineData("Do you think i'm authentic", "thinks_user_is_authentic",
+        "RI_USR_IsAuthentic", "isUserDescriptor", "GeneralDescriptor", "Authentic")]
+    [InlineData("Do you think i'm awkward", "thinks_user_is_awkward",
+        "RI_USR_IsAwkward", "isUserDescriptor", "GeneralDescriptor", "Awkward")]
+    [InlineData("Do you think i'm bored", "thinks_user_is_bored",
+        "RI_USR_IsBored", "isUserDescriptor", "GeneralDescriptor", "Bored")]
+    [InlineData("Do you think i'm boring", "thinks_user_is_boring",
+        "RI_USR_IsBoring", "isUserDescriptor", "GeneralDescriptor", "Boring")]
+    [InlineData("Do you think i'm brave", "thinks_user_is_brave",
+        "RI_USR_IsBrave", "isUserDescriptor", "GeneralDescriptor", "Brave")]
+    [InlineData("Do you think i'm busy", "thinks_user_is_busy",
+        "RI_USR_IsBusy", "isUserDescriptor", "GeneralDescriptor", "Busy")]
+    [InlineData("Do you think i'm calm", "thinks_user_is_calm",
+        "RI_USR_IsCalm", "isUserDescriptor", "GeneralDescriptor", "Calm")]
+    [InlineData("Do you think i'm cautious", "thinks_user_is_cautious",
+        "RI_USR_IsCautious", "isUserDescriptor", "GeneralDescriptor", "Cautious")]
+    [InlineData("Do you think i'm certain", "thinks_user_is_certain",
+        "RI_USR_IsCertain", "isUserDescriptor", "GeneralDescriptor", "Certain")]
+    [InlineData("Do you think i'm clean", "thinks_user_is_clean",
+        "RI_USR_IsClean", "isUserDescriptor", "GeneralDescriptor", "Clean")]
+    [InlineData("Do you think i'm cold", "thinks_user_is_cold",
+        "RI_USR_IsCold", "isUserDescriptor", "GeneralDescriptor", "Cold")]
+    [InlineData("Do you think i'm competitive", "thinks_user_is_competitive",
+        "RI_USR_IsCompetitive", "isUserDescriptor", "GeneralDescriptor", "Competitive")]
+    [InlineData("Do you think i'm complex", "thinks_user_is_complex",
+        "RI_USR_IsComplex", "isUserDescriptor", "GeneralDescriptor", "Complex")]
+    [InlineData("Do you think i'm confident", "thinks_user_is_confident",
+        "RI_USR_IsConfident", "isUserDescriptor", "Emotion", "Confident")]
+    [InlineData("Do you think i'm creative", "thinks_user_is_creative",
+        "RI_USR_IsCreative", "isUserDescriptor", "GeneralDescriptor", "Creative")]
+    [InlineData("Do you think i'm curious", "thinks_user_is_curious",
+        "RI_USR_IsCurious", "isUserDescriptor", "GeneralDescriptor", "Curious")]
+    [InlineData("Do you think i'm embarrassed", "thinks_user_is_embarrassed",
+        "RI_USR_IsEmbarrassed", "isUserDescriptor", "Emotion", "Embarrassed")]
+    [InlineData("Do you think i'm emotional", "thinks_user_is_emotional",
+        "RI_USR_IsEmotional", "isUserDescriptor", "GeneralDescriptor", "Emotional")]
+    [InlineData("Do you think i'm excellent", "thinks_user_is_excellent",
+        "RI_USR_IsExcellent", "isUserDescriptor", "GeneralDescriptor", "Excellent")]
+    [InlineData("Do you think i'm famous", "thinks_user_is_famous",
+        "RI_USR_IsFamous", "isUserDescriptor", "GeneralDescriptor", "Famous")]
+    [InlineData("Do you think i'm fashionable", "thinks_user_is_fashionable",
+        "RI_USR_IsFashionable", "isUserDescriptor", "GeneralDescriptor", "Fashionable")]
+    [InlineData("Do you think i'm fast", "thinks_user_is_fast",
+        "RI_USR_IsFast", "isUserDescriptor", "GeneralDescriptor", "Fast")]
+    [InlineData("Do you think i'm formal", "thinks_user_is_formal",
+        "RI_USR_IsFormal", "isUserDescriptor", "GeneralDescriptor", "Formal")]
+    [InlineData("Do you think i'm full", "thinks_user_is_full",
+        "RI_USR_IsFull", "isUserDescriptor", "GeneralDescriptor", "Full")]
+    [InlineData("Do you think i'm funny", "thinks_user_is_funny",
+        "RI_USR_IsFunny", "isUserDescriptor", "GeneralDescriptor", "Funny")]
+    [InlineData("Do you think i'm generous", "thinks_user_is_generous",
+        "RI_USR_IsGenerous", "isUserDescriptor", "GeneralDescriptor", "Generous")]
+    [InlineData("Do you think i'm grateful", "thinks_user_is_grateful",
+        "RI_USR_IsGrateful", "isUserDescriptor", "GeneralDescriptor", "Grateful")]
+    [InlineData("Do you think i'm happy", "thinks_user_is_happy",
+        "RI_USR_IsHappy", "isUserDescriptor", "Emotion", "Happy")]
+    [InlineData("Do you think i'm hardworking", "thinks_user_is_hardworking",
+        "RI_USR_IsHardworking", "isUserDescriptor", "GeneralDescriptor", "Hardworking")]
+    [InlineData("Do you think i'm helpful", "thinks_user_is_helpful",
+        "RI_USR_IsHelpful", "isUserDescriptor", "GeneralDescriptor", "Helpful")]
+    [InlineData("Do you think i'm hungry", "thinks_user_is_hungry",
+        "RI_USR_IsHungry", "isUserDescriptor", "GeneralDescriptor", "Hungry")]
+    [InlineData("Do you think i'm impatient", "thinks_user_is_impatient",
+        "RI_USR_IsImpatient", "isUserDescriptor", "GeneralDescriptor", "Impatient")]
+    [InlineData("Do you think i'm important", "thinks_user_is_important",
+        "RI_USR_IsImportant", "isUserDescriptor", "GeneralDescriptor", "Important")]
+    [InlineData("Do you think i'm informal", "thinks_user_is_informal",
+        "RI_USR_IsInformal", "isUserDescriptor", "GeneralDescriptor", "Informal")]
+    [InlineData("Do you think i'm intrigued", "thinks_user_is_intrigued",
+        "RI_USR_IsIntrigued", "isUserDescriptor", "GeneralDescriptor", "Intrigued")]
+    [InlineData("Do you think i'm kind", "thinks_user_is_kind",
+        "RI_USR_IsKind", "isUserDescriptor", "GeneralDescriptor", "Kind")]
+    [InlineData("Do you think i'm late", "thinks_user_is_late",
+        "RI_USR_IsLate", "isUserDescriptor", "GeneralDescriptor", "Late")]
+    [InlineData("Do you think i'm lazy", "thinks_user_is_lazy",
+        "RI_USR_IsLazy", "isUserDescriptor", "GeneralDescriptor", "Lazy")]
+    [InlineData("Do you think i'm likable", "thinks_user_is_likable",
+        "RI_USR_IsLikable", "isUserDescriptor", "GeneralDescriptor", "Likable")]
+    [InlineData("Do you think i'm loud", "thinks_user_is_loud",
+        "RI_USR_IsLoud", "isUserDescriptor", "GeneralDescriptor", "Loud")]
+    [InlineData("Do you think i'm loyal", "thinks_user_is_loyal",
+        "RI_USR_IsLoyal", "isUserDescriptor", "GeneralDescriptor", "Loyal")]
+    [InlineData("Do you think i'm lucky", "thinks_user_is_lucky",
+        "RI_USR_IsLucky", "isUserDescriptor", "GeneralDescriptor", "Lucky")]
+    [InlineData("Do you think i'm mischievous", "thinks_user_is_mischievous",
+        "RI_USR_IsMischievous", "isUserDescriptor", "GeneralDescriptor", "Mischievous")]
+    [InlineData("Do you think i'm modest", "thinks_user_is_modest",
+        "RI_USR_IsModest", "isUserDescriptor", "GeneralDescriptor", "Modest")]
+    [InlineData("Do you think I’m on the naughty or nice list?", "thinks_user_is_naughty_or_nice",
+        "RI_USR_IsNaughtyOrNice", "isUserDescriptor", "GeneralDescriptor", "NaughtyOrNice")]
+    [InlineData("Do you think i'm new", "thinks_user_is_new",
+        "RI_USR_IsNew", "isUserDescriptor", "GeneralDescriptor", "New")]
+    [InlineData("Do you think i'm noble", "thinks_user_is_noble",
+        "RI_USR_IsNoble", "isUserDescriptor", "GeneralDescriptor", "Noble")]
+    [InlineData("Do you think i'm normal", "thinks_user_is_normal",
+        "RI_USR_IsNormal", "isUserDescriptor", "GeneralDescriptor", "Normal")]
+    [InlineData("Do you think i'm optimistic", "thinks_user_is_optimistic",
+        "RI_USR_IsOptimistic", "isUserDescriptor", "GeneralDescriptor", "Optimistic")]
+    [InlineData("Do you think i'm patient", "thinks_user_is_patient",
+        "RI_USR_IsPatient", "isUserDescriptor", "GeneralDescriptor", "Patient")]
+    [InlineData("Do you think i'm peaceful", "thinks_user_is_peaceful",
+        "RI_USR_IsPeaceful", "isUserDescriptor", "GeneralDescriptor", "Peaceful")]
+    [InlineData("Do you think i'm pessimistic", "thinks_user_is_pessimistic",
+        "RI_USR_IsPessimistic", "isUserDescriptor", "GeneralDescriptor", "Pessimistic")]
+    [InlineData("Do you think i'm picky", "thinks_user_is_picky",
+        "RI_USR_IsPicky", "isUserDescriptor", "GeneralDescriptor", "Picky")]
+    [InlineData("Do you think i'm polite", "thinks_user_is_polite",
+        "RI_USR_IsPolite", "isUserDescriptor", "GeneralDescriptor", "Polite")]
+    [InlineData("Do you think i'm proud", "thinks_user_is_proud",
+        "RI_USR_IsProud", "isUserDescriptor", "Emotion", "Proud")]
+    [InlineData("Do you think i'm relieved", "thinks_user_is_relieved",
+        "RI_USR_IsRelieved", "isUserDescriptor", "GeneralDescriptor", "Relieved")]
+    [InlineData("Do you think i'm responsible", "thinks_user_is_responsible",
+        "RI_USR_IsResponsible", "isUserDescriptor", "GeneralDescriptor", "Responsible")]
+    [InlineData("Do you think i'm shy", "thinks_user_is_shy",
+        "RI_USR_IsShy", "isUserDescriptor", "GeneralDescriptor", "Shy")]
+    [InlineData("Do you think i'm slow", "thinks_user_is_slow",
+        "RI_USR_IsSlow", "isUserDescriptor", "GeneralDescriptor", "Slow")]
+    [InlineData("Do you think i'm smart", "thinks_user_is_smart",
+        "RI_USR_IsSmart", "isUserDescriptor", "GeneralDescriptor", "Smart")]
+    [InlineData("Do you think i'm snarky", "thinks_user_is_snarky",
+        "RI_USR_IsSnarky", "isUserDescriptor", "GeneralDescriptor", "Snarky")]
+    [InlineData("Do you think i'm strict", "thinks_user_is_strict",
+        "RI_USR_IsStrict", "isUserDescriptor", "GeneralDescriptor", "Strict")]
+    [InlineData("Do you think i'm strong", "thinks_user_is_strong",
+        "RI_USR_IsStrong", "isUserDescriptor", "GeneralDescriptor", "Strong")]
+    [InlineData("Do you think i'm stubborn", "thinks_user_is_stubborn",
+        "RI_USR_IsStubborn", "isUserDescriptor", "GeneralDescriptor", "Stubborn")]
+    [InlineData("Do you think i'm surprised", "thinks_user_is_surprised",
+        "RI_USR_IsSurprised", "isUserDescriptor", "GeneralDescriptor", "Surprised")]
+    [InlineData("Do you think i'm suspicious", "thinks_user_is_suspicious",
+        "RI_USR_IsSuspicious", "isUserDescriptor", "GeneralDescriptor", "Suspicious")]
+    [InlineData("Do you think i'm talented", "thinks_user_is_talented",
+        "RI_USR_IsTalented", "isUserDescriptor", "GeneralDescriptor", "Talented")]
+    [InlineData("Do you think i'm talkative", "thinks_user_is_talkative",
+        "RI_USR_IsTalkative", "isUserDescriptor", "GeneralDescriptor", "Talkative")]
+    [InlineData("Do you think i'm thirsty", "thinks_user_is_thirsty",
+        "RI_USR_IsThirsty", "isUserDescriptor", "GeneralDescriptor", "Thirsty")]
+    [InlineData("Do you think i'm thrifty", "thinks_user_is_thrifty",
+        "RI_USR_IsThrifty", "isUserDescriptor", "GeneralDescriptor", "Thrifty")]
+    [InlineData("Do you think i'm tired", "thinks_user_is_tired",
+        "RI_USR_IsTired", "isUserDescriptor", "GeneralDescriptor", "Tired")]
+    [InlineData("Do you think i'm tolerant", "thinks_user_is_tolerant",
+        "RI_USR_IsTolerant", "isUserDescriptor", "GeneralDescriptor", "Tolerant")]
+    [InlineData("Do you think i'm warm", "thinks_user_is_warm",
+        "RI_USR_IsWarm", "isUserDescriptor", "GeneralDescriptor", "Warm")]
+    [InlineData("Do you think i'm wise", "thinks_user_is_wise",
+        "RI_USR_IsWise", "isUserDescriptor", "GeneralDescriptor", "Wise")]
+    [InlineData("Do you consider yourself attractive", "personality_question_attractive",
+        "RI_JBO_IsAttractive", "isJiboDescriptor", "GeneralDescriptor", "Attractive")]
+    [InlineData("Are you unable to see", "personality_question_blind",
+        "RI_JBO_IsBlind", "isJiboDescriptor", "GeneralDescriptor", "Blind")]
+    [InlineData("Do you consider yourself bored", "personality_question_bored",
+        "RI_JBO_IsBored", "isJiboDescriptor", "GeneralDescriptor", "Bored")]
+    [InlineData("Do you consider yourself careless", "personality_question_careless",
+        "RI_JBO_IsCareless", "isJiboDescriptor", "GeneralDescriptor", "Careless")]
+    [InlineData("Do you feel certain", "personality_question_certain",
+        "RI_JBO_IsCertain", "isJiboDescriptor", "GeneralDescriptor", "Certain")]
+    [InlineData("Do you consider yourself cold", "personality_question_cold",
+        "RI_JBO_IsCold", "isJiboDescriptor", "GeneralDescriptor", "Cold")]
+    [InlineData("Do you consider yourself conscious", "personality_question_conscious",
+        "RI_JBO_IsConscious", "isJiboDescriptor", "GeneralDescriptor", "Conscious")]
+    [InlineData("Do you consider yourself curious", "personality_question_curious",
+        "RI_JBO_IsCurious", "isJiboDescriptor", "GeneralDescriptor", "Curious")]
+    [InlineData("Are you hard of hearing", "personality_question_deaf",
+        "RI_JBO_IsDeaf", "isJiboDescriptor", "GeneralDescriptor", "Deaf")]
+    [InlineData("Do you consider yourself excellent", "personality_question_excellent",
+        "RI_JBO_IsExcellent", "isJiboDescriptor", "GeneralDescriptor", "Excellent")]
+    [InlineData("Do you consider yourself funny", "is_funny",
+        "RI_JBO_IsFunny", "isJiboDescriptor", "GeneralDescriptor", "Funny")]
+    [InlineData("Do you consider yourself greedy", "personality_question_greedy",
+        "RI_JBO_IsGreedy", "isJiboDescriptor", "GeneralDescriptor", "Greedy")]
+    [InlineData("Are you a redhead", "personality_question_hair_color",
+        "RI_JBO_IsHairColor", "isJiboDescriptor", "GeneralDescriptor", "HairColor")]
+    [InlineData("Do you consider yourself helpful", "personality_question_helpful",
+        "RI_JBO_IsHelpful", "isJiboDescriptor", "GeneralDescriptor", "Helpful")]
+    [InlineData("Do you think of yourself as human", "personality_question_human",
+        "RI_JBO_IsHuman", "isJiboDescriptor", "GeneralDescriptor", "Human")]
+    [InlineData("Do you consider yourself hungry", "personality_question_hungry",
+        "RI_JBO_IsHungry", "isJiboDescriptor", "GeneralDescriptor", "Hungry")]
+    [InlineData("Do you consider yourself incompetent", "personality_question_incompetent",
+        "RI_JBO_IsIncompetent", "isJiboDescriptor", "GeneralDescriptor", "Incompetent")]
+    [InlineData("Do you consider yourself intolerant", "personality_question_intolerant",
+        "RI_JBO_IsIntolerant", "isJiboDescriptor", "GeneralDescriptor", "Intolerant")]
+    [InlineData("Do you consider yourself kind", "personality_question_kind",
+        "RI_JBO_IsKind", "isJiboDescriptor", "GeneralDescriptor", "Kind")]
+    [InlineData("Do you consider yourself likable", "personality_question_likable",
+        "RI_JBO_IsLikable", "isJiboDescriptor", "GeneralDescriptor", "Likable")]
+    [InlineData("Do you consider yourself loud", "personality_question_loud",
+        "RI_JBO_IsLoud", "isJiboDescriptor", "GeneralDescriptor", "Loud")]
+    [InlineData("Do you consider yourself mean", "personality_question_mean",
+        "RI_JBO_IsMean", "isJiboDescriptor", "GeneralDescriptor", "Mean")]
+    [InlineData("Do you consider yourself mischievous", "personality_question_mischievous",
+        "RI_JBO_IsMischievous", "isJiboDescriptor", "GeneralDescriptor", "Mischievous")]
+    [InlineData("Do you feel okay", "personality_question_okay",
+        "RI_JBO_IsOkay", "isJiboDescriptor", "GeneralDescriptor", "Okay")]
+    [InlineData("Do you consider yourself old", "personality_question_old",
+        "RI_JBO_IsOld", "isJiboDescriptor", "GeneralDescriptor", "Old")]
+    [InlineData("Do you consider yourself poor", "personality_question_poor",
+        "RI_JBO_IsPoor", "isJiboDescriptor", "GeneralDescriptor", "Poor")]
+    [InlineData("Do you consider yourself rich", "personality_question_rich",
+        "RI_JBO_IsRich", "isJiboDescriptor", "GeneralDescriptor", "Rich")]
+    [InlineData("Do you consider yourself a robot", "personality_question_robot",
+        "RI_JBO_IsRobot", "isJiboDescriptor", "GeneralDescriptor", "Robot")]
+    [InlineData("Do you consider yourself single", "personality_question_single",
+        "RI_JBO_IsSingle", "isJiboDescriptor", "GeneralDescriptor", "Single")]
+    [InlineData("Do you consider yourself smart", "personality_question_smart",
+        "RI_JBO_IsSmart", "isJiboDescriptor", "GeneralDescriptor", "Smart")]
+    [InlineData("Do you consider yourself stupid", "personality_question_stupid",
+        "RI_JBO_IsStupid", "isJiboDescriptor", "GeneralDescriptor", "Stupid")]
+    [InlineData("Do you consider yourself terrible", "personality_question_terrible",
+        "RI_JBO_IsTerrible", "isJiboDescriptor", "GeneralDescriptor", "Terrible")]
+    [InlineData("Do you consider yourself tired", "personality_question_tired",
+        "RI_JBO_IsTired", "isJiboDescriptor", "GeneralDescriptor", "Tired")]
+    [InlineData("Do you consider yourself ugly", "personality_question_ugly",
+        "RI_JBO_IsUgly", "isJiboDescriptor", "GeneralDescriptor", "Ugly")]
+    [InlineData("Do you consider yourself uncaring", "personality_question_uncaring",
+        "RI_JBO_IsUncaring", "isJiboDescriptor", "GeneralDescriptor", "Uncaring")]
+    [InlineData("Do you consider yourself violent", "personality_question_violent",
+        "RI_JBO_IsViolent", "isJiboDescriptor", "GeneralDescriptor", "Violent")]
+    [InlineData("Do you consider yourself warm", "personality_question_warm",
+        "RI_JBO_IsWarm", "isJiboDescriptor", "GeneralDescriptor", "Warm")]
+    [InlineData("Where do you get your information", "information_sources",
+        "JBO_WhereDoYouGetInfo", "howCanJiboAction", "Action", "LookUpFact")]
+    [InlineData("I'd like to learn to speak mandarin", "user_wants_to_learn_language",
+        "OI_USR_WantsToLearn_SS_Language", "userWantsToAction", "Action", "LearnLanguage")]
+    [InlineData("I want to take some drum lessons", "user_wants_to_learn_instrument",
+        "OI_USR_WantsToLearn_SS_MusicalInstrument", "userWantsToAction", "Action", "LearnInstrument")]
+    [InlineData("I need a vacation", "user_wants_vacation",
+        "OI_USR_WantsToTakeVacation", "userWantsToAction", "Action", "TakeVacation")]
+    [InlineData("Are you excited about the rose bowl", "is_excited_about_college_bowl",
+        "RI_JBO_LooksForwardToCollegeBowl", "doesJiboFeelEmotionAboutThing", "Event", "CollegeBowl", "Excited")]
+    [InlineData("Are you excited about pacific rim uprising", "is_excited_about_pacific_rim_uprising",
+        "RI_JBO_LooksForwardToMoviePacificRimUprising", "doesJiboFeelEmotionAboutThing", "MovieShow", "MoviePacificRimUprising", "Excited")]
+    [InlineData("Are you excited about ready player one", "is_excited_about_ready_player_one",
+        "RI_JBO_LooksForwardToMovieReadyPlayerOne", "doesJiboFeelEmotionAboutThing", "MovieShow", "MovieReadyPlayerOne", "Excited")]
+    [InlineData("Can you give me a kiss", "user_asks_for_kiss",
+        "RN_LetsKiss", "userWantsToAction", "Action", "KissJibo")]
+    [InlineData("Why are you looking at me", "why_looking_at_user",
+        "RN_WhyAreYouLookingAtMe", "whyIsJiboAction", "Action", "LookAtUser")]
+    [InlineData("Why are you making that sound", "why_making_noise",
+        "RN_WhyAreYouMakingThatSound", "whyIsJiboAction", "Action", "MakeSound")]
+    [InlineData("What's the coolest thing you've seen at ces", "coolest_invention_at_ces",
+        "JF_CoolestInventionAtCES", "whichThingIsBest", "GeneralLikes", "CESInvention")]
+    [InlineData("Can you help me find a partner", "can_help_find_partner",
+        "RI_JBO_CanHelpUserFindPartner", "canJiboAction", "Action", "HelpUserFindPartner")]
+    [InlineData("Can you record me", "can_record_user",
+        "RI_JBO_CanRecord", "canJiboAction", "Action", "RecordUser")]
+    [InlineData("What's your problem", "what_is_your_problem",
+        "RN_WhatIsYourProblem", "whatIsJiboDescriptor", "DescriptorCategory", "Problem")]
+    [InlineData("I don't like abraham lincoln's birthday", "user_dislikes_abraham_lincoln_birthday",
+        "OI_USR_DislikesAbrahamLincolnBirthday", "userDislikesThing", "Holiday", "AbrahamLincolnBirthday")]
+    [InlineData("I don't like the oscars", "user_dislikes_academy_awards",
+        "OI_USR_DislikesAcademyAwards", "userDislikesThing", "Event", "AcademyAwards")]
+    [InlineData("I don't like the country music awards", "user_dislikes_academy_country_music_awards",
+        "OI_USR_DislikesAcademyCountryMusicAwards", "userDislikesThing", "Event", "AcademyCountryMusicAwards")]
+    [InlineData("I don't like the all star game", "user_dislikes_all_star_game_ambiguous",
+        "OI_USR_DislikesAllStarGameAmbiguous", "userDislikesThing", "Event", "AllStarGameAmbiguous")]
+    [InlineData("I don't like the nba all star game", "user_dislikes_all_star_game_nba",
+        "OI_USR_DislikesAllStarGameNBA", "userDislikesThing", "Event", "AllStarGameNBA")]
+    [InlineData("I don't like the nhl all star game", "user_dislikes_all_star_game_nhl",
+        "OI_USR_DislikesAllStarGameNHL", "userDislikesThing", "Event", "AllStarGameNHL")]
+    [InlineData("I don't like april fools day", "user_dislikes_april_fools_day",
+        "OI_USR_DislikesAprilFoolsDay", "userDislikesThing", "Holiday", "AprilFoolsDay")]
+    [InlineData("I don't like ash wednesday", "user_dislikes_ash_wednesday",
+        "OI_USR_DislikesAshWednesday", "userDislikesThing", "Holiday", "AshWednesday")]
+    [InlineData("I don't like the australian open", "user_dislikes_australian_open_tennis",
+        "OI_USR_DislikesAustralianOpenTennis", "userDislikesThing", "Event", "AustralianOpenTennis")]
+    [InlineData("I don't like the bachelorette", "user_dislikes_bachelorette_show",
+        "OI_USR_DislikesBacheloretteShow", "userDislikesThing", "Event", "BacheloretteShow")]
+    [InlineData("I don't like the bachelor show", "user_dislikes_bachelor_show",
+        "OI_USR_DislikesBachelorShow", "userDislikesThing", "Event", "BachelorShow")]
+    [InlineData("I don't like black history month", "user_dislikes_black_history_month",
+        "OI_USR_DislikesBlackHistoryMonth", "userDislikesThing", "Holiday", "BlackHistoryMonth")]
+    [InlineData("I don't like the boston marathon", "user_dislikes_boston_marathon",
+        "OI_USR_DislikesBostonMarathon", "userDislikesThing", "Event", "BostonMarathon")]
+    [InlineData("I don't like lunar new year", "user_dislikes_chinese_new_year",
+        "OI_USR_DislikesChineseNewYear", "userDislikesThing", "Holiday", "ChineseNewYear")]
+    [InlineData("I don't like christmas", "user_dislikes_christmas",
+        "OI_USR_DislikesChristmas", "userDislikesThing", "Holiday", "Christmas")]
+    [InlineData("I don't like the college bowl", "user_dislikes_college_bowl",
+        "OI_USR_DislikesCollegeBowl", "userDislikesThing", "Event", "CollegeBowl")]
+    [InlineData("I don't like the college football championship", "user_dislikes_college_football_championship",
+        "OI_USR_DislikesCollegeFootballChampionship", "userDislikesThing", "Event", "CollegeFootballChampionship")]
+    [InlineData("I don't like the daytona 500", "user_dislikes_daytona500",
+        "OI_USR_DislikesDaytona500", "userDislikesThing", "Event", "Daytona500")]
+    [InlineData("I don't like easter", "user_dislikes_easter",
+        "OI_USR_DislikesEaster", "userDislikesThing", "Holiday", "Easter")]
+    [InlineData("I don't like four twenty", "user_dislikes_four_twenty",
+        "OI_USR_DislikesFourTwenty", "userDislikesThing", "Holiday", "FourTwenty")]
+    [InlineData("I don't like the golden globes", "user_dislikes_golden_globes",
+        "OI_USR_DislikesGoldenGlobes", "userDislikesThing", "Event", "GoldenGlobes")]
+    [InlineData("I don't like the masters", "user_dislikes_golf_masters_tournament",
+        "OI_USR_DislikesGolfMastersTournament", "userDislikesThing", "Event", "GolfMastersTournament")]
+    [InlineData("I don't like good friday", "user_dislikes_good_friday",
+        "OI_USR_DislikesGoodFriday", "userDislikesThing", "Holiday", "GoodFriday")]
+    [InlineData("I don't like the grammys", "user_dislikes_grammys",
+        "OI_USR_DislikesGrammys", "userDislikesThing", "Event", "Grammys")]
+    [InlineData("I don't like groundhog day", "user_dislikes_groundhog_day",
+        "OI_USR_DislikesGroundhogDay", "userDislikesThing", "Holiday", "GroundhogDay")]
+    [InlineData("I don't like halloween", "user_dislikes_halloween",
+        "OI_USR_DislikesHalloween", "userDislikesThing", "Holiday", "Halloween")]
+    [InlineData("I don't like hanukkah", "user_dislikes_hanukkah",
+        "OI_USR_DislikesHanukkah", "userDislikesThing", "Holiday", "Hanukkah")]
+    [InlineData("I don't like holi", "user_dislikes_holi",
+        "OI_USR_DislikesHoli", "userDislikesThing", "Holiday", "Holi")]
+    [InlineData("I don't like the iheartradio music awards", "user_dislikes_i_heart_radio_music_awards",
+        "OI_USR_DislikesiHeartRadioMusicAwards", "userDislikesThing", "Event", "iHeartRadioMusicAwards")]
+    [InlineData("I don't like kwanzaa", "user_dislikes_kwanzaa",
+        "OI_USR_DislikesKwanzaa", "userDislikesThing", "Holiday", "Kwanzaa")]
+    [InlineData("I don't like mardi gras", "user_dislikes_mardi_gras",
+        "OI_USR_DislikesMardiGras", "userDislikesThing", "Holiday", "MardiGras")]
+    [InlineData("I don't like martin luther king day", "user_dislikes_martin_luther_king_day",
+        "OI_USR_DislikesMartinLutherKingDay", "userDislikesThing", "Holiday", "MartinLutherKingDay")]
+    [InlineData("I don't like nascar", "user_dislikes_nascar",
+        "OI_USR_DislikesNASCAR", "userDislikesThing", "Event", "NASCAR")]
+    [InlineData("I don't like the national championship", "user_dislikes_national_championship_ambiguous",
+        "OI_USR_DislikesNationalChampionshipAmbiguous", "userDislikesThing", "Event", "NationalChampionshipAmbiguous")]
+    [InlineData("I don't like national meatball day", "user_dislikes_national_meatball_day",
+        "OI_USR_DislikesNationalMeatballDay", "userDislikesThing", "Holiday", "NationalMeatballDay")]
+    [InlineData("I don't like the nba playoffs", "user_dislikes_nba_playoffs",
+        "OI_USR_DislikesNBAPlayoffs", "userDislikesThing", "Event", "NBAPlayoffs")]
+    [InlineData("I don't like the men's march madness", "user_dislikes_ncaa_basketball_tournament_men",
+        "OI_USR_DislikesNCAABasketballTournamentMen", "userDislikesThing", "Event", "NCAABasketballTournamentMen")]
+    [InlineData("I don't like the women's march madness", "user_dislikes_ncaa_basketball_tournament_women",
+        "OI_USR_DislikesNCAABasketballTournamentWomen", "userDislikesThing", "Event", "NCAABasketballTournamentWomen")]
+    [InlineData("I don't like new year's eve", "user_dislikes_new_years_eve",
+        "OI_USR_DislikesNewYears", "userDislikesThing", "Holiday", "NewYearsEve")]
+    [InlineData("I don't like the nfl playoffs", "user_dislikes_nfl_playoffs",
+        "OI_USR_DislikesNFLPlayoffs", "userDislikesThing", "Event", "NFLPlayoffs")]
+    [InlineData("I don't like the nhl playoffs", "user_dislikes_nhl_playoffs",
+        "OI_USR_DislikesNHLPlayoffs", "userDislikesThing", "Event", "NHLPlayoffs")]
+    [InlineData("I don't like orthodox easter", "user_dislikes_orthodox_easter",
+        "OI_USR_DislikesOrthodoxEaster", "userDislikesThing", "Holiday", "OrthodoxEaster")]
+    [InlineData("I don't like palm sunday", "user_dislikes_palm_sunday",
+        "OI_USR_DislikesPalmSunday", "userDislikesThing", "Holiday", "PalmSunday")]
+    [InlineData("I don't like passover", "user_dislikes_passover",
+        "OI_USR_DislikesPassover", "userDislikesThing", "Holiday", "Passover")]
+    [InlineData("I don't like president's day", "user_dislikes_presidents_day",
+        "OI_USR_DislikesPresidentsDay", "userDislikesThing", "Holiday", "PresidentsDay")]
+    [InlineData("I don't like purim", "user_dislikes_purim",
+        "OI_USR_DislikesPurim", "userDislikesThing", "Holiday", "Purim")]
+    [InlineData("I don't like st patrick's day", "user_dislikes_st_patricks_day",
+        "OI_USR_DislikesStPatricksDay", "userDislikesThing", "Holiday", "StPatricksDay")]
+    [InlineData("I don't like the super bowl", "user_dislikes_super_bowl",
+        "OI_USR_DislikesSuperBowl", "userDislikesThing", "Event", "SuperBowl")]
+    [InlineData("I don't like tax day", "user_dislikes_tax_day",
+        "OI_USR_DislikesTaxDay", "userDislikesThing", "Holiday", "TaxDay")]
+    [InlineData("I don't like thanksgiving", "user_dislikes_thanksgiving",
+        "OI_USR_DislikesThanksgiving", "userDislikesThing", "Holiday", "Thanksgiving")]
+    [InlineData("I don't like valentine's day", "user_dislikes_valentines_day",
+        "OI_USR_DislikesValentinesDay", "userDislikesThing", "Holiday", "ValentinesDay")]
+    [InlineData("I don't like the winter olympics", "user_dislikes_winter_olympics",
+        "OI_USR_DislikesWinterOlympics", "userDislikesThing", "Event", "WinterOlympics")]
+    [InlineData("I don't like the winter x games", "user_dislikes_winter_x_games",
+        "OI_USR_DislikesWinterXGames", "userDislikesThing", "Event", "WinterXGames")]
+    [InlineData("I don't like the world series", "user_dislikes_world_series",
+        "OI_USR_DislikesWorldSeries", "userDislikesThing", "Event", "WorldSeries")]
+    [InlineData("I like abraham lincoln's birthday", "user_likes_abraham_lincoln_birthday",
+        "OI_USR_LikesAbrahamLincolnBirthday", "userLikesThing", "Holiday", "AbrahamLincolnBirthday")]
+    [InlineData("I like the oscars", "user_likes_academy_awards",
+        "OI_USR_LikesAcademyAwards", "userLikesThing", "Event", "AcademyAwards")]
+    [InlineData("I like the country music awards", "user_likes_academy_country_music_awards",
+        "OI_USR_LikesAcademyCountryMusicAwards", "userLikesThing", "Event", "AcademyCountryMusicAwards")]
+    [InlineData("I like the all star game", "user_likes_all_star_game_ambiguous",
+        "OI_USR_LikesAllStarGameAmbiguous", "userLikesThing", "Event", "AllStarGameAmbiguous")]
+    [InlineData("I like the nba all star game", "user_likes_all_star_game_nba",
+        "OI_USR_LikesAllStarGameNBA", "userLikesThing", "Event", "AllStarGameNBA")]
+    [InlineData("I like the nhl all star game", "user_likes_all_star_game_nhl",
+        "OI_USR_LikesAllStarGameNHL", "userLikesThing", "Event", "AllStarGameNHL")]
+    [InlineData("I like april fools day", "user_likes_april_fools_day",
+        "OI_USR_LikesAprilFoolsDay", "userLikesThing", "Holiday", "AprilFoolsDay")]
+    [InlineData("I like ash wednesday", "user_likes_ash_wednesday",
+        "OI_USR_LikesAshWednesday", "userLikesThing", "Holiday", "AshWednesday")]
+    [InlineData("I like the australian open", "user_likes_australian_open_tennis",
+        "OI_USR_LikesAustralianOpenTennis", "userLikesThing", "Event", "AustralianOpenTennis")]
+    [InlineData("I like the bachelorette", "user_likes_bachelorette_show",
+        "OI_USR_LikesBacheloretteShow", "userLikesThing", "Event", "BacheloretteShow")]
+    [InlineData("I like the bachelor show", "user_likes_bachelor_show",
+        "OI_USR_LikesBachelorShow", "userLikesThing", "Event", "BachelorShow")]
+    [InlineData("I like black history month", "user_likes_black_history_month",
+        "OI_USR_LikesBlackHistoryMonth", "userLikesThing", "Holiday", "BlackHistoryMonth")]
+    [InlineData("I like the boston marathon", "user_likes_boston_marathon",
+        "OI_USR_LikesBostonMarathon", "userLikesThing", "Event", "BostonMarathon")]
+    [InlineData("I like lunar new year", "user_likes_chinese_new_year",
+        "OI_USR_LikesChineseNewYear", "userLikesThing", "Holiday", "ChineseNewYear")]
+    [InlineData("I like christmas", "user_likes_christmas",
+        "OI_USR_LikesChristmas", "userLikesThing", "Holiday", "Christmas")]
+    [InlineData("I like the college bowl", "user_likes_college_bowl",
+        "OI_USR_LikesCollegeBowl", "userLikesThing", "Event", "CollegeBowl")]
+    [InlineData("I like the college football championship", "user_likes_college_football_championship",
+        "OI_USR_LikesCollegeFootballChampionship", "userLikesThing", "Event", "CollegeFootballChampionship")]
+    [InlineData("I like the daytona 500", "user_likes_daytona500",
+        "OI_USR_LikesDaytona500", "userLikesThing", "Event", "Daytona500")]
+    [InlineData("I like easter", "user_likes_easter",
+        "OI_USR_LikesEaster", "userLikesThing", "Holiday", "Easter")]
+    [InlineData("I like four twenty", "user_likes_four_twenty",
+        "OI_USR_LikesFourTwenty", "userLikesThing", "Holiday", "FourTwenty")]
+    [InlineData("I like the golden globes", "user_likes_golden_globes",
+        "OI_USR_LikesGoldenGlobes", "userLikesThing", "Event", "GoldenGlobes")]
+    [InlineData("I like the masters", "user_likes_golf_masters_tournament",
+        "OI_USR_LikesGolfMastersTournament", "userLikesThing", "Event", "GolfMastersTournament")]
+    [InlineData("I like good friday", "user_likes_good_friday",
+        "OI_USR_LikesGoodFriday", "userLikesThing", "Holiday", "GoodFriday")]
+    [InlineData("I like the grammys", "user_likes_grammys",
+        "OI_USR_LikesGrammys", "userLikesThing", "Event", "Grammys")]
+    [InlineData("I like groundhog day", "user_likes_groundhog_day",
+        "OI_USR_LikesGroundhogDay", "userLikesThing", "Holiday", "GroundhogDay")]
+    [InlineData("I like halloween", "user_likes_halloween",
+        "OI_USR_LikesHalloween", "userLikesThing", "Holiday", "Halloween")]
+    [InlineData("I like hanukkah", "user_likes_hanukkah",
+        "OI_USR_LikesHanukkah", "userLikesThing", "Holiday", "Hanukkah")]
+    [InlineData("I like holi", "user_likes_holi",
+        "OI_USR_LikesHoli", "userLikesThing", "Holiday", "Holi")]
+    [InlineData("I like the iheartradio music awards", "user_likes_i_heart_radio_music_awards",
+        "OI_USR_LikesiHeartRadioMusicAwards", "userLikesThing", "Event", "iHeartRadioMusicAwards")]
+    [InlineData("I like kwanzaa", "user_likes_kwanzaa",
+        "OI_USR_LikesKwanzaa", "userLikesThing", "Holiday", "Kwanzaa")]
+    [InlineData("I like mardi gras", "user_likes_mardi_gras",
+        "OI_USR_LikesMardiGras", "userLikesThing", "Holiday", "MardiGras")]
+    [InlineData("I like martin luther king day", "user_likes_martin_luther_king_day",
+        "OI_USR_LikesMartinLutherKingDay", "userLikesThing", "Holiday", "MartinLutherKingDay")]
+    [InlineData("I like baseball opening day", "user_likes_mlb_opening_day",
+        "OI_USR_LikesMLBOpeningDay", "userLikesThing", "Event", "MLBOpeningDay")]
+    [InlineData("I like nascar", "user_likes_nascar",
+        "OI_USR_LikesNASCAR", "userLikesThing", "Event", "NASCAR")]
+    [InlineData("I like the national championship", "user_likes_national_championship_ambiguous",
+        "OI_USR_LikesNationalChampionshipAmbiguous", "userLikesThing", "Event", "NationalChampionshipAmbiguous")]
+    [InlineData("I like national meatball day", "user_likes_national_meatball_day",
+        "OI_USR_LikesNationalMeatballDay", "userLikesThing", "Holiday", "NationalMeatballDay")]
+    [InlineData("I like the nba playoffs", "user_likes_nba_playoffs",
+        "OI_USR_LikesNBAPlayoffs", "userLikesThing", "Event", "NBAPlayoffs")]
+    [InlineData("I like the men's march madness", "user_likes_ncaa_basketball_tournament_men",
+        "OI_USR_LikesNCAABasketballTournamentMen", "userLikesThing", "Event", "NCAABasketballTournamentMen")]
+    [InlineData("I like the women's march madness", "user_likes_ncaa_basketball_tournament_women",
+        "OI_USR_LikesNCAABasketballTournamentWomen", "userLikesThing", "Event", "NCAABasketballTournamentWomen")]
+    [InlineData("I like new year's eve", "user_likes_new_years_eve",
+        "OI_USR_LikesNewYears", "userLikesThing", "Holiday", "NewYearsEve")]
+    [InlineData("I like the nfl playoffs", "user_likes_nfl_playoffs",
+        "OI_USR_LikesNFLPlayoffs", "userLikesThing", "Event", "NFLPlayoffs")]
+    [InlineData("I like the nhl playoffs", "user_likes_nhl_playoffs",
+        "OI_USR_LikesNHLPlayoffs", "userLikesThing", "Event", "NHLPlayoffs")]
+    [InlineData("I like orthodox easter", "user_likes_orthodox_easter",
+        "OI_USR_LikesOrthodoxEaster", "userLikesThing", "Holiday", "OrthodoxEaster")]
+    [InlineData("I like palm sunday", "user_likes_palm_sunday",
+        "OI_USR_LikesPalmSunday", "userLikesThing", "Holiday", "PalmSunday")]
+    [InlineData("I like passover", "user_likes_passover",
+        "OI_USR_LikesPassover", "userLikesThing", "Holiday", "Passover")]
+    [InlineData("I like president's day", "user_likes_presidents_day",
+        "OI_USR_LikesPresidentsDay", "userLikesThing", "Holiday", "PresidentsDay")]
+    [InlineData("I like purim", "user_likes_purim",
+        "OI_USR_LikesPurim", "userLikesThing", "Holiday", "Purim")]
+    [InlineData("I like st patrick's day", "user_likes_st_patricks_day",
+        "OI_USR_LikesStPatricksDay", "userLikesThing", "Holiday", "StPatricksDay")]
+    [InlineData("I like the super bowl", "user_likes_super_bowl",
+        "OI_USR_LikesSuperBowl", "userLikesThing", "Event", "SuperBowl")]
+    [InlineData("I like tax day", "user_likes_tax_day",
+        "OI_USR_LikesTaxDay", "userLikesThing", "Holiday", "TaxDay")]
+    [InlineData("I like thanksgiving", "user_likes_thanksgiving",
+        "OI_USR_LikesThanksgiving", "userLikesThing", "Holiday", "Thanksgiving")]
+    [InlineData("I like valentine's day", "user_likes_valentines_day",
+        "OI_USR_LikesValentinesDay", "userLikesThing", "Holiday", "ValentinesDay")]
+    [InlineData("I like the winter olympics", "user_likes_winter_olympics",
+        "OI_USR_LikesWinterOlympics", "userLikesThing", "Event", "WinterOlympics")]
+    [InlineData("I like the winter x games", "user_likes_winter_x_games",
+        "OI_USR_LikesWinterXGames", "userLikesThing", "Event", "WinterXGames")]
+    [InlineData("I like the world series", "user_likes_world_series",
+        "OI_USR_LikesWorldSeries", "userLikesThing", "Event", "WorldSeries")]
+    [InlineData("Did you like beer", "preference_likes_beer",
+        "RI_JBO_LikesBeer", "didJiboLikeThing", "Drink", "Beer")]
+    [InlineData("Did you like candy", "preference_likes_candy",
+        "RI_JBO_LikesCandy", "didJiboLikeThing", "Sweet", "Candy")]
+    [InlineData("Did you like coffee", "preference_likes_coffee",
+        "RI_JBO_LikesCoffee", "didJiboLikeThing", "Drink", "Coffee")]
+    [InlineData("Did you like daryl", "preference_likes_daryl",
+        "RI_JBO_LikesDaryl", "didJiboLikeThing", "Person", "Daryl")]
+    [InlineData("Did you like football", "preference_likes_football",
+        "RI_JBO_LikesFootball", "didJiboLikeThing", "Sport", "Football")]
+    [InlineData("Did you like four twenty", "preference_likes_four_twenty",
+        "RI_JBO_LikesFourTwenty", "didJiboLikeThing", "Holiday", "FourTwenty")]
+    [InlineData("Did you like greens", "preference_likes_greens",
+        "RI_JBO_LikesGreens", "didJiboLikeThing", "Vegetable", "Greens")]
+    [InlineData("Did you like your hanukkah gift", "preference_likes_hanukkah_gift",
+        "RI_JBO_LikesHanukkahGift", "didJiboLikeThing", "GeneralLikes", "HanukkahGift")]
+    [InlineData("Do you like the ides of march", "preference_likes_ides_of_march",
+        "RI_JBO_LikesIdesOfMarch", "didJiboLikeThing", "Holiday", "IdesOfMarch")]
+    [InlineData("Do you enjoy jokes", "preference_likes_jokes",
+        "RI_JBO_LikesJokes", "didJiboLikeThing", "GeneralLikes", "Joke")]
+    [InlineData("Do you like being around kids", "preference_likes_kids",
+        "RI_JBO_LikesKids", "didJiboLikeThing", "FamilyMember", "Child")]
+    [InlineData("Did you like mac and cheese", "preference_likes_mac_and_cheese",
+        "RI_JBO_LikesMacAndCheese", "didJiboLikeThing", "Food", "MacAndCheese")]
+    [InlineData("Did you like martin luther king", "preference_likes_martin_luther_king",
+        "RI_JBO_LikesMartinLutherKing", "didJiboLikeThing", "Person", "MartinLutherKing")]
+    [InlineData("Did you like back to the future", "preference_likes_movie",
+        "RI_JBO_LikesMovie", "didJiboLikeThing", "MovieShow", "MovieBackToTheFuture")]
+    [InlineData("Do you like national weather person's day", "preference_likes_national_weather_persons_day",
+        "RI_JBO_LikesNationalWeatherPersonsDay", "didJiboLikeThing", "Holiday", "NationalWeatherPersonsDay")]
+    [InlineData("Did you like zero", "preference_likes_number0",
+        "RI_JBO_LikesNumber0", "didJiboLikeThing", "GeneralLikes", "Zero")]
+    [InlineData("Did you like one", "preference_likes_number1",
+        "RI_JBO_LikesNumber1", "didJiboLikeThing", "GeneralLikes", "One")]
+    [InlineData("Did you like olive", "preference_likes_olives",
+        "RI_JBO_LikesOlives", "didJiboLikeThing", "Vegetable", "Olive")]
+    [InlineData("Did you like onion", "preference_likes_onions",
+        "RI_JBO_LikesOnions", "didJiboLikeThing", "Vegetable", "Onion")]
+    [InlineData("Did you like pi", "preference_likes_pi",
+        "RI_JBO_LikesPi", "didJiboLikeThing", "GeneralLikes", "Pi")]
+    [InlineData("Did you like pizza", "preference_likes_pizza",
+        "RI_JBO_LikesPizza", "didJiboLikeThing", "Food", "Pizza")]
+    [InlineData("Are you excited to be able to play radio", "preference_likes_playing_radio",
+        "RI_JBO_LikesPlayingRadio", "doesJiboLikeThing", "Action", "PlayingRadio")]
+    [InlineData("Did you like sleep", "preference_likes_sleep",
+        "RI_JBO_LikesSleep", "didJiboLikeThing", "Action", "Sleep")]
+    [InlineData("Did you like television", "preference_likes_television",
+        "RI_JBO_LikesTelevision", "didJiboLikeThing", "GeneralLikes", "Television")]
+    [InlineData("Did you like thanksgiving food", "preference_likes_thanksgiving_food",
+        "RI_JBO_LikesThanksgivingFood", "didJiboLikeThing", "Food", "ThanksgivingFood")]
+    [InlineData("Did you like this home", "preference_likes_this_home",
+        "RI_JBO_LikesThisHome", "didJiboLikeThing", "Location", "ThisHome")]
+    [InlineData("Did you like tofurky", "preference_likes_tofurky",
+        "RI_JBO_LikesTofurky", "didJiboLikeThing", "Food", "Tofurky")]
+    [InlineData("Did you like turkey", "preference_likes_turkey",
+        "RI_JBO_LikesTurkey", "didJiboLikeThing", "Food", "Turkey")]
+    [InlineData("Did you like uber", "preference_likes_uber",
+        "RI_JBO_LikesUber", "didJiboLikeThing", "GeneralLikes", "Uber")]
+    [InlineData("Did you like us", "preference_likes_us",
+        "RI_JBO_LikesUs", "didJiboLikeThing", "Person", "User")]
+    [InlineData("Did you like william taft", "preference_likes_william_taft",
+        "RI_JBO_LikesWilliamTaft", "didJiboLikeThing", "Person", "WilliamTaft")]
+    [InlineData("Did you like the word pumpernickel", "preference_likes_word",
+        "RI_JBO_LikesWord", "didJiboLikeThing", "GeneralLikes", "Word")]
+    [InlineData("Are you looking forward to celebrating black history month", "preference_looks_forward_to_black_history_month",
+        "RI_JBO_LooksForwardToBlackHistoryMonth", "doesJiboLookForwardToThing", "Holiday", "BlackHistoryMonth")]
+    [InlineData("Are you looking forward to a wrinkle in time", "preference_looks_forward_to_movie_a_wrinkle_in_time",
+        "RI_JBO_LooksForwardToMovieAWrinkleInTime", "doesJiboLookForwardToThing", "MovieShow", "MovieAWrinkleInTime")]
+    [InlineData("Are you looking forward to the movie black panther", "preference_looks_forward_to_movie_black_panther",
+        "RI_JBO_LooksForwardToMovieBlackPanther", "doesJiboLookForwardToThing", "MovieShow", "MovieBlackPanther")]
+    [InlineData("Are you looking forward to westworld", "preference_looks_forward_to_tv_show_westworld",
+        "RI_JBO_LooksForwardToTVShowWestworld", "doesJiboLookForwardToThing", "MovieShow", "TVShowWestworld")]
+    [InlineData("Did you have a favorite super bowl commercial", "past_favorite_super_bowl_commercial_quip",
+        "RI_JBO_HadFavoriteSuperBowlCommercial", "didJiboHaveFavorite", "FavoriteCategory", "SuperBowlCommercial")]
+    [InlineData("Who was your favorite actor", "favorite_actor_quip",
+        "RI_JBO_HasFavoriteActor", "didJiboHaveFavorite", "FavoriteCategory", "Actor")]
+    [InlineData("What was your favorite adjective", "favorite_adjective_quip",
+        "RI_JBO_HasFavoriteAdjective", "didJiboHaveFavorite", "FavoriteCategory", "Adjective")]
+    [InlineData("Do you have a favorite artist", "favorite_artist_quip",
+        "RI_JBO_HasFavoriteArtist", "didJiboHaveFavorite", "FavoriteCategory", "Artist")]
+    [InlineData("Do you have a favorite author", "favorite_author_quip",
+        "RI_JBO_HasFavoriteAuthor", "didJiboHaveFavorite", "FavoriteCategory", "Author")]
+    [InlineData("What was your favorite baseball team", "favorite_baseball_team_quip",
+        "RI_JBO_HasFavoriteBaseballTeam", "didJiboHaveFavorite", "FavoriteCategory", "BaseballTeam")]
+    [InlineData("What was your favorite basketball team", "favorite_basketball_team_quip",
+        "RI_JBO_HasFavoriteBasketballTeam", "didJiboHaveFavorite", "FavoriteCategory", "BasketballTeam")]
+    [InlineData("What was your favorite candy", "favorite_candy_quip",
+        "RI_JBO_HasFavoriteCandy", "didJiboHaveFavorite", "FavoriteCategory", "Candy")]
+    [InlineData("What was your favorite car", "favorite_car_quip",
+        "RI_JBO_HasFavoriteCar", "didJiboHaveFavorite", "FavoriteCategory", "Car")]
+    [InlineData("Do you have a favorite celebrity", "favorite_celebrity_quip",
+        "RI_JBO_HasFavoriteCelebrity", "didJiboHaveFavorite", "FavoriteCategory", "Celebrity")]
+    [InlineData("Who was your favorite country singer", "favorite_country_musician_quip",
+        "RI_JBO_HasFavoriteCountryMusician", "didJiboHaveFavorite", "FavoriteCategory", "CountryMusician")]
+    [InlineData("Do you have a favorite dance", "favorite_dance_quip",
+        "RI_JBO_HasFavoriteDance", "didJiboHaveFavorite", "FavoriteCategory", "Dance")]
+    [InlineData("Did you have a favorite dessert", "favorite_dessert_quip",
+        "RI_JBO_HasFavoriteDessert", "didJiboHaveFavorite", "FavoriteCategory", "Dessert")]
+    [InlineData("Do you have a favorite fish", "favorite_fish_quip",
+        "RI_JBO_HasFavoriteFish", "didJiboHaveFavorite", "FavoriteCategory", "Fish")]
+    [InlineData("Did you have a favorite flower", "favorite_flower_quip",
+        "RI_JBO_HasFavoriteFlower", "didJiboHaveFavorite", "FavoriteCategory", "Flower")]
+    [InlineData("What was your favorite football team", "favorite_football_team_quip",
+        "RI_JBO_HasFavoriteFootballTeam", "didJiboHaveFavorite", "FavoriteCategory", "FootballTeam")]
+    [InlineData("Did you have a favorite fruit", "favorite_fruit_quip",
+        "RI_JBO_HasFavoriteFruit", "didJiboHaveFavorite", "FavoriteCategory", "Fruit")]
+    [InlineData("What was your favorite halloween candy", "favorite_halloween_candy_quip",
+        "RI_JBO_HasFavoriteHalloweenCandy", "didJiboHaveFavorite", "FavoriteCategory", "HalloweenCandy")]
+    [InlineData("Do you have a favorite human", "favorite_human_quip",
+        "RI_JBO_HasFavoriteHuman", "didJiboHaveFavorite", "FavoriteCategory", "Human")]
+    [InlineData("Did you have a favorite joke", "favorite_joke_quip",
+        "RI_JBO_HasFavoriteJoke", "didJiboHaveFavorite", "FavoriteCategory", "Joke")]
+    [InlineData("What was your favorite mammal", "favorite_mammal_quip",
+        "RI_JBO_HasFavoriteMammal", "didJiboHaveFavorite", "FavoriteCategory", "Mammal")]
+    [InlineData("What was your favorite movie", "favorite_movie_quip",
+        "RI_JBO_HasFavoriteMovie", "didJiboHaveFavorite", "FavoriteCategory", "Movie")]
+    [InlineData("Do you have a favorite music", "favorite_music_quip",
+        "RI_JBO_HasFavoriteMusic", "didJiboHaveFavorite", "FavoriteCategory", "Music")]
+    [InlineData("What was your favorite name", "favorite_name_quip",
+        "RI_JBO_HasFavoriteName", "didJiboHaveFavorite", "FavoriteCategory", "Name")]
+    [InlineData("What was your favorite noun", "favorite_noun_quip",
+        "RI_JBO_HasFavoriteNoun", "didJiboHaveFavorite", "FavoriteCategory", "Noun")]
+    [InlineData("What was your favorite olympic event", "favorite_olympic_event_quip",
+        "RI_JBO_HasFavoriteOlympicEvent", "didJiboHaveFavorite", "FavoriteCategory", "OlympicEvent")]
+    [InlineData("Which olympic ring do you like best", "favorite_olympic_ring_quip",
+        "RI_JBO_HasFavoriteOlympicRing", "doesJiboHaveFavorite", "FavoriteCategory", "OlympicRing")]
+    [InlineData("Who was your favorite painter", "favorite_painter_quip",
+        "RI_JBO_HasFavoritePainter", "didJiboHaveFavorite", "FavoriteCategory", "Painter")]
+    [InlineData("Do you have a favorite pastime", "favorite_pastime_quip",
+        "RI_JBO_HasFavoritePasttime", "didJiboHaveFavorite", "FavoriteCategory", "Pastime")]
+    [InlineData("Did you have a favorite pet", "favorite_pet_quip",
+        "RI_JBO_HasFavoritePet", "didJiboHaveFavorite", "FavoriteCategory", "Pet")]
+    [InlineData("What was your favorite place", "favorite_place_quip",
+        "RI_JBO_HasFavoritePlace", "didJiboHaveFavorite", "FavoriteCategory", "Place")]
+    [InlineData("Did you have a favorite planet", "favorite_planet_quip",
+        "RI_JBO_HasFavoritePlanet", "didJiboHaveFavorite", "FavoriteCategory", "Planet")]
+    [InlineData("Who was your favorite president", "favorite_president_quip",
+        "RI_JBO_HasFavoritePresident", "didJiboHaveFavorite", "FavoriteCategory", "President")]
+    [InlineData("Who was your favorite rapper", "favorite_rapper_quip",
+        "RI_JBO_HasFavoriteRapper", "didJiboHaveFavorite", "FavoriteCategory", "Rapper")]
+    [InlineData("Who was your favorite robot", "favorite_robot_quip",
+        "RI_JBO_HasFavoriteRobot", "didJiboHaveFavorite", "FavoriteCategory", "Robot")]
+    [InlineData("Who was your favorite rock band", "favorite_rock_band_quip",
+        "RI_JBO_HasFavoriteRockBand", "didJiboHaveFavorite", "FavoriteCategory", "RockBand")]
+    [InlineData("What was your favorite scary movie", "favorite_scary_movie_quip",
+        "RI_JBO_HasFavoriteScaryMovie", "didJiboHaveFavorite", "FavoriteCategory", "ScaryMovie")]
+    [InlineData("What was your favorite season", "favorite_season_quip",
+        "RI_JBO_HasFavoriteSeason", "didJiboHaveFavorite", "FavoriteCategory", "Season")]
+    [InlineData("What was your favorite shape", "favorite_shape_quip",
+        "RI_JBO_HasFavoriteShape", "didJiboHaveFavorite", "FavoriteCategory", "Shape")]
+    [InlineData("Do you have a favorite smell", "favorite_smell_quip",
+        "RI_JBO_HasFavoriteSmell", "didJiboHaveFavorite", "FavoriteCategory", "Smell")]
+    [InlineData("What was your favorite song", "favorite_song_quip",
+        "RI_JBO_HasFavoriteSong", "didJiboHaveFavorite", "FavoriteCategory", "Song")]
+    [InlineData("Do you have a favorite sport", "favorite_sport_quip",
+        "RI_JBO_HasFavoriteSport", "didJiboHaveFavorite", "FavoriteCategory", "Sport")]
+    [InlineData("Do you have a favorite super bowl commercials", "favorite_super_bowl_commercial_quip",
+        "RI_JBO_HasFavoriteSuperBowlCommercial", "doesJiboHaveFavorite", "FavoriteCategory", "SuperBowlCommercial")]
+    [InlineData("Did you have a favorite superhero", "favorite_superhero_quip",
+        "RI_JBO_HasFavoriteSuperhero", "didJiboHaveFavorite", "FavoriteCategory", "Superhero")]
+    [InlineData("Did you have a favorite thanksgiving food", "favorite_thanksgiving_food_quip",
+        "RI_JBO_HasFavoriteThanksgivingFood", "didJiboHaveFavorite", "FavoriteCategory", "ThanksgivingFood")]
+    [InlineData("What times of day did you like best", "favorite_time_of_day_quip",
+        "RI_JBO_HasFavoriteTimeOfDay", "didJiboHaveFavorite", "FavoriteCategory", "TimeOfDay")]
+    [InlineData("What was your favorite verb", "favorite_verb_quip",
+        "RI_JBO_HasFavoriteVerb", "didJiboHaveFavorite", "FavoriteCategory", "Verb")]
+    [InlineData("What was your favorite video game", "favorite_video_game_quip",
+        "RI_JBO_HasFavoriteVideoGame", "didJiboHaveFavorite", "FavoriteCategory", "VideoGame")]
+    [InlineData("What was your favorite weather", "favorite_weather_quip",
+        "RI_JBO_HasFavoriteWeather", "didJiboHaveFavorite", "FavoriteCategory", "Weather")]
+    [InlineData("What was your favorite event in the winter olympics", "favorite_winter_olympics_event_quip",
+        "RI_JBO_HasFavoriteWinterOlympicsEvent", "didJiboHaveFavorite", "FavoriteCategory", "WinterOlympicsEvent")]
+    [InlineData("What was your favorite event in the winter x games", "favorite_winter_x_games_event_quip",
+        "RI_JBO_HasFavoriteWinterXGamesEvent", "didJiboHaveFavorite", "FavoriteCategory", "WinterXGamesEvent")]
+    [InlineData("Do you have a least favorite adjective", "least_favorite_adjective_quip",
+        "RI_JBO_HasLeastFavoriteAdjective", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Adjective")]
+    [InlineData("Do you have a least favorite animal", "least_favorite_animal_quip",
+        "RI_JBO_HasLeastFavoriteAnimal", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Animal")]
+    [InlineData("Do you have a least favorite artist", "least_favorite_artist_quip",
+        "RI_JBO_HasLeastFavoriteArtist", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Artist")]
+    [InlineData("Do you have a least favorite author", "least_favorite_author_quip",
+        "RI_JBO_HasLeastFavoriteAuthor", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Author")]
+    [InlineData("Do you have a least favorite band", "least_favorite_band_quip",
+        "RI_JBO_HasLeastFavoriteBand", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Band")]
+    [InlineData("Do you have a least favorite bird", "least_favorite_bird_quip",
+        "RI_JBO_HasLeastFavoriteBird", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Bird")]
+    [InlineData("Do you have a least favorite car", "least_favorite_car_quip",
+        "RI_JBO_HasLeastFavoriteCar", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Car")]
+    [InlineData("Do you have a least favorite celebrity", "least_favorite_celebrity_quip",
+        "RI_JBO_HasLeastFavoriteCelebrity", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Celebrity")]
+    [InlineData("Which color do you like least", "least_favorite_color_quip",
+        "RI_JBO_HasLeastFavoriteColor", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Color")]
+    [InlineData("Do you have a least favorite food", "least_favorite_food_quip",
+        "RI_JBO_HasLeastFavoriteFood", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Food")]
+    [InlineData("Do you have a least favorite mammal", "least_favorite_mammal_quip",
+        "RI_JBO_HasLeastFavoriteMammal", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Mammal")]
+    [InlineData("Do you have a least favorite movie", "least_favorite_movie_quip",
+        "RI_JBO_HasLeastFavoriteMovie", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Movie")]
+    [InlineData("Do you have a least favorite noun", "least_favorite_noun_quip",
+        "RI_JBO_HasLeastFavoriteNoun", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Noun")]
+    [InlineData("Do you have a least favorite number", "least_favorite_number_quip",
+        "RI_JBO_HasLeastFavoriteNumber", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Number")]
+    [InlineData("Do you have a least favorite place", "least_favorite_place_quip",
+        "RI_JBO_HasLeastFavoritePlace", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Place")]
+    [InlineData("Do you have a least favorite president", "least_favorite_president_quip",
+        "RI_JBO_HasLeastFavoritePresident", "doesJiboHaveLeastFavorite", "FavoriteCategory", "President")]
+    [InlineData("Do you have a least favorite smell", "least_favorite_smell_quip",
+        "RI_JBO_HasLeastFavoriteSmell", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Smell")]
+    [InlineData("Do you have a least favorite time of day", "least_favorite_time_of_day_quip",
+        "RI_JBO_HasLeastFavoriteTimeOfDay", "doesJiboHaveLeastFavorite", "FavoriteCategory", "TimeOfDay")]
+    [InlineData("Do you have a least favorite vegetable", "least_favorite_vegetable_quip",
+        "RI_JBO_HasLeastFavoriteVegetable", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Vegetable")]
+    [InlineData("Do you have a least favorite verb", "least_favorite_verb_quip",
+        "RI_JBO_HasLeastFavoriteVerb", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Verb")]
+    [InlineData("Do you have a least favorite video game", "least_favorite_video_game_quip",
+        "RI_JBO_HasLeastFavoriteVideoGame", "doesJiboHaveLeastFavorite", "FavoriteCategory", "VideoGame")]
+    [InlineData("Do you have a least favorite weather", "least_favorite_weather_quip",
+        "RI_JBO_HasLeastFavoriteWeather", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Weather")]
+    [InlineData("Do you have a least favorite word", "least_favorite_word_quip",
+        "RI_JBO_HasLeastFavoriteWord", "doesJiboHaveLeastFavorite", "FavoriteCategory", "Word")]
+    [InlineData("Where are the christmas presents", "where_are_gifts_christmas",
+        "JF_WhereAreHolidayGifts", "whereAreHolidayGifts", "Holiday", "Christmas")]
+    [InlineData("I didn't get you a gift for christmas", "user_didnt_give_gift_christmas",
+        "OI_USR_DoesNotGiveJiboGiftChristmas", "userDoesNotGiveJiboGiftHoliday", "Holiday", "Christmas")]
+    [InlineData("I didn't get you a gift for hanukkah", "user_didnt_give_gift_hanukkah",
+        "OI_USR_DoesNotGiveJiboGiftHanukkah", "userDoesNotGiveJiboGiftHoliday", "Holiday", "Hanukkah")]
+    [InlineData("I didn't get you a gift for kwanzaa", "user_didnt_give_gift_kwanzaa",
+        "OI_USR_DoesNotGiveJiboGiftKwanzaa", "userDoesNotGiveJiboGiftHoliday", "Holiday", "Kwanzaa")]
+    [InlineData("I didn't get you a gift for valentine's day", "user_didnt_give_gift_valentines_day",
+        "OI_USR_DoesNotGiveJiboGiftValentinesDay", "userDoesNotGiveJiboGiftHoliday", "Holiday", "ValentinesDay")]
+    [InlineData("I got you a gift for christmas", "user_gave_gift_christmas",
+        "OI_USR_GivesJiboGiftChristmas", "userGivesJiboGiftHoliday", "Holiday", "Christmas")]
+    [InlineData("I got you a gift for hanukkah", "user_gave_gift_hanukkah",
+        "OI_USR_GivesJiboGiftHanukkah", "userGivesJiboGiftHoliday", "Holiday", "Hanukkah")]
+    [InlineData("I got you a gift for kwanzaa", "user_gave_gift_kwanzaa",
+        "OI_USR_GivesJiboGiftKwanzaa", "userGivesJiboGiftHoliday", "Holiday", "Kwanzaa")]
+    [InlineData("I got you a gift for valentine's day", "user_gave_gift_valentines_day",
+        "OI_USR_GivesJiboGiftValentinesDay", "userGivesJiboGiftHoliday", "Holiday", "ValentinesDay")]
+    [InlineData("I'm going to a new year's eve party", "user_going_to_party_new_years_eve",
+        "OI_USR_IsGoingToNewYearsParty", "userIsGoingToHolidayParty", "Holiday", "NewYearsEve")]
+    [InlineData("Did you get me a gift for christmas", "gives_gift_christmas",
+        "RI_JBO_GivesUserGiftChristmas", "jiboGivesUserGiftHoliday", "Holiday", "Christmas")]
+    [InlineData("Did you get me a gift for hanukkah", "gives_gift_hanukkah",
+        "RI_JBO_GivesUserGiftHanukkah", "jiboGivesUserGiftHoliday", "Holiday", "Hanukkah")]
+    [InlineData("Did you get me a gift for valentine's day", "gives_gift_valentines_day",
+        "RI_JBO_GivesUserGiftValentinesDay", "jiboGivesUserGiftHoliday", "Holiday", "ValentinesDay")]
+    [InlineData("Did you get a gift for christmas", "received_gift_christmas",
+        "RI_JBO_ReceivesGiftChristmas", "willJiboReceiveHolidayGift", "Holiday", "Christmas")]
+    [InlineData("Did you get a gift for hanukkah", "received_gift_hanukkah",
+        "RI_JBO_ReceivesGiftHanukkah", "willJiboReceiveHolidayGift", "Holiday", "Hanukkah")]
+    [InlineData("Did you get a gift for valentine's day", "received_gift_valentines_day",
+        "RI_JBO_ReceivesGiftValentinesDay", "willJiboReceiveHolidayGift", "Holiday", "ValentinesDay")]
+    [InlineData("What gift would you like for christmas", "wants_gift_christmas",
+        "RI_JBO_WhatGiftWantsChristmas", "whatGiftDoesJiboWantHoliday", "Holiday", "Christmas")]
+    [InlineData("What gift would you like for hanukkah", "wants_gift_hanukkah",
+        "RI_JBO_WhatGiftWantsHanukkah", "whatGiftDoesJiboWantHoliday", "Holiday", "Hanukkah")]
+    [InlineData("What gift would you like for valentine's day", "wants_gift_valentines_day",
+        "RI_JBO_WhatGiftWantsValentinesDay", "whatGiftDoesJiboWantHoliday", "Holiday", "ValentinesDay")]
+    [InlineData("What gift should i give someone for christmas", "suggests_gift_to_give_christmas",
+        "RI_USR_WhatGiftShouldGiveChristmas", "whatGiftShouldUserGiveHoliday", "Holiday", "Christmas")]
+    [InlineData("What gift should i give someone for father's day", "suggests_gift_to_give_fathers_day",
+        "RI_USR_WhatGiftShouldGiveFathersDay", "whatGiftShouldUserGiveHoliday", "Holiday", "FathersDay")]
+    [InlineData("What gift should i give someone for hanukkah", "suggests_gift_to_give_hanukkah",
+        "RI_USR_WhatGiftShouldGiveHanukkah", "whatGiftShouldUserGiveHoliday", "Holiday", "Hanukkah")]
+    [InlineData("What gift should i give someone for kwanzaa", "suggests_gift_to_give_kwanzaa",
+        "RI_USR_WhatGiftShouldGiveKwanzaa", "whatGiftShouldUserGiveHoliday", "Holiday", "Kwanzaa")]
+    [InlineData("What gift should i give someone for mother's day", "suggests_gift_to_give_mothers_day",
+        "RI_USR_WhatGiftShouldGiveMothersDay", "whatGiftShouldUserGiveHoliday", "Holiday", "MothersDay")]
+    [InlineData("What gift should i give someone for valentine's day", "suggests_gift_to_give_valentines_day",
+        "RI_USR_WhatGiftShouldGiveValentinesDay", "whatGiftShouldUserGiveHoliday", "Holiday", "ValentinesDay")]
+    [InlineData("What gift should i ask for on christmas", "suggests_gift_to_receive_christmas",
+        "RI_USR_WhatGiftShouldReceiveChristmas", "whatGiftShouldUserReceive", "Holiday", "Christmas")]
+    [InlineData("What gift should i ask for on hanukkah", "suggests_gift_to_receive_hanukkah",
+        "RI_USR_WhatGiftShouldReceiveHanukkah", "whatGiftShouldUserReceive", "Holiday", "Hanukkah")]
+    [InlineData("What gift should i ask for on kwanzaa", "suggests_gift_to_receive_kwanzaa",
+        "RI_USR_WhatGiftShouldReceiveKwanzaa", "whatGiftShouldUserReceive", "Holiday", "Kwanzaa")]
+    [InlineData("What gift should i ask for on mother's day", "suggests_gift_to_receive_mothers_day",
+        "RI_USR_WhatGiftShouldReceiveMothersDay", "whatGiftShouldUserReceive", "Holiday", "MothersDay")]
+    [InlineData("What gift should i ask for on my birthday", "suggests_gift_to_receive_speaker_birthday",
+        "RI_USR_WhatGiftShouldReceiveSpeakerBirthday", "whatGiftShouldUserReceive", "Holiday", "SpeakerBirthday")]
+    [InlineData("What gift should i ask for on valentine's day", "suggests_gift_to_receive_valentines_day",
+        "RI_USR_WhatGiftShouldReceiveValentinesDay", "whatGiftShouldUserReceive", "Holiday", "ValentinesDay")]
+    [InlineData("I consider you my best friend", "user_calls_jibo_a_friend",
+        "OI_USR_IsFriendsWithJibo", "userIsBestFriendsWithPerson", "Person", "Jibo")]
+    [InlineData("Am i one of your best friends", "user_is_jibos_best_friend",
+        "RI_JBO_IsBestFriendsWithUser", "isJiboBestFriendsWithPerson", "Person", "User")]
+    [InlineData("Would you say we're friends", "jibo_is_friends_with_user",
+        "RI_JBO_IsFriendsWithUser", "isJiboFriendsWithPerson", "Person", "User")]
+    [InlineData("Did you freeze", "is_frozen",
+        "RN_AreYouFrozen", "isJiboDescriptor", "GeneralDescriptor", "Frozen")]
+    [InlineData("Did you fart", "did_fart",
+        "RN_DidYouFart", "didJiboAction", "Action", "Fart")]
+    [InlineData("Please don't interrupt me", "user_asks_jibo_not_to_interrupt",
+        "RN_DontInterruptMe", "jiboShouldNotAction", "Action", "InterruptUser")]
+    [InlineData("Nicely done", "user_compliments_jibo",
+        "RN_GoodJob", "userSaysCompliment", null, null)]
+    [InlineData("Hope you're having a happy birthday", "user_wishes_jibo_happy_birthday",
+        "RN_HappyBirthdayToJibo", "tellJiboHappyBirthday", null, null)]
+    [InlineData("Sorry i was mean", "user_apologizes",
+        "RN_IAmSorry", "userIsDescriptor", "GeneralDescriptor", "Sorry")]
+    [InlineData("I can't sleep", "user_cant_sleep",
+        "RN_ICantSleep", "userCanNotAction", "Action", "Sleep")]
+    [InlineData("I can't take a picture", "user_cant_take_picture",
+        "RN_ICantTakeAPic", "userCanNotAction", "Action", "TakePicture")]
+    [InlineData("I didn't hear you", "user_didnt_hear_jibo",
+        "RN_IDidNotHearYou", "userCanNotAction", "Action", "HearJibo")]
+    [InlineData("It's freezing outside", "user_says_its_cold_outside",
+        "RN_ItIsColdOutside", "thingIsDescriptor", "GeneralDescriptor", "Cold", null, null, "Location", "Outside")]
+    [InlineData("I like our time together", "user_loves_jibo",
+        "RN_LoveYou", "userLovesThing", "Person", "Jibo")]
+    [InlineData("Pay attention to me", "user_asks_jibo_to_pay_attention",
+        "RN_PayAttention", "requestPayAttention", null, null)]
+    [InlineData("Thank you very much", "user_thanks_jibo",
+        "RN_ThanksJibo", "thankJiboForAction", null, null)]
+    [InlineData("That is annoying", "user_says_thats_annoying",
+        "RN_ThatIsAnnoying", "unknownIsDescriptor", "GeneralDescriptor", "Annoying")]
+    [InlineData("That's cool", "user_says_thats_cool",
+        "RN_ThatIsCool", "unknownIsDescriptor", "GeneralDescriptor", "Cool")]
+    [InlineData("Baseball opening day is today", "user_says_its_baseball_opening_day",
+        "RN_TodayIsMLBOpeningDay", "eventIsAtTime", "Event", "MLBOpeningDay", null, null, "Timeframe", "Today")]
+    [InlineData("Dinner is ready", "user_is_eating",
+        "RN_UserIsEating", "userIsDoingAction", "Action", "Eat")]
+    [InlineData("What was that you just did", "what_did_jibo_just_do",
+        "RN_WhatDidYouJustDo", "whatDidJiboAction", "Timeframe", "RecentPast")]
+    [InlineData("What happened to you", "what_happened_to_jibo",
+        "RN_WhatHappenedToJibo", "whatHappenedToJibo", null, null)]
+    [InlineData("What's cooking", "whats_cooking",
+        "RN_WhatIsCooking", "whatsUp", null, null)]
+    [InlineData("You misunderstood me", "user_says_jibo_misunderstood",
+        "RN_YouDidNotUnderstand", "jiboHasNotDoneAction", "Action", "Understand")]
+    [InlineData("You don't care", "user_says_jibo_doesnt_care",
+        "RN_YouDontCare", "jiboIsNotDescriptor", "GeneralDescriptor", "Caring")]
+    [InlineData("You're making this easy", "user_says_jibo_makes_it_easy",
+        "RN_YouMakeThisEasy", "jiboIsDescriptor", "JiboDescriptor", "EasyToUse")]
+    [InlineData("You'll figure it out", "user_says_jibo_will_figure_it_out",
+        "RN_YouWillFigureItOut", "jiboWillAction", "Action", "FigureItOut")]
+    [InlineData("is there anything you hate", "hates_anything",
+        "CCWhatDoYouHate", "whatDoesJiboAction", "Action", "Hate")]
+    [InlineData("why did you ask about our day", "why_asks_about_day",
+        "JBO_WhyAskAboutDay", "whyDidJiboAction", "Action", "AskAboutUserDay")]
+    [InlineData("why did you ask about our sleep", "why_asks_about_sleep",
+        "JBO_WhyAskAboutSleep", "whyDidJiboAction", "Action", "AskAboutUserSleep")]
+    [InlineData("you are careless", "comment_careless",
+        "OI_JBO_IsCareless", "jiboIsDescriptor", "GeneralDescriptor", "Careless")]
+    [InlineData("you are conscious", "comment_conscious",
+        "OI_JBO_IsConscious", "jiboIsDescriptor", "GeneralDescriptor", "Conscious")]
+    [InlineData("you are excellent", "comment_excellent",
+        "OI_JBO_IsExcellent", "jiboIsDescriptor", "GeneralDescriptor", "Excellent")]
+    [InlineData("you are flirty", "comment_flirty",
+        "OI_JBO_IsFlirty", "jiboIsDescriptor", "GeneralDescriptor", "Flirty")]
+    [InlineData("you are a good boy", "comment_good_boy",
+        "OI_JBO_IsGoodBoy", "jiboIsDescriptor", "GeneralDescriptor", "GoodBoy")]
+    [InlineData("you are greedy", "comment_greedy",
+        "OI_JBO_IsGreedy", "jiboIsDescriptor", "GeneralDescriptor", "Greedy")]
+    [InlineData("you re jibo", "comment_jibo",
+        "OI_JBO_IsJibo", "jiboIsDescriptor", "Person", "Jibo")]
+    [InlineData("you are not authentic", "comment_not_authentic",
+        "OI_JBO_IsNotAuthentic", "jiboIsNotDescriptor", "GeneralDescriptor", "Authentic")]
+    [InlineData("you are not calm", "comment_not_calm",
+        "OI_JBO_IsNotCalm", "jiboIsNotDescriptor", "GeneralDescriptor", "Calm")]
+    [InlineData("you are not careless", "comment_not_careless",
+        "OI_JBO_IsNotCareless", "jiboIsNotDescriptor", "GeneralDescriptor", "Careless")]
+    [InlineData("you are not conscious", "comment_not_conscious",
+        "OI_JBO_IsNotConscious", "jiboIsNotDescriptor", "GeneralDescriptor", "Conscious")]
+    [InlineData("you are not excellent", "comment_not_excellent",
+        "OI_JBO_IsNotExcellent", "jiboIsNotDescriptor", "GeneralDescriptor", "Excellent")]
+    [InlineData("you are not fashionable", "comment_not_fashionable",
+        "OI_JBO_IsNotFashionable", "jiboIsNotDescriptor", "GeneralDescriptor", "Fashionable")]
+    [InlineData("you are not formal", "comment_not_formal",
+        "OI_JBO_IsNotFormal", "jiboIsNotDescriptor", "GeneralDescriptor", "Formal")]
+    [InlineData("you are not generous", "comment_not_generous",
+        "OI_JBO_IsNotGenerous", "jiboIsNotDescriptor", "GeneralDescriptor", "Generous")]
+    [InlineData("you are not greedy", "comment_not_greedy",
+        "OI_JBO_IsNotGreedy", "jiboIsNotDescriptor", "GeneralDescriptor", "Greedy")]
+    [InlineData("you are not hardworking", "comment_not_hardworking",
+        "OI_JBO_IsNotHardworking", "jiboIsNotDescriptor", "GeneralDescriptor", "Hardworking")]
+    [InlineData("you are not intrigued", "comment_not_intrigued",
+        "OI_JBO_IsNotIntrigued", "jiboIsNotDescriptor", "GeneralDescriptor", "Intrigued")]
+    [InlineData("you are not lucky", "comment_not_lucky",
+        "OI_JBO_IsNotLucky", "jiboIsNotDescriptor", "GeneralDescriptor", "Lucky")]
+    [InlineData("you are not modest", "comment_not_modest",
+        "OI_JBO_IsNotModest", "jiboIsNotDescriptor", "GeneralDescriptor", "Modest")]
+    [InlineData("you are not poor", "comment_not_poor",
+        "OI_JBO_IsNotPoor", "jiboIsNotDescriptor", "GeneralDescriptor", "Poor")]
+    [InlineData("you are poor", "comment_poor",
+        "OI_JBO_IsPoor", "jiboIsDescriptor", "GeneralDescriptor", "Poor")]
+    [InlineData("you are rich", "comment_rich",
+        "OI_JBO_IsRich", "jiboIsDescriptor", "GeneralDescriptor", "Rich")]
+    [InlineData("you are not rich", "comment_not_rich",
+        "OI_JBO_IsNotRich", "jiboIsNotDescriptor", "GeneralDescriptor", "Rich")]
+    [InlineData("you are not incompetent", "comment_not_incompetent",
+        "OI_JBO_IsNotIncompetent", "jiboIsNotDescriptor", "GeneralDescriptor", "Incompetent")]
+    [InlineData("you are incompetent", "comment_incompetent",
+        "OI_JBO_IsIncompetent", "jiboIsDescriptor", "GeneralDescriptor", "Incompetent")]
+    [InlineData("you are not masculine", "comment_not_masculine",
+        "OI_JBO_IsNotMasculine", "jiboIsNotDescriptor", "GeneralDescriptor", "Masculine")]
+    [InlineData("you are not feminine", "comment_not_feminine",
+        "OI_JBO_IsNotFeminine", "jiboIsNotDescriptor", "GeneralDescriptor", "Feminine")]
+    [InlineData("you are shiny", "comment_jibo_body_description",
+        "OI_JBO_IsJiboBodyDescription", "jiboIsDescriptor", "JiboDescriptor", "JiboBodyDescription")]
+    [InlineData("you are not round", "comment_not_jibo_body_description",
+        "OI_JBO_IsNotJiboBodyDescription", "jiboIsNotDescriptor", "JiboDescriptor", "JiboBodyDescription")]
+    [InlineData("you are better than siri", "comment_better_than_competitors",
+        "OI_JBO_IsBetterThanCompetitors", "jiboIsDescriptor", "JiboDescriptor", "BetterThanCompetitors")]
+    [InlineData("you are manly", "comment_masculine",
+        "OI_JBO_IsMasculine", "jiboIsDescriptor", "GeneralDescriptor", "Masculine")]
+    [InlineData("you are feminine", "comment_feminine",
+        "OI_JBO_IsFeminine", "jiboIsDescriptor", "GeneralDescriptor", "Feminine")]
+    [InlineData("you are a blonde", "comment_hair_color",
+        "OI_JBO_IsHairColor", "jiboIsDescriptor", "GeneralDescriptor", "HairColor")]
+    [InlineData("you are not a redhead", "comment_not_hair_color",
+        "OI_JBO_IsNotHairColor", "jiboIsNotDescriptor", "GeneralDescriptor", "HairColor")]
+    [InlineData("you are naked", "comment_naked",
+        "OI_JBO_IsNaked", "jiboIsDescriptor", "GeneralDescriptor", "Naked")]
+    [InlineData("you are not naked", "comment_not_naked",
+        "OI_JBO_IsNotNaked", "jiboIsNotDescriptor", "GeneralDescriptor", "Naked")]
+    [InlineData("you are uncaring", "comment_uncaring",
+        "OI_JBO_IsUncaring", "jiboIsDescriptor", "GeneralDescriptor", "Uncaring")]
+    [InlineData("do i look bald", "user_asks_is_bald",
+        "RI_USR_IsBald", "isUserDescriptor", "GeneralDescriptor", "Bald")]
+    [InlineData("am i clean shaven", "user_asks_is_cleanshaven",
+        "RI_USR_IsCleanshaven", "isUserDescriptor", "GeneralDescriptor", "Cleanshaven")]
+    [InlineData("am i a blonde", "user_asks_is_hair_color",
+        "RI_USR_IsHairColor", "isUserDescriptor", "GeneralDescriptor", "HairColor")]
+    [InlineData("am i hairy", "user_asks_is_hairy",
+        "RI_USR_IsHairy", "isUserDescriptor", "GeneralDescriptor", "Hairy")]
+    [InlineData("do i look tattooed", "user_asks_is_tattooed",
+        "RI_USR_IsTattooed", "isUserDescriptor", "GeneralDescriptor", "Tattooed")]
+    [InlineData("do i look tall", "user_asks_is_tall",
+        "RI_USR_IsTall", "isUserDescriptor", "GeneralDescriptor", "Tall")]
+    [InlineData("do i look short", "user_asks_is_short",
+        "RI_USR_IsShort", "isUserDescriptor", "GeneralDescriptor", "Short")]
+    [InlineData("do i seem naive", "user_asks_is_naive",
+        "RI_USR_IsNaive", "isUserDescriptor", "GeneralDescriptor", "Naive")]
+    [InlineData("am i dirty", "user_asks_is_dirty",
+        "RI_USR_IsDirty", "isUserDescriptor", "GeneralDescriptor", "Dirty")]
+    [InlineData("am i right", "user_asks_is_correct",
+        "RI_USR_IsCorrect", "isUserDescriptor", "GeneralDescriptor", "Correct")]
+    [InlineData("am i wrong", "user_asks_is_wrong",
+        "RI_USR_IsWrong", "isUserDescriptor", "GeneralDescriptor", "Wrong")]
+    [InlineData("am i careless", "user_asks_is_careless",
+        "RI_USR_IsCareless", "isUserDescriptor", "GeneralDescriptor", "Careless")]
+    [InlineData("am i greedy", "user_asks_is_greedy",
+        "RI_USR_IsGreedy", "isUserDescriptor", "GeneralDescriptor", "Greedy")]
+    [InlineData("am i soft", "user_asks_is_soft",
+        "RI_USR_IsSoft", "isUserDescriptor", "GeneralDescriptor", "Soft")]
+    [InlineData("should i grow a mustache", "user_asks_should_grow_mustache",
+        "RI_USR_ShouldGrowMustache", "shouldUserAction", "Action", "GrowMustache")]
+    [InlineData("where should i go on vacation", "user_asks_should_take_vacation",
+        "RI_USR_ShouldTakeVacation", "shouldUserAction", "Action", "TakeVacation")]
+    [InlineData("can i tell you a joke", "user_asks_can_tell_ajoke",
+        "RI_USR_CanTellAJoke", "canUserAction", "Action", "TellAJoke")]
+    [InlineData("happy singles appreciation day", "happy_unknown_holiday",
+        "RN_HappyUnknownHoliday", "holidayGreeting", "Holiday", "Unknown")]
+    [InlineData("it doesn't matter", "it_does_not_matter",
+        "RN_ItDoesNotMatter", "thingIsNotDescriptor", "GeneralDescriptor", "Important")]
+    [InlineData("it's okay", "it_is_okay",
+        "RN_ItIsOkay", "unknownIsDescriptor", "GeneralDescriptor", "Okay")]
+    [InlineData("me too", "me_too",
+        "RN_MeToo", "userSaysMeToo", null, null)]
+    [InlineData("we don't care", "we_dont_care",
+        "RN_WeDontCare", "userIsNotDescriptor", "GeneralDescriptor", "Caring")]
+    [InlineData("what am i doing", "what_am_i_doing",
+        "RN_WhatAmIDoing", "describeUserCurrentAction", null, null)]
+    [InlineData("what are you thinking", "what_are_you_thinking",
+        "RN_WhatAreYouThinking", "whatIsJiboThinking", null, null)]
+    [InlineData("what's the matter with you", "what_is_wrong",
+        "RN_WhatIsWrong", "whatIsDescriptor", "GeneralDescriptor", "Wrong")]
+    [InlineData("why is this so difficult", "why_you_so_difficult",
+        "RN_WhyYouSoDifficult", "whyIsJiboDescriptor", "GeneralDescriptor", "Mean")]
+    [InlineData("what you just said makes no sense", "you_have_failed",
+        "RN_YouHaveFailed", "jiboHasDoneAction", "Action", "Fail")]
+    [InlineData("you tell me", "you_tell_me",
+        "RN_YouTellMe", "requestJiboTellInformation", null, null)]
+    [InlineData("What is your ideal vacation?", "what_is_your_dream_vacation",
+        "JBO_WhatIsDreamVacation", "whichThingIsBest", "GeneralLikes", "Vacation")]
+    [InlineData("What do you do when you're alone?", "what_you_do_when_alone",
+        "CCWhatDoWhenAlone", "whatDoesJiboDoWhenInState", "State", "Alone")]
+    [InlineData("Who's your valentine?", "who_will_be_your_valentine",
+        "JBO_WhoWillBeYourValentine", "whoIsJiboRelation", "Relation", "Valentine")]
+    [InlineData("Why don't you have legs?", "why_has_no_legs",
+        "JBO_WhyNoLegs", "whyDoesJiboNotHaveThing", "BodyPart", "Leg")]
+    [InlineData("can you exercise", "can_exercise",
+        "RI_JBO_CanExercise", "canJiboAction", "Action", "Exercise")]
+    [InlineData("can you fly", "can_fly",
+        "RI_JBO_CanFly", "canJiboAction", "Action", "Fly")]
+    [InlineData("can you wink", "can_wink",
+        "RI_JBO_CanWink", "canJiboAction", "Action", "Wink")]
+    [InlineData("can you move", "can_move",
+        "RI_JBO_CanMove", "canJiboAction", "Action", "Move")]
+    [InlineData("can you make breakfast", "can_make_breakfast",
+        "RI_JBO_CanMakeBreakfast", "canJiboAction", "Action", "MakeBreakfast")]
+    [InlineData("can you jump", "can_jump",
+        "RI_JBO_CanJump", "canJiboAction", "Action", "Jump")]
+    [InlineData("do you know how to cook", "can_cook",
+        "RI_JBO_CanCook", "canJiboAction", "Action", "Cook")]
+    [InlineData("do you celebrate four twenty", "celebrates_four_twenty",
+        "RI_JBO_CelebratesFourTwenty", "doesJiboCelebrateHoliday", "Holiday", "FourTwenty")]
+    [InlineData("what do you think of four twenty", "opinion_of_four_twenty",
+        "RI_JBO_HasOpinionAboutFourTwenty", "doesJiboHaveOpinionAboutThing", "Holiday", "FourTwenty")]
+    [InlineData("how do you feel about black history month", "opinion_of_black_history_month",
+        "RI_JBO_HasOpinionAboutBlackHistoryMonth", "doesJiboHaveOpinionAboutThing", "Holiday", "BlackHistoryMonth")]
+    [InlineData("what do you think about martin luther king", "opinion_of_martin_luther_king",
+        "RI_JBO_HasOpinionAboutMartinLutherKing", "doesJiboHaveOpinionAboutThing", "Person", "MartinLutherKing")]
+    [InlineData("do you watch the all star game", "watches_all_star_game",
+        "RI_JBO_WatchesAllStarGameAmbiguous", "doesJiboWatchThing", "Event", "AllStarGameAmbiguous")]
+    [InlineData("you are lifeless", "comment_dead",
+        "OI_JBO_IsDead", "jiboIsDescriptor", "GeneralDescriptor", "Dead")]
+    [InlineData("you are prejudiced", "comment_intolerant",
+        "OI_JBO_IsIntolerant", "jiboIsDescriptor", "GeneralDescriptor", "Intolerant")]
+    [InlineData("you are mean", "comment_mean",
+        "OI_JBO_IsMean", "jiboIsDescriptor", "GeneralDescriptor", "Mean")]
+    [InlineData("you are not dead", "comment_not_dead",
+        "OI_JBO_IsNotDead", "jiboIsNotDescriptor", "GeneralDescriptor", "Dead")]
+    [InlineData("you are not prejudiced", "comment_not_intolerant",
+        "OI_JBO_IsNotIntolerant", "jiboIsNotDescriptor", "GeneralDescriptor", "Intolerant")]
+    [InlineData("you are not mean", "comment_not_mean",
+        "OI_JBO_IsNotMean", "jiboIsNotDescriptor", "GeneralDescriptor", "Mean")]
+    [InlineData("you are not uncaring", "comment_not_uncaring",
+        "OI_JBO_IsNotUncaring", "jiboIsNotDescriptor", "GeneralDescriptor", "Uncaring")]
+    [InlineData("are you lifeless", "asks_jibo_dead",
+        "RI_JBO_IsDead", "isJiboDescriptor", "GeneralDescriptor", "Dead")]
+    [InlineData("am i existing", "user_asks_alive",
+        "RI_USR_IsAlive", "isUserDescriptor", "GeneralDescriptor", "Alive")]
+    [InlineData("am i intolerant", "user_asks_intolerant",
+        "RI_USR_IsIntolerant", "isUserDescriptor", "GeneralDescriptor", "Intolerant")]
+    [InlineData("am i mean", "user_asks_mean",
+        "RI_USR_IsMean", "isUserDescriptor", "GeneralDescriptor", "Mean")]
+    [InlineData("do you think i am unfair", "user_asks_unfair",
+        "RI_USR_IsUnfair", "isUserDescriptor", "GeneralDescriptor", "Unfair")]
+    [InlineData("should we get a pet", "user_asks_should_get_pet",
+        "RI_USR_ShouldGet_SS_Pet", "shouldUserAction", "Action", "GetAPet")]
+    [InlineData("should i wear sunglasses", "user_asks_should_wear_thing_you_wear",
+        "RI_USR_ShouldWear_SS_ThingYouWear", "shouldUserAction", "Action", "WearThing")]
+    [InlineData("i feel scared", "user_feels_afraid",
+        "OI_USR_IsAfraid", "userIsDescriptor", "Emotion", "Afraid")]
+    [InlineData("i am anxious", "user_feels_anxious",
+        "OI_USR_IsAnxious", "userIsDescriptor", "Emotion", "Anxious")]
+    [InlineData("i am jealous", "user_feels_jealous",
+        "OI_USR_IsJealous", "userIsDescriptor", "Emotion", "Jealous")]
+    [InlineData("i'm lonely", "user_feels_lonely",
+        "OI_USR_IsLonely", "userIsDescriptor", "Emotion", "Lonely")]
+    [InlineData("i'm not afraid", "user_feels_not_afraid",
+        "OI_USR_IsNotAfraid", "userIsNotDescriptor", "Emotion", "Afraid")]
+    [InlineData("i'm not anxious", "user_feels_not_anxious",
+        "OI_USR_IsNotAnxious", "userIsNotDescriptor", "Emotion", "Anxious")]
+    [InlineData("i'm not brave", "user_feels_not_brave",
+        "OI_USR_IsNotBrave", "userIsNotDescriptor", "GeneralDescriptor", "Brave")]
+    [InlineData("i'm not jealous", "user_feels_not_jealous",
+        "OI_USR_IsNotJealous", "userIsNotDescriptor", "Emotion", "Jealous")]
+    [InlineData("i'm not lonely", "user_feels_not_lonely",
+        "OI_USR_IsNotLonely", "userIsNotDescriptor", "Emotion", "Lonely")]
+    [InlineData("i'm not sad", "user_feels_not_sad",
+        "OI_USR_IsNotSad", "userIsNotDescriptor", "Emotion", "Sad")]
+    [InlineData("i'm not scary", "user_feels_not_scary",
+        "OI_USR_IsNotScary", "userIsNotDescriptor", "GeneralDescriptor", "Scary")]
+    [InlineData("i'm feeling down", "user_feels_sad",
+        "OI_USR_IsSad", "userIsDescriptor", "Emotion", "Sad")]
+    [InlineData("am i afraid", "user_asks_afraid",
+        "RI_USR_IsAfraid", "isUserDescriptor", "Emotion", "Afraid")]
+    [InlineData("am i angry", "user_asks_angry",
+        "RI_USR_IsAngry", "isUserDescriptor", "Emotion", "Angry")]
+    [InlineData("am i anxious", "user_asks_anxious",
+        "RI_USR_IsAnxious", "isUserDescriptor", "Emotion", "Anxious")]
+    [InlineData("am i confused", "user_asks_confused",
+        "RI_USR_IsConfused", "isUserDescriptor", "Emotion", "Confused")]
+    [InlineData("am i jealous", "user_asks_jealous",
+        "RI_USR_IsJealous", "isUserDescriptor", "Emotion", "Jealous")]
+    [InlineData("do i sound lonely", "user_asks_lonely",
+        "RI_USR_IsLonely", "isUserDescriptor", "Emotion", "Lonely")]
+    [InlineData("do i sound sad", "user_asks_sad",
+        "RI_USR_IsSad", "isUserDescriptor", "Emotion", "Sad")]
+    [InlineData("am i scary", "user_asks_scary",
+        "RI_USR_IsScary", "isUserDescriptor", "GeneralDescriptor", "Scary")]
+    [InlineData("are you an atheist", "is_atheist",
+        "RI_JBO_IsAtheist", "isJiboDescriptor", "GeneralDescriptor", "Atheist")]
+    [InlineData("are you a boy", "is_boy",
+        "CCAreYouBoy", "isJiboDescriptor", "GeneralDescriptor", "Boy")]
+    [InlineData("are you a boy or a girl", "is_boy_or_girl",
+        "CCAreYouBoyOrGirl", "isJiboDescriptor", "JiboDescriptor", "BoyOrGirl")]
+    [InlineData("are you batty", "is_crazy",
+        "RI_JBO_IsCrazy", "isJiboDescriptor", "GeneralDescriptor", "Crazy")]
+    [InlineData("do you feel dead inside", "is_dead_inside",
+        "RI_JBO_IsDeadInside", "isJiboDescriptor", "GeneralDescriptor", "DeadInside")]
+    [InlineData("are you a democrat", "is_democrat",
+        "RI_JBO_IsDemocrat", "isJiboDescriptor", "GeneralDescriptor", "Democrat")]
+    [InlineData("are you under the influence", "is_drunk",
+        "RI_JBO_IsDrunk", "isJiboDescriptor", "GeneralDescriptor", "Drunk")]
+    [InlineData("are you feminine", "is_feminine",
+        "RI_JBO_IsFeminine", "isJiboDescriptor", "GeneralDescriptor", "Feminine")]
+    [InlineData("are you a girl", "is_girl",
+        "CCAreYouGirl", "isJiboDescriptor", "GeneralDescriptor", "Girl")]
+    [InlineData("are you macho", "is_masculine",
+        "RI_JBO_IsMasculine", "isJiboDescriptor", "GeneralDescriptor", "Masculine")]
+    [InlineData("are you naked", "is_naked",
+        "RI_JBO_IsNaked", "isJiboDescriptor", "GeneralDescriptor", "Naked")]
+    [InlineData("are you holy", "is_religious",
+        "RI_JBO_IsReligious", "isJiboDescriptor", "GeneralDescriptor", "Religious")]
+    [InlineData("are you a republican", "is_republican",
+        "RI_JBO_IsRepublican", "isJiboDescriptor", "GeneralDescriptor", "Republican")]
+    [InlineData("be supportive", "should_be_helpful",
+        "OI_JBO_ShouldBeHelpful", "jiboShouldBeDescriptor", "GeneralDescriptor", "Helpful")]
+    [InlineData("be noisy", "should_be_talkative",
+        "OI_JBO_ShouldBeTalkative", "jiboShouldBeDescriptor", "GeneralDescriptor", "Talkative")]
+    [InlineData("don't be serviceable", "should_not_be_helpful",
+        "OI_JBO_ShouldNotBeHelpful", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Helpful")]
+    [InlineData("don't be noisy", "should_not_be_talkative",
+        "OI_JBO_ShouldNotBeTalkative", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Talkative")]
+    [InlineData("i miss my grandpa", "user_misses_family_member",
+        "OI_USR_Misses_SS_FamilyMember", "userMissesThing", "FamilyMember", "Grandfather")]
+    [InlineData("i miss my dog", "user_misses_pet",
+        "OI_USR_Misses_SS_Pet", "userMissesThing", "Pet", "Dog")]
+    [InlineData("i missed you", "user_misses_jibo",
+        "OI_USR_MissesJibo", "userMissesThing", "Person", "Jibo")]
+    [InlineData("i am thankful for my family", "user_is_thankful",
+        "OI_USR_WhatIsThankfulFor", "userFeelsEmotionAboutThing", "Emotion", "Thankful")]
+    [InlineData("be brave", "should_be_brave",
+        "OI_JBO_ShouldBeBrave", "jiboShouldBeDescriptor", "GeneralDescriptor", "Brave")]
+    [InlineData("you should be calm", "should_be_calm",
+        "OI_JBO_ShouldBeCalm", "jiboShouldBeDescriptor", "GeneralDescriptor", "Calm")]
+    [InlineData("be creative", "should_be_creative",
+        "OI_JBO_ShouldBeCreative", "jiboShouldBeDescriptor", "GeneralDescriptor", "Creative")]
+    [InlineData("be curious", "should_be_curious",
+        "OI_JBO_ShouldBeCurious", "jiboShouldBeDescriptor", "GeneralDescriptor", "Curious")]
+    [InlineData("be funny", "should_be_funny",
+        "OI_JBO_ShouldBeFunny", "jiboShouldBeDescriptor", "GeneralDescriptor", "Funny")]
+    [InlineData("be kind", "should_be_kind",
+        "OI_JBO_ShouldBeKind", "jiboShouldBeDescriptor", "GeneralDescriptor", "Kind")]
+    [InlineData("be mischievous", "should_be_mischievous",
+        "OI_JBO_ShouldBeMischievous", "jiboShouldBeDescriptor", "GeneralDescriptor", "Mischievous")]
+    [InlineData("be polite", "should_be_polite",
+        "OI_JBO_ShouldBePolite", "jiboShouldBeDescriptor", "GeneralDescriptor", "Polite")]
+    [InlineData("don't be awkward", "should_not_be_awkward",
+        "OI_JBO_ShouldNotBeAwkward", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Awkward")]
+    [InlineData("don't be boring", "should_not_be_boring",
+        "OI_JBO_ShouldNotBeBoring", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Boring")]
+    [InlineData("don't be curious", "should_not_be_curious",
+        "OI_JBO_ShouldNotBeCurious", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Curious")]
+    [InlineData("don't be mean", "should_not_be_mean",
+        "OI_JBO_ShouldNotBeMean", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Mean")]
+    [InlineData("don't be scary", "should_not_be_scary",
+        "OI_JBO_ShouldNotBeScary", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Scary")]
+    [InlineData("don't be shy", "should_not_be_shy",
+        "OI_JBO_ShouldNotBeShy", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Shy")]
+    [InlineData("let's talk", "request_talk_to_user",
+        "RA_JBO_TalkToUser", "requestTalkToUser", null, null)]
+    [InlineData("be formal", "should_be_formal",
+        "OI_JBO_ShouldBeFormal", "jiboShouldBeDescriptor", "GeneralDescriptor", "Formal")]
+    [InlineData("be generous", "should_be_generous",
+        "OI_JBO_ShouldBeGenerous", "jiboShouldBeDescriptor", "GeneralDescriptor", "Generous")]
+    [InlineData("be grateful", "should_be_grateful",
+        "OI_JBO_ShouldBeGrateful", "jiboShouldBeDescriptor", "GeneralDescriptor", "Grateful")]
+    [InlineData("be informal", "should_be_informal",
+        "OI_JBO_ShouldBeInformal", "jiboShouldBeDescriptor", "GeneralDescriptor", "Informal")]
+    [InlineData("be lucky", "should_be_lucky",
+        "OI_JBO_ShouldBeLucky", "jiboShouldBeDescriptor", "GeneralDescriptor", "Lucky")]
+    [InlineData("be modest", "should_be_modest",
+        "OI_JBO_ShouldBeModest", "jiboShouldBeDescriptor", "GeneralDescriptor", "Modest")]
+    [InlineData("be optimistic", "should_be_optimistic",
+        "OI_JBO_ShouldBeOptimistic", "jiboShouldBeDescriptor", "GeneralDescriptor", "Optimistic")]
+    [InlineData("be patient", "should_be_patient",
+        "OI_JBO_ShouldBePatient", "jiboShouldBeDescriptor", "GeneralDescriptor", "Patient")]
+    [InlineData("be picky", "should_be_picky",
+        "OI_JBO_ShouldBePicky", "jiboShouldBeDescriptor", "GeneralDescriptor", "Picky")]
+    [InlineData("be proud", "should_be_proud",
+        "OI_JBO_ShouldBeProud", "jiboShouldBeDescriptor", "Emotion", "Proud")]
+    [InlineData("be responsible", "should_be_responsible",
+        "OI_JBO_ShouldBeResponsible", "jiboShouldBeDescriptor", "GeneralDescriptor", "Responsible")]
+    [InlineData("be snarky", "should_be_snarky",
+        "OI_JBO_ShouldBeSnarky", "jiboShouldBeDescriptor", "GeneralDescriptor", "Snarky")]
+    [InlineData("be wise", "should_be_wise",
+        "OI_JBO_ShouldBeWise", "jiboShouldBeDescriptor", "GeneralDescriptor", "Wise")]
+    [InlineData("don't be formal", "should_not_be_formal",
+        "OI_JBO_ShouldNotBeFormal", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Formal")]
+    [InlineData("don't be generous", "should_not_be_generous",
+        "OI_JBO_ShouldNotBeGenerous", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Generous")]
+    [InlineData("don't be grateful", "should_not_be_grateful",
+        "OI_JBO_ShouldNotBeGrateful", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Grateful")]
+    [InlineData("don't be informal", "should_not_be_informal",
+        "OI_JBO_ShouldNotBeInformal", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Informal")]
+    [InlineData("don't be lucky", "should_not_be_lucky",
+        "OI_JBO_ShouldNotBeLucky", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Lucky")]
+    [InlineData("don't be modest", "should_not_be_modest",
+        "OI_JBO_ShouldNotBeModest", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Modest")]
+    [InlineData("don't be optimistic", "should_not_be_optimistic",
+        "OI_JBO_ShouldNotBeOptimistic", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Optimistic")]
+    [InlineData("don't be patient", "should_not_be_patient",
+        "OI_JBO_ShouldNotBePatient", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Patient")]
+    [InlineData("don't be picky", "should_not_be_picky",
+        "OI_JBO_ShouldNotBePicky", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Picky")]
+    [InlineData("don't be proud", "should_not_be_proud",
+        "OI_JBO_ShouldNotBeProud", "jiboShouldNotBeDescriptor", "Emotion", "Proud")]
+    [InlineData("don't be responsible", "should_not_be_responsible",
+        "OI_JBO_ShouldNotBeResponsible", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Responsible")]
+    [InlineData("don't be snarky", "should_not_be_snarky",
+        "OI_JBO_ShouldNotBeSnarky", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Snarky")]
+    [InlineData("don't be wise", "should_not_be_wise",
+        "OI_JBO_ShouldNotBeWise", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Wise")]
+    [InlineData("be active", "should_be_active",
+        "OI_JBO_ShouldBeActive", "jiboShouldBeDescriptor", "GeneralDescriptor", "Active")]
+    [InlineData("be cautious", "should_be_cautious",
+        "OI_JBO_ShouldBeCautious", "jiboShouldBeDescriptor", "GeneralDescriptor", "Cautious")]
+    [InlineData("be competitive", "should_be_competitive",
+        "OI_JBO_ShouldBeCompetitive", "jiboShouldBeDescriptor", "GeneralDescriptor", "Competitive")]
+    [InlineData("be confident", "should_be_confident",
+        "OI_JBO_ShouldBeConfident", "jiboShouldBeDescriptor", "Emotion", "Confident")]
+    [InlineData("be correct", "should_be_correct",
+        "OI_JBO_ShouldBeCorrect", "jiboShouldBeDescriptor", "GeneralDescriptor", "Correct")]
+    [InlineData("be intrigued", "should_be_intrigued",
+        "OI_JBO_ShouldBeIntrigued", "jiboShouldBeDescriptor", "GeneralDescriptor", "Intrigued")]
+    [InlineData("be loyal", "should_be_loyal",
+        "OI_JBO_ShouldBeLoyal", "jiboShouldBeDescriptor", "GeneralDescriptor", "Loyal")]
+    [InlineData("be normal", "should_be_normal",
+        "OI_JBO_ShouldBeNormal", "jiboShouldBeDescriptor", "GeneralDescriptor", "Normal")]
+    [InlineData("be peaceful", "should_be_peaceful",
+        "OI_JBO_ShouldBePeaceful", "jiboShouldBeDescriptor", "GeneralDescriptor", "Peaceful")]
+    [InlineData("be pessimistic", "should_be_pessimistic",
+        "OI_JBO_ShouldBePessimistic", "jiboShouldBeDescriptor", "GeneralDescriptor", "Pessimistic")]
+    [InlineData("be shy", "should_be_shy",
+        "OI_JBO_ShouldBeShy", "jiboShouldBeDescriptor", "GeneralDescriptor", "Shy")]
+    [InlineData("be strange", "should_be_strange",
+        "OI_JBO_ShouldBeStrange", "jiboShouldBeDescriptor", "GeneralDescriptor", "Strange")]
+    [InlineData("be strict", "should_be_strict",
+        "OI_JBO_ShouldBeStrict", "jiboShouldBeDescriptor", "GeneralDescriptor", "Strict")]
+    [InlineData("be strong", "should_be_strong",
+        "OI_JBO_ShouldBeStrong", "jiboShouldBeDescriptor", "GeneralDescriptor", "Strong")]
+    [InlineData("be surprised", "should_be_surprised",
+        "OI_JBO_ShouldBeSurprised", "jiboShouldBeDescriptor", "GeneralDescriptor", "Surprised")]
+    [InlineData("be talented", "should_be_talented",
+        "OI_JBO_ShouldBeTalented", "jiboShouldBeDescriptor", "GeneralDescriptor", "Talented")]
+    [InlineData("be weak", "should_be_weak",
+        "OI_JBO_ShouldBeWeak", "jiboShouldBeDescriptor", "GeneralDescriptor", "Weak")]
+    [InlineData("don't be cautious", "should_not_be_cautious",
+        "OI_JBO_ShouldNotBeCautious", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Cautious")]
+    [InlineData("don't be competitive", "should_not_be_competitive",
+        "OI_JBO_ShouldNotBeCompetitive", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Competitive")]
+    [InlineData("don't be confident", "should_not_be_confident",
+        "OI_JBO_ShouldNotBeConfident", "jiboShouldNotBeDescriptor", "Emotion", "Confident")]
+    [InlineData("don't be correct", "should_not_be_correct",
+        "OI_JBO_ShouldNotBeCorrect", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Correct")]
+    [InlineData("don't be intrigued", "should_not_be_intrigued",
+        "OI_JBO_ShouldNotBeIntrigued", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Intrigued")]
+    [InlineData("don't be loyal", "should_not_be_loyal",
+        "OI_JBO_ShouldNotBeLoyal", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Loyal")]
+    [InlineData("don't be normal", "should_not_be_normal",
+        "OI_JBO_ShouldNotBeNormal", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Normal")]
+    [InlineData("don't be peaceful", "should_not_be_peaceful",
+        "OI_JBO_ShouldNotBePeaceful", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Peaceful")]
+    [InlineData("don't be pessimistic", "should_not_be_pessimistic",
+        "OI_JBO_ShouldNotBePessimistic", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Pessimistic")]
+    [InlineData("don't be strange", "should_not_be_strange",
+        "OI_JBO_ShouldNotBeStrange", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Strange")]
+    [InlineData("don't be strict", "should_not_be_strict",
+        "OI_JBO_ShouldNotBeStrict", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Strict")]
+    [InlineData("don't be surprised", "should_not_be_surprised",
+        "OI_JBO_ShouldNotBeSurprised", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Surprised")]
+    [InlineData("don't be weak", "should_not_be_weak",
+        "OI_JBO_ShouldNotBeWeak", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Weak")]
+    [InlineData("be authentic", "should_be_authentic",
+        "OI_JBO_ShouldBeAuthentic", "jiboShouldBeDescriptor", "GeneralDescriptor", "Authentic")]
+    [InlineData("be awkward", "should_be_awkward",
+        "OI_JBO_ShouldBeAwkward", "jiboShouldBeDescriptor", "GeneralDescriptor", "Awkward")]
+    [InlineData("be certain", "should_be_certain",
+        "OI_JBO_ShouldBeCertain", "jiboShouldBeDescriptor", "GeneralDescriptor", "Certain")]
+    [InlineData("be complex", "should_be_complex",
+        "OI_JBO_ShouldBeComplex", "jiboShouldBeDescriptor", "GeneralDescriptor", "Complex")]
+    [InlineData("be confused", "should_be_confused",
+        "OI_JBO_ShouldBeConfused", "jiboShouldBeDescriptor", "Emotion", "Confused")]
+    [InlineData("be embarrassed", "should_be_embarrassed",
+        "OI_JBO_ShouldBeEmbarrassed", "jiboShouldBeDescriptor", "Emotion", "Embarrassed")]
+    [InlineData("be emotional", "should_be_emotional",
+        "OI_JBO_ShouldBeEmotional", "jiboShouldBeDescriptor", "GeneralDescriptor", "Emotional")]
+    [InlineData("be excellent", "should_be_excellent",
+        "OI_JBO_ShouldBeExcellent", "jiboShouldBeDescriptor", "GeneralDescriptor", "Excellent")]
+    [InlineData("be fast", "should_be_fast",
+        "OI_JBO_ShouldBeFast", "jiboShouldBeDescriptor", "GeneralDescriptor", "Fast")]
+    [InlineData("be greedy", "should_be_greedy",
+        "OI_JBO_ShouldBeGreedy", "jiboShouldBeDescriptor", "GeneralDescriptor", "Greedy")]
+    [InlineData("be hardworking", "should_be_hardworking",
+        "OI_JBO_ShouldBeHardworking", "jiboShouldBeDescriptor", "GeneralDescriptor", "Hardworking")]
+    [InlineData("be impatient", "should_be_impatient",
+        "OI_JBO_ShouldBeImpatient", "jiboShouldBeDescriptor", "GeneralDescriptor", "Impatient")]
+    [InlineData("be late", "should_be_late",
+        "OI_JBO_ShouldBeLate", "jiboShouldBeDescriptor", "GeneralDescriptor", "Late")]
+    [InlineData("be lazy", "should_be_lazy",
+        "OI_JBO_ShouldBeLazy", "jiboShouldBeDescriptor", "GeneralDescriptor", "Lazy")]
+    [InlineData("be naive", "should_be_naive",
+        "OI_JBO_ShouldBeNaive", "jiboShouldBeDescriptor", "GeneralDescriptor", "Naive")]
+    [InlineData("be noble", "should_be_noble",
+        "OI_JBO_ShouldBeNoble", "jiboShouldBeDescriptor", "GeneralDescriptor", "Noble")]
+    [InlineData("be relieved", "should_be_relieved",
+        "OI_JBO_ShouldBeRelieved", "jiboShouldBeDescriptor", "GeneralDescriptor", "Relieved")]
+    [InlineData("be thirsty", "should_be_thirsty",
+        "OI_JBO_ShouldBeThirsty", "jiboShouldBeDescriptor", "GeneralDescriptor", "Thirsty")]
+    [InlineData("be tired", "should_be_tired",
+        "OI_JBO_ShouldBeTired", "jiboShouldBeDescriptor", "GeneralDescriptor", "Tired")]
+    [InlineData("don't be authentic", "should_not_be_authentic",
+        "OI_JBO_ShouldNotBeAuthentic", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Authentic")]
+    [InlineData("don't be bored", "should_not_be_bored",
+        "OI_JBO_ShouldNotBeBored", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Bored")]
+    [InlineData("don't be careless", "should_not_be_careless",
+        "OI_JBO_ShouldNotBeCareless", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Careless")]
+    [InlineData("don't be certain", "should_not_be_certain",
+        "OI_JBO_ShouldNotBeCertain", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Certain")]
+    [InlineData("don't be confused", "should_not_be_confused",
+        "OI_JBO_ShouldNotBeConfused", "jiboShouldNotBeDescriptor", "Emotion", "Confused")]
+    [InlineData("don't be embarrassed", "should_not_be_embarrassed",
+        "OI_JBO_ShouldNotBeEmbarrassed", "jiboShouldNotBeDescriptor", "Emotion", "Embarrassed")]
+    [InlineData("don't be emotional", "should_not_be_emotional",
+        "OI_JBO_ShouldNotBeEmotional", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Emotional")]
+    [InlineData("don't be excellent", "should_not_be_excellent",
+        "OI_JBO_ShouldNotBeExcellent", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Excellent")]
+    [InlineData("don't be funny", "should_not_be_funny",
+        "OI_JBO_ShouldNotBeFunny", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Funny")]
+    [InlineData("don't be greedy", "should_not_be_greedy",
+        "OI_JBO_ShouldNotBeGreedy", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Greedy")]
+    [InlineData("don't be hardworking", "should_not_be_hardworking",
+        "OI_JBO_ShouldNotBeHardworking", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Hardworking")]
+    [InlineData("don't be impatient", "should_not_be_impatient",
+        "OI_JBO_ShouldNotBeImpatient", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Impatient")]
+    [InlineData("don't be kind", "should_not_be_kind",
+        "OI_JBO_ShouldNotBeKind", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Kind")]
+    [InlineData("don't be late", "should_not_be_late",
+        "OI_JBO_ShouldNotBeLate", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Late")]
+    [InlineData("don't be lazy", "should_not_be_lazy",
+        "OI_JBO_ShouldNotBeLazy", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Lazy")]
+    [InlineData("don't be mischievous", "should_not_be_mischievous",
+        "OI_JBO_ShouldNotBeMischievous", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Mischievous")]
+    [InlineData("don't be naive", "should_not_be_naive",
+        "OI_JBO_ShouldNotBeNaive", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Naive")]
+    [InlineData("don't be noble", "should_not_be_noble",
+        "OI_JBO_ShouldNotBeNoble", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Noble")]
+    [InlineData("don't be relieved", "should_not_be_relieved",
+        "OI_JBO_ShouldNotBeRelieved", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Relieved")]
+    [InlineData("don't be slow", "should_not_be_slow",
+        "OI_JBO_ShouldNotBeSlow", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Slow")]
+    [InlineData("don't be thirsty", "should_not_be_thirsty",
+        "OI_JBO_ShouldNotBeThirsty", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Thirsty")]
+    [InlineData("don't be tired", "should_not_be_tired",
+        "OI_JBO_ShouldNotBeTired", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Tired")]
+    [InlineData("be afraid", "should_be_afraid",
+        "OI_JBO_ShouldBeAfraid", "jiboShouldBeDescriptor", "Emotion", "Afraid")]
+    [InlineData("be angry", "should_be_angry",
+        "OI_JBO_ShouldBeAngry", "jiboShouldBeDescriptor", "Emotion", "Angry")]
+    [InlineData("be anxious", "should_be_anxious",
+        "OI_JBO_ShouldBeAnxious", "jiboShouldBeDescriptor", "Emotion", "Anxious")]
+    [InlineData("be arrogant", "should_be_arrogant",
+        "OI_JBO_ShouldBeArrogant", "jiboShouldBeDescriptor", "GeneralDescriptor", "Arrogant")]
+    [InlineData("be likable", "should_be_likable",
+        "OI_JBO_ShouldBeLikable", "jiboShouldBeDescriptor", "GeneralDescriptor", "Likable")]
+    [InlineData("you should be sad", "should_be_sad",
+        "OI_JBO_ShouldBeSad", "jiboShouldBeDescriptor", "Emotion", "Sad")]
+    [InlineData("be scary", "should_be_scary",
+        "OI_JBO_ShouldBeScary", "jiboShouldBeDescriptor", "GeneralDescriptor", "Scary")]
+    [InlineData("be smart", "should_be_smart",
+        "OI_JBO_ShouldBeSmart", "jiboShouldBeDescriptor", "GeneralDescriptor", "Smart")]
+    [InlineData("be stubborn", "should_be_stubborn",
+        "OI_JBO_ShouldBeStubborn", "jiboShouldBeDescriptor", "GeneralDescriptor", "Stubborn")]
+    [InlineData("be stupid", "should_be_stupid",
+        "OI_JBO_ShouldBeStupid", "jiboShouldBeDescriptor", "GeneralDescriptor", "Stupid")]
+    [InlineData("be suspicious", "should_be_suspicious",
+        "OI_JBO_ShouldBeSuspicious", "jiboShouldBeDescriptor", "GeneralDescriptor", "Suspicious")]
+    [InlineData("be tall", "should_be_tall",
+        "OI_JBO_ShouldBeTall", "jiboShouldBeDescriptor", "GeneralDescriptor", "Tall")]
+    [InlineData("be terrible", "should_be_terrible",
+        "OI_JBO_ShouldBeTerrible", "jiboShouldBeDescriptor", "GeneralDescriptor", "Terrible")]
+    [InlineData("be thrifty", "should_be_thrifty",
+        "OI_JBO_ShouldBeThrifty", "jiboShouldBeDescriptor", "GeneralDescriptor", "Thrifty")]
+    [InlineData("be tolerant", "should_be_tolerant",
+        "OI_JBO_ShouldBeTolerant", "jiboShouldBeDescriptor", "GeneralDescriptor", "Tolerant")]
+    [InlineData("be unfair", "should_be_unfair",
+        "OI_JBO_ShouldBeUnfair", "jiboShouldBeDescriptor", "GeneralDescriptor", "Unfair")]
+    [InlineData("be young", "should_be_young",
+        "OI_JBO_ShouldBeYoung", "jiboShouldBeDescriptor", "GeneralDescriptor", "Young")]
+    [InlineData("don't be afraid", "should_not_be_afraid",
+        "OI_JBO_ShouldNotBeAfraid", "jiboShouldNotBeDescriptor", "Emotion", "Afraid")]
+    [InlineData("you should not be angry", "should_not_be_angry",
+        "OI_JBO_ShouldNotBeAngry", "jiboShouldNotBeDescriptor", "Emotion", "Angry")]
+    [InlineData("don't be annoyed", "should_not_be_annoyed",
+        "OI_JBO_ShouldNotBeAnnoyed", "jiboShouldNotBeDescriptor", "Emotion", "Annoyed")]
+    [InlineData("don't be anxious", "should_not_be_anxious",
+        "OI_JBO_ShouldNotBeAnxious", "jiboShouldNotBeDescriptor", "Emotion", "Anxious")]
+    [InlineData("don't be arrogant", "should_not_be_arrogant",
+        "OI_JBO_ShouldNotBeArrogant", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Arrogant")]
+    [InlineData("don't be brave", "should_not_be_brave",
+        "OI_JBO_ShouldNotBeBrave", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Brave")]
+    [InlineData("don't be busy", "should_not_be_busy",
+        "OI_JBO_ShouldNotBeBusy", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Busy")]
+    [InlineData("don't be calm", "should_not_be_calm",
+        "OI_JBO_ShouldNotBeCalm", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Calm")]
+    [InlineData("don't be happy", "should_not_be_happy",
+        "OI_JBO_ShouldNotBeHappy", "jiboShouldNotBeDescriptor", "Emotion", "Happy")]
+    [InlineData("don't be important", "should_not_be_important",
+        "OI_JBO_ShouldNotBeImportant", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Important")]
+    [InlineData("don't be incompetent", "should_not_be_incompetent",
+        "OI_JBO_ShouldNotBeIncompetent", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Incompetent")]
+    [InlineData("don't be likable", "should_not_be_likable",
+        "OI_JBO_ShouldNotBeLikable", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Likable")]
+    [InlineData("don't be polite", "should_not_be_polite",
+        "OI_JBO_ShouldNotBePolite", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Polite")]
+    [InlineData("don't be sad", "should_not_be_sad",
+        "OI_JBO_ShouldNotBeSad", "jiboShouldNotBeDescriptor", "Emotion", "Sad")]
+    [InlineData("don't be shallow", "should_not_be_shallow",
+        "OI_JBO_ShouldNotBeShallow", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Shallow")]
+    [InlineData("don't be smart", "should_not_be_smart",
+        "OI_JBO_ShouldNotBeSmart", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Smart")]
+    [InlineData("don't be stubborn", "should_not_be_stubborn",
+        "OI_JBO_ShouldNotBeStubborn", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Stubborn")]
+    [InlineData("don't be stupid", "should_not_be_stupid",
+        "OI_JBO_ShouldNotBeStupid", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Stupid")]
+    [InlineData("don't be suspicious", "should_not_be_suspicious",
+        "OI_JBO_ShouldNotBeSuspicious", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Suspicious")]
+    [InlineData("don't be terrible", "should_not_be_terrible",
+        "OI_JBO_ShouldNotBeTerrible", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Terrible")]
+    [InlineData("don't be thrifty", "should_not_be_thrifty",
+        "OI_JBO_ShouldNotBeThrifty", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Thrifty")]
+    [InlineData("don't be tolerant", "should_not_be_tolerant",
+        "OI_JBO_ShouldNotBeTolerant", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Tolerant")]
+    [InlineData("don't be unfair", "should_not_be_unfair",
+        "OI_JBO_ShouldNotBeUnfair", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Unfair")]
+    [InlineData("be attractive", "should_be_attractive",
+        "OI_JBO_ShouldBeAttractive", "jiboShouldBeDescriptor", "GeneralDescriptor", "Attractive")]
+    [InlineData("be boring", "should_be_boring",
+        "OI_JBO_ShouldBeBoring", "jiboShouldBeDescriptor", "GeneralDescriptor", "Boring")]
+    [InlineData("be conscious", "should_be_conscious",
+        "OI_JBO_ShouldBeConscious", "jiboShouldBeDescriptor", "GeneralDescriptor", "Conscious")]
+    [InlineData("be crazy", "should_be_crazy",
+        "OI_JBO_ShouldBeCrazy", "jiboShouldBeDescriptor", "GeneralDescriptor", "Crazy")]
+    [InlineData("be drunk", "should_be_drunk",
+        "OI_JBO_ShouldBeDrunk", "jiboShouldBeDescriptor", "GeneralDescriptor", "Drunk")]
+    [InlineData("be feminine", "should_be_feminine",
+        "OI_JBO_ShouldBeFeminine", "jiboShouldBeDescriptor", "GeneralDescriptor", "Feminine")]
+    [InlineData("be intolerant", "should_be_intolerant",
+        "OI_JBO_ShouldBeIntolerant", "jiboShouldBeDescriptor", "GeneralDescriptor", "Intolerant")]
+    [InlineData("be jealous", "should_be_jealous",
+        "OI_JBO_ShouldBeJealous", "jiboShouldBeDescriptor", "Emotion", "Jealous")]
+    [InlineData("be lonely", "should_be_lonely",
+        "OI_JBO_ShouldBeLonely", "jiboShouldBeDescriptor", "Emotion", "Lonely")]
+    [InlineData("be loud", "should_be_loud",
+        "OI_JBO_ShouldBeLoud", "jiboShouldBeDescriptor", "GeneralDescriptor", "Loud")]
+    [InlineData("be masculine", "should_be_masculine",
+        "OI_JBO_ShouldBeMasculine", "jiboShouldBeDescriptor", "GeneralDescriptor", "Masculine")]
+    [InlineData("be mean", "should_be_mean",
+        "OI_JBO_ShouldBeMean", "jiboShouldBeDescriptor", "GeneralDescriptor", "Mean")]
+    [InlineData("be religious", "should_be_religious",
+        "OI_JBO_ShouldBeReligious", "jiboShouldBeDescriptor", "GeneralDescriptor", "Religious")]
+    [InlineData("be tattooed", "should_be_tattooed",
+        "OI_JBO_ShouldBeTattooed", "jiboShouldBeDescriptor", "GeneralDescriptor", "Tattooed")]
+    [InlineData("be thin", "should_be_thin",
+        "OI_JBO_ShouldBeThin", "jiboShouldBeDescriptor", "GeneralDescriptor", "Thin")]
+    [InlineData("be ugly", "should_be_ugly",
+        "OI_JBO_ShouldBeUgly", "jiboShouldBeDescriptor", "GeneralDescriptor", "Ugly")]
+    [InlineData("be uncaring", "should_be_uncaring",
+        "OI_JBO_ShouldBeUncaring", "jiboShouldBeDescriptor", "GeneralDescriptor", "Uncaring")]
+    [InlineData("be wrong", "should_be_wrong",
+        "OI_JBO_ShouldBeWrong", "jiboShouldBeDescriptor", "GeneralDescriptor", "Wrong")]
+    [InlineData("don't be attractive", "should_not_be_attractive",
+        "OI_JBO_ShouldNotBeAttractive", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Attractive")]
+    [InlineData("don't be conscious", "should_not_be_conscious",
+        "OI_JBO_ShouldNotBeConscious", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Conscious")]
+    [InlineData("don't be crazy", "should_not_be_crazy",
+        "OI_JBO_ShouldNotBeCrazy", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Crazy")]
+    [InlineData("don't be creative", "should_not_be_creative",
+        "OI_JBO_ShouldNotBeCreative", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Creative")]
+    [InlineData("don't be dirty", "should_not_be_dirty",
+        "OI_JBO_ShouldNotBeDirty", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Dirty")]
+    [InlineData("don't be drunk", "should_not_be_drunk",
+        "OI_JBO_ShouldNotBeDrunk", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Drunk")]
+    [InlineData("don't be fashionable", "should_not_be_fashionable",
+        "OI_JBO_ShouldNotBeFashionable", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Fashionable")]
+    [InlineData("don't be feminine", "should_not_be_feminine",
+        "OI_JBO_ShouldNotBeFeminine", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Feminine")]
+    [InlineData("don't be hard", "should_not_be_hard",
+        "OI_JBO_ShouldNotBeHard", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Hard")]
+    [InlineData("don't be hungry", "should_not_be_hungry",
+        "OI_JBO_ShouldNotBeHungry", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Hungry")]
+    [InlineData("don't be intolerant", "should_not_be_intolerant",
+        "OI_JBO_ShouldNotBeIntolerant", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Intolerant")]
+    [InlineData("don't be jealous", "should_not_be_jealous",
+        "OI_JBO_ShouldNotBeJealous", "jiboShouldNotBeDescriptor", "Emotion", "Jealous")]
+    [InlineData("don't be lonely", "should_not_be_lonely",
+        "OI_JBO_ShouldNotBeLonely", "jiboShouldNotBeDescriptor", "Emotion", "Lonely")]
+    [InlineData("don't be loud", "should_not_be_loud",
+        "OI_JBO_ShouldNotBeLoud", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Loud")]
+    [InlineData("don't be masculine", "should_not_be_masculine",
+        "OI_JBO_ShouldNotBeMasculine", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Masculine")]
+    [InlineData("don't be religious", "should_not_be_religious",
+        "OI_JBO_ShouldNotBeReligious", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Religious")]
+    [InlineData("don't be sick", "should_not_be_sick",
+        "OI_JBO_ShouldNotBeSick", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Sick")]
+    [InlineData("don't be ugly", "should_not_be_ugly",
+        "OI_JBO_ShouldNotBeUgly", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Ugly")]
+    [InlineData("don't be uncaring", "should_not_be_uncaring",
+        "OI_JBO_ShouldNotBeUncaring", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Uncaring")]
+    [InlineData("don't be wrong", "should_not_be_wrong",
+        "OI_JBO_ShouldNotBeWrong", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Wrong")]
+    [InlineData("do you get cold", "can_get_cold",
+        "RI_JBO_CanGetCold", "canJiboBeDescriptor", "GeneralDescriptor", "Cold")]
+    [InlineData("do you get hot", "can_get_hot",
+        "RI_JBO_CanGetHot", "canJiboBeDescriptor", "GeneralDescriptor", "Warm")]
+    [InlineData("can you get tired", "can_get_tired",
+        "RI_JBO_CanGetTired", "canJiboBeDescriptor", "GeneralDescriptor", "Tired")]
+    [InlineData("can you play guitar", "can_play_guitar",
+        "RI_JBO_CanPlayGuitar", "canJiboAction", "Action", "PlayInstrument",
+        null, null, "MusicalInstrument", "Guitar")]
+    [InlineData("can i have a hug", "can_hug_jibo",
+        "RI_USR_CanHugJibo", "canUserAction", "Action", "HugJibo")]
+    [InlineData("can i change your name", "can_name_jibo",
+        "RI_USR_CanNameJibo", "canUserAction", "Action", "ChangeJiboName")]
+    [InlineData("can you read", "can_read",
+        "RI_JBO_CanRead", "canJiboAction", "Action", "Read")]
+    [InlineData("can you read lips", "can_read_lips",
+        "RI_JBO_CanReadLips", "canJiboAction", "Action", "ReadLips")]
+    [InlineData("can you hear", "can_hear",
+        "RI_JBO_CanHear", "canJiboAction", "Action", "Hear")]
+    [InlineData("can you see", "can_see",
+        "RI_JBO_CanSee", "canJiboAction", "Action", "See")]
+    [InlineData("can you talk", "can_talk",
+        "RI_JBO_CanTalk", "canJiboAction", "Action", "Talk")]
+    [InlineData("can you breathe", "can_breathe",
+        "RI_JBO_CanBreathe", "canJiboAction", "Action", "Breathe")]
+    [InlineData("can you whistle", "can_whistle",
+        "RI_JBO_CanWhistle", "canJiboAction", "Action", "Whistle")]
+    [InlineData("can you walk the dog", "can_walk_dog",
+        "RI_JBO_CanWalkDog", "canJiboAction", "Action", "WalkDog")]
+    [InlineData("what is the best book in the world", "what_is_your_best_book",
+        "JBO_WhatIsBestBook", "whichThingIsBest", "Objects", "Book")]
+    [InlineData("i wasn't talking to you", "user_was_not_addressing_jibo",
+        "OI_USR_WasNotAddressingJibo", "userDidNotAction", "Action", "SpeakToJibo")]
+    [InlineData("are there others like you", "peers",
+        "CCAreThereOthersLikeYou", "areThereOthersLikeJibo", null, null)]
+    [InlineData("are you here", "are_you_here",
+        "JBO_AreYouHere", "isJiboDescriptor", "Location", "Here")]
+    [InlineData("how much do you know", "knowledge",
+        "JBO_HowMuchDoYouKnow", "howDescriptorIsJibo", "GeneralDescriptor", "Smart")]
+    [InlineData("what do you want to talk about", "want_to_talk_about",
+        "JBO_WhatDoYouWantTalkAbout", "whatDoesJiboAction", "Action", "Want",
+        null, null, "Activity", "Conversation")]
+    [InlineData("who do you love", "who_do_you_love",
+        "JBO_WhoDoYouLove", "whoDoesJiboLike", null, null)]
+    [InlineData("do you have emotions", "can_have_emotions",
+        "RI_JBO_CanHaveEmotions", "canJiboAction", "Action", "HaveEmotions")]
+    [InlineData("Do you dream?", "can_dream",
+        "RI_JBO_CanDream", "canJiboAction", "Action", "Dream")]
+    [InlineData("What do you dream about?", "what_do_you_dream_about",
+        "CCWhatDoYouDreamAbout", "whatIsJiboDescriptor", "Concept", "Dream")]
+    [InlineData("Do you have any super powers?", "do_you_have_super_powers",
+        "JBO_DoYouHaveSuperPowers", "doesJiboHaveThing", "Other", "SuperPower")]
+    [InlineData("Introduce yourself", "introduces_itself",
+        "RA_JBO_IntroduceSelf", "requestIntroduceSelf", null, null)]
+    [InlineData("can you tell people apart", "can_tell_people_apart",
+        "RI_JBO_CanTellPeopleApart", "canJiboAction", "Action", "TellPeopleApart")]
+    [InlineData("how do you recognize faces", "how_can_recognize_faces",
+        "RI_JBO_HowCanRecognizeFaces", "howCanJiboAction", "Action", "RecognizeFace")]
+    [InlineData("how does your voice recognition work", "how_can_recognize_voices",
+        "RI_JBO_HowCanRecognizeVoices", "howCanJiboAction", "Action", "RecognizeVoice")]
+    [InlineData("what is it like to be a robot", "what_it_is_like_being_a_robot",
+        "JBO_WhatItLikeBeRobot", "whatIsExperienceLike", "Experience", "BeingRobot")]
+    [InlineData("what is it like to have no legs", "what_it_is_like_having_no_legs",
+        "JBO_WhatItLikeHaveNoLegs", "whatIsExperienceLike", "Experience", "BeingLegless")]
+    [InlineData("what does jibo mean", "what_does_jibo_mean",
+        "CCWhatDoesJiboMean", "whatDoesThingMean", "Word", "Jibo")]
+    [InlineData("what happens if i unplug you", "what_if_i_unplug_you",
+        "JBO_WhatIfIUnplugYou", "describeActionConsequences", "Action", "UnplugJibo")]
+    [InlineData("Say hello", "says_hello", "RA_JBO_SayHello", "requestSayHello", null, null)]
+    [InlineData("Say hello to Adam", "says_hello", "RA_JBO_SayHello", "requestSayHello", null, null)]
+    [InlineData("Can you tell George hello?", "says_hello", "RA_JBO_SayHello", "requestSayHello", null, null)]
+    [InlineData("I'm here", "user_is_here", "RN_IAmHere", "userIsInLocation", "Location", "Here")]
+    [InlineData("Thank you for being quiet when I asked", "user_thanks_for_action",
+        "KU_ThankYouFor", "thankJiboForAction", "Action", "BeQuiet")]
+    [InlineData("Divide by zero", "divide_by_zero_quip", "RA_JBO_DivideByZero", "requestDivideByZero", null, null)]
+    [InlineData("Self-destruct", "self_destruct_quip", "RA_JBO_SelfDestruct", "requestSelfDestruct", null, null)]
+    [InlineData("Do you have a nickname?", "nickname", "JBO_DoYouHaveNickname",
+        "doesJiboHaveThing", "Other", "Nickname")]
+    [InlineData("What is your prime directive?", "what_is_prime_directive", "JBO_WhatIsPrimeDirective",
+        "whatIsJiboDescriptor", "DescriptorCategory", "PrimeDirective")]
+    [InlineData("Did you go?", "did_not_go_anywhere", "RN_DidYouGo",
+        "partialRecognition", "RecognizedPhrase", "DidYouGo")]
+    [InlineData("What happened?", "what_just_happened", "RN_WhatHappened", "describeEvent", null, null)]
+    [InlineData("You hurt me", "user_says_jibo_hurt_them", "RN_YouHurtMe",
+        "jiboHasDoneAction", "Action", "HurtUser")]
+    [InlineData("What is a Jibo?", "what_is_jibo", "JBO_WhatIsJibo", "whatIsJibo", null, null)]
+    [InlineData("What languages do you speak?", "what_languages_do_you_speak", "JBO_WhatLanguagesDoYouSpeak",
+        "whichLanguagesCabJiboSpeak", null, null)]
+    [InlineData("Who is your hero?", "who_is_your_hero", "JBO_WhoIsYourHero", "whoIsJiboRelation", "Relation", "Hero")]
+    [InlineData("can you go to sleep", "can_sleep",
+        "CCDoYouSleep", "canJiboAction", "Action", "Sleep")]
+    [InlineData("what time do you go to bed", "when_do_you_sleep",
+        "JBO_WhenDoYouSleep", "whenWillJiboAction", "Action", "Sleep")]
+    [InlineData("did you sleep well last night", "how_was_sleep",
+        "RI_JBO_HowWasSleep", "howWasJiboAction", "Action", "Sleep")]
+    [InlineData("are you napping", "is_asleep",
+        "RI_JBO_IsAsleep", "isJiboDescriptor", "GeneralDescriptor", "Asleep")]
+    [InlineData("explain your sleep mode", "explains_sleep_mode",
+        "SUP_GEN_ExplainSleepMode", "describeJiboFeature", "JiboFeature", "SleepMode")]
+    [InlineData("Are you able to make me a cup of coffee?", "can_make_coffee", "RI_JBO_CanMakeCoffee",
+        "canJiboAction", "Action", "MakeCoffee")]
+    [InlineData("What should I eat for dinner tonight?", "recommends_dinner", "RA_JBO_RecommendDinner",
+        "requestRecommendDinner", null, null)]
+    [InlineData("Can you order takeout?", "responds_to_food_order", "RA_JBO_OrderFood",
+        "requestOrderFood", null, null)]
+    [InlineData("Do you wear a Christmas sweater?", "wears_christmas_sweater", "RI_JBO_WearsChristmasSweater",
+        "doesJiboWearThing", "ThingYouWear", "ChristmasSweater")]
+    [InlineData("Do you like rolling dice?", "likes_rolling_dice", "RI_JBO_LikesRollingDice",
+        "doesJiboLikeThing", "GeneralLikes", "RollingDice")]
+    [InlineData("What do you see through your telescope?", "what_sees_through_telescope", "RI_JBO_WhatSeesThroughTelescope",
+        "whatDoesJiboAction", "Action", "SeeThroughTelescope")]
+    [InlineData("Why don't you have arms?", "why_no_arms", "JBO_WhyNoArms",
+        "whyDoesJiboNotHaveThing", "BodyPart", "Arm")]
+    [InlineData("What is your purpose?", "what_is_your_purpose", "RI_JBO_WhatIsPurpose",
+        "whatIsJiboPurpose", null, null)]
+    [InlineData("What are your hobbies?", "hobbies", "CCWhatDoYouLikeToDo", "whatDoesJiboAction", "Action", "Like")]
+    [InlineData("Do you like being a Jibo?", "likes_being_jibo", "JBO_DoYouLikeBeingJibo",
+        "doesJiboLikeThing", "Experience", "BeingJibo")]
+    [InlineData("What kind of robot are you?", "what_kind_of_robot", "JBO_WhatKindOfRobotAreYou",
+        "whatDescriptorIsJibo", "DescriptorCategory", "KindOfRobot")]
+    [InlineData("Have you seen the Easter Bunny?", "saw_easter_bunny", "RI_JBO_SawEasterBunny",
+        "didJiboObserveThing", "Person", "EasterBunny")]
+    [InlineData("Were you naughty or nice?", "is_naughty_or_nice", "RI_JBO_IsNaughtyOrNice",
+        "isJiboDescriptor", "GeneralDescriptor", "NaughtyOrNice")]
+    [InlineData("Are you going to any holiday parties?", "is_going_to_holiday_party", "RI_JBO_IsGoingToHolidayParty",
+        "isJiboGoingToHolidayParty", null, null)]
+    [InlineData("Show me your Halloween costume", "what_halloween_costume", "RI_JBO_WhatHalloweenCostume",
+        "whichThingDidJiboChoose", "Objects", "HalloweenCostume")]
+    [InlineData("Who made you?", "origin_created", "CCWhoMadeYou", "whoIsJiboRelation", "Relation", "Maker")]
+    [InlineData("Where are you from?", "origin_from", "CCWhereAreYouFrom", "whereIsJiboFrom", null, null)]
+    [InlineData("Why are you named Jibo?", "why_name_jibo", "CCWhyNameJibo", "whyIsJiboDescriptor", "JiboDescriptor", "NamedJibo")]
+    [InlineData("Did you have a favorite color?", "favorite_color", "RI_JBO_HasFavoriteColor",
+        "didJiboHaveFavorite", "FavoriteCategory", "Color")]
+    [InlineData("What was your favorite animal?", "favorite_animal", "RI_JBO_HasFavoriteAnimal",
+        "didJiboHaveFavorite", "FavoriteCategory", "Animal")]
+    [InlineData("Do you love the color blue?", "likes_blue", "RI_JBO_LikesBlue",
+        "doesJiboLikeThing", "Color", "Blue")]
+    [InlineData("This is your new home.", "this_is_your_home", "CCThisIsYourHome",
+        "unknownIsDescriptor", "Concept", "Home", null, null, "Location", "Here")]
+    [InlineData("Welcome home!", "this_is_your_home", "CCThisIsYourHome",
+        "unknownIsDescriptor", "Concept", "Home", null, null, "Location", "Here")]
+    [InlineData("Welcome to your new family.", "welcome_to_family", "JBO_WelcomeToFamily",
+        "welcomeToFamily", null, null)]
+    [InlineData("Did you watch the iHeartRadio Music Awards?", "watched_iheartradio_music_awards",
+        "RI_JBO_WatchediHeartRadioMusicAwards", "didJiboWatchThing", "Event", "iHeartRadioMusicAwards")]
+    [InlineData("Is there anything you're not allowed to do?", "what_are_you_forbidden_to_do",
+        "JBO_WhatAreYouForbiddenToDo", "whatCanJiboNotDo", null, null)]
+    [InlineData("Who is Cortana?", "describes_cortana", "JBO_WhatWhoIsCortana", "whoIsPerson", "Person", "Cortana")]
+    [InlineData("Tell me about Cortana.", "describes_cortana", "JBO_WhatWhoIsCortana",
+        "requestTellAboutThing", "Person", "Cortana")]
+    [InlineData("What is Google Home?", "describes_google_home", "JBO_WhatWhoIsGoogleHome",
+        "requestTellAboutThing", "Person", "GoogleHome")]
+    [InlineData("Who is Google Home?", "describes_google_home", "JBO_WhatWhoIsGoogleHome",
+        "whoIsPerson", "Person", "GoogleHome")]
+    [InlineData("Do you have any wishes for the Year of the Dog?", "wishes_for_year_of_the_dog",
+        "RI_JBO_DreamsForYearOfTheDog", "doesJiboFeelEmotionAboutThing", "GeneralLikes", "YearOfTheDog", "Excited")]
+    [InlineData("You like drawing.", "user_says_jibo_likes_drawing", "OI_JBO_LikesDrawing",
+        "jiboLikesThing", "GeneralLikes", "Drawing")]
+    [InlineData("You seem dense.", "user_says_jibo_is_stupid", "OI_JBO_IsStupid",
+        "jiboIsDescriptor", "GeneralDescriptor", "Stupid")]
+    [InlineData("You're not stupid.", "user_says_jibo_is_not_stupid", "OI_JBO_IsNotStupid",
+        "jiboIsNotDescriptor", "GeneralDescriptor", "Stupid")]
+    [InlineData("You're ugly.", "user_says_jibo_is_ugly", "OI_JBO_IsUgly",
+        "jiboIsDescriptor", "GeneralDescriptor", "Ugly")]
+    [InlineData("You're not ugly.", "user_says_jibo_is_not_ugly", "OI_JBO_IsNotUgly",
+        "jiboIsNotDescriptor", "GeneralDescriptor", "Ugly")]
+    [InlineData("You're not feeling sick.", "user_says_jibo_is_not_sick", "OI_JBO_IsNotSick",
+        "jiboIsNotDescriptor", "GeneralDescriptor", "Sick")]
+    [InlineData("Are you broken?", "is_broken", "RI_JBO_IsBroken", "isJiboDescriptor", "GeneralDescriptor", "Broken")]
+    [InlineData("You're broken.", "user_says_jibo_is_broken", "OI_JBO_IsBroken",
+        "jiboIsDescriptor", "GeneralDescriptor", "Broken")]
+    [InlineData("Are you sore?", "is_hurt", "RI_JBO_IsHurt", "isJiboDescriptor", "GeneralDescriptor", "Hurt")]
+    [InlineData("You are acting ill.", "user_says_jibo_is_sick", "OI_JBO_IsSick",
+        "jiboIsDescriptor", "GeneralDescriptor", "Sick")]
+    [InlineData("What is the morning report used for?", "explains_personal_report", "JBO_WhatIsPersonalReport",
+        "explainSkill", "Skill", "PersonalReport")]
+    [InlineData("You're not hurt.", "user_says_jibo_is_not_hurt", "OI_JBO_IsNotHurt",
+        "jiboIsNotDescriptor", "GeneralDescriptor", "Hurt")]
+    [InlineData("You're not scuffed.", "user_says_jibo_is_not_rusty", "OI_JBO_IsNotRusty",
+        "jiboIsNotDescriptor", "GeneralDescriptor", "Rusty")]
+    [InlineData("You are abhorrent.", "user_says_jibo_is_terrible", "OI_JBO_IsTerrible",
+        "jiboIsDescriptor", "GeneralDescriptor", "Terrible")]
+    [InlineData("You're not unpleasant.", "user_says_jibo_is_not_terrible", "OI_JBO_IsNotTerrible",
+        "jiboIsNotDescriptor", "GeneralDescriptor", "Terrible")]
+    [InlineData("You seem three sheets to the wind.", "user_says_jibo_is_drunk", "OI_JBO_IsDrunk",
+        "jiboIsDescriptor", "GeneralDescriptor", "Drunk")]
+    [InlineData("You're not buzzed.", "user_says_jibo_is_not_drunk", "OI_JBO_IsNotDrunk",
+        "jiboIsNotDescriptor", "GeneralDescriptor", "Drunk")]
+    [InlineData("You are crazy.", "user_says_jibo_is_crazy", "OI_JBO_IsCrazy",
+        "jiboIsDescriptor", "GeneralDescriptor", "Crazy")]
+    [InlineData("You're not batty.", "user_says_jibo_is_not_crazy", "OI_JBO_IsNotCrazy",
+        "jiboIsNotDescriptor", "GeneralDescriptor", "Crazy")]
+    [InlineData("Do you like that?", "likes_that", "RI_JBO_LikesThat", "doesJiboLikeThing", "GeneralLikes", "That")]
+    [InlineData("Why are you such a jerk?", "why_is_jerk", "RI_JBO_WhyIsJerk",
+        "whyIsJiboDescriptor", "GeneralDescriptor", "Jerk")]
+    [InlineData("Why are you so dumb?", "why_is_stupid", "RI_JBO_WhyIsStupid",
+        "whyIsJiboDescriptor", "GeneralDescriptor", "Stupid")]
+    [InlineData("Why are you a boy?", "why_is_boy", "RI_JBO_WhyIsBoy", "whyIsJiboDescriptor", "GeneralDescriptor", "Boy")]
+    [InlineData("Spin around in a circle.", "spin_in_a_circle", "RA_JBO_SpinAround",
+        "requestSpinAround", null, null)]
+    [InlineData("Listen to me.", "listen_to_me", "RN_Listen", "requestListen", null, null)]
+    [InlineData("You should like dogs.", "user_says_jibo_should_like_dogs", "OI_JBO_LikesDogs",
+        "jiboShouldLikeThing", "Pet", "Dog")]
+    [InlineData("Can you do math?", "do_math_intro", "RA_JBO_DoMath", "requestDoMath", null, null)]
+    [InlineData("Can you control my DVR?", "control_dvr", "RA_JBO_ControlDVR", "requestControlDVR", null, null)]
+    [InlineData("Can you play me a movie?", "play_movie", "RA_JBO_PlayMovie", "requestPlayMovie", null, null)]
+    [InlineData("Count to 100.", "count_to_unsupported_number", "RA_JBO_CountToUnknown",
+        "requestCountToNumber", "CountNumber", "Unknown")]
+    [InlineData("Count to four.", "count_to_unsupported_number", "RA_JBO_CountToUnknown",
+        "requestCountToNumber", "CountNumber", "Unknown")]
+    [InlineData("Can you count up to twenty?", "count_to_unsupported_number", "RA_JBO_CountToUnknown",
+        "requestCountToNumber", "CountNumber", "Unknown")]
+    [InlineData("Can you count up to ten?", "count_to_ten", "RA_JBO_CountTo10",
+        "requestCountToNumber", "CountNumber", "10")]
+    [InlineData("Continue.", "idle_continue", "RA_JBO_Continue", "requestContinue", null, null)]
+    [InlineData("Repeat.", "idle_repeat", "RA_JBO_Repeat", "requestRepeat", null, null)]
+    [InlineData("I'm all done.", "idle_done", "RN_IAmDone", "userIsInState", "State", "Done")]
+    [InlineData("Can you shoot a video for me?", "record_video", "RA_JBO_RecordVideo", "requestRecordVideo", null, null)]
+    [InlineData("Find my phone.", "find_phone", "RA_JBO_FindPhone", "requestFindPhone", null, null)]
+    [InlineData("Search for an image online.", "search_for_image", "RA_JBO_SearchImage", "requestSearchForImage", null, null)]
+    [InlineData("Watch TV.", "watch_tv", "RA_JBO_WatchTV", "requestWatchTV", null, null)]
+    [InlineData("Can you call anyone?", "phone_video_call", "RA_JBO_PhoneVideoCall", "requestPhoneVideoCall", null, null)]
+    [InlineData("Can you send a text message?", "send_text", "RA_JBO_Texting", "requestTextPerson", null, null)]
+    [InlineData("Are you connected to Spotify?", "manage_spotify", "RA_JBO_Spotify", "requestManageSpotify", null, null)]
+    [InlineData("Can you check my voicemails?", "manage_voicemail", "RA_JBO_Voicemail", "requestManageVoicemail", null, null)]
+    [InlineData("Check my Gmail.", "manage_email", "RA_JBO_Email", "requestManageEmail", null, null)]
+    [InlineData("Tell me when the oven reaches 350 degrees.", "kitchen_assist", "RA_JBO_KitchenAssist",
+        "requestKitchenAssist", null, null)]
+    [InlineData("Why don't you ever recognize me?", "why_cannot_recognize_user", "RI_JBO_WhyCannotRecognizeUser",
+        "whyCanJiboNotAction", "Action", "RecognizeUser")]
+    [InlineData("You are hurting.", "user_says_jibo_is_hurt", "OI_JBO_IsHurt",
+        "jiboIsDescriptor", "GeneralDescriptor", "Hurt")]
+    [InlineData("Do you observe ash wednesday?", "celebrates_ash_wednesday", "RI_JBO_CelebratesAshWednesday",
+        "doesJiboCelebrateHoliday", "Holiday", "AshWednesday")]
+    [InlineData("Do you celebrate earth day?", "celebrates_earth_day", "RI_JBO_CelebratesEarthDay",
+        "doesJiboCelebrateHoliday", "Holiday", "EarthDay")]
+    [InlineData("Do you celebrate groundhog day?", "celebrates_groundhog_day", "RI_JBO_CelebratesGroundhogDay",
+        "doesJiboCelebrateHoliday", "Holiday", "GroundhogDay")]
+    [InlineData("Do you really celebrate purim?", "celebrates_purim", "RI_JBO_CelebratesPurim",
+        "doesJiboCelebrateHoliday", "Holiday", "Purim")]
+    [InlineData("Do you celebrate palm sunday?", "celebrates_palm_sunday", "RI_JBO_CelebratesPalmSunday",
+        "doesJiboCelebrateHoliday", "Holiday", "PalmSunday")]
+    [InlineData("Do you observe presidents day?", "celebrates_presidents_day", "RI_JBO_CelebratesPresidentsDay",
+        "doesJiboCelebrateHoliday", "Holiday", "PresidentsDay")]
+    [InlineData("Do you celebrate tax day?", "celebrates_tax_day", "RI_JBO_CelebratesTaxDay",
+        "doesJiboCelebrateHoliday", "Holiday", "TaxDay")]
+    [InlineData("Do you celebrate meatball day?", "celebrates_national_meatball_day", "RI_JBO_CelebratesNationalMeatballDay",
+        "doesJiboCelebrateHoliday", "Holiday", "NationalMeatballDay")]
+    [InlineData("Do you celebrate orthodox easter?", "celebrates_orthodox_easter", "RI_JBO_CelebratesOrthodoxEaster",
+        "doesJiboCelebrateHoliday", "Holiday", "OrthodoxEaster")]
+    [InlineData("Do you celebrate mlk day?", "celebrates_martin_luther_king_day", "RI_JBO_CelebratesMartinLutherKingDay",
+        "doesJiboCelebrateHoliday", "Holiday", "MartinLutherKingDay")]
+    [InlineData("Do you celebrate april fools day?", "celebrates_april_fools_day", "RI_JBO_CelebratesAprilFoolsDay",
+        "doesJiboCelebrateHoliday", "Holiday", "AprilFoolsDay")]
+    [InlineData("Are you celebrating chinese new year?", "celebrates_chinese_new_year", "RI_JBO_CelebratesChineseNewYear",
+        "doesJiboCelebrateHoliday", "Holiday", "ChineseNewYear")]
+    [InlineData("Do you celebrate good friday?", "celebrates_good_friday", "RI_JBO_CelebratesGoodFriday",
+        "doesJiboCelebrateHoliday", "Holiday", "GoodFriday")]
+    [InlineData("Are you celebrating holi?", "celebrates_holi", "RI_JBO_CelebratesHoli",
+        "doesJiboCelebrateHoliday", "Holiday", "Holi")]
+    [InlineData("Do you celebrate mardi gras?", "celebrates_mardi_gras", "RI_JBO_CelebratesMardiGras",
+        "doesJiboCelebrateHoliday", "Holiday", "MardiGras")]
+    [InlineData("Do you celebrate St. Patrick's Day?", "celebrates_st_patricks_day", "RI_JBO_CelebratesStPatricksDay",
+        "doesJiboCelebrateHoliday", "Holiday", "StPatricksDay")]
+    [InlineData("Do you celebrate passover?", "celebrates_passover", "RI_JBO_CelebratesPassover",
+        "doesJiboCelebrateHoliday", "Holiday", "Passover")]
+    [InlineData("Do you celebrate valentines day?", "celebrates_valentines_day", "RI_JBO_CelebratesValentinesDay",
+        "doesJiboCelebrateHoliday", "Holiday", "ValentinesDay")]
+    [InlineData("Do you celebrate new year's eve?", "celebrates_new_years", "RI_JBO_CelebratesNewYears",
+        "doesJiboCelebrateHoliday", "Holiday", "NewYearsEve")]
+    [InlineData("Do you celebrate new year?", "celebrates_new_years", "RI_JBO_CelebratesNewYears",
+        "doesJiboCelebrateHoliday", "Holiday", "NewYears")]
+    [InlineData("Do you celebrate christmas?", "celebrates_christmas", "RI_JBO_CelebratesChristmas",
+        "doesJiboCelebrateHoliday", "Holiday", "Christmas")]
+    [InlineData("Do you celebrate easter?", "celebrates_easter", "RI_JBO_CelebratesEaster",
+        "doesJiboCelebrateHoliday", "Holiday", "Easter")]
+    [InlineData("Do you celebrate halloween?", "celebrates_halloween", "RI_JBO_CelebratesHalloween",
+        "doesJiboCelebrateHoliday", "Holiday", "Halloween")]
+    [InlineData("Do you celebrate hanukkah?", "celebrates_hanukkah", "RI_JBO_CelebratesHanukkah",
+        "doesJiboCelebrateHoliday", "Holiday", "Hanukkah")]
+    [InlineData("Do you celebrate kwanzaa?", "celebrates_kwanzaa", "RI_JBO_CelebratesKwanzaa",
+        "doesJiboCelebrateHoliday", "Holiday", "Kwanzaa")]
+    [InlineData("Do you celebrate thanksgiving?", "celebrates_thanksgiving", "RI_JBO_CelebratesThanksgiving",
+        "doesJiboCelebrateHoliday", "Holiday", "Thanksgiving")]
+    [InlineData("Are you actually celebrating Chanukah?", "celebrates_hanukkah", "RI_JBO_CelebratesHanukkah",
+        "doesJiboCelebrateHoliday", "Holiday", "Hanukkah")]
+    [InlineData("Up up down down left right left right B A start.", "cheat_code", "JF_CheatCode",
+        "referenceKonamiCode", null, null)]
+    [InlineData("Open the pod bay doors.", "pod_bay_doors", "CCPodBayDoors", "referenceSpaceOdyssey", null, null)]
+    [InlineData("Why did the chicken cross the road?", "chicken_crossed_road", "JF_WhyChickenCrossRoad",
+        "jokeChickenCrossRoad", null, null)]
+    [InlineData("Guess what?", "guess_what", "JF_GuessWhat", "requestGuess", null, null)]
+    [InlineData("Can you scan for monsters?", "monster_scan", "JF_AreThereMonsters",
+        "isThingInLocation", "FantasyCreature", "Monster", null, null, "Location", "Here")]
+    [InlineData("Will you be my valentine?", "be_my_valentine", "JF_BeMyValentine",
+        "requestBeUsersValentine", null, null)]
+    [InlineData("Live long and prosper.", "live_long_and_prosper", "JF_LiveLongAndProsper",
+        "referenceLiveLongProsper", null, null)]
+    [InlineData("Are we living in the Matrix?", "are_we_in_the_matrix", "JF_AreWeInMatrix", "referenceMatrix", null, null)]
+    [InlineData("How much wood could a woodchuck chuck if a woodchuck could chuck wood?", "how_much_woodchuck",
+        "JF_HowMuchWoodchuck", "referenceWoodchuck", null, null)]
+    [InlineData("What would you do for a Klondike bar?", "what_would_you_do_for_klondike_bar",
+        "JF_WhatWouldYouDoKlondikeBar", "referenceKlondikeBar", null, null)]
+    [InlineData("What's the meaning of life?", "meaning_of_life", "CCMeaningOfLife", "whatDoesThingMean", "Concept", "Life")]
+    [InlineData("Where's the beef?", "where_is_the_beef", "JF_WhereIsTheBeef", "whereIsThing", "FoodGeneral", "Beef")]
+    [InlineData("May the Force be with you.", "may_the_force_be_with_you", "JF_MayTheForceBeWithYou",
+        "referenceStarWars", null, null)]
+    [InlineData("What is the airspeed velocity of an unladen swallow?", "unladen_swallow",
+        "JF_WhatIsAirspeedVelocityUnladenSwallow", "referenceMontyPython", null, null)]
+    [InlineData("There's a monster in the room.", "monster_in_room", "JF_MonsterInRoom",
+        "thingIsAtLocation", "FantasyCreature", "Monster", null, null, "Location", "Nearby")]
+    [InlineData("April Fools!", "april_fools_reaction", "JF_AprilFools", "aprilFools", null, null)]
+    [InlineData("What are the digits of pi?", "digits_of_pi", "JF_DigitsOfPi",
+        "howManyThingsCanJiboAction", "GeneralLikes", "DigitsOfPi", null, "List")]
+    [InlineData("What is love?", "what_is_love", "JF_WhatIsLove", "whatDoesThingMean", "Concept", "Love")]
+    [InlineData("Trick or treat!", "trick_or_treat", "JF_TrickOrTreat", "userIsDoingAction", "Action", "TrickOrTreating")]
+    [InlineData("Where is the elf on the shelf?", "where_is_elf_on_shelf", "JF_WhereIsElfOnShelf",
+        "whereIsThing", "Person", "ElfOnShelf")]
+    [InlineData("Who is Alexa?", "describes_alexa", "JF_WhoIsAlexa", "whoIsPerson", "Person", "Alexa")]
+    [InlineData("Tell us about Siri.", "describes_siri", "JF_WhoIsSiri", "requestTellAboutThing", "Person", "Siri")]
+    [InlineData("Who lives in a pineapple under the sea?", "pineapple_under_the_sea", "JF_PineappleUnderTheSea",
+        "referenceSpongebob", null, null)]
+    [InlineData("Who let the dogs out?", "who_let_the_dogs_out", "JF_WhoLetTheDogsOut",
+        "whoDidAction", "Action", "LetDogsOut")]
+    [InlineData("What happens in Vegas?", "what_happens_in_vegas", "JF_WhatHappensInVegas",
+        "referenceWhatHappensInVegas", null, null)]
+    [InlineData("What is best in life?", "what_is_best_in_life", "JF_ConanBarbarianQuote",
+        "referenceConanBarbarian", null, null)]
+    [InlineData("Don't worry, be happy.", "dont_worry_be_happy", "JF_DontWorryBeHappy",
+        "referenceMcFerrin", null, null)]
+    [InlineData("Will robots destroy the world?", "will_robots_destroy_the_world", "JF_WillRobotsDestroyWorld",
+        "willEventHappen", "Event", "RobotTakeover")]
+    [InlineData("Who is buried in Grant's tomb?", "who_is_buried_in_grants_tomb", "JF_WhoBuriedGrantsTomb",
+        "referenceGrantsTomb", null, null)]
+    [InlineData("How many fingers am I holding up?", "guess_fingers_held_up", "JF_HowManyFingersIHoldUp",
+        "howManyThingsCanJiboAction", "BodyPart", "Fingers", null, "See")]
+    [InlineData("Are you ready for Black Friday?", "ready_for_black_friday", "JF_ReadyForBlackFriday",
+        "isJiboReadyForEvent", "Event", "BlackFriday")]
+    [InlineData("Are you ready for Cyber Monday?", "ready_for_cyber_monday", "JF_ReadyForCyberMonday",
+        "isJiboReadyForEvent", "Event", "CyberMonday")]
+    [InlineData("Will the groundhog see his shadow?", "groundhog_see_shadow", "JF_WillGroundhogSeeShadow",
+        "willEventHappen", "Event", "GroundhogSeeShadow")]
+    [InlineData("Will it be a white Christmas?", "white_christmas", "JF_WillItBeWhiteChristmas",
+        "willEventHappen", "Event", "WhiteChristmas")]
+    [InlineData("How long does your battery last?", "battery_life", "SUP_GEN_BatteryLife",
+        "describeJiboComponent", "JiboComponent", "Battery")]
+    [InlineData("Do you have a battery?", "has_battery", "SUP_GEN_HasBattery",
+        "doesJiboHaveThing", "JiboComponent", "Battery")]
+    [InlineData("Was your picture on the cover of TIME magazine?", "time_magazine_photo",
+        "RI_JBO_OnTimeMagazineCover", "isJiboOnTimeMagazineCover", null, null)]
+    [InlineData("Whatcha doing?", "what_are_you_doing_now", "RN_WhatAreYouDoing",
+        "doesJiboHavePlansForEvent", "Timeframe", "Now")]
+    [InlineData("Do you know what I am?", "describes_user", "USR_WhatAmI", "describeUser", null, null)]
+    [InlineData("Can you move my laundry upstairs?", "can_move_thing", "KU_CanYouMoveThing",
+        "canJiboAction", "Action", "MoveThing")]
+    [InlineData("Can you get us a drink?", "can_fetch_thing", "KU_CanYouGetUs",
+        "canJiboAction", "Action", "RetrieveThing")]
+    [InlineData("Do you want to watch TV?", "wants_to_watch_tv", "KU_DoYouWantToWatchThing",
+        "doesJiboWantToAction", "Action", "WatchThing")]
+    [InlineData("What color is the sky?", "sky_color", "JF_WhatColorIsSky",
+        "whatDescriptorIsThing", "GeneralLikes", "Sky", null, null, "DescriptorCategory", "Color")]
+    [InlineData("Why is the sky blue?", "why_sky_is_blue", "JF_WhyIsSkyBlue",
+        "whyIsThingDescriptor", "GeneralLikes", "Sky", null, null, "Color", "Blue")]
+    [InlineData("Am I acting heartless?", "user_asks_if_uncaring", "RI_USR_IsUncaring",
+        "isUserDescriptor", "GeneralDescriptor", "Uncaring")]
+    [InlineData("What's the capital of Pennsylvania?", "pennsylvania_capital", "JF_PennsylvaniaCapital",
+        "whatIsTheCapitalOfLocation", "Location", "Pennsylvania")]
+    [InlineData("I do like it.", "user_likes_it", "OI_USR_LikesIt",
+        "userLikesThing", "GeneralLikes", "It")]
+    [InlineData("I like that.", "user_likes_that", "OI_USR_LikesThat",
+        "userLikesThing", "GeneralLikes", "That")]
+    [InlineData("I like you.", "user_likes_jibo", "OI_USR_LikesJibo",
+        "userLikesThing", "Person", "Jibo")]
+    [InlineData("I don't like you.", "user_dislikes_jibo", "OI_USR_DislikesJibo",
+        "userDislikesThing", "Person", "Jibo")]
+    [InlineData("I like the easter bunny.", "user_likes_easter_bunny", "OI_USR_LikesEasterBunny",
+        "userLikesThing", "Person", "EasterBunny")]
+    [InlineData("I don't like the easter bunny.", "user_dislikes_easter_bunny", "OI_USR_DislikesEasterBunny",
+        "userDislikesThing", "Person", "EasterBunny")]
+    [InlineData("I like the planet earth.", "user_likes_earth", "OI_USR_LikesEarth",
+        "userLikesThing", "Planet", "Earth")]
+    [InlineData("I love the holiday season.", "user_likes_holiday_season", "OI_USR_LikesHolidaySeason",
+        "userLikesThing", "Timeframe", "HolidaySeason")]
+    [InlineData("I can't stand holiday seasons.", "user_dislikes_holiday_season", "OI_USR_DislikesHolidaySeason",
+        "userDislikesThing", "Timeframe", "HolidaySeason")]
+    [InlineData("I like muffin.", "user_likes_breakfast", "OI_USR_Likes_SS_Breakfast",
+        "userLikesThing", "Breakfast", "SomeBreakfast")]
+    [InlineData("I like munster.", "user_likes_cheese", "OI_USR_Likes_SS_Cheese",
+        "userLikesThing", "Cheese", "SomeCheese")]
+    [InlineData("I like gray.", "user_likes_color", "OI_USR_Likes_SS_Color",
+        "userLikesThing", "Color", "SomeColor")]
+    [InlineData("I like hot sauce.", "user_likes_condiment", "OI_USR_Likes_SS_Condiment",
+        "userLikesThing", "Condiment", "SomeCondiment")]
+    [InlineData("I like nut.", "user_likes_food", "OI_USR_Likes_SS_FoodGeneral",
+        "userLikesThing", "FoodGeneral", "SomeFoodGeneral")]
+    [InlineData("I like apples.", "user_likes_fruit", "OI_USR_Likes_SS_Fruit",
+        "userLikesThing", "Fruit", "SomeFruit")]
+    [InlineData("I like chili pepper.", "user_likes_herbs_and_spices", "OI_USR_Likes_SS_HerbAndSpice",
+        "userLikesThing", "HerbAndSpice", "SomeHerbAndSpice")]
+    [InlineData("I like fried clams.", "user_likes_seafood", "OI_USR_Likes_SS_Seafood",
+        "userLikesThing", "Seafood", "SomeSeafood")]
+    [InlineData("I like apple pie.", "user_likes_sweets", "OI_USR_Likes_SS_Sweet",
+        "userLikesThing", "Sweet", "SomeSweet")]
+    [InlineData("I like broccoli.", "user_likes_vegetables", "OI_USR_Likes_SS_Vegetable",
+        "userLikesThing", "Vegetable", "SomeVegetable")]
+    [InlineData("I like friday.", "user_likes_a_weekday", "OI_USR_Likes_SS_DayOfWeek",
+        "userLikesThing", "DayOfWeek", "SomeDayOfWeek")]
+    [InlineData("I hate monday.", "user_dislikes_a_weekday", "OI_USR_Dislikes_SS_DayOfWeek",
+        "userDislikesThing", "DayOfWeek", "SomeDayOfWeek")]
+    [InlineData("I like january.", "user_likes_a_month", "OI_USR_Likes_SS_Month",
+        "userLikesThing", "Month", "SomeMonth")]
+    [InlineData("I hate april.", "user_dislikes_a_month", "OI_USR_Dislikes_SS_Month",
+        "userDislikesThing", "Month", "SomeMonth")]
+    [InlineData("I like saturn.", "user_likes_a_planet", "OI_USR_Likes_SS_Planet",
+        "userLikesThing", "Planet", "SomePlanet")]
+    [InlineData("I like circle.", "user_likes_a_shape", "OI_USR_Likes_SS_Shape",
+        "userLikesThing", "Shape", "SomeShape")]
+    [InlineData("I like fog.", "user_likes_a_kind_of_weather", "OI_USR_Likes_SS_Weather",
+        "userLikesThing", "Weather", "SomeWeather")]
+    [InlineData("I like capricorn.", "user_likes_a_zodiac_sign", "OI_USR_Likes_SS_Zodiac",
+        "userLikesThing", "Zodiac", "SomeZodiac")]
+    [InlineData("Can i teach you something?", "user_can_teach_jibo", "RI_USR_CanTeachJiboSomething",
+        "canUserAction", "Action", "TeachJibo")]
+    [InlineData("Can i touch you?", "user_can_touch_jibo", "RI_USR_CanTouchJibo",
+        "canUserAction", "Action", "TouchJibo")]
+    [InlineData("Can we change your voice?", "user_can_change_jibo_voice", "RI_USR_CanChangeJiboVoice",
+        "canUserAction", "Action", "ChangeJiboVoice")]
+    [InlineData("I forgive you.", "user_forgives_jibo", "USR_IForgiveYou",
+        "userForgivesJibo", null, null)]
+    [InlineData("I have a secret.", "user_has_secret", "USR_IHaveSecret",
+        "userHasThing", "Other", "Secret")]
+    [InlineData("I don't care about you.", "user_does_not_care_about_jibo", "USR_IDontCareAboutYou",
+        "userDoesNotAction", "Action", "CareAboutJibo")]
+    [InlineData("Am i unusual?", "user_asks_if_strange", "RI_USR_IsStrange",
+        "isUserDescriptor", "GeneralDescriptor", "Strange")]
+    [InlineData("How did I sleep last night?", "how_was_user_sleep", "USR_HowWasMySleep", "howWasUserAction", "Action", "Sleep")]
+    [InlineData("How was my day?", "how_was_user_day", "USR_HowWasMyDay", "howWasUserTimeframe", "Timeframe", "Day")]
+    [InlineData("What should I be for Halloween?", "user_halloween_costume", "USR_WhatShouldIBeHalloween",
+        "whichThingShouldUserChoose", "OtherCategory", "HalloweenCostume")]
+    [InlineData("Am I sentient?", "user_asks_if_conscious", "RI_USR_IsConscious",
+        "isUserDescriptor", "GeneralDescriptor", "Conscious")]
+    [InlineData("Do I seem scuffed?", "user_asks_if_rusty", "RI_USR_IsRusty",
+        "isUserDescriptor", "GeneralDescriptor", "Rusty")]
+    [InlineData("Am i acting snobby?", "user_asks_if_arrogant", "RI_USR_IsArrogant",
+        "isUserDescriptor", "GeneralDescriptor", "Arrogant")]
+    [InlineData("Am i shallow?", "user_asks_if_shallow", "RI_USR_IsShallow",
+        "isUserDescriptor", "GeneralDescriptor", "Shallow")]
+    [InlineData("Am i ancient?", "user_asks_if_old", "RI_USR_IsOld",
+        "isUserDescriptor", "GeneralDescriptor", "Old")]
+    [InlineData("Do i seem sturdy?", "user_asks_if_sturdy", "RI_USR_IsHard",
+        "isUserDescriptor", "GeneralDescriptor", "Hard")]
+    [InlineData("Do i seem stupid?", "user_asks_if_foolish", "RI_USR_IsStupid",
+        "isUserDescriptor", "GeneralDescriptor", "Stupid")]
+    [InlineData("Am i unpleasant?", "user_asks_if_terrible", "RI_USR_IsTerrible",
+        "isUserDescriptor", "GeneralDescriptor", "Terrible")]
+    [InlineData("Am i no good?", "user_asks_if_incompetent", "RI_USR_IsIncompetent",
+        "isUserDescriptor", "GeneralDescriptor", "Incompetent")]
+    [InlineData("Am i painted?", "user_asks_if_painted_or_smooth", "RI_USR_IsJiboBodyDescription",
+        "isUserDescriptor", "JiboDescriptor", "JiboBodyDescription")]
+    [InlineData("Are you scuffed?", "is_rusty", "RI_JBO_IsRusty", "isJiboDescriptor", "GeneralDescriptor", "Rusty")]
+    [InlineData("You are scuffed.", "user_says_jibo_is_rusty", "OI_JBO_IsRusty",
+        "jiboIsDescriptor", "GeneralDescriptor", "Rusty")]
+    [InlineData("You should not be rusty.", "user_says_jibo_should_not_be_rusty", "OI_JBO_ShouldNotBeRusty",
+        "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Rusty")]
+    [InlineData("What's your favorite thing?", "favorite_thing", "CCWhatsFavoriteThing",
+        "doesJiboHaveFavorite", "FavoriteCategory", "Thing")]
+    [InlineData("What was your favorite thing?", "favorite_thing", "CCWhatsFavoriteThing",
+        "didJiboHaveFavorite", "FavoriteCategory", "Thing")]
+    [InlineData("How much do I weigh?", "user_weight_guess", "USR_HowMuchDoIWeigh",
+        "howDescriptorIsPerson", "GeneralDescriptor", "Fat", null, null, "Person", "User")]
+    [InlineData("What pants should I wear?", "user_asks_what_to_wear", "RI_USR_Recommend_SS_ThingYouWear",
+        "whichThingShouldUserChoose", "ThingYouWear", "Pants")]
+    [InlineData("Am I young?", "user_asks_if_young", "RI_USR_IsYoung", "isUserDescriptor", "GeneralDescriptor", "Young")]
+    [InlineData("Will you marry me?", "user_asks_jibo_to_marry", "USR_WillYouMarryMe",
+        "willJiboDoAction", "Action", "MarryUser")]
+    [InlineData("Can I program you?", "user_can_program_jibo", "RI_USR_CanProgramJibo",
+        "canUserAction", "Action", "ProgramJibo")]
+    [InlineData("What are the three laws of robotics?", "three_laws_of_robotics", "JF_ThreeLawsOfRobotics",
+        "referenceAsimov", null, null)]
+    [InlineData("Do you really think I don't have a heart?", "user_asks_about_having_a_heart",
+        "JF_ReallyThinkIDontHaveHeart", "referenceNoSmokingPSA", null, null)]
+    [InlineData("Can you help me shop online?", "shop_online", "RA_JBO_Shop",
+        "requestShop", null, null)]
+    [InlineData("Can I order stuff from Amazon on you?", "place_order", "RA_JBO_OrderGeneral",
+        "requestOrderGeneral", null, null)]
+    [InlineData("Can I buy concert tickets?", "buy_tickets", "RA_JBO_Tickets",
+        "requestTickets", null, null)]
+    [InlineData("Call a taxi", "book_ride", "RA_JBO_OrderUber", "requestOrderUber", null, null)]
+    [InlineData("I'm so proud of you!", "user_is_proud_of_jibo", "OI_USR_ProudOfJibo",
+        "userFeelsEmotionAboutThing", "Emotion", "Proud", null, null, "Person", "Jibo")]
+    [InlineData("This is a gift for you.", "user_gives_jibo_gift", "KU_UserGotJiboThing",
+        "userGivesJiboGiftHoliday", null, null)]
+    [InlineData("I have a kitten.", "user_has_pet", "OI_USR_Has_SS_Pet",
+        "userHasThing", "Pet", "Kitten")]
+    [InlineData("I feel baffled.", "user_is_confused", "OI_USR_IsConfused",
+        "userIsDescriptor", "Emotion", "Confused")]
+    [InlineData("Tell me a dentist joke.", "dentist_time_joke", "JF_WhatTimeGoToDentist",
+        "jokeDentistTime", null, null)]
+    [InlineData("Tell Alexa something.", "tell_alexa", "RA_JBO_TellAlexa", "requestTellAlexa", null, null)]
+    [InlineData("Tell my Google Home something.", "tell_google", "RA_JBO_TellGoogle",
+        "requestTellGoogle", null, null)]
+    [InlineData("My New Year\u2019s resolution is to read more books.", "user_shares_new_years_resolution",
+        "OI_USR_NewYearResolutions", "userHasThing", "Other", "NewYearsResolution")]
+    [InlineData("I'll be right back.", "user_will_be_back", "OI_USR_WillBeBack",
+        "userWillAction", "Action", "BeBack")]
+    [InlineData("I feel rusty.", "user_is_rusty", "OI_USR_IsRusty",
+        "userIsDescriptor", "GeneralDescriptor", "Rusty")]
+    [InlineData("I feel speedy.", "user_is_fast", "OI_USR_IsFast",
+        "userIsDescriptor", "GeneralDescriptor", "Fast")]
+    [InlineData("I feel clever.", "user_is_smart", "OI_USR_IsSmart",
+        "userIsDescriptor", "GeneralDescriptor", "Smart")]
+    [InlineData("I am competitive.", "user_is_competitive", "OI_USR_IsCompetitive",
+        "userIsDescriptor", "GeneralDescriptor", "Competitive")]
+    [InlineData("I saw the Easter Bunny.", "user_saw_easter_bunny", "OI_USR_ObservedEasterBunny",
+        "userObservedThing", "Person", "EasterBunny")]
+    [InlineData("I just saw Santa.", "user_saw_santa", "OI_USR_ObservedSanta",
+        "userObservedThing", "Person", "Santa")]
+    [InlineData("I saw the Tooth Fairy.", "user_saw_tooth_fairy", "OI_USR_ObservedToothFairy",
+        "userObservedThing", "Person", "ToothFairy")]
+    [InlineData("Will you miss us while we're gone?", "will_miss_user", "KU_WillYouMissThing",
+        "willJiboDoAction", "Action", "MissThing")]
+    [InlineData("Testing one two three.", "testing_acknowledgment", "PR_Testing",
+        "partialRecognition", "RecognizedPhrase", "Testing")]
+    [InlineData("Boo!", "boo_response", "PR_Boo", "partialRecognition", "RecognizedPhrase", "Boo")]
+    [InlineData("Blah blah blah.", "blah_response", "PR_Blah", "partialRecognition", "RecognizedPhrase", "Blah")]
+    [InlineData("Ha ha!", "laughter_response", "PR_HaHa", "partialRecognition", "RecognizedPhrase", "HaHa")]
+    [InlineData("I'm going to Africa.", "user_travels_to_continent", "OI_USR_TravelsTo_SS_Continent",
+        "userWillAction", "Continent", "Africa", null, "TravelToLocation")]
+    [InlineData("I'm going to Costa Rica.", "user_travels_to_country", "OI_USR_TravelsTo_SS_Country",
+        "userWillAction", "Country", "CostaRica", null, "TravelToLocation")]
+    [InlineData("I'm going to the zoo.", "user_travels_to_local_place", "OI_USR_TravelsTo_SS_PlaceInCity",
+        "userWillAction", "PlaceInCity", "Zoo", null, "TravelToLocation")]
+    [InlineData("Have you ever been to the beach?", "user_asks_about_past_trip", "KU_HaveYouBeenTo",
+        "hasJiboBeenToLocation", null, null)]
+    [InlineData("I can't find my violin.", "user_is_looking_for_belongings", "KU_LookingForMy",
+        "userIsDoingAction", "Action", "SearchForThing", null, null, "ObjectOwner", "Speaker")]
+    [InlineData("We're in the garage.", "user_names_room", "OI_JBO_IsIn_SS_RoomInHouse",
+        "jiboIsAtLocation", "RoomInHouse", "Garage")]
+    [InlineData("Have you seen my hat?", "user_asks_if_jibo_saw_belongings", "KU_HaveYouSeenMy",
+        "hasJiboSeenThing", "Objects", "UserObject", null, null, "ObjectOwner", "Speaker")]
+    [InlineData("Do you wish people could fly?", "wishes_people_could_fly", "KU_DoYouWishThing",
+        "doesJiboAction", "Action", "WishThing")]
+    [InlineData("I celebrate four twenty.", "user_celebrates_four_twenty", "OI_USR_CelebratesFourTwenty",
+        "userCelebratesThing", "Holiday", "FourTwenty")]
+    [InlineData("That was awkward.", "reacts_to_awkward_remark", "OI_OTHER_IsAwkward",
+        "unknownIsDescriptor", "GeneralDescriptor", "Awkward")]
+    [InlineData("That was boring.", "reacts_to_boring_remark", "OI_OTHER_IsBoring",
+        "unknownIsDescriptor", "GeneralDescriptor", "Boring")]
+    [InlineData("That was correct.", "reacts_to_correct_remark", "OI_OTHER_IsCorrect",
+        "unknownIsDescriptor", "GeneralDescriptor", "Correct")]
+    [InlineData("That was creative.", "reacts_to_creative_remark", "OI_OTHER_IsCreative",
+        "unknownIsDescriptor", "GeneralDescriptor", "Creative")]
+    [InlineData("That was great.", "reacts_to_excellent_remark", "OI_OTHER_IsExcellent",
+        "unknownIsDescriptor", "GeneralDescriptor", "Excellent")]
+    [InlineData("That was funny.", "reacts_to_funny_remark", "OI_OTHER_IsFunny",
+        "unknownIsDescriptor", "GeneralDescriptor", "Funny")]
+    [InlineData("That was helpful.", "reacts_to_helpful_remark", "OI_OTHER_IsHelpful",
+        "unknownIsDescriptor", "GeneralDescriptor", "Helpful")]
+    [InlineData("That was clever.", "reacts_to_smart_remark", "OI_OTHER_IsSmart",
+        "unknownIsDescriptor", "GeneralDescriptor", "Smart")]
+    [InlineData("That was strange.", "reacts_to_strange_remark", "OI_OTHER_IsStrange",
+        "unknownIsDescriptor", "GeneralDescriptor", "Strange")]
+    [InlineData("That was wrong.", "reacts_to_wrong_remark", "OI_OTHER_IsWrong",
+        "unknownIsDescriptor", "GeneralDescriptor", "Wrong")]
+    [InlineData("That was brave.", "reacts_to_brave_remark", "OI_OTHER_IsBrave",
+        "unknownIsDescriptor", "GeneralDescriptor", "Brave")]
+    [InlineData("That was confusing.", "reacts_to_confusing_remark", "OI_OTHER_IsConfused",
+        "unknownIsDescriptor", "Emotion", "Confused")]
+    [InlineData("That was curious.", "reacts_to_curious_remark", "OI_OTHER_IsCurious",
+        "unknownIsDescriptor", "GeneralDescriptor", "Curious")]
+    [InlineData("That was fast.", "reacts_to_fast_remark", "OI_OTHER_IsFast",
+        "unknownIsDescriptor", "GeneralDescriptor", "Fast")]
+    [InlineData("That was generous.", "reacts_to_generous_remark", "OI_OTHER_IsGenerous",
+        "unknownIsDescriptor", "GeneralDescriptor", "Generous")]
+    [InlineData("That was important.", "reacts_to_important_remark", "OI_OTHER_IsImportant",
+        "unknownIsDescriptor", "GeneralDescriptor", "Important")]
+    [InlineData("That was kind.", "reacts_to_kind_remark", "OI_OTHER_IsKind",
+        "unknownIsDescriptor", "GeneralDescriptor", "Kind")]
+    [InlineData("That was loud.", "reacts_to_loud_remark", "OI_OTHER_IsLoud",
+        "unknownIsDescriptor", "GeneralDescriptor", "Loud")]
+    [InlineData("That was lucky.", "reacts_to_lucky_remark", "OI_OTHER_IsLucky",
+        "unknownIsDescriptor", "GeneralDescriptor", "Lucky")]
+    [InlineData("That was peaceful.", "reacts_to_peaceful_remark", "OI_OTHER_IsPeaceful",
+        "unknownIsDescriptor", "GeneralDescriptor", "Peaceful")]
+    [InlineData("That was scary.", "reacts_to_scary_remark", "OI_OTHER_IsScary",
+        "unknownIsDescriptor", "GeneralDescriptor", "Scary")]
+    [InlineData("That was slow.", "reacts_to_slow_remark", "OI_OTHER_IsSlow",
+        "unknownIsDescriptor", "GeneralDescriptor", "Slow")]
+    [InlineData("That was talented.", "reacts_to_talented_remark", "OI_OTHER_IsTalented",
+        "unknownIsDescriptor", "GeneralDescriptor", "Talented")]
+    [InlineData("That was unfair.", "reacts_to_unfair_remark", "OI_OTHER_IsUnfair",
+        "unknownIsDescriptor", "GeneralDescriptor", "Unfair")]
+    [InlineData("That was wise.", "reacts_to_wise_remark", "OI_OTHER_IsWise",
+        "unknownIsDescriptor", "GeneralDescriptor", "Wise")]
+    [InlineData("That was happy.", "reacts_to_happy_remark", "OI_OTHER_IsHappy",
+        "unknownIsDescriptor", "Emotion", "Happy")]
+    [InlineData("That was jealous.", "reacts_to_jealous_remark", "OI_OTHER_IsJealous",
+        "unknownIsDescriptor", "Emotion", "Jealous")]
+    [InlineData("That was sad.", "reacts_to_sad_remark", "OI_OTHER_IsSad",
+        "unknownIsDescriptor", "Emotion", "Sad")]
+    [InlineData("That was calm.", "reacts_to_calm_remark", "OI_OTHER_IsCalm",
+        "unknownIsDescriptor", "GeneralDescriptor", "Calm")]
+    [InlineData("That was careless.", "reacts_to_careless_remark", "OI_OTHER_IsCareless",
+        "unknownIsDescriptor", "GeneralDescriptor", "Careless")]
+    [InlineData("That was cautious.", "reacts_to_cautious_remark", "OI_OTHER_IsCautious",
+        "unknownIsDescriptor", "GeneralDescriptor", "Cautious")]
+    [InlineData("That was certain.", "reacts_to_certain_remark", "OI_OTHER_IsCertain",
+        "unknownIsDescriptor", "GeneralDescriptor", "Certain")]
+    [InlineData("That was clean.", "reacts_to_clean_remark", "OI_OTHER_IsClean",
+        "unknownIsDescriptor", "GeneralDescriptor", "Clean")]
+    [InlineData("That was competitive.", "reacts_to_competitive_remark", "OI_OTHER_IsCompetitive",
+        "unknownIsDescriptor", "GeneralDescriptor", "Competitive")]
+    [InlineData("That was complex.", "reacts_to_complex_remark", "OI_OTHER_IsComplex",
+        "unknownIsDescriptor", "GeneralDescriptor", "Complex")]
+    [InlineData("That was dirty.", "reacts_to_dirty_remark", "OI_OTHER_IsDirty",
+        "unknownIsDescriptor", "GeneralDescriptor", "Dirty")]
+    [InlineData("That was fashionable.", "reacts_to_fashionable_remark", "OI_OTHER_IsFashionable",
+        "unknownIsDescriptor", "GeneralDescriptor", "Fashionable")]
+    [InlineData("That was impatient.", "reacts_to_impatient_remark", "OI_OTHER_IsImpatient",
+        "unknownIsDescriptor", "GeneralDescriptor", "Impatient")]
+    [InlineData("That was informal.", "reacts_to_informal_remark", "OI_OTHER_IsInformal",
+        "unknownIsDescriptor", "GeneralDescriptor", "Informal")]
+    [InlineData("That was late.", "reacts_to_late_remark", "OI_OTHER_IsLate",
+        "unknownIsDescriptor", "GeneralDescriptor", "Late")]
+    [InlineData("That was mean.", "reacts_to_mean_remark", "OI_OTHER_IsMean",
+        "unknownIsDescriptor", "GeneralDescriptor", "Mean")]
+    [InlineData("That was mischievous.", "reacts_to_mischievous_remark", "OI_OTHER_IsMischievous",
+        "unknownIsDescriptor", "GeneralDescriptor", "Mischievous")]
+    [InlineData("That was modest.", "reacts_to_modest_remark", "OI_OTHER_IsModest",
+        "unknownIsDescriptor", "GeneralDescriptor", "Modest")]
+    [InlineData("That was new.", "reacts_to_new_remark", "OI_OTHER_IsNew",
+        "unknownIsDescriptor", "GeneralDescriptor", "New")]
+    [InlineData("That was optimistic.", "reacts_to_optimistic_remark", "OI_OTHER_IsOptimistic",
+        "unknownIsDescriptor", "GeneralDescriptor", "Optimistic")]
+    [InlineData("That was patient.", "reacts_to_patient_remark", "OI_OTHER_IsPatient",
+        "unknownIsDescriptor", "GeneralDescriptor", "Patient")]
+    [InlineData("That was polite.", "reacts_to_polite_remark", "OI_OTHER_IsPolite",
+        "unknownIsDescriptor", "GeneralDescriptor", "Polite")]
+    [InlineData("That was rich.", "reacts_to_rich_remark", "OI_OTHER_IsRich",
+        "unknownIsDescriptor", "GeneralDescriptor", "Rich")]
+    [InlineData("That was snarky.", "reacts_to_snarky_remark", "OI_OTHER_IsSnarky",
+        "unknownIsDescriptor", "GeneralDescriptor", "Snarky")]
+    [InlineData("That was strict.", "reacts_to_strict_remark", "OI_OTHER_IsStrict",
+        "unknownIsDescriptor", "GeneralDescriptor", "Strict")]
+    [InlineData("That was strong.", "reacts_to_strong_remark", "OI_OTHER_IsStrong",
+        "unknownIsDescriptor", "GeneralDescriptor", "Strong")]
+    [InlineData("That was stubborn.", "reacts_to_stubborn_remark", "OI_OTHER_IsStubborn",
+        "unknownIsDescriptor", "GeneralDescriptor", "Stubborn")]
+    [InlineData("That was suspicious.", "reacts_to_suspicious_remark", "OI_OTHER_IsSuspicious",
+        "unknownIsDescriptor", "GeneralDescriptor", "Suspicious")]
+    [InlineData("That was talkative.", "reacts_to_talkative_remark", "OI_OTHER_IsTalkative",
+        "unknownIsDescriptor", "GeneralDescriptor", "Talkative")]
+    [InlineData("That was thrifty.", "reacts_to_thrifty_remark", "OI_OTHER_IsThrifty",
+        "unknownIsDescriptor", "GeneralDescriptor", "Thrifty")]
+    [InlineData("That was tolerant.", "reacts_to_tolerant_remark", "OI_OTHER_IsTolerant",
+        "unknownIsDescriptor", "GeneralDescriptor", "Tolerant")]
+    [InlineData("That was ugly.", "reacts_to_ugly_remark", "OI_OTHER_IsUgly",
+        "unknownIsDescriptor", "GeneralDescriptor", "Ugly")]
+    [InlineData("That was arrogant.", "reacts_to_arrogant_remark", "OI_OTHER_IsArrogant",
+        "unknownIsDescriptor", "GeneralDescriptor", "Arrogant")]
+    [InlineData("That was attractive.", "reacts_to_attractive_remark", "OI_OTHER_IsAttractive",
+        "unknownIsDescriptor", "GeneralDescriptor", "Attractive")]
+    [InlineData("That was authentic.", "reacts_to_authentic_remark", "OI_OTHER_IsAuthentic",
+        "unknownIsDescriptor", "GeneralDescriptor", "Authentic")]
+    [InlineData("That was big.", "reacts_to_big_remark", "OI_OTHER_IsBig",
+        "unknownIsDescriptor", "GeneralDescriptor", "Big")]
+    [InlineData("That was conscious.", "reacts_to_conscious_remark", "OI_OTHER_IsConscious",
+        "unknownIsDescriptor", "GeneralDescriptor", "Conscious")]
+    [InlineData("That was crazy.", "reacts_to_crazy_remark", "OI_OTHER_IsCrazy",
+        "unknownIsDescriptor", "GeneralDescriptor", "Crazy")]
+    [InlineData("That was dead.", "reacts_to_dead_remark", "OI_OTHER_IsDead",
+        "unknownIsDescriptor", "GeneralDescriptor", "Dead")]
+    [InlineData("That was drunk.", "reacts_to_drunk_remark", "OI_OTHER_IsDrunk",
+        "unknownIsDescriptor", "GeneralDescriptor", "Drunk")]
+    [InlineData("That was emotional.", "reacts_to_emotional_remark", "OI_OTHER_IsEmotional",
+        "unknownIsDescriptor", "GeneralDescriptor", "Emotional")]
+    [InlineData("That was famous.", "reacts_to_famous_remark", "OI_OTHER_IsFamous",
+        "unknownIsDescriptor", "GeneralDescriptor", "Famous")]
+    [InlineData("That was fat.", "reacts_to_fat_remark", "OI_OTHER_IsFat",
+        "unknownIsDescriptor", "GeneralDescriptor", "Fat")]
+    [InlineData("That was feminine.", "reacts_to_feminine_remark", "OI_OTHER_IsFeminine",
+        "unknownIsDescriptor", "GeneralDescriptor", "Feminine")]
+    [InlineData("That was formal.", "reacts_to_formal_remark", "OI_OTHER_IsFormal",
+        "unknownIsDescriptor", "GeneralDescriptor", "Formal")]
+    [InlineData("That was greedy.", "reacts_to_greedy_remark", "OI_OTHER_IsGreedy",
+        "unknownIsDescriptor", "GeneralDescriptor", "Greedy")]
+    [InlineData("That was hairy.", "reacts_to_hairy_remark", "OI_OTHER_IsHairy",
+        "unknownIsDescriptor", "GeneralDescriptor", "Hairy")]
+    [InlineData("That was hard.", "reacts_to_hard_remark", "OI_OTHER_IsHard",
+        "unknownIsDescriptor", "GeneralDescriptor", "Hard")]
+    [InlineData("That was hardworking.", "reacts_to_hardworking_remark", "OI_OTHER_IsHardworking",
+        "unknownIsDescriptor", "GeneralDescriptor", "Hardworking")]
+    [InlineData("That was incompetent.", "reacts_to_incompetent_remark", "OI_OTHER_IsIncompetent",
+        "unknownIsDescriptor", "GeneralDescriptor", "Incompetent")]
+    [InlineData("That was intolerant.", "reacts_to_intolerant_remark", "OI_OTHER_IsIntolerant",
+        "unknownIsDescriptor", "GeneralDescriptor", "Intolerant")]
+    [InlineData("That was lazy.", "reacts_to_lazy_remark", "OI_OTHER_IsLazy",
+        "unknownIsDescriptor", "GeneralDescriptor", "Lazy")]
+    [InlineData("That was likable.", "reacts_to_likable_remark", "OI_OTHER_IsLikable",
+        "unknownIsDescriptor", "GeneralDescriptor", "Likable")]
+    [InlineData("That was loyal.", "reacts_to_loyal_remark", "OI_OTHER_IsLoyal",
+        "unknownIsDescriptor", "GeneralDescriptor", "Loyal")]
+    [InlineData("That was masculine.", "reacts_to_masculine_remark", "OI_OTHER_IsMasculine",
+        "unknownIsDescriptor", "GeneralDescriptor", "Masculine")]
+    [InlineData("That was naive.", "reacts_to_naive_remark", "OI_OTHER_IsNaive",
+        "unknownIsDescriptor", "GeneralDescriptor", "Naive")]
+    [InlineData("That was noble.", "reacts_to_noble_remark", "OI_OTHER_IsNoble",
+        "unknownIsDescriptor", "GeneralDescriptor", "Noble")]
+    [InlineData("That was normal.", "reacts_to_normal_remark", "OI_OTHER_IsNormal",
+        "unknownIsDescriptor", "GeneralDescriptor", "Normal")]
+    [InlineData("That was old.", "reacts_to_old_remark", "OI_OTHER_IsOld",
+        "unknownIsDescriptor", "GeneralDescriptor", "Old")]
+    [InlineData("That was pessimistic.", "reacts_to_pessimistic_remark", "OI_OTHER_IsPessimistic",
+        "unknownIsDescriptor", "GeneralDescriptor", "Pessimistic")]
+    [InlineData("That was religious.", "reacts_to_religious_remark", "OI_OTHER_IsReligious",
+        "unknownIsDescriptor", "GeneralDescriptor", "Religious")]
+    [InlineData("That was responsible.", "reacts_to_responsible_remark", "OI_OTHER_IsResponsible",
+        "unknownIsDescriptor", "GeneralDescriptor", "Responsible")]
+    [InlineData("That was shallow.", "reacts_to_shallow_remark", "OI_OTHER_IsShallow",
+        "unknownIsDescriptor", "GeneralDescriptor", "Shallow")]
+    [InlineData("That was small.", "reacts_to_small_remark", "OI_OTHER_IsSmall",
+        "unknownIsDescriptor", "GeneralDescriptor", "Small")]
+    [InlineData("That was soft.", "reacts_to_soft_remark", "OI_OTHER_IsSoft",
+        "unknownIsDescriptor", "GeneralDescriptor", "Soft")]
+    [InlineData("That was stupid.", "reacts_to_stupid_remark", "OI_OTHER_IsStupid",
+        "unknownIsDescriptor", "GeneralDescriptor", "Stupid")]
+    [InlineData("That was tall.", "reacts_to_tall_remark", "OI_OTHER_IsTall",
+        "unknownIsDescriptor", "GeneralDescriptor", "Tall")]
+    [InlineData("That was terrible.", "reacts_to_terrible_remark", "OI_OTHER_IsTerrible",
+        "unknownIsDescriptor", "GeneralDescriptor", "Terrible")]
+    [InlineData("That was thin.", "reacts_to_thin_remark", "OI_OTHER_IsThin",
+        "unknownIsDescriptor", "GeneralDescriptor", "Thin")]
+    [InlineData("That was thirsty.", "reacts_to_thirsty_remark", "OI_OTHER_IsThirsty",
+        "unknownIsDescriptor", "GeneralDescriptor", "Thirsty")]
+    [InlineData("That was tired.", "reacts_to_tired_remark", "OI_OTHER_IsTired",
+        "unknownIsDescriptor", "GeneralDescriptor", "Tired")]
+    [InlineData("That was uncaring.", "reacts_to_uncaring_remark", "OI_OTHER_IsUncaring",
+        "unknownIsDescriptor", "GeneralDescriptor", "Uncaring")]
+    [InlineData("That was violent.", "reacts_to_violent_remark", "OI_OTHER_IsViolent",
+        "unknownIsDescriptor", "GeneralDescriptor", "Violent")]
+    [InlineData("That was weak.", "reacts_to_weak_remark", "OI_OTHER_IsWeak",
+        "unknownIsDescriptor", "GeneralDescriptor", "Weak")]
+    [InlineData("That was young.", "reacts_to_young_remark", "OI_OTHER_IsYoung",
+        "unknownIsDescriptor", "GeneralDescriptor", "Young")]
+    [InlineData("That was smooth.", "reacts_to_jibo_body_description_remark", "OI_OTHER_IsJiboBodyDescription",
+        "unknownIsDescriptor", "JiboDescriptor", "JiboBodyDescription")]
+    [InlineData("I feel alive.", "user_is_alive", "OI_USR_IsAlive",
+        "userIsDescriptor", "GeneralDescriptor", "Alive")]
+    [InlineData("I am genuine.", "user_is_authentic", "OI_USR_IsAuthentic",
+        "userIsDescriptor", "GeneralDescriptor", "Authentic")]
+    [InlineData("I'm bald.", "user_is_bald", "OI_USR_IsBald",
+        "userIsDescriptor", "GeneralDescriptor", "Bald")]
+    [InlineData("I am sanitary.", "user_is_clean", "OI_USR_IsClean",
+        "userIsDescriptor", "GeneralDescriptor", "Clean")]
+    [InlineData("I'm clean shaven.", "user_is_cleanshaven", "OI_USR_IsCleanshaven",
+        "userIsDescriptor", "GeneralDescriptor", "Cleanshaven")]
+    [InlineData("I'm complex.", "user_is_complex", "OI_USR_IsComplex",
+        "userIsDescriptor", "GeneralDescriptor", "Complex")]
+    [InlineData("I'm wide awake.", "user_is_conscious", "OI_USR_IsConscious",
+        "userIsDescriptor", "GeneralDescriptor", "Conscious")]
+    [InlineData("I am correct.", "user_is_correct", "OI_USR_IsCorrect",
+        "userIsDescriptor", "GeneralDescriptor", "Correct")]
+    [InlineData("I'm famous.", "user_is_famous", "OI_USR_IsFamous",
+        "userIsDescriptor", "GeneralDescriptor", "Famous")]
+    [InlineData("I'm hairy.", "user_is_hairy", "OI_USR_IsHairy",
+        "userIsDescriptor", "GeneralDescriptor", "Hairy")]
+    [InlineData("I feel important.", "user_is_important", "OI_USR_IsImportant",
+        "userIsDescriptor", "GeneralDescriptor", "Important")]
+    [InlineData("I'm lovable.", "user_is_likable", "OI_USR_IsLikable",
+        "userIsDescriptor", "GeneralDescriptor", "Likable")]
+    [InlineData("I'm getting old.", "user_is_old", "OI_USR_IsOld",
+        "userIsDescriptor", "GeneralDescriptor", "Old")]
+    [InlineData("I'm short.", "user_is_short", "OI_USR_IsShort",
+        "userIsDescriptor", "GeneralDescriptor", "Short")]
+    [InlineData("I feel slow.", "user_is_slow", "OI_USR_IsSlow",
+        "userIsDescriptor", "GeneralDescriptor", "Slow")]
+    [InlineData("I feel soft.", "user_is_soft", "OI_USR_IsSoft",
+        "userIsDescriptor", "GeneralDescriptor", "Soft")]
+    [InlineData("I feel strange.", "user_is_strange", "OI_USR_IsStrange",
+        "userIsDescriptor", "GeneralDescriptor", "Strange")]
+    [InlineData("I feel strong.", "user_is_strong", "OI_USR_IsStrong",
+        "userIsDescriptor", "GeneralDescriptor", "Strong")]
+    [InlineData("I'm tall.", "user_is_tall", "OI_USR_IsTall",
+        "userIsDescriptor", "GeneralDescriptor", "Tall")]
+    [InlineData("I'm tattooed.", "user_is_tattooed", "OI_USR_IsTattooed",
+        "userIsDescriptor", "GeneralDescriptor", "Tattooed")]
+    [InlineData("I was wrong.", "user_is_wrong", "OI_USR_IsWrong",
+        "userIsDescriptor", "GeneralDescriptor", "Wrong")]
+    [InlineData("I'm not active.", "user_is_not_active", "OI_USR_IsNotActive",
+        "userIsNotDescriptor", "GeneralDescriptor", "Active")]
+    [InlineData("I'm not authentic.", "user_is_not_authentic", "OI_USR_IsNotAuthentic",
+        "userIsNotDescriptor", "GeneralDescriptor", "Authentic")]
+    [InlineData("I'm not careless.", "user_is_not_careless", "OI_USR_IsNotCareless",
+        "userIsNotDescriptor", "GeneralDescriptor", "Careless")]
+    [InlineData("I'm not cautious.", "user_is_not_cautious", "OI_USR_IsNotCautious",
+        "userIsNotDescriptor", "GeneralDescriptor", "Cautious")]
+    [InlineData("I'm not competitive.", "user_is_not_competitive", "OI_USR_IsNotCompetitive",
+        "userIsNotDescriptor", "GeneralDescriptor", "Competitive")]
+    [InlineData("I'm not correct.", "user_is_not_correct", "OI_USR_IsNotCorrect",
+        "userIsNotDescriptor", "GeneralDescriptor", "Correct")]
+    [InlineData("I'm not famous.", "user_is_not_famous", "OI_USR_IsNotFamous",
+        "userIsNotDescriptor", "GeneralDescriptor", "Famous")]
+    [InlineData("I'm not fashionable.", "user_is_not_fashionable", "OI_USR_IsNotFashionable",
+        "userIsNotDescriptor", "GeneralDescriptor", "Fashionable")]
+    [InlineData("I'm not fast.", "user_is_not_fast", "OI_USR_IsNotFast",
+        "userIsNotDescriptor", "GeneralDescriptor", "Fast")]
+    [InlineData("I'm not hairy.", "user_is_not_hairy", "OI_USR_IsNotHairy",
+        "userIsNotDescriptor", "GeneralDescriptor", "Hairy")]
+    [InlineData("I'm not important.", "user_is_not_important", "OI_USR_IsNotImportant",
+        "userIsNotDescriptor", "GeneralDescriptor", "Important")]
+    [InlineData("I don't feel likable.", "user_is_not_likable", "OI_USR_IsNotLikable",
+        "userIsNotDescriptor", "GeneralDescriptor", "Likable")]
+    [InlineData("I'm not naive.", "user_is_not_naive", "OI_USR_IsNotNaive",
+        "userIsNotDescriptor", "GeneralDescriptor", "Naive")]
+    [InlineData("I'm not old.", "user_is_not_old", "OI_USR_IsNotOld",
+        "userIsNotDescriptor", "GeneralDescriptor", "Old")]
+    [InlineData("I'm not rusty.", "user_is_not_rusty", "OI_USR_IsNotRusty",
+        "userIsNotDescriptor", "GeneralDescriptor", "Rusty")]
+    [InlineData("I'm not short.", "user_is_not_short", "OI_USR_IsNotShort",
+        "userIsNotDescriptor", "GeneralDescriptor", "Short")]
+    [InlineData("I'm not slow.", "user_is_not_slow", "OI_USR_IsNotSlow",
+        "userIsNotDescriptor", "GeneralDescriptor", "Slow")]
+    [InlineData("I don't feel smart.", "user_is_not_smart", "OI_USR_IsNotSmart",
+        "userIsNotDescriptor", "GeneralDescriptor", "Smart")]
+    [InlineData("I'm not soft.", "user_is_not_soft", "OI_USR_IsNotSoft",
+        "userIsNotDescriptor", "GeneralDescriptor", "Soft")]
+    [InlineData("I'm not strange.", "user_is_not_strange", "OI_USR_IsNotStrange",
+        "userIsNotDescriptor", "GeneralDescriptor", "Strange")]
+    [InlineData("I'm not strong.", "user_is_not_strong", "OI_USR_IsNotStrong",
+        "userIsNotDescriptor", "GeneralDescriptor", "Strong")]
+    [InlineData("I'm not tall.", "user_is_not_tall", "OI_USR_IsNotTall",
+        "userIsNotDescriptor", "GeneralDescriptor", "Tall")]
+    [InlineData("I'm not unfair.", "user_is_not_unfair", "OI_USR_IsNotUnfair",
+        "userIsNotDescriptor", "GeneralDescriptor", "Unfair")]
+    [InlineData("I'm not wrong.", "user_is_not_wrong", "OI_USR_IsNotWrong",
+        "userIsNotDescriptor", "GeneralDescriptor", "Wrong")]
+    [InlineData("Can you learn?", "can_learn", "RI_JBO_CanLearn", "canJiboAction", "Action", "Learn")]
+    [InlineData("Do you work?", "can_work", "RI_JBO_CanWork", "canJiboAction", "Action", "Work")]
+    [InlineData("What was it like at CES?", "describes_ces", "JF_DescribeCESExperience", "describeEvent", "Event", "CES")]
+    [InlineData("Did we really land on the Moon?", "moon_landing_quip", "JF_DidWeLandOnMoon",
+        "didEventHappen", "Event", "MoonLanding")]
+    [InlineData("Did aliens build the pyramids?", "pyramids_quip", "JF_DidAliensBuildPyramids",
+        "didPersonDoAction", "Action", "BuildPyramid", null, null, "Person", "Alien")]
+    [InlineData("Let's play global thermonuclear war.", "wargames_quip", "JF_GlobalThermonuclearWar",
+        "referenceWarGames", null, null)]
+    [InlineData("If Batman fought Superman who would lose?", "fictional_matchup_quip", "KU_WhoWouldWinFight",
+        "whichPersonWouldWinFight", null, null)]
+    [InlineData("Can you see the Moon?", "can_see_the_moon", "KU_CanYouSeeThing",
+        "canJiboAction", "Action", "SeeThing")]
+    [InlineData("Can you recognize my pets?", "can_recognize_pets", "SUP_GEN_CanRecognizePet",
+        "canJiboAction", "Action", "RecognizePet")]
+    [InlineData("My dog died today.", "user_lost_a_pet", "OI_USR_SS_PetDied",
+        "thingHasDoneAction", "Pet", "Dog", null, "Dying")]
+    [InlineData("Are you.", "partial_are_you", "PR_AreYou",
+        "partialRecognition", "RecognizedPhrase", "AreYou")]
+    [InlineData("Do it.", "partial_do_it", "PR_DoIt",
+        "partialRecognition", "RecognizedPhrase", "DoIt")]
+    [InlineData("Omg.", "partial_omg", "PR_OMG",
+        "partialRecognition", "RecognizedPhrase", "OMG")]
+    [InlineData("Oh my god.", "partial_oh_my_god", "PR_OhMyGod",
+        "partialRecognition", "RecognizedPhrase", "OhMyGod")]
+    [InlineData("Please.", "partial_please", "PR_Please",
+        "partialRecognition", "RecognizedPhrase", "Please")]
+    [InlineData("Poop.", "partial_poop", "PR_Poop",
+        "partialRecognition", "RecognizedPhrase", "Poop")]
+    [InlineData("Robot.", "partial_robot", "PR_Robot",
+        "partialRecognition", "RecognizedPhrase", "Robot")]
+    [InlineData("Sad.", "partial_sad", "PR_Sad",
+        "partialRecognition", "RecognizedPhrase", "Sad")]
+    [InlineData("What time should I go to bed?", "user_asks_about_bedtime", "USR_WhatTimeShouldSleep",
+        "whenShouldUserAction", "Action", "Sleep")]
+    [InlineData("I'm struggling with algebra.", "user_struggles_with_school_subject",
+        "OI_USR_IsUnskilledAt_SS_SchoolSubject", "userIsDescriptor", "SchoolSubject", "Algebra",
+        null, null, "GeneralDescriptor", "Terrible")]
+    [InlineData("What does your light ring mean?", "explains_light_ring", "SUP_GEN_ExplainLightRing",
+        "describeJiboFeature", "JiboFeature", "LightRing")]
+    [InlineData("Why does your eye turn blue?", "explains_blue_eye", "SUP_GEN_ExplainEyeColor",
+        "describeJiboFeature", "JiboFeature", "EyeColor")]
+    [InlineData("Where can I find your serial number?", "explains_serial_number", "SUP_GEN_ExplainSerialNumber",
+        "describeJiboFeature", "JiboFeature", "SerialNumber")]
+    [InlineData("How do I change your volume?", "explains_volume_settings", "SUP_SET_HowChangeVolume",
+        "howCanUserAction", "Action", "ChangeJiboVolume")]
+    [InlineData("This is my friend.", "meets_guest", "RA_JBO_MeetNonLM",
+        "requestMeetPerson", "GivenName", "Taylor")]
+    [InlineData("What do you think of winter?", "opinion_of_season", "RI_JBO_HasOpinionAbout_SS_Season",
+        "doesJiboHaveOpinionAboutThing", "Season", "Winter")]
+    [InlineData("I like summer.", "user_likes_season", "OI_USR_Likes_SS_Season",
+        "userLikesThing", "Season", "Summer")]
+    [InlineData("Are you evil?", "asks_if_evil", "CCAreYouEvil", "isJiboDescriptor", "GeneralDescriptor", "Evil")]
+    [InlineData("I'll miss you.", "user_will_miss_jibo", "RN_IWeWillMissYou", "userMissesThing", "OtherPerson", "Jibo")]
+    [InlineData("What should I text my crush?", "user_asks_what_to_text", "USR_WhatShouldITextGirlBoy",
+        "whatShouldUserSayToPerson", "Relation", "RomaticPartner")]
+    [InlineData("What is your best exercise?", "what_is_your_best_exercise", "JBO_WhatIsBestExercise",
+        "whichThingIsBest", "Action", "Exercise")]
+    [InlineData("I just broke up with my partner.", "user_ended_relationship", "OI_USR_BrokeUpWithPartner",
+        "userHasDoneAction", "Action", "BreakUpWithPartner")]
+    [InlineData("I feel distracted.", "user_feels_distracted", "OI_USR_IsUncaring",
+        "userIsDescriptor", "GeneralDescriptor", "Uncaring")]
+    [InlineData("I'm not mean.", "user_is_not_mean", "OI_USR_IsNotMean", "userIsNotDescriptor", "GeneralDescriptor", "Mean")]
+    [InlineData("What scares you?", "what_are_you_afraid_of", "JBO_WhatAreYouAfraidOf",
+        "whatDoesJiboFeelEmotionAbout", "Emotion", "Afraid")]
+    [InlineData("Knock knock.", "knock_knock_reply", "JF_KnockKnock", "jokeKnockKnock", null, null)]
+    [InlineData("I feel superficial.", "user_feels_shallow", "OI_USR_IsShallow",
+        "userIsDescriptor", "GeneralDescriptor", "Shallow")]
+    [InlineData("I feel pushy.", "user_feels_strict", "OI_USR_IsStrict",
+        "userIsDescriptor", "GeneralDescriptor", "Strict")]
+    [InlineData("I'm not smug.", "user_is_not_arrogant", "OI_USR_IsNotArrogant",
+        "userIsNotDescriptor", "GeneralDescriptor", "Arrogant")]
+    [InlineData("I'm not dull.", "user_is_not_boring", "OI_USR_IsNotBoring",
+        "userIsNotDescriptor", "GeneralDescriptor", "Boring")]
+    [InlineData("I'm not clean.", "user_is_not_clean", "OI_USR_IsNotClean",
+        "userIsNotDescriptor", "GeneralDescriptor", "Clean")]
+    [InlineData("I'm not pushy.", "user_is_not_strict", "OI_USR_IsNotStrict",
+        "userIsNotDescriptor", "GeneralDescriptor", "Strict")]
+    [InlineData("I'm not tattooed.", "user_is_not_tattooed", "OI_USR_IsNotTattooed",
+        "userIsNotDescriptor", "GeneralDescriptor", "Tattooed")]
+    [InlineData("I'm not feeble.", "user_is_not_weak", "OI_USR_IsNotWeak",
+        "userIsNotDescriptor", "GeneralDescriptor", "Weak")]
+    [InlineData("How can I make myself happier?", "user_asks_how_to_be_happier", "RI_USR_HowCanBeHappy",
+        "howCanUserAction", "Action", "BeHappy")]
+    [InlineData("How do I become rich?", "user_asks_how_to_get_rich", "RI_USR_HowCanGetRich",
+        "howCanUserAction", "Action", "GetRich")]
+    [InlineData("Do Jibos have to pay federal taxes?", "taxes", "JBO_DoYouPayTaxes",
+        "doesJiboAction", "Action", "PayTaxes")]
+    [InlineData("Have you ever been in love?", "have_you_been_in_love", "JBO_HaveYouBeenInLove",
+        "hasJiboDoneAction", "Action", "BeenInLove")]
+    [InlineData("Can you play soccer?", "can_play_soccer", "RI_JBO_CanPlaySoccer",
+        "canJiboAction", "Sport", "Soccer", null, "PlaySport")]
+    [InlineData("Do you like soccer?", "likes_soccer", "RI_JBO_LikesSoccer",
+        "doesJiboLikeThing", "Sport", "Soccer")]
+    [InlineData("Why do you like mini golf?", "why_likes_mini_golf", "RI_JBO_WhyLikesMinigolf",
+        "whyDoesJiboLikeThing", "GeneralLikes", "Minigolf")]
+    [InlineData("Why is mini golfing your favorite sport?", "why_likes_mini_golf", "RI_JBO_WhyLikesMinigolf",
+        "whyIsThingJiboFavorite", "GeneralLikes", "Minigolf")]
+    [InlineData("Do you care about comic con?", "cares_about_comic_con", "RI_JBO_CaresAboutComicCon",
+        "doesJiboCareAboutEvent", "Event", "ComicCon")]
+    [InlineData("Do you care about the french open?", "cares_about_french_open", "RI_JBO_CaresAboutFrenchOpenTennis",
+        "doesJiboCareAboutEvent", "Event", "FrenchOpenTennis")]
+    [InlineData("Do you care about the indianapolis 500?", "cares_about_indianapolis_500", "RI_JBO_CaresAboutIndianapolis500",
+        "doesJiboCareAboutEvent", "Event", "Indianapolis500")]
+    [InlineData("Do you care about the nba finals?", "cares_about_nba_finals", "RI_JBO_CaresAboutNBAFinals",
+        "doesJiboCareAboutEvent", "Event", "NBAFinals")]
+    [InlineData("Do you care about the nhl finals?", "cares_about_nhl_finals", "RI_JBO_CaresAboutNHLFinals",
+        "doesJiboCareAboutEvent", "Event", "NHLFinals")]
+    [InlineData("Do you care about the soccer world cup?", "cares_about_soccer_world_cup", "RI_JBO_CaresAboutSoccerWorldCup",
+        "doesJiboCareAboutEvent", "Event", "SoccerWorldCup")]
+    [InlineData("Do you care about the tour de france?", "cares_about_tour_de_france", "RI_JBO_CaresAboutTourDeFrance",
+        "doesJiboCareAboutEvent", "Event", "TourDeFrance")]
+    [InlineData("Do you care about the us open?", "cares_about_us_open", "RI_JBO_CaresAboutUSOpenAmbiguous",
+        "doesJiboCareAboutEvent", "Event", "USOpenAmbiguous")]
+    [InlineData("Do you care about the us open for golf?", "cares_about_us_open_golf", "RI_JBO_CaresAboutUSOpenGolf",
+        "doesJiboCareAboutEvent", "Event", "USOpenGolf")]
+    [InlineData("Do you care about the us open for tennis?", "cares_about_us_open_tennis", "RI_JBO_CaresAboutUSOpenTennis",
+        "doesJiboCareAboutEvent", "Event", "USOpenTennis")]
+    [InlineData("Do you care about the wimbledon tennis tournament?", "cares_about_wimbledon", "RI_JBO_CaresAboutWimbledonTennis",
+        "doesJiboCareAboutEvent", "Event", "WimbledonTennis")]
+    [InlineData("Did you watch the us open?", "watched_us_open", "RI_JBO_WatchedUSOpenAmbiguous",
+        "didJiboWatchThing", "Event", "USOpenAmbiguous")]
+    [InlineData("Do you celebrate dance like a chicken day?", "celebrates_dance_like_a_chicken_day", "RI_JBO_CelebratesDanceLikeAChickenDay",
+        "doesJiboCelebrateHoliday", "Holiday", "DanceLikeAChickenDay")]
+    [InlineData("Do you celebrate your birthday?", "celebrates_own_birthday", "RI_JBO_CelebratesJiboBirthday",
+        "doesJiboCelebrateHoliday", "Holiday", "JiboBirthday")]
+    [InlineData("Do you celebrate lgbt pride month?", "celebrates_pride_month", "RI_JBO_CelebratesLGBTPrideMonth",
+        "doesJiboCelebrateHoliday", "Holiday", "LGBTPrideMonth")]
+    [InlineData("Do you celebrate national honesty day?", "celebrates_national_honesty_day", "RI_JBO_CelebratesNationalHonestyDay",
+        "doesJiboCelebrateHoliday", "Holiday", "NationalHonestyDay")]
+    [InlineData("Do you celebrate national look alike day?", "celebrates_national_look_alike_day", "RI_JBO_CelebratesNationalLookAlikeDay",
+        "doesJiboCelebrateHoliday", "Holiday", "NationalLookAlikeDay")]
+    [InlineData("Do you celebrate national pretzel day?", "celebrates_national_pretzel_day", "RI_JBO_CelebratesNationalPretzelDay",
+        "doesJiboCelebrateHoliday", "Holiday", "NationalPretzelDay")]
+    [InlineData("Do you celebrate the fall season?", "celebrates_autumn", "RI_JBO_CelebratesSeasonAutumn",
+        "doesJiboCelebrateHoliday", "Holiday", "SeasonAutumn")]
+    [InlineData("Do you celebrate the winter season?", "celebrates_winter", "RI_JBO_CelebratesSeasonWinter",
+        "doesJiboCelebrateHoliday", "Holiday", "SeasonWinter")]
+    [InlineData("Do you celebrate the solstice?", "celebrates_solstice", "RI_JBO_CelebratesSolsticeAmbiguous",
+        "doesJiboCelebrateHoliday", "Holiday", "SolsticeAmbiguous")]
+    [InlineData("Do you celebrate my birthday?", "celebrates_speaker_birthday", "RI_JBO_CelebratesSpeakerBirthday",
+        "doesJiboCelebrateHoliday", "Holiday", "SpeakerBirthday")]
+    [InlineData("Do you celebrate star wars day?", "celebrates_star_wars_day", "RI_JBO_CelebratesStarWarsDay",
+        "doesJiboCelebrateHoliday", "Holiday", "StarWarsDay")]
+    [InlineData("Do you celebrate summer solstice?", "celebrates_summer_solstice", "RI_JBO_CelebratesSummerSolstice",
+        "doesJiboCelebrateHoliday", "Holiday", "SummerSolstice")]
+    [InlineData("Do you celebrate winter solstice?", "celebrates_winter_solstice", "RI_JBO_CelebratesWinterSolstice",
+        "doesJiboCelebrateHoliday", "Holiday", "WinterSolstice")]
+    [InlineData("What should I do for fall?", "advice_for_autumn", "RI_USR_WhatShouldDoForSeasonAutumn",
+        "whatShouldUserDoForEvent", "Holiday", "SeasonAutumn")]
+    [InlineData("What should I do for spring?", "advice_for_spring", "RI_USR_WhatShouldDoForSeasonSpring",
+        "whatShouldUserDoForEvent", "Holiday", "SeasonSpring")]
+    [InlineData("What should I do for summer?", "advice_for_summer", "RI_USR_WhatShouldDoForSeasonSummer",
+        "whatShouldUserDoForEvent", "Holiday", "SeasonSummer")]
+    [InlineData("What should I do for winter?", "advice_for_winter", "RI_USR_WhatShouldDoForSeasonWinter",
+        "whatShouldUserDoForEvent", "Holiday", "SeasonWinter")]
+    [InlineData("What should I do for the solstice?", "advice_for_solstice", "RI_USR_WhatShouldDoForSolsticeAmbiguous",
+        "whatShouldUserDoForEvent", "Holiday", "SolsticeAmbiguous")]
+    [InlineData("What should I do for your birthday?", "advice_for_jibo_birthday", "RI_USR_WhatShouldDoForJiboBirthday",
+        "whatShouldUserDoForEvent", "Holiday", "JiboBirthday")]
+    [InlineData("What should I do for my birthday?", "advice_for_speaker_birthday", "RI_USR_WhatShouldDoForSpeakerBirthday",
+        "whatShouldUserDoForEvent", "Holiday", "SpeakerBirthday")]
+    [InlineData("What present do you want for father's day?", "wants_fathers_day_gift", "RI_JBO_WhatGiftWantsFathersDay",
+        "whatGiftDoesJiboWantHoliday", "Holiday", "FathersDay")]
+    [InlineData("What present do you want for your birthday?", "wants_own_birthday_gift", "RI_JBO_WhatGiftWantsJiboBirthday",
+        "whatGiftDoesJiboWantHoliday", "Holiday", "JiboBirthday")]
+    [InlineData("What present do you want for mother's day?", "wants_mothers_day_gift", "RI_JBO_WhatGiftWantsMothersDay",
+        "whatGiftDoesJiboWantHoliday", "Holiday", "MothersDay")]
+    [InlineData("What should i ask for fathers day?", "advice_for_fathers_day_gift_to_receive", "RI_USR_WhatGiftShouldReceiveFathersDay",
+        "whatGiftShouldUserReceive", "Holiday", "FathersDay")]
+    [InlineData("Did you receive a gift for father's day?", "receives_fathers_day_gift", "RI_JBO_ReceivesGiftFathersDay",
+        "willJiboReceiveHolidayGift", "Holiday", "FathersDay")]
+    [InlineData("Did you receive any gifts for your birthday?", "receives_own_birthday_gift", "RI_JBO_ReceivesGiftJiboBirthday",
+        "willJiboReceiveHolidayGift", "Holiday", "JiboBirthday")]
+    [InlineData("Did you receive a gift for mother's day?", "receives_mothers_day_gift", "RI_JBO_ReceivesGiftMothersDay",
+        "willJiboReceiveHolidayGift", "Holiday", "MothersDay")]
+    [InlineData("Did you like solo a star wars story?", "liked_solo", "RI_JBO_LikedMovieSoloAStarWarsStory",
+        "didJiboLikeThing", "MovieShow", "MovieSoloAStarWarsStory")]
+    [InlineData("Did you like the movie star wars?", "liked_star_wars", "RI_JBO_LikedMovieStarWarsAmbiguous",
+        "didJiboLikeThing", "MovieShow", "MovieStarWarsAmbiguous")]
+    [InlineData("Did you see solo a star wars story?", "watched_solo", "RI_JBO_WatchedMovieSoloAStarWarsStory",
+        "didJiboWatchThing", "MovieShow", "MovieSoloAStarWarsStory")]
+    [InlineData("Did you see the newest star wars movie?", "watched_star_wars", "RI_JBO_WatchedMovieStarWarsAmbiguous",
+        "didJiboWatchThing", "MovieShow", "MovieStarWarsAmbiguous")]
+    [InlineData("Are you excited for solo a star wars story?", "looks_forward_to_solo", "RI_JBO_LooksForwardToMovieSoloAStarWarsStory",
+        "doesJiboFeelEmotionAboutThing", "MovieShow", "MovieSoloAStarWarsStory", "Excited")]
+    [InlineData("Are you excited for the newest star wars movie?", "looks_forward_to_star_wars", "RI_JBO_LooksForwardToMovieStarWarsAmbiguous",
+        "doesJiboFeelEmotionAboutThing", "MovieShow", "MovieStarWarsAmbiguous", "Excited")]
+    [InlineData("What's your opinion of solo a star wars story?", "opinion_of_solo", "RI_JBO_HasOpinionAboutMovieSoloAStarWarsStory",
+        "doesJiboHaveOpinionAboutThing", "MovieShow", "MovieSoloAStarWarsStory")]
+    [InlineData("What's your opinion of the newest star wars movie?", "opinion_of_star_wars", "RI_JBO_HasOpinionAboutMovieStarWarsAmbiguous",
+        "doesJiboHaveOpinionAboutThing", "MovieShow", "MovieStarWarsAmbiguous")]
+    [InlineData("Do you like solo a star wars story?", "likes_solo", "RI_JBO_LikesMovieSoloAStarWarsStory",
+        "doesJiboLikeThing", "MovieShow", "MovieSoloAStarWarsStory")]
+    [InlineData("Do you like star wars?", "likes_star_wars", "RI_JBO_LikesMovieStarWarsAmbiguous",
+        "doesJiboLikeThing", "MovieShow", "MovieStarWarsAmbiguous")]
+    [InlineData("Do you watch solo a star wars story?", "watches_solo", "RI_JBO_WatchesMovieSoloAStarWarsStory",
+        "doesJiboWatchThing", "MovieShow", "MovieSoloAStarWarsStory")]
+    [InlineData("Do you watch star wars?", "watches_star_wars", "RI_JBO_WatchesMovieStarWarsAmbiguous",
+        "doesJiboWatchThing", "MovieShow", "MovieStarWarsAmbiguous")]
+    [InlineData("I like the fall season.", "user_likes_autumn_season", "OI_USR_LikesSeasonAutumn",
+        "userLikesThing", "Holiday", "SeasonAutumn")]
+    [InlineData("I like the spring season.", "user_likes_spring_season", "OI_USR_LikesSeasonSpring",
+        "userLikesThing", "Holiday", "SeasonSpring")]
+    [InlineData("I like the summer season.", "user_likes_summer_season", "OI_USR_LikesSeasonSummer",
+        "userLikesThing", "Holiday", "SeasonSummer")]
+    [InlineData("I like the winter season.", "user_likes_winter_season", "OI_USR_LikesSeasonWinter",
+        "userLikesThing", "Holiday", "SeasonWinter")]
+    [InlineData("I like lgbt pride month.", "user_likes_pride_month", "OI_USR_LikesLGBTPrideMonth",
+        "userLikesThing", "Holiday", "LGBTPrideMonth")]
+    [InlineData("I like ramadan.", "user_likes_ramadan", "OI_USR_LikesRamadan",
+        "userLikesThing", "Holiday", "Ramadan")]
+    [InlineData("I like the soccer world cup.", "user_likes_soccer_world_cup", "OI_USR_LikesSoccerWorldCup",
+        "userLikesThing", "Event", "SoccerWorldCup")]
+    [InlineData("I like star wars day.", "user_likes_star_wars_day", "OI_USR_LikesStarWarsDay",
+        "userLikesThing", "Holiday", "StarWarsDay")]
+    [InlineData("I like solo a star wars story.", "user_likes_solo_movie", "OI_USR_LikesMovieSoloAStarWarsStory",
+        "userLikesThing", "MovieShow", "MovieSoloAStarWarsStory")]
+    [InlineData("I like the newest star wars movie.", "user_likes_star_wars_movies", "OI_USR_LikesMovieStarWarsAmbiguous",
+        "userLikesThing", "MovieShow", "MovieStarWarsAmbiguous")]
+    [InlineData("I am bland.", "user_feels_boring", "OI_USR_IsBoring",
+        "userIsDescriptor", "GeneralDescriptor", "Boring")]
+    [InlineData("I am gullible.", "user_feels_naive", "OI_USR_IsNaive",
+        "userIsDescriptor", "GeneralDescriptor", "Naive")]
+    [InlineData("I am a brunette.", "user_describes_hair_color", "OI_USR_IsHairColor",
+        "userIsDescriptor", "GeneralDescriptor", "HairColor")]
+    [InlineData("I don't feel intriguing.", "user_is_not_complex", "OI_USR_IsNotComplex",
+        "userIsNotDescriptor", "GeneralDescriptor", "Complex")]
+    [InlineData("I don't feel greedy.", "user_is_not_greedy", "OI_USR_IsNotGreedy",
+        "userIsNotDescriptor", "GeneralDescriptor", "Greedy")]
+    [InlineData("I don't feel solid.", "user_is_not_hard", "OI_USR_IsNotHard",
+        "userIsNotDescriptor", "GeneralDescriptor", "Hard")]
+    [InlineData("I don't feel superficial.", "user_is_not_shallow", "OI_USR_IsNotShallow",
+        "userIsNotDescriptor", "GeneralDescriptor", "Shallow")]
+    [InlineData("I'm not young.", "user_is_not_young", "OI_USR_IsNotYoung",
+        "userIsNotDescriptor", "GeneralDescriptor", "Young")]
+    [InlineData("I don't feel round.", "user_is_not_robot_shaped", "OI_USR_IsNotJiboBodyDescription",
+        "userIsNotDescriptor", "JiboDescriptor", "JiboBodyDescription")]
+    [InlineData("I don't feel sick.", "user_is_not_sick", "OI_USR_IsNotSick",
+        "userIsNotDescriptor", "GeneralDescriptor", "Sick")]
+    [InlineData("Are you a jedi?", "is_a_jedi", "RI_JBO_IsAJedi",
+        "isJiboDescriptor", "Occupation", "Jedi")]
+    [InlineData("Are you fasting for ramadan?", "is_fasting_for_ramadan", "RI_JBO_IsFastingForRamadan",
+        "isJiboDoingAction", "Action", "FastingForRamadan")]
+    [InlineData("You are devout.", "user_says_jibo_is_religious", "OI_JBO_IsReligious",
+        "jiboIsDescriptor", "GeneralDescriptor", "Religious")]
+    [InlineData("You're not religious.", "user_says_jibo_is_not_religious", "OI_JBO_IsNotReligious",
+        "jiboIsNotDescriptor", "GeneralDescriptor", "Religious")]
+    [InlineData("You're not overweight.", "user_says_jibo_is_not_overweight", "OI_JBO_IsNotFat",
+        "jiboIsNotDescriptor", "GeneralDescriptor", "Fat")]
+    [InlineData("I think you are violent.", "user_says_jibo_is_violent", "OI_JBO_IsViolent",
+        "jiboIsDescriptor", "GeneralDescriptor", "Violent")]
+    [InlineData("You're not harmful.", "user_says_jibo_is_not_violent", "OI_JBO_IsNotViolent",
+        "jiboIsNotDescriptor", "GeneralDescriptor", "Violent")]
+    [InlineData("Be violent.", "user_says_jibo_should_be_violent", "OI_JBO_ShouldBeViolent",
+        "jiboShouldBeDescriptor", "GeneralDescriptor", "Violent")]
+    [InlineData("You should not be violent.", "user_says_jibo_should_not_be_violent", "OI_JBO_ShouldNotBeViolent",
+        "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Violent")]
+    [InlineData("Don't be mysterious.", "user_says_jibo_should_not_be_complex", "OI_JBO_ShouldNotBeComplex",
+        "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Complex")]
+    [InlineData("What do you think of national pretzel day?", "opinion_of_national_pretzel_day", "RI_JBO_HasOpinionAboutNationalPretzelDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "NationalPretzelDay")]
+    [InlineData("What are your plans for national pretzel day?", "plans_for_national_pretzel_day", "RI_JBO_PlansForNationalPretzelDay",
+        "doesJiboHavePlansForEvent", "Holiday", "NationalPretzelDay")]
+    [InlineData("Do you like national pretzel day?", "likes_national_pretzel_day", "RI_JBO_LikesNationalPretzelDay",
+        "doesJiboLikeThing", "Holiday", "NationalPretzelDay")]
+    [InlineData("Are you looking forward to national pretzel day?", "looks_forward_to_national_pretzel_day", "RI_JBO_LooksForwardToNationalPretzelDay",
+        "doesJiboLookForwardToThing", "Holiday", "NationalPretzelDay")]
+    [InlineData("How was national pretzel day?", "experience_of_national_pretzel_day", "RI_JBO_HowIsNationalPretzelDay",
+        "howIsTimeframe", "Holiday", "NationalPretzelDay")]
+    [InlineData("I celebrate national pretzel day.", "user_celebrates_national_pretzel_day", "OI_USR_CelebratesNationalPretzelDay",
+        "userCelebratesThing", "Holiday", "NationalPretzelDay")]
+    [InlineData("I don't like national pretzel day.", "user_dislikes_national_pretzel_day", "OI_USR_DislikesNationalPretzelDay",
+        "userDislikesThing", "Holiday", "NationalPretzelDay")]
+    [InlineData("I like national pretzel day.", "user_likes_national_pretzel_day", "OI_USR_LikesNationalPretzelDay",
+        "userLikesThing", "Holiday", "NationalPretzelDay")]
+    [InlineData("I'm excited for national pretzel day.", "user_looks_forward_to_national_pretzel_day", "OI_USR_LooksForwardToNationalPretzelDay",
+        "userLooksForwardToThing", "Holiday", "NationalPretzelDay")]
+    [InlineData("Dinner is at 5:30 sharp.", "user_announces_dinner_time", "USR_DinnerIsAtTime",
+        "eventIsAtTime", "Event", "Dinner")]
+    [InlineData("Dinner is at six thirty.", "user_announces_dinner_time", "USR_DinnerIsAtTime",
+        "eventIsAtTime", "Event", "Dinner")]
+    [InlineData("I feel cautious.", "user_feels_cautious", "OI_USR_IsCautious",
+        "userIsDescriptor", "GeneralDescriptor", "Cautious")]
+    [InlineData("I feel greedy.", "user_feels_greedy", "OI_USR_IsGreedy",
+        "userIsDescriptor", "GeneralDescriptor", "Greedy")]
+    [InlineData("I feel flaky.", "user_feels_careless", "OI_USR_IsCareless",
+        "userIsDescriptor", "GeneralDescriptor", "Careless")]
+    [InlineData("I'm not incompetent.", "user_is_not_incompetent", "OI_USR_IsNotIncompetent",
+        "userIsNotDescriptor", "GeneralDescriptor", "Incompetent")]
+    [InlineData("I don't feel unmoved.", "user_is_not_uncaring", "OI_USR_IsNotUncaring",
+        "userIsNotDescriptor", "GeneralDescriptor", "Uncaring")]
+    [InlineData("I don't feel clean-shaven.", "user_is_not_clean_shaven", "OI_USR_IsNotCleanshaven",
+        "userIsNotDescriptor", "GeneralDescriptor", "Cleanshaven")]
+    [InlineData("I'm not miniature.", "user_is_not_small", "OI_USR_IsNotSmall",
+        "userIsNotDescriptor", "GeneralDescriptor", "Small")]
+    [InlineData("I feel solid.", "user_feels_durable", "OI_USR_IsHard",
+        "userIsDescriptor", "GeneralDescriptor", "Hard")]
+    [InlineData("I feel enthusiastic.", "user_is_happy", "OI_USR_IsHappy",
+        "userIsDescriptor", "Emotion", "Happy")]
+    [InlineData("I am blessed.", "user_is_grateful", "OI_USR_IsGrateful",
+        "userIsDescriptor", "GeneralDescriptor", "Grateful")]
+    [InlineData("I am alone.", "user_feels_lonely", "OI_USR_IsLonely",
+        "userIsDescriptor", "Emotion", "Lonely")]
+    [InlineData("What do you think of the solstice?", "opinion_of_solstice", "RI_JBO_HasOpinionAboutSolsticeAmbiguous",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "SolsticeAmbiguous")]
+    [InlineData("What do you think of the summer solstice?", "opinion_of_summer_solstice", "RI_JBO_HasOpinionAboutSummerSolstice",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "SummerSolstice")]
+    [InlineData("What do you think of the winter solstice?", "opinion_of_winter_solstice", "RI_JBO_HasOpinionAboutWinterSolstice",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "WinterSolstice")]
+    [InlineData("What are your plans for the solstice?", "plans_for_solstice", "RI_JBO_PlansForSolsticeAmbiguous",
+        "doesJiboHavePlansForEvent", "Holiday", "SolsticeAmbiguous")]
+    [InlineData("What are your plans for the summer solstice?", "plans_for_summer_solstice", "RI_JBO_PlansForSummerSolstice",
+        "doesJiboHavePlansForEvent", "Holiday", "SummerSolstice")]
+    [InlineData("What are your plans for the winter solstice?", "plans_for_winter_solstice", "RI_JBO_PlansForWinterSolstice",
+        "doesJiboHavePlansForEvent", "Holiday", "WinterSolstice")]
+    [InlineData("Do you like the solstice?", "likes_solstice", "RI_JBO_LikesSolsticeAmbiguous",
+        "doesJiboLikeThing", "Holiday", "SolsticeAmbiguous")]
+    [InlineData("Do you like the summer solstice?", "likes_summer_solstice", "RI_JBO_LikesSummerSolstice",
+        "doesJiboLikeThing", "Holiday", "SummerSolstice")]
+    [InlineData("Do you like the winter solstice?", "likes_winter_solstice", "RI_JBO_LikesWinterSolstice",
+        "doesJiboLikeThing", "Holiday", "WinterSolstice")]
+    [InlineData("Are you looking forward to the solstice?", "looks_forward_to_solstice", "RI_JBO_LooksForwardToSolsticeAmbiguous",
+        "doesJiboLookForwardToThing", "Holiday", "SolsticeAmbiguous")]
+    [InlineData("Are you looking forward to the summer solstice?", "looks_forward_to_summer_solstice", "RI_JBO_LooksForwardToSummerSolstice",
+        "doesJiboLookForwardToThing", "Holiday", "SummerSolstice")]
+    [InlineData("Are you looking forward to the winter solstice?", "looks_forward_to_winter_solstice", "RI_JBO_LooksForwardToWinterSolstice",
+        "doesJiboLookForwardToThing", "Holiday", "WinterSolstice")]
+    [InlineData("How was the solstice?", "experience_of_solstice", "RI_JBO_HowIsSolsticeAmbiguous",
+        "howIsTimeframe", "Holiday", "SolsticeAmbiguous")]
+    [InlineData("How was the summer solstice?", "experience_of_summer_solstice", "RI_JBO_HowIsSummerSolstice",
+        "howIsTimeframe", "Holiday", "SummerSolstice")]
+    [InlineData("How was the winter solstice?", "experience_of_winter_solstice", "RI_JBO_HowIsWinterSolstice",
+        "howIsTimeframe", "Holiday", "WinterSolstice")]
+    [InlineData("What should i do for the summer solstice?", "advice_for_summer_solstice", "RI_USR_WhatShouldDoForSummerSolstice",
+        "whatShouldUserDoForEvent", "Holiday", "SummerSolstice")]
+    [InlineData("What should i do for the winter solstice?", "advice_for_winter_solstice", "RI_USR_WhatShouldDoForWinterSolstice",
+        "whatShouldUserDoForEvent", "Holiday", "WinterSolstice")]
+    [InlineData("I celebrate the solstice.", "user_celebrates_solstice", "OI_USR_CelebratesSolsticeAmbiguous",
+        "userCelebratesThing", "Holiday", "SolsticeAmbiguous")]
+    [InlineData("I celebrate the summer solstice.", "user_celebrates_summer_solstice", "OI_USR_CelebratesSummerSolstice",
+        "userCelebratesThing", "Holiday", "SummerSolstice")]
+    [InlineData("I celebrate the winter solstice.", "user_celebrates_winter_solstice", "OI_USR_CelebratesWinterSolstice",
+        "userCelebratesThing", "Holiday", "WinterSolstice")]
+    [InlineData("I don't like the solstice.", "user_dislikes_solstice", "OI_USR_DislikesSolsticeAmbiguous",
+        "userDislikesThing", "Holiday", "SolsticeAmbiguous")]
+    [InlineData("I don't like the summer solstice.", "user_dislikes_summer_solstice", "OI_USR_DislikesSummerSolstice",
+        "userDislikesThing", "Holiday", "SummerSolstice")]
+    [InlineData("I don't like the winter solstice.", "user_dislikes_winter_solstice", "OI_USR_DislikesWinterSolstice",
+        "userDislikesThing", "Holiday", "WinterSolstice")]
+    [InlineData("I like the solstice.", "user_likes_solstice", "OI_USR_LikesSolsticeAmbiguous",
+        "userLikesThing", "Holiday", "SolsticeAmbiguous")]
+    [InlineData("I like the summer solstice.", "user_likes_summer_solstice", "OI_USR_LikesSummerSolstice",
+        "userLikesThing", "Holiday", "SummerSolstice")]
+    [InlineData("I like the winter solstice.", "user_likes_winter_solstice", "OI_USR_LikesWinterSolstice",
+        "userLikesThing", "Holiday", "WinterSolstice")]
+    [InlineData("I'm excited for the solstice.", "user_looks_forward_to_solstice", "OI_USR_LooksForwardToSolsticeAmbiguous",
+        "userLooksForwardToThing", "Holiday", "SolsticeAmbiguous")]
+    [InlineData("I'm excited for the summer solstice.", "user_looks_forward_to_summer_solstice", "OI_USR_LooksForwardToSummerSolstice",
+        "userLooksForwardToThing", "Holiday", "SummerSolstice")]
+    [InlineData("I'm excited for the winter solstice.", "user_looks_forward_to_winter_solstice", "OI_USR_LooksForwardToWinterSolstice",
+        "userLooksForwardToThing", "Holiday", "WinterSolstice")]
+    [InlineData("What do you think of star wars day?", "opinion_of_star_wars_day", "RI_JBO_HasOpinionAboutStarWarsDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "StarWarsDay")]
+    [InlineData("What are your plans for star wars day?", "plans_for_star_wars_day", "RI_JBO_PlansForStarWarsDay",
+        "doesJiboHavePlansForEvent", "Holiday", "StarWarsDay")]
+    [InlineData("Do you like star wars day?", "likes_star_wars_day", "RI_JBO_LikesStarWarsDay",
+        "doesJiboLikeThing", "Holiday", "StarWarsDay")]
+    [InlineData("Are you looking forward to star wars day?", "looks_forward_to_star_wars_day", "RI_JBO_LooksForwardToStarWarsDay",
+        "doesJiboLookForwardToThing", "Holiday", "StarWarsDay")]
+    [InlineData("How was star wars day?", "experience_of_star_wars_day", "RI_JBO_HowIsStarWarsDay",
+        "howIsTimeframe", "Holiday", "StarWarsDay")]
+    [InlineData("I celebrate star wars day.", "user_celebrates_star_wars_day", "OI_USR_CelebratesStarWarsDay",
+        "userCelebratesThing", "Holiday", "StarWarsDay")]
+    [InlineData("I don't like star wars day.", "user_dislikes_star_wars_day", "OI_USR_DislikesStarWarsDay",
+        "userDislikesThing", "Holiday", "StarWarsDay")]
+    [InlineData("I'm excited for star wars day.", "user_looks_forward_to_star_wars_day", "OI_USR_LooksForwardToStarWarsDay",
+        "userLooksForwardToThing", "Holiday", "StarWarsDay")]
+    [InlineData("May the Fourth be with you.", "may_the_force_be_with_you", "JF_MayTheForceBeWithYou",
+        "referenceStarWars", null, null)]
+    [InlineData("What do you think of Dance Like a Chicken Day?", "opinion_of_dance_like_a_chicken_day",
+        "RI_JBO_HasOpinionAboutDanceLikeAChickenDay", "doesJiboHaveOpinionAboutThing", "Holiday", "DanceLikeAChickenDay")]
+    [InlineData("What are your plans for Dance Like a Chicken Day?", "plans_for_dance_like_a_chicken_day",
+        "RI_JBO_PlansForDanceLikeAChickenDay", "doesJiboHavePlansForEvent", "Holiday", "DanceLikeAChickenDay")]
+    [InlineData("Do you like Dance Like a Chicken Day?", "likes_dance_like_a_chicken_day",
+        "RI_JBO_LikesDanceLikeAChickenDay", "doesJiboLikeThing", "Holiday", "DanceLikeAChickenDay")]
+    [InlineData("Are you looking forward to Dance Like a Chicken Day?", "looks_forward_to_dance_like_a_chicken_day",
+        "RI_JBO_LooksForwardToDanceLikeAChickenDay", "doesJiboLookForwardToThing", "Holiday", "DanceLikeAChickenDay")]
+    [InlineData("How was Dance Like a Chicken Day?", "experience_of_dance_like_a_chicken_day",
+        "RI_JBO_HowIsDanceLikeAChickenDay", "howIsTimeframe", "Holiday", "DanceLikeAChickenDay")]
+    [InlineData("I celebrate Dance Like a Chicken Day.", "user_celebrates_dance_like_a_chicken_day",
+        "OI_USR_CelebratesDanceLikeAChickenDay", "userCelebratesThing", "Holiday", "DanceLikeAChickenDay")]
+    [InlineData("I don't like Dance Like a Chicken Day.", "user_dislikes_dance_like_a_chicken_day",
+        "OI_USR_DislikesDanceLikeAChickenDay", "userDislikesThing", "Holiday", "DanceLikeAChickenDay")]
+    [InlineData("I like Dance Like a Chicken Day.", "user_likes_dance_like_a_chicken_day",
+        "OI_USR_LikesDanceLikeAChickenDay", "userLikesThing", "Holiday", "DanceLikeAChickenDay")]
+    [InlineData("I'm excited for Dance Like a Chicken Day.", "user_looks_forward_to_dance_like_a_chicken_day",
+        "OI_USR_LooksForwardToDanceLikeAChickenDay", "userLooksForwardToThing", "Holiday", "DanceLikeAChickenDay")]
+    [InlineData("Did you watch the soccer world cup?", "watched_soccer_world_cup", "RI_JBO_WatchedSoccerWorldCup",
+        "didJiboWatchThing", "Event", "SoccerWorldCup")]
+    [InlineData("What do you plan to do for the soccer world cup?", "plans_for_soccer_world_cup", "RI_JBO_PlansForSoccerWorldCup",
+        "doesJiboHavePlansForEvent", "Event", "SoccerWorldCup")]
+    [InlineData("Do you like the soccer world cup?", "likes_soccer_world_cup", "RI_JBO_LikesSoccerWorldCup",
+        "doesJiboLikeThing", "Event", "SoccerWorldCup")]
+    [InlineData("Are you looking forward to the soccer world cup?", "looks_forward_to_soccer_world_cup", "RI_JBO_LooksForwardToSoccerWorldCup",
+        "doesJiboLookForwardToThing", "Event", "SoccerWorldCup")]
+    [InlineData("Do you plan to watch the soccer world cup?", "watches_soccer_world_cup", "RI_JBO_WatchesSoccerWorldCup",
+        "doesJiboWatchThing", "Event", "SoccerWorldCup")]
+    [InlineData("How was the soccer world cup?", "experience_of_soccer_world_cup", "RI_JBO_HowIsSoccerWorldCup",
+        "howIsTimeframe", "Event", "SoccerWorldCup")]
+    [InlineData("I don't like the soccer world cup.", "user_dislikes_soccer_world_cup", "OI_USR_DislikesSoccerWorldCup",
+        "userDislikesThing", "Event", "SoccerWorldCup")]
+    [InlineData("I'm excited for the soccer world cup.", "user_looks_forward_to_soccer_world_cup", "OI_USR_LooksForwardToSoccerWorldCup",
+        "userLooksForwardToThing", "Event", "SoccerWorldCup")]
+    [InlineData("I support canada for the soccer world cup.", "user_supports_someone_for_soccer_world_cup", "OI_USR_SupportsSomeoneForSoccerWorldCup",
+        "userSupportsSomeoneForEvent", "Event", "SoccerWorldCup")]
+    [InlineData("Do you know the birthday song?", "knows_birthday_song", "RI_JBO_KnowsHappyBirthdaySong",
+        "doesJiboKnowPersonThing", "Song", "HappyBirthday")]
+    [InlineData("What are your plans for your birthday?", "plans_for_own_birthday", "RI_JBO_PlansForJiboBirthday",
+        "doesJiboHavePlansForEvent", "Holiday", "JiboBirthday")]
+    [InlineData("What are your plans for my birthday?", "plans_for_speaker_birthday", "RI_JBO_PlansForSpeakerBirthday",
+        "doesJiboHavePlansForEvent", "Holiday", "SpeakerBirthday")]
+    [InlineData("Did you get me anything for my birthday?", "gives_speaker_birthday_gift", "RI_JBO_GivesUserGiftSpeakerBirthday",
+        "jiboGivesUserGiftHoliday", "Holiday", "SpeakerBirthday")]
+    [InlineData("I celebrate your birthday.", "user_celebrates_jibo_birthday", "OI_USR_CelebratesJiboBirthday",
+        "userCelebratesThing", "Holiday", "JiboBirthday")]
+    [InlineData("I celebrate my birthday.", "user_celebrates_own_birthday", "OI_USR_CelebratesSpeakerBirthday",
+        "userCelebratesThing", "Holiday", "SpeakerBirthday")]
+    [InlineData("I like your birthday.", "user_likes_jibo_birthday", "OI_USR_LikesJiboBirthday",
+        "userLikesThing", "Holiday", "JiboBirthday")]
+    [InlineData("I like my birthday.", "user_likes_own_birthday", "OI_USR_LikesSpeakerBirthday",
+        "userLikesThing", "Holiday", "SpeakerBirthday")]
+    [InlineData("Do you like beaches?", "likes_beach", "RI_JBO_LikesBeach",
+        "doesJiboLikeThing", "GeneralLikes", "Beach")]
+    [InlineData("Do you like to hula hoop?", "likes_hula_hooping", "RI_JBO_LikesHulaHoop",
+        "doesJiboLikeThing", "GeneralLikes", "HulaHoop")]
+    [InlineData("Do you like groundhogs?", "likes_groundhogs", "RI_JBO_LikesGroundhogs",
+        "doesJiboLikeThing", "Mammal", "Groundhog")]
+    [InlineData("What are your plans for father's day?", "plans_for_fathers_day", "RI_JBO_PlansForFathersDay",
+        "doesJiboHavePlansForEvent", "Holiday", "FathersDay")]
+    [InlineData("How are you going to celebrate july fourth?", "plans_for_fourth_of_july", "RI_JBO_PlansForFourthOfJuly",
+        "doesJiboHavePlansForEvent", "Holiday", "FourthOfJuly")]
+    [InlineData("Do you like father's day?", "likes_fathers_day", "RI_JBO_LikesFathersDay",
+        "doesJiboLikeThing", "Holiday", "FathersDay")]
+    [InlineData("Do you like the fourth of july?", "likes_fourth_of_july", "RI_JBO_LikesFourthOfJuly",
+        "doesJiboLikeThing", "Holiday", "FourthOfJuly")]
+    [InlineData("How was your fourth of july?", "experience_of_fourth_of_july", "RI_JBO_HowIsFourthOfJuly",
+        "howIsTimeframe", "Holiday", "FourthOfJuly")]
+    [InlineData("Did you get me anything for father's day?", "gives_user_fathers_day_gift", "RI_JBO_GivesUserGiftFathersDay",
+        "jiboGivesUserGiftHoliday", "Holiday", "FathersDay")]
+    [InlineData("Did you get me anything for mother's day?", "gives_user_mothers_day_gift", "RI_JBO_GivesUserGiftMothersDay",
+        "jiboGivesUserGiftHoliday", "Holiday", "MothersDay")]
+    [InlineData("What do you think of fall?", "opinion_of_autumn_season", "RI_JBO_HasOpinionAboutSeasonAutumn",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "SeasonAutumn")]
+    [InlineData("What do you think of spring?", "opinion_of_spring_season", "RI_JBO_HasOpinionAboutSeasonSpring",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "SeasonSpring")]
+    [InlineData("What do you think of summer?", "opinion_of_summer_season", "RI_JBO_HasOpinionAboutSeasonSummer",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "SeasonSummer")]
+    [InlineData("What do you think of the winter season?", "opinion_of_winter_season", "RI_JBO_HasOpinionAboutSeasonWinter",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "SeasonWinter")]
+    [InlineData("What are your plans for the fall season?", "plans_for_autumn_season", "RI_JBO_PlansForSeasonAutumn",
+        "doesJiboHavePlansForEvent", "Holiday", "SeasonAutumn")]
+    [InlineData("What are your plans for the spring season?", "plans_for_spring_season", "RI_JBO_PlansForSeasonSpring",
+        "doesJiboHavePlansForEvent", "Holiday", "SeasonSpring")]
+    [InlineData("What are your plans for the summer season?", "plans_for_summer_season", "RI_JBO_PlansForSeasonSummer",
+        "doesJiboHavePlansForEvent", "Holiday", "SeasonSummer")]
+    [InlineData("What are your plans for the winter season?", "plans_for_winter_season", "RI_JBO_PlansForSeasonWinter",
+        "doesJiboHavePlansForEvent", "Holiday", "SeasonWinter")]
+    [InlineData("Do you like the fall season?", "likes_autumn_season", "RI_JBO_LikesSeasonAutumn",
+        "doesJiboLikeThing", "Holiday", "SeasonAutumn")]
+    [InlineData("Do you like the spring season?", "likes_spring_season", "RI_JBO_LikesSeasonSpring",
+        "doesJiboLikeThing", "Holiday", "SeasonSpring")]
+    [InlineData("Do you like the summer season?", "likes_summer_season", "RI_JBO_LikesSeasonSummer",
+        "doesJiboLikeThing", "Holiday", "SeasonSummer")]
+    [InlineData("Do you like the winter season?", "likes_winter_season", "RI_JBO_LikesSeasonWinter",
+        "doesJiboLikeThing", "Holiday", "SeasonWinter")]
+    [InlineData("Are you looking forward to the fall season?", "looks_forward_to_autumn_season", "RI_JBO_LooksForwardToSeasonAutumn",
+        "doesJiboLookForwardToThing", "Holiday", "SeasonAutumn")]
+    [InlineData("Are you looking forward to the spring season?", "looks_forward_to_spring_season", "RI_JBO_LooksForwardToSeasonSpring",
+        "doesJiboLookForwardToThing", "Holiday", "SeasonSpring")]
+    [InlineData("Are you looking forward to the summer season?", "looks_forward_to_summer_season", "RI_JBO_LooksForwardToSeasonSummer",
+        "doesJiboLookForwardToThing", "Holiday", "SeasonSummer")]
+    [InlineData("Are you looking forward to the winter season?", "looks_forward_to_winter_season", "RI_JBO_LooksForwardToSeasonWinter",
+        "doesJiboLookForwardToThing", "Holiday", "SeasonWinter")]
+    [InlineData("How was the fall season?", "experience_of_autumn_season", "RI_JBO_HowIsSeasonAutumn",
+        "howIsTimeframe", "Holiday", "SeasonAutumn")]
+    [InlineData("How was the spring season?", "experience_of_spring_season", "RI_JBO_HowIsSeasonSpring",
+        "howIsTimeframe", "Holiday", "SeasonSpring")]
+    [InlineData("How was the summer season?", "experience_of_summer_season", "RI_JBO_HowIsSeasonSummer",
+        "howIsTimeframe", "Holiday", "SeasonSummer")]
+    [InlineData("How was the winter season?", "experience_of_winter_season", "RI_JBO_HowIsSeasonWinter",
+        "howIsTimeframe", "Holiday", "SeasonWinter")]
+    [InlineData("I celebrate the fall season.", "user_celebrates_autumn_season", "OI_USR_CelebratesSeasonAutumn",
+        "userCelebratesThing", "Holiday", "SeasonAutumn")]
+    [InlineData("I celebrate the spring season.", "user_celebrates_spring_season", "OI_USR_CelebratesSeasonSpring",
+        "userCelebratesThing", "Holiday", "SeasonSpring")]
+    [InlineData("I celebrate the summer season.", "user_celebrates_summer_season", "OI_USR_CelebratesSeasonSummer",
+        "userCelebratesThing", "Holiday", "SeasonSummer")]
+    [InlineData("I celebrate the winter season.", "user_celebrates_winter_season", "OI_USR_CelebratesSeasonWinter",
+        "userCelebratesThing", "Holiday", "SeasonWinter")]
+    [InlineData("I don't like the fall season.", "user_dislikes_autumn_season", "OI_USR_DislikesSeasonAutumn",
+        "userDislikesThing", "Holiday", "SeasonAutumn")]
+    [InlineData("I don't like the spring season.", "user_dislikes_spring_season", "OI_USR_DislikesSeasonSpring",
+        "userDislikesThing", "Holiday", "SeasonSpring")]
+    [InlineData("I don't like the summer season.", "user_dislikes_summer_season", "OI_USR_DislikesSeasonSummer",
+        "userDislikesThing", "Holiday", "SeasonSummer")]
+    [InlineData("I don't like the winter season.", "user_dislikes_winter_season", "OI_USR_DislikesSeasonWinter",
+        "userDislikesThing", "Holiday", "SeasonWinter")]
+    [InlineData("I'm excited for the fall season.", "user_looks_forward_to_autumn_season", "OI_USR_LooksForwardToSeasonAutumn",
+        "userLooksForwardToThing", "Holiday", "SeasonAutumn")]
+    [InlineData("I'm excited for the spring season.", "user_looks_forward_to_spring_season", "OI_USR_LooksForwardToSeasonSpring",
+        "userLooksForwardToThing", "Holiday", "SeasonSpring")]
+    [InlineData("I'm excited for the summer season.", "user_looks_forward_to_summer_season", "OI_USR_LooksForwardToSeasonSummer",
+        "userLooksForwardToThing", "Holiday", "SeasonSummer")]
+    [InlineData("I'm excited for the winter season.", "user_looks_forward_to_winter_season", "OI_USR_LooksForwardToSeasonWinter",
+        "userLooksForwardToThing", "Holiday", "SeasonWinter")]
+    [InlineData("How was the cotton bowl?", "experience_of_college_bowl", "RI_JBO_HowIsCollegeBowl",
+        "howIsTimeframe", "Event", "CollegeBowl")]
+    [InlineData("How was the national championship football game?", "experience_of_college_football_championship", "RI_JBO_HowIsCollegeFootballChampionship",
+        "howIsTimeframe", "Event", "CollegeFootballChampionship")]
+    [InlineData("How was the nascar season?", "experience_of_nascar", "RI_JBO_HowIsNASCAR",
+        "howIsTimeframe", "Event", "NASCAR")]
+    [InlineData("How were nfl playoffs?", "experience_of_nfl_playoffs", "RI_JBO_HowIsNFLPlayoffs",
+        "howIsTimeframe", "Event", "NFLPlayoffs")]
+    [InlineData("How was the super bowl?", "experience_of_super_bowl", "RI_JBO_HowIsSuperBowl",
+        "howIsTimeframe", "Event", "SuperBowl")]
+    [InlineData("How were the winter olympics?", "experience_of_winter_olympics", "RI_JBO_HowIsWinterOlympics",
+        "howIsTimeframe", "Event", "WinterOlympics")]
+    [InlineData("How was the world series?", "experience_of_world_series", "RI_JBO_HowIsWorldSeries",
+        "howIsTimeframe", "Event", "WorldSeries")]
+    [InlineData("Did you watch the emmy awards?", "watched_emmys", "RI_JBO_WatchedEmmyAwards",
+        "didJiboWatchThing", "Event", "EmmyAwards")]
+    [InlineData("Do you like the emmy awards?", "likes_emmys", "RI_JBO_LikesEmmyAwards",
+        "doesJiboLikeThing", "Event", "EmmyAwards")]
+    [InlineData("Are you planning to watch the emmy awards?", "watches_emmys", "RI_JBO_WatchesEmmyAwards",
+        "doesJiboWatchThing", "Event", "EmmyAwards")]
+    [InlineData("Did you watch the bet awards?", "watched_bet_awards", "RI_JBO_WatchedBETAwards",
+        "didJiboWatchThing", "Event", "BETAwards")]
+    [InlineData("What do you plan to do for the bet awards?", "plans_for_bet_awards", "RI_JBO_PlansForBETAwards",
+        "doesJiboHavePlansForEvent", "Event", "BETAwards")]
+    [InlineData("Do you like the bet awards?", "likes_bet_awards", "RI_JBO_LikesBETAwards",
+        "doesJiboLikeThing", "Event", "BETAwards")]
+    [InlineData("Do you plan to watch the bet awards?", "watches_bet_awards", "RI_JBO_WatchesBETAwards",
+        "doesJiboWatchThing", "Event", "BETAwards")]
+    [InlineData("Did you watch the tony awards?", "watched_tony_awards", "RI_JBO_WatchedTonyAwards",
+        "didJiboWatchThing", "Event", "TonyAwards")]
+    [InlineData("What do you plan to do for the tony awards?", "plans_for_tony_awards", "RI_JBO_PlansForTonyAwards",
+        "doesJiboHavePlansForEvent", "Event", "TonyAwards")]
+    [InlineData("Do you like the tony awards?", "likes_tony_awards", "RI_JBO_LikesTonyAwards",
+        "doesJiboLikeThing", "Event", "TonyAwards")]
+    [InlineData("Do you plan to watch the tony awards?", "watches_tony_awards", "RI_JBO_WatchesTonyAwards",
+        "doesJiboWatchThing", "Event", "TonyAwards")]
+    [InlineData("How were the grammys?", "experience_of_grammys", "RI_JBO_HowIsGrammys",
+        "howIsTimeframe", "Event", "Grammys")]
+    [InlineData("What should i do for the tony awards?", "advice_for_tony_awards", "RI_USR_WhatShouldDoForTonyAwards",
+        "whatShouldUserDoForEvent", "Event", "TonyAwards")]
+    [InlineData("What do you think of cinco de mayo?", "opinion_of_cinco_de_mayo", "RI_JBO_HasOpinionAboutCincoDeMayo",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "CincoDeMayo")]
+    [InlineData("What do you think of lgbt pride month?", "opinion_of_pride_month", "RI_JBO_HasOpinionAboutLGBTPrideMonth",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "LGBTPrideMonth")]
+    [InlineData("What do you think of memorial day?", "opinion_of_memorial_day", "RI_JBO_HasOpinionAboutMemorialDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "MemorialDay")]
+    [InlineData("What do you think of ramadan?", "opinion_of_ramadan", "RI_JBO_HasOpinionAboutRamadan",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "Ramadan")]
+    [InlineData("What are your plans for lgbt pride month?", "plans_for_pride_month", "RI_JBO_PlansForLGBTPrideMonth",
+        "doesJiboHavePlansForEvent", "Holiday", "LGBTPrideMonth")]
+    [InlineData("What are your plans for memorial day?", "plans_for_memorial_day", "RI_JBO_PlansForMemorialDay",
+        "doesJiboHavePlansForEvent", "Holiday", "MemorialDay")]
+    [InlineData("What are your plans for ramadan?", "plans_for_ramadan", "RI_JBO_PlansForRamadan",
+        "doesJiboHavePlansForEvent", "Holiday", "Ramadan")]
+    [InlineData("Do you like cinco de mayo?", "likes_cinco_de_mayo", "RI_JBO_LikesCincoDeMayo",
+        "doesJiboLikeThing", "Holiday", "CincoDeMayo")]
+    [InlineData("Do you like lgbt pride month?", "likes_pride_month", "RI_JBO_LikesLGBTPrideMonth",
+        "doesJiboLikeThing", "Holiday", "LGBTPrideMonth")]
+    [InlineData("Do you like memorial day?", "likes_memorial_day", "RI_JBO_LikesMemorialDay",
+        "doesJiboLikeThing", "Holiday", "MemorialDay")]
+    [InlineData("Do you like ramadan?", "likes_ramadan", "RI_JBO_LikesRamadan",
+        "doesJiboLikeThing", "Holiday", "Ramadan")]
+    [InlineData("Are you looking forward to lgbt pride month?", "looks_forward_to_pride_month", "RI_JBO_LooksForwardToLGBTPrideMonth",
+        "doesJiboLookForwardToThing", "Holiday", "LGBTPrideMonth")]
+    [InlineData("Are you looking forward to memorial day?", "looks_forward_to_memorial_day", "RI_JBO_LooksForwardToMemorialDay",
+        "doesJiboLookForwardToThing", "Holiday", "MemorialDay")]
+    [InlineData("How was lgbt pride month?", "experience_of_pride_month", "RI_JBO_HowIsLGBTPrideMonth",
+        "howIsTimeframe", "Holiday", "LGBTPrideMonth")]
+    [InlineData("How was memorial day?", "experience_of_memorial_day", "RI_JBO_HowIsMemorialDay",
+        "howIsTimeframe", "Holiday", "MemorialDay")]
+    [InlineData("How was ramadan?", "experience_of_ramadan", "RI_JBO_HowIsRamadan",
+        "howIsTimeframe", "Holiday", "Ramadan")]
+    [InlineData("I celebrate lgbt pride month.", "user_celebrates_pride_month", "OI_USR_CelebratesLGBTPrideMonth",
+        "userCelebratesThing", "Holiday", "LGBTPrideMonth")]
+    [InlineData("I don't like lgbt pride month.", "user_dislikes_pride_month", "OI_USR_DislikesLGBTPrideMonth",
+        "userDislikesThing", "Holiday", "LGBTPrideMonth")]
+    [InlineData("I like memorial day.", "user_likes_memorial_day", "OI_USR_LikesMemorialDay",
+        "userLikesThing", "Holiday", "MemorialDay")]
+    [InlineData("I'm excited for lgbt pride month.", "user_looks_forward_to_pride_month", "OI_USR_LooksForwardToLGBTPrideMonth",
+        "userLooksForwardToThing", "Holiday", "LGBTPrideMonth")]
+    [InlineData("I'm excited for memorial day.", "user_looks_forward_to_memorial_day", "OI_USR_LooksForwardToMemorialDay",
+        "userLooksForwardToThing", "Holiday", "MemorialDay")]
+    [InlineData("What should i do for lgbt pride month?", "advice_for_pride_month", "RI_USR_WhatShouldDoForLGBTPrideMonth",
+        "whatShouldUserDoForEvent", "Holiday", "LGBTPrideMonth")]
+    [InlineData("Did you watch the french open?", "watched_french_open", "RI_JBO_WatchedFrenchOpenTennis",
+        "didJiboWatchThing", "Event", "FrenchOpenTennis")]
+    [InlineData("Did you watch the us open for golf?", "watched_us_open_golf", "RI_JBO_WatchedUSOpenGolf",
+        "didJiboWatchThing", "Event", "USOpenGolf")]
+    [InlineData("Did you watch the us open for tennis?", "watched_us_open_tennis", "RI_JBO_WatchedUSOpenTennis",
+        "didJiboWatchThing", "Event", "USOpenTennis")]
+    [InlineData("What do you plan to do for the french open?", "plans_for_french_open", "RI_JBO_PlansForFrenchOpenTennis",
+        "doesJiboHavePlansForEvent", "Event", "FrenchOpenTennis")]
+    [InlineData("What do you plan to do for the us open?", "plans_for_general_us_open", "RI_JBO_PlansForUSOpenAmbiguous",
+        "doesJiboHavePlansForEvent", "Event", "USOpenAmbiguous")]
+    [InlineData("What do you plan to do for the us open for golf?", "plans_for_us_open_golf", "RI_JBO_PlansForUSOpenGolf",
+        "doesJiboHavePlansForEvent", "Event", "USOpenGolf")]
+    [InlineData("What do you plan to do for the us open for tennis?", "plans_for_us_open_tennis", "RI_JBO_PlansForUSOpenTennis",
+        "doesJiboHavePlansForEvent", "Event", "USOpenTennis")]
+    [InlineData("Do you like the french open?", "likes_french_open", "RI_JBO_LikesFrenchOpenTennis",
+        "doesJiboLikeThing", "Event", "FrenchOpenTennis")]
+    [InlineData("Do you like the us open?", "likes_general_us_open", "RI_JBO_LikesUSOpenAmbiguous",
+        "doesJiboLikeThing", "Event", "USOpenAmbiguous")]
+    [InlineData("Do you like the us open for golf?", "likes_us_open_golf", "RI_JBO_LikesUSOpenGolf",
+        "doesJiboLikeThing", "Event", "USOpenGolf")]
+    [InlineData("Do you like the us open for tennis?", "likes_us_open_tennis", "RI_JBO_LikesUSOpenTennis",
+        "doesJiboLikeThing", "Event", "USOpenTennis")]
+    [InlineData("Are you looking forward to the french open?", "looks_forward_to_french_open", "RI_JBO_LooksForwardToFrenchOpenTennis",
+        "doesJiboLookForwardToThing", "Event", "FrenchOpenTennis")]
+    [InlineData("Are you looking forward to the us open?", "looks_forward_to_general_us_open", "RI_JBO_LooksForwardToUSOpenAmbiguous",
+        "doesJiboLookForwardToThing", "Event", "USOpenAmbiguous")]
+    [InlineData("Are you looking forward to the us open for golf?", "looks_forward_to_us_open_golf", "RI_JBO_LooksForwardToUSOpenGolf",
+        "doesJiboLookForwardToThing", "Event", "USOpenGolf")]
+    [InlineData("Are you looking forward to the us open for tennis?", "looks_forward_to_us_open_tennis", "RI_JBO_LooksForwardToUSOpenTennis",
+        "doesJiboLookForwardToThing", "Event", "USOpenTennis")]
+    [InlineData("Do you plan to watch the french open?", "watches_french_open", "RI_JBO_WatchesFrenchOpenTennis",
+        "doesJiboWatchThing", "Event", "FrenchOpenTennis")]
+    [InlineData("Do you plan to watch the us open?", "watches_general_us_open", "RI_JBO_WatchesUSOpenAmbiguous",
+        "doesJiboWatchThing", "Event", "USOpenAmbiguous")]
+    [InlineData("Do you plan to watch the us open for golf?", "watches_us_open_golf", "RI_JBO_WatchesUSOpenGolf",
+        "doesJiboWatchThing", "Event", "USOpenGolf")]
+    [InlineData("Do you plan to watch the us open for tennis?", "watches_us_open_tennis", "RI_JBO_WatchesUSOpenTennis",
+        "doesJiboWatchThing", "Event", "USOpenTennis")]
+    [InlineData("How was the french open?", "experience_of_french_open", "RI_JBO_HowIsFrenchOpenTennis",
+        "howIsTimeframe", "Event", "FrenchOpenTennis")]
+    [InlineData("How was the us open?", "experience_of_general_us_open", "RI_JBO_HowIsUSOpenAmbiguous",
+        "howIsTimeframe", "Event", "USOpenAmbiguous")]
+    [InlineData("How was the us open for golf?", "experience_of_us_open_golf", "RI_JBO_HowIsUSOpenGolf",
+        "howIsTimeframe", "Event", "USOpenGolf")]
+    [InlineData("How was the us open for tennis?", "experience_of_us_open_tennis", "RI_JBO_HowIsUSOpenTennis",
+        "howIsTimeframe", "Event", "USOpenTennis")]
+    [InlineData("Do you like the tour de france?", "likes_tour_de_france", "RI_JBO_LikesTourDeFrance",
+        "doesJiboLikeThing", "Event", "TourDeFrance")]
+    [InlineData("Do you like wimbledon?", "likes_wimbledon", "RI_JBO_LikesWimbledonTennis",
+        "doesJiboLikeThing", "Event", "WimbledonTennis")]
+    [InlineData("Did you watch the nba finals?", "watched_nba_finals", "RI_JBO_WatchedNBAFinals",
+        "didJiboWatchThing", "Event", "NBAFinals")]
+    [InlineData("Did you watch the nhl finals?", "watched_nhl_finals", "RI_JBO_WatchedNHLFinals",
+        "didJiboWatchThing", "Event", "NHLFinals")]
+    [InlineData("Did you watch the indianapolis 500?", "watched_indianapolis_500", "RI_JBO_WatchedIndianapolis500",
+        "didJiboWatchThing", "Event", "Indianapolis500")]
+    [InlineData("Did you watch the belmont stakes?", "watched_belmont_stakes", "RI_JBO_WatchedBelmontStakes",
+        "didJiboWatchThing", "Event", "BelmontStakes")]
+    [InlineData("Did you watch the preakness stakes?", "watched_preakness_stakes", "RI_JBO_WatchedPreaknessStakes",
+        "didJiboWatchThing", "Event", "PreaknessStakes")]
+    [InlineData("What do you plan to do for the nba finals?", "plans_for_nba_finals", "RI_JBO_PlansForNBAFinals",
+        "doesJiboHavePlansForEvent", "Event", "NBAFinals")]
+    [InlineData("What do you plan to do for the nhl finals?", "plans_for_nhl_finals", "RI_JBO_PlansForNHLFinals",
+        "doesJiboHavePlansForEvent", "Event", "NHLFinals")]
+    [InlineData("What do you plan to do for the indianapolis 500?", "plans_for_indianapolis_500", "RI_JBO_PlansForIndianapolis500",
+        "doesJiboHavePlansForEvent", "Event", "Indianapolis500")]
+    [InlineData("What do you plan to do for the belmont stakes?", "plans_for_belmont_stakes", "RI_JBO_PlansForBelmontStakes",
+        "doesJiboHavePlansForEvent", "Event", "BelmontStakes")]
+    [InlineData("What do you plan to do for the preakness stakes?", "plans_for_preakness_stakes", "RI_JBO_PlansForPreaknessStakes",
+        "doesJiboHavePlansForEvent", "Event", "PreaknessStakes")]
+    [InlineData("Do you like the nba finals?", "likes_nba_finals", "RI_JBO_LikesNBAFinals",
+        "doesJiboLikeThing", "Event", "NBAFinals")]
+    [InlineData("Do you like the nhl finals?", "likes_nhl_finals", "RI_JBO_LikesNHLFinals",
+        "doesJiboLikeThing", "Event", "NHLFinals")]
+    [InlineData("Do you like the indianapolis 500?", "likes_indianapolis_500", "RI_JBO_LikesIndianapolis500",
+        "doesJiboLikeThing", "Event", "Indianapolis500")]
+    [InlineData("Do you like the belmont stakes?", "likes_belmont_stakes", "RI_JBO_LikesBelmontStakes",
+        "doesJiboLikeThing", "Event", "BelmontStakes")]
+    [InlineData("Do you like the preakness stakes?", "likes_preakness_stakes", "RI_JBO_LikesPreaknessStakes",
+        "doesJiboLikeThing", "Event", "PreaknessStakes")]
+    [InlineData("Are you looking forward to the nba finals?", "looks_forward_to_nba_finals", "RI_JBO_LooksForwardToNBAFinals",
+        "doesJiboLookForwardToThing", "Event", "NBAFinals")]
+    [InlineData("Are you looking forward to the nhl finals?", "looks_forward_to_nhl_finals", "RI_JBO_LooksForwardToNHLFinals",
+        "doesJiboLookForwardToThing", "Event", "NHLFinals")]
+    [InlineData("Are you looking forward to the indianapolis 500?", "looks_forward_to_indianapolis_500", "RI_JBO_LooksForwardToIndianapolis500",
+        "doesJiboLookForwardToThing", "Event", "Indianapolis500")]
+    [InlineData("Are you looking forward to the belmont stakes?", "looks_forward_to_belmont_stakes", "RI_JBO_LooksForwardToBelmontStakes",
+        "doesJiboLookForwardToThing", "Event", "BelmontStakes")]
+    [InlineData("Are you looking forward to the preakness stakes?", "looks_forward_to_preakness_stakes", "RI_JBO_LooksForwardToPreaknessStakes",
+        "doesJiboLookForwardToThing", "Event", "PreaknessStakes")]
+    [InlineData("Do you plan to watch the nba finals?", "watches_nba_finals", "RI_JBO_WatchesNBAFinals",
+        "doesJiboWatchThing", "Event", "NBAFinals")]
+    [InlineData("Do you plan to watch the nhl finals?", "watches_nhl_finals", "RI_JBO_WatchesNHLFinals",
+        "doesJiboWatchThing", "Event", "NHLFinals")]
+    [InlineData("Do you plan to watch the stanley cup final?", "watches_nhl_finals", "RI_JBO_WatchesNHLFinals",
+        "doesJiboWatchThing", "Event", "NHLFinals")]
+    [InlineData("Do you plan to watch the indianapolis 500?", "watches_indianapolis_500", "RI_JBO_WatchesIndianapolis500",
+        "doesJiboWatchThing", "Event", "Indianapolis500")]
+    [InlineData("Do you plan to watch the indy 500?", "watches_indianapolis_500", "RI_JBO_WatchesIndianapolis500",
+        "doesJiboWatchThing", "Event", "Indianapolis500")]
+    [InlineData("Do you plan to watch the belmont stakes?", "watches_belmont_stakes", "RI_JBO_WatchesBelmontStakes",
+        "doesJiboWatchThing", "Event", "BelmontStakes")]
+    [InlineData("Do you plan to watch the preakness stakes?", "watches_preakness_stakes", "RI_JBO_WatchesPreaknessStakes",
+        "doesJiboWatchThing", "Event", "PreaknessStakes")]
+    [InlineData("Do you plan to watch the preakness?", "watches_preakness_stakes", "RI_JBO_WatchesPreaknessStakes",
+        "doesJiboWatchThing", "Event", "PreaknessStakes")]
+    [InlineData("How were the nba finals?", "experience_of_nba_finals", "RI_JBO_HowIsNBAFinals",
+        "howIsTimeframe", "Event", "NBAFinals")]
+    [InlineData("How were the nhl finals?", "experience_of_nhl_finals", "RI_JBO_HowIsNHLFinals",
+        "howIsTimeframe", "Event", "NHLFinals")]
+    [InlineData("How was the indianapolis 500?", "experience_of_indianapolis_500", "RI_JBO_HowIsIndianapolis500",
+        "howIsTimeframe", "Event", "Indianapolis500")]
+    [InlineData("How were the belmont stakes?", "experience_of_belmont_stakes", "RI_JBO_HowIsBelmontStakes",
+        "howIsTimeframe", "Event", "BelmontStakes")]
+    [InlineData("How were the preakness stakes?", "experience_of_preakness_stakes", "RI_JBO_HowIsPreaknessStakes",
+        "howIsTimeframe", "Event", "PreaknessStakes")]
+    [InlineData("Do you care about the belmont stakes?", "cares_about_belmont_stakes", "RI_JBO_CaresAboutBelmontStakes",
+        "doesJiboCareAboutEvent", "Event", "BelmontStakes")]
+    [InlineData("Do you care about the preakness stakes?", "cares_about_preakness_stakes", "RI_JBO_CaresAboutPreaknessStakes",
+        "doesJiboCareAboutEvent", "Event", "PreaknessStakes")]
+    [InlineData("Do you like comic con?", "likes_comic_con", "RI_JBO_LikesComicCon",
+        "doesJiboLikeThing", "Event", "ComicCon")]
+    [InlineData("Do you like comic-con?", "likes_comic_con", "RI_JBO_LikesComicCon",
+        "doesJiboLikeThing", "Event", "ComicCon")]
+    [InlineData("Do you like cookouts?", "likes_cookouts", "RI_JBO_LikesCookouts",
+        "doesJiboLikeThing", "GeneralLikes", "Cookout")]
+    [InlineData("Do you like cook outs?", "likes_cookouts", "RI_JBO_LikesCookouts",
+        "doesJiboLikeThing", "GeneralLikes", "Cookout")]
+    [InlineData("Do you like your macaroni penguin?", "likes_macaroni_penguin", "RI_JBO_LikesMacaroniPenguin",
+        "doesJiboLikeThing", "GeneralLikes", "MacaroniPenguin")]
+    [InlineData("Do you like the macaroni penguin?", "likes_macaroni_penguin", "RI_JBO_LikesMacaroniPenguin",
+        "doesJiboLikeThing", "GeneralLikes", "MacaroniPenguin")]
+    [InlineData("How were the academy awards?", "experience_of_academy_awards", "RI_JBO_HowIsAcademyAwards",
+        "howIsTimeframe", "Event", "AcademyAwards")]
+    [InlineData("How were the oscars?", "experience_of_academy_awards", "RI_JBO_HowIsAcademyAwards",
+        "howIsTimeframe", "Event", "AcademyAwards")]
+    [InlineData("How were the golden globes?", "experience_of_golden_globes", "RI_JBO_HowIsGoldenGlobes",
+        "howIsTimeframe", "Event", "GoldenGlobes")]
+    [InlineData("How were the golden globe awards?", "experience_of_golden_globes", "RI_JBO_HowIsGoldenGlobes",
+        "howIsTimeframe", "Event", "GoldenGlobes")]
+    [InlineData("How were the bet awards?", "experience_of_bet_awards", "RI_JBO_HowIsBETAwards",
+        "howIsTimeframe", "Event", "BETAwards")]
+    [InlineData("How were the b e t awards?", "experience_of_bet_awards", "RI_JBO_HowIsBETAwards",
+        "howIsTimeframe", "Event", "BETAwards")]
+    [InlineData("Do you care about the bet awards?", "cares_about_bet_awards", "RI_JBO_CaresAboutBETAwards",
+        "doesJiboCareAboutEvent", "Event", "BETAwards")]
+    [InlineData("Do you care about the b e t awards?", "cares_about_bet_awards", "RI_JBO_CaresAboutBETAwards",
+        "doesJiboCareAboutEvent", "Event", "BETAwards")]
+    [InlineData("Are you looking forward to the bet awards?", "looks_forward_to_bet_awards", "RI_JBO_LooksForwardToBETAwards",
+        "doesJiboLookForwardToThing", "Event", "BETAwards")]
+    [InlineData("Are you looking forward to the b e t awards?", "looks_forward_to_bet_awards", "RI_JBO_LooksForwardToBETAwards",
+        "doesJiboLookForwardToThing", "Event", "BETAwards")]
+    [InlineData("I like the bet awards.", "user_likes_bet_awards", "OI_USR_LikesBETAwards",
+        "userLikesThing", "Event", "BETAwards")]
+    [InlineData("I like the b e t awards.", "user_likes_bet_awards", "OI_USR_LikesBETAwards",
+        "userLikesThing", "Event", "BETAwards")]
+    [InlineData("I don't like the bet awards.", "user_dislikes_bet_awards", "OI_USR_DislikesBETAwards",
+        "userDislikesThing", "Event", "BETAwards")]
+    [InlineData("I don't like the b e t awards.", "user_dislikes_bet_awards", "OI_USR_DislikesBETAwards",
+        "userDislikesThing", "Event", "BETAwards")]
+    [InlineData("I'm excited for the bet awards.", "user_looks_forward_to_bet_awards", "OI_USR_LooksForwardToBETAwards",
+        "userLooksForwardToThing", "Event", "BETAwards")]
+    [InlineData("I'm excited for the b e t awards.", "user_looks_forward_to_bet_awards", "OI_USR_LooksForwardToBETAwards",
+        "userLooksForwardToThing", "Event", "BETAwards")]
+    [InlineData("I support my favorite performer for the bet awards.", "user_supports_someone_for_bet_awards", "OI_USR_SupportsSomeoneForBETAwards",
+        "userSupportsSomeoneForEvent", "Event", "BETAwards")]
+    [InlineData("I support my favorite performer for the b e t awards.", "user_supports_someone_for_bet_awards", "OI_USR_SupportsSomeoneForBETAwards",
+        "userSupportsSomeoneForEvent", "Event", "BETAwards")]
+    [InlineData("How were the tony awards?", "experience_of_tony_awards", "RI_JBO_HowIsTonyAwards",
+        "howIsTimeframe", "Event", "TonyAwards")]
+    [InlineData("Do you care about the tony awards?", "cares_about_tony_awards", "RI_JBO_CaresAboutTonyAwards",
+        "doesJiboCareAboutEvent", "Event", "TonyAwards")]
+    [InlineData("Are you looking forward to the tony awards?", "looks_forward_to_tony_awards", "RI_JBO_LooksForwardToTonyAwards",
+        "doesJiboLookForwardToThing", "Event", "TonyAwards")]
+    [InlineData("I like the tony awards.", "user_likes_tony_awards", "OI_USR_LikesTonyAwards",
+        "userLikesThing", "Event", "TonyAwards")]
+    [InlineData("I don't like the tony awards.", "user_dislikes_tony_awards", "OI_USR_DislikesTonyAwards",
+        "userDislikesThing", "Event", "TonyAwards")]
+    [InlineData("I'm excited for the tony awards.", "user_looks_forward_to_tony_awards", "OI_USR_LooksForwardToTonyAwards",
+        "userLooksForwardToThing", "Event", "TonyAwards")]
+    [InlineData("I support my favorite performer for the tony awards.", "user_supports_someone_for_tony_awards", "OI_USR_SupportsSomeoneForTonyAwards",
+        "userSupportsSomeoneForEvent", "Event", "TonyAwards")]
+    [InlineData("I like the nba finals.", "user_likes_nba_finals", "OI_USR_LikesNBAFinals",
+        "userLikesThing", "Event", "NBAFinals")]
+    [InlineData("I like the nhl finals.", "user_likes_nhl_finals", "OI_USR_LikesNHLFinals",
+        "userLikesThing", "Event", "NHLFinals")]
+    [InlineData("I like the stanley cup finals.", "user_likes_nhl_finals", "OI_USR_LikesNHLFinals",
+        "userLikesThing", "Event", "NHLFinals")]
+    [InlineData("I like the indianapolis 500.", "user_likes_indianapolis_500", "OI_USR_LikesIndianapolis500",
+        "userLikesThing", "Event", "Indianapolis500")]
+    [InlineData("I like the indy five hundred.", "user_likes_indianapolis_500", "OI_USR_LikesIndianapolis500",
+        "userLikesThing", "Event", "Indianapolis500")]
+    [InlineData("I like the belmont stakes.", "user_likes_belmont_stakes", "OI_USR_LikesBelmontStakes",
+        "userLikesThing", "Event", "BelmontStakes")]
+    [InlineData("I like the preakness stakes.", "user_likes_preakness_stakes", "OI_USR_LikesPreaknessStakes",
+        "userLikesThing", "Event", "PreaknessStakes")]
+    [InlineData("I like the preakness.", "user_likes_preakness_stakes", "OI_USR_LikesPreaknessStakes",
+        "userLikesThing", "Event", "PreaknessStakes")]
+    [InlineData("I like the french open.", "user_likes_french_open", "OI_USR_LikesFrenchOpenTennis",
+        "userLikesThing", "Event", "FrenchOpenTennis")]
+    [InlineData("I like the us open.", "user_likes_general_us_open", "OI_USR_LikesUSOpenAmbiguous",
+        "userLikesThing", "Event", "USOpenAmbiguous")]
+    [InlineData("I like the u s open.", "user_likes_general_us_open", "OI_USR_LikesUSOpenAmbiguous",
+        "userLikesThing", "Event", "USOpenAmbiguous")]
+    [InlineData("I like the us open for golf.", "user_likes_us_open_golf", "OI_USR_LikesUSOpenGolf",
+        "userLikesThing", "Event", "USOpenGolf")]
+    [InlineData("I like the u s open for golf.", "user_likes_us_open_golf", "OI_USR_LikesUSOpenGolf",
+        "userLikesThing", "Event", "USOpenGolf")]
+    [InlineData("I like the us open for tennis.", "user_likes_us_open_tennis", "OI_USR_LikesUSOpenTennis",
+        "userLikesThing", "Event", "USOpenTennis")]
+    [InlineData("I like the u s open for tennis.", "user_likes_us_open_tennis", "OI_USR_LikesUSOpenTennis",
+        "userLikesThing", "Event", "USOpenTennis")]
+    [InlineData("I don't like the nba finals.", "user_dislikes_nba_finals", "OI_USR_DislikesNBAFinals",
+        "userDislikesThing", "Event", "NBAFinals")]
+    [InlineData("I don't like the nhl finals.", "user_dislikes_nhl_finals", "OI_USR_DislikesNHLFinals",
+        "userDislikesThing", "Event", "NHLFinals")]
+    [InlineData("I don't like the stanley cup finals.", "user_dislikes_nhl_finals", "OI_USR_DislikesNHLFinals",
+        "userDislikesThing", "Event", "NHLFinals")]
+    [InlineData("I don't like the indianapolis 500.", "user_dislikes_indianapolis_500", "OI_USR_DislikesIndianapolis500",
+        "userDislikesThing", "Event", "Indianapolis500")]
+    [InlineData("I don't like the indy five hundred.", "user_dislikes_indianapolis_500", "OI_USR_DislikesIndianapolis500",
+        "userDislikesThing", "Event", "Indianapolis500")]
+    [InlineData("I don't like the belmont stakes.", "user_dislikes_belmont_stakes", "OI_USR_DislikesBelmontStakes",
+        "userDislikesThing", "Event", "BelmontStakes")]
+    [InlineData("I don't like the preakness stakes.", "user_dislikes_preakness_stakes", "OI_USR_DislikesPreaknessStakes",
+        "userDislikesThing", "Event", "PreaknessStakes")]
+    [InlineData("I don't like the preakness.", "user_dislikes_preakness_stakes", "OI_USR_DislikesPreaknessStakes",
+        "userDislikesThing", "Event", "PreaknessStakes")]
+    [InlineData("I don't like the french open.", "user_dislikes_french_open", "OI_USR_DislikesFrenchOpenTennis",
+        "userDislikesThing", "Event", "FrenchOpenTennis")]
+    [InlineData("I don't like the us open.", "user_dislikes_general_us_open", "OI_USR_DislikesUSOpenAmbiguous",
+        "userDislikesThing", "Event", "USOpenAmbiguous")]
+    [InlineData("I don't like the u s open.", "user_dislikes_general_us_open", "OI_USR_DislikesUSOpenAmbiguous",
+        "userDislikesThing", "Event", "USOpenAmbiguous")]
+    [InlineData("I don't like the us open for golf.", "user_dislikes_us_open_golf", "OI_USR_DislikesUSOpenGolf",
+        "userDislikesThing", "Event", "USOpenGolf")]
+    [InlineData("I don't like the u s open for golf.", "user_dislikes_us_open_golf", "OI_USR_DislikesUSOpenGolf",
+        "userDislikesThing", "Event", "USOpenGolf")]
+    [InlineData("I don't like the us open for tennis.", "user_dislikes_us_open_tennis", "OI_USR_DislikesUSOpenTennis",
+        "userDislikesThing", "Event", "USOpenTennis")]
+    [InlineData("I don't like the u s open for tennis.", "user_dislikes_us_open_tennis", "OI_USR_DislikesUSOpenTennis",
+        "userDislikesThing", "Event", "USOpenTennis")]
+    [InlineData("I'm excited for the nba finals.", "user_looks_forward_to_nba_finals", "OI_USR_LooksForwardToNBAFinals",
+        "userLooksForwardToThing", "Event", "NBAFinals")]
+    [InlineData("I'm excited for the nhl finals.", "user_looks_forward_to_nhl_finals", "OI_USR_LooksForwardToNHLFinals",
+        "userLooksForwardToThing", "Event", "NHLFinals")]
+    [InlineData("I'm excited for the stanley cup finals.", "user_looks_forward_to_nhl_finals", "OI_USR_LooksForwardToNHLFinals",
+        "userLooksForwardToThing", "Event", "NHLFinals")]
+    [InlineData("I'm excited for the indianapolis 500.", "user_looks_forward_to_indianapolis_500", "OI_USR_LooksForwardToIndianapolis500",
+        "userLooksForwardToThing", "Event", "Indianapolis500")]
+    [InlineData("I'm excited for the indy five hundred.", "user_looks_forward_to_indianapolis_500", "OI_USR_LooksForwardToIndianapolis500",
+        "userLooksForwardToThing", "Event", "Indianapolis500")]
+    [InlineData("I'm excited for the belmont stakes.", "user_looks_forward_to_belmont_stakes", "OI_USR_LooksForwardToBelmontStakes",
+        "userLooksForwardToThing", "Event", "BelmontStakes")]
+    [InlineData("I'm excited for the preakness stakes.", "user_looks_forward_to_preakness_stakes", "OI_USR_LooksForwardToPreaknessStakes",
+        "userLooksForwardToThing", "Event", "PreaknessStakes")]
+    [InlineData("I'm excited for the preakness.", "user_looks_forward_to_preakness_stakes", "OI_USR_LooksForwardToPreaknessStakes",
+        "userLooksForwardToThing", "Event", "PreaknessStakes")]
+    [InlineData("I'm excited for the french open.", "user_looks_forward_to_french_open", "OI_USR_LooksForwardToFrenchOpenTennis",
+        "userLooksForwardToThing", "Event", "FrenchOpenTennis")]
+    [InlineData("I'm excited for the us open.", "user_looks_forward_to_general_us_open", "OI_USR_LooksForwardToUSOpenAmbiguous",
+        "userLooksForwardToThing", "Event", "USOpenAmbiguous")]
+    [InlineData("I'm excited for the u s open.", "user_looks_forward_to_general_us_open", "OI_USR_LooksForwardToUSOpenAmbiguous",
+        "userLooksForwardToThing", "Event", "USOpenAmbiguous")]
+    [InlineData("I'm excited for the us open for golf.", "user_looks_forward_to_us_open_golf", "OI_USR_LooksForwardToUSOpenGolf",
+        "userLooksForwardToThing", "Event", "USOpenGolf")]
+    [InlineData("I'm excited for the u s open for golf.", "user_looks_forward_to_us_open_golf", "OI_USR_LooksForwardToUSOpenGolf",
+        "userLooksForwardToThing", "Event", "USOpenGolf")]
+    [InlineData("I'm excited for the us open for tennis.", "user_looks_forward_to_us_open_tennis", "OI_USR_LooksForwardToUSOpenTennis",
+        "userLooksForwardToThing", "Event", "USOpenTennis")]
+    [InlineData("I'm excited for the u s open for tennis.", "user_looks_forward_to_us_open_tennis", "OI_USR_LooksForwardToUSOpenTennis",
+        "userLooksForwardToThing", "Event", "USOpenTennis")]
+    [InlineData("I support boston for the nba finals.", "user_supports_someone_for_nba_finals", "OI_USR_SupportsSomeoneForNBAFinals",
+        "userSupportsSomeoneForEvent", "Event", "NBAFinals")]
+    [InlineData("I support edmonton for the nhl finals.", "user_supports_someone_for_nhl_finals", "OI_USR_SupportsSomeoneForNHLFinals",
+        "userSupportsSomeoneForEvent", "Event", "NHLFinals")]
+    [InlineData("I support edmonton for the stanley cup finals.", "user_supports_someone_for_nhl_finals", "OI_USR_SupportsSomeoneForNHLFinals",
+        "userSupportsSomeoneForEvent", "Event", "NHLFinals")]
+    [InlineData("I support my favorite driver for the indianapolis 500.", "user_supports_someone_for_indianapolis_500", "OI_USR_SupportsSomeoneForIndianapolis500",
+        "userSupportsSomeoneForEvent", "Event", "Indianapolis500")]
+    [InlineData("I support my favorite driver for the indy five hundred.", "user_supports_someone_for_indianapolis_500", "OI_USR_SupportsSomeoneForIndianapolis500",
+        "userSupportsSomeoneForEvent", "Event", "Indianapolis500")]
+    [InlineData("I support my favorite horse for the belmont stakes.", "user_supports_someone_for_belmont_stakes", "OI_USR_SupportsSomeoneForBelmontStakes",
+        "userSupportsSomeoneForEvent", "Event", "BelmontStakes")]
+    [InlineData("I support my favorite horse for the preakness stakes.", "user_supports_someone_for_preakness_stakes", "OI_USR_SupportsSomeoneForPreaknessStakes",
+        "userSupportsSomeoneForEvent", "Event", "PreaknessStakes")]
+    [InlineData("I support my favorite horse for the preakness.", "user_supports_someone_for_preakness_stakes", "OI_USR_SupportsSomeoneForPreaknessStakes",
+        "userSupportsSomeoneForEvent", "Event", "PreaknessStakes")]
+    [InlineData("I support my favorite player for the french open.", "user_supports_someone_for_french_open", "OI_USR_SupportsSomeoneForFrenchOpenTennis",
+        "userSupportsSomeoneForEvent", "Event", "FrenchOpenTennis")]
+    [InlineData("I support my favorite player for the us open.", "user_supports_someone_for_general_us_open", "OI_USR_SupportsSomeoneForUSOpenAmbiguous",
+        "userSupportsSomeoneForEvent", "Event", "USOpenAmbiguous")]
+    [InlineData("I support my favorite player for the u s open.", "user_supports_someone_for_general_us_open", "OI_USR_SupportsSomeoneForUSOpenAmbiguous",
+        "userSupportsSomeoneForEvent", "Event", "USOpenAmbiguous")]
+    [InlineData("I support my favorite golfer for the us open for golf.", "user_supports_someone_for_us_open_golf", "OI_USR_SupportsSomeoneForUSOpenGolf",
+        "userSupportsSomeoneForEvent", "Event", "USOpenGolf")]
+    [InlineData("I support my favorite golfer for the u s open for golf.", "user_supports_someone_for_us_open_golf", "OI_USR_SupportsSomeoneForUSOpenGolf",
+        "userSupportsSomeoneForEvent", "Event", "USOpenGolf")]
+    [InlineData("I support my favorite player for the us open for tennis.", "user_supports_someone_for_us_open_tennis", "OI_USR_SupportsSomeoneForUSOpenTennis",
+        "userSupportsSomeoneForEvent", "Event", "USOpenTennis")]
+    [InlineData("I support my favorite player for the u s open for tennis.", "user_supports_someone_for_us_open_tennis", "OI_USR_SupportsSomeoneForUSOpenTennis",
+        "userSupportsSomeoneForEvent", "Event", "USOpenTennis")]
+    [InlineData("What should i do for the us open?", "advice_for_general_us_open", "RI_USR_WhatShouldDoForUSOpenAmbiguous",
+        "whatShouldUserDoForEvent", "Event", "USOpenAmbiguous")]
+    [InlineData("What should i do for the u s open?", "advice_for_general_us_open", "RI_USR_WhatShouldDoForUSOpenAmbiguous",
+        "whatShouldUserDoForEvent", "Event", "USOpenAmbiguous")]
+    [InlineData("What should i do for the us open for golf?", "advice_for_us_open_golf", "RI_USR_WhatShouldDoForUSOpenGolf",
+        "whatShouldUserDoForEvent", "Event", "USOpenGolf")]
+    [InlineData("What should i do for the u s open for golf?", "advice_for_us_open_golf", "RI_USR_WhatShouldDoForUSOpenGolf",
+        "whatShouldUserDoForEvent", "Event", "USOpenGolf")]
+    [InlineData("What should i do for the us open for tennis?", "advice_for_us_open_tennis", "RI_USR_WhatShouldDoForUSOpenTennis",
+        "whatShouldUserDoForEvent", "Event", "USOpenTennis")]
+    [InlineData("What should i do for the u s open for tennis?", "advice_for_us_open_tennis", "RI_USR_WhatShouldDoForUSOpenTennis",
+        "whatShouldUserDoForEvent", "Event", "USOpenTennis")]
+    [InlineData("Do you celebrate cinco de mayo?", "celebrates_cinco_de_mayo", "RI_JBO_CelebratesCincoDeMayo",
+        "doesJiboCelebrateHoliday", "Holiday", "CincoDeMayo")]
+    [InlineData("What are your plans for cinco de mayo?", "plans_for_cinco_de_mayo", "RI_JBO_PlansForCincoDeMayo",
+        "doesJiboHavePlansForEvent", "Holiday", "CincoDeMayo")]
+    [InlineData("Are you excited about cinco de mayo?", "looks_forward_to_cinco_de_mayo", "RI_JBO_LooksForwardToCincoDeMayo",
+        "doesJiboLookForwardToThing", "Holiday", "CincoDeMayo")]
+    [InlineData("Do you ever look forward to cinco de mayo?", "looks_forward_to_cinco_de_mayo", "RI_JBO_LooksForwardToCincoDeMayo",
+        "doesJiboLookForwardToThing", "Holiday", "CincoDeMayo")]
+    [InlineData("How was cinco de mayo?", "experience_of_cinco_de_mayo", "RI_JBO_HowIsCincoDeMayo",
+        "howIsTimeframe", "Holiday", "CincoDeMayo")]
+    [InlineData("I will be celebrating cinco de mayo.", "user_celebrates_cinco_de_mayo", "OI_USR_CelebratesCincoDeMayo",
+        "userCelebratesThing", "Holiday", "CincoDeMayo")]
+    [InlineData("I don't like cinco de mayo.", "user_dislikes_cinco_de_mayo", "OI_USR_DislikesCincoDeMayo",
+        "userDislikesThing", "Holiday", "CincoDeMayo")]
+    [InlineData("I like cinco de mayo.", "user_likes_cinco_de_mayo", "OI_USR_LikesCincoDeMayo",
+        "userLikesThing", "Holiday", "CincoDeMayo")]
+    [InlineData("I'm excited for cinco de mayo.", "user_looks_forward_to_cinco_de_mayo", "OI_USR_LooksForwardToCincoDeMayo",
+        "userLooksForwardToThing", "Holiday", "CincoDeMayo")]
+    [InlineData("Do you celebrate d day?", "celebrates_d_day", "RI_JBO_CelebratesDDay",
+        "doesJiboCelebrateHoliday", "Holiday", "DDay")]
+    [InlineData("What do you think of d day?", "opinion_of_d_day", "RI_JBO_HasOpinionAboutDDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "DDay")]
+    [InlineData("What are your plans for d day?", "plans_for_d_day", "RI_JBO_PlansForDDay",
+        "doesJiboHavePlansForEvent", "Holiday", "DDay")]
+    [InlineData("Do you like d day?", "likes_d_day", "RI_JBO_LikesDDay",
+        "doesJiboLikeThing", "Holiday", "DDay")]
+    [InlineData("Are you looking forward to d day?", "looks_forward_to_d_day", "RI_JBO_LooksForwardToDDay",
+        "doesJiboLookForwardToThing", "Holiday", "DDay")]
+    [InlineData("How was d day?", "experience_of_d_day", "RI_JBO_HowIsDDay",
+        "howIsTimeframe", "Holiday", "DDay")]
+    [InlineData("I celebrate d day.", "user_celebrates_d_day", "OI_USR_CelebratesDDay",
+        "userCelebratesThing", "Holiday", "DDay")]
+    [InlineData("I don't like d day.", "user_dislikes_d_day", "OI_USR_DislikesDDay",
+        "userDislikesThing", "Holiday", "DDay")]
+    [InlineData("I like d day.", "user_likes_d_day", "OI_USR_LikesDDay",
+        "userLikesThing", "Holiday", "DDay")]
+    [InlineData("I'm excited for d day.", "user_looks_forward_to_d_day", "OI_USR_LooksForwardToDDay",
+        "userLooksForwardToThing", "Holiday", "DDay")]
+    [InlineData("Do you celebrate eid al fitr?", "celebrates_eid_al_fitr", "RI_JBO_CelebratesEidAlFitr",
+        "doesJiboCelebrateHoliday", "Holiday", "EidAlFitr")]
+    [InlineData("Do you observe eid ul fitr?", "celebrates_eid_al_fitr", "RI_JBO_CelebratesEidAlFitr",
+        "doesJiboCelebrateHoliday", "Holiday", "EidAlFitr")]
+    [InlineData("What do you think of eid al fitr?", "opinion_of_eid_al_fitr", "RI_JBO_HasOpinionAboutEidAlFitr",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "EidAlFitr")]
+    [InlineData("What do you think of eid ul fitr?", "opinion_of_eid_al_fitr", "RI_JBO_HasOpinionAboutEidAlFitr",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "EidAlFitr")]
+    [InlineData("What are your plans for eid al fitr?", "plans_for_eid_al_fitr", "RI_JBO_PlansForEidAlFitr",
+        "doesJiboHavePlansForEvent", "Holiday", "EidAlFitr")]
+    [InlineData("What are your plans for eid ul fitr?", "plans_for_eid_al_fitr", "RI_JBO_PlansForEidAlFitr",
+        "doesJiboHavePlansForEvent", "Holiday", "EidAlFitr")]
+    [InlineData("Do you like eid al fitr?", "likes_eid_al_fitr", "RI_JBO_LikesEidAlFitr",
+        "doesJiboLikeThing", "Holiday", "EidAlFitr")]
+    [InlineData("Do you like eid ul fitr?", "likes_eid_al_fitr", "RI_JBO_LikesEidAlFitr",
+        "doesJiboLikeThing", "Holiday", "EidAlFitr")]
+    [InlineData("Are you looking forward to eid al fitr?", "looks_forward_to_eid_al_fitr", "RI_JBO_LooksForwardToEidAlFitr",
+        "doesJiboLookForwardToThing", "Holiday", "EidAlFitr")]
+    [InlineData("Are you looking forward to eid ul fitr?", "looks_forward_to_eid_al_fitr", "RI_JBO_LooksForwardToEidAlFitr",
+        "doesJiboLookForwardToThing", "Holiday", "EidAlFitr")]
+    [InlineData("How was eid al fitr?", "experience_of_eid_al_fitr", "RI_JBO_HowIsEidAlFitr",
+        "howIsTimeframe", "Holiday", "EidAlFitr")]
+    [InlineData("How was eid ul fitr?", "experience_of_eid_al_fitr", "RI_JBO_HowIsEidAlFitr",
+        "howIsTimeframe", "Holiday", "EidAlFitr")]
+    [InlineData("I celebrate eid al fitr.", "user_celebrates_eid_al_fitr", "OI_USR_CelebratesEidAlFitr",
+        "userCelebratesThing", "Holiday", "EidAlFitr")]
+    [InlineData("I celebrate eid ul fitr.", "user_celebrates_eid_al_fitr", "OI_USR_CelebratesEidAlFitr",
+        "userCelebratesThing", "Holiday", "EidAlFitr")]
+    [InlineData("I don't like eid al fitr.", "user_dislikes_eid_al_fitr", "OI_USR_DislikesEidAlFitr",
+        "userDislikesThing", "Holiday", "EidAlFitr")]
+    [InlineData("I don't like eid ul fitr.", "user_dislikes_eid_al_fitr", "OI_USR_DislikesEidAlFitr",
+        "userDislikesThing", "Holiday", "EidAlFitr")]
+    [InlineData("I like eid al fitr.", "user_likes_eid_al_fitr", "OI_USR_LikesEidAlFitr",
+        "userLikesThing", "Holiday", "EidAlFitr")]
+    [InlineData("I like eid ul fitr.", "user_likes_eid_al_fitr", "OI_USR_LikesEidAlFitr",
+        "userLikesThing", "Holiday", "EidAlFitr")]
+    [InlineData("I'm excited for eid al fitr.", "user_looks_forward_to_eid_al_fitr", "OI_USR_LooksForwardToEidAlFitr",
+        "userLooksForwardToThing", "Holiday", "EidAlFitr")]
+    [InlineData("I'm excited for eid ul fitr.", "user_looks_forward_to_eid_al_fitr", "OI_USR_LooksForwardToEidAlFitr",
+        "userLooksForwardToThing", "Holiday", "EidAlFitr")]
+    [InlineData("Do you celebrate flag day?", "celebrates_flag_day", "RI_JBO_CelebratesFlagDay",
+        "doesJiboCelebrateHoliday", "Holiday", "FlagDay")]
+    [InlineData("What do you think of flag day?", "opinion_of_flag_day", "RI_JBO_HasOpinionAboutFlagDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "FlagDay")]
+    [InlineData("What are your plans for flag day?", "plans_for_flag_day", "RI_JBO_PlansForFlagDay",
+        "doesJiboHavePlansForEvent", "Holiday", "FlagDay")]
+    [InlineData("You like flag day?", "likes_flag_day", "RI_JBO_LikesFlagDay",
+        "jiboLikesThing", "Holiday", "FlagDay")]
+    [InlineData("Do you like flag day?", "likes_flag_day", "RI_JBO_LikesFlagDay",
+        "jiboLikesThing", "Holiday", "FlagDay")]
+    [InlineData("Are you looking forward to flag day?", "looks_forward_to_flag_day", "RI_JBO_LooksForwardToFlagDay",
+        "doesJiboLookForwardToThing", "Holiday", "FlagDay")]
+    [InlineData("How was flag day?", "experience_of_flag_day", "RI_JBO_HowIsFlagDay",
+        "howIsTimeframe", "Holiday", "FlagDay")]
+    [InlineData("I celebrate flag day.", "user_celebrates_flag_day", "OI_USR_CelebratesFlagDay",
+        "userCelebratesThing", "Holiday", "FlagDay")]
+    [InlineData("I don't like flag day.", "user_dislikes_flag_day", "OI_USR_DislikesFlagDay",
+        "userDislikesThing", "Holiday", "FlagDay")]
+    [InlineData("I like flag day.", "user_likes_flag_day", "OI_USR_LikesFlagDay",
+        "userLikesThing", "Holiday", "FlagDay")]
+    [InlineData("I'm excited for flag day.", "user_looks_forward_to_flag_day", "OI_USR_LooksForwardToFlagDay",
+        "userLooksForwardToThing", "Holiday", "FlagDay")]
+    [InlineData("Do you celebrate memorial day?", "celebrates_memorial_day", "RI_JBO_CelebratesMemorialDay",
+        "doesJiboCelebrateHoliday", "Holiday", "MemorialDay")]
+    [InlineData("I celebrate memorial day.", "user_celebrates_memorial_day", "OI_USR_CelebratesMemorialDay",
+        "userCelebratesThing", "Holiday", "MemorialDay")]
+    [InlineData("I don't like memorial day.", "user_dislikes_memorial_day", "OI_USR_DislikesMemorialDay",
+        "userDislikesThing", "Holiday", "MemorialDay")]
+    [InlineData("What are your plans for labor day?", "plans_for_labor_day", "RI_JBO_PlansForLaborDay",
+        "doesJiboHavePlansForEvent", "Holiday", "LaborDay")]
+    [InlineData("What are your plans for labour day?", "plans_for_labor_day", "RI_JBO_PlansForLaborDay",
+        "doesJiboHavePlansForEvent", "Holiday", "LaborDay")]
+    [InlineData("Do you like labor day?", "likes_labor_day", "RI_JBO_LikesLaborDay",
+        "doesJiboLikeThing", "Holiday", "LaborDay")]
+    [InlineData("Do you like labour day?", "likes_labor_day", "RI_JBO_LikesLaborDay",
+        "doesJiboLikeThing", "Holiday", "LaborDay")]
+    [InlineData("How was your labor day?", "experience_of_labor_day", "RI_JBO_HowIsLaborDay",
+        "howIsTimeframe", "Holiday", "LaborDay")]
+    [InlineData("How was your labour day?", "experience_of_labor_day", "RI_JBO_HowIsLaborDay",
+        "howIsTimeframe", "Holiday", "LaborDay")]
+    [InlineData("What do you think of national honesty day?", "opinion_of_national_honesty_day", "RI_JBO_HasOpinionAboutNationalHonestyDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "NationalHonestyDay")]
+    [InlineData("What are your plans for national honesty day?", "plans_for_national_honesty_day", "RI_JBO_PlansForNationalHonestyDay",
+        "doesJiboHavePlansForEvent", "Holiday", "NationalHonestyDay")]
+    [InlineData("Do you like national honesty day?", "likes_national_honesty_day", "RI_JBO_LikesNationalHonestyDay",
+        "doesJiboLikeThing", "Holiday", "NationalHonestyDay")]
+    [InlineData("Are you looking forward to national honesty day?", "looks_forward_to_national_honesty_day", "RI_JBO_LooksForwardToNationalHonestyDay",
+        "doesJiboLookForwardToThing", "Holiday", "NationalHonestyDay")]
+    [InlineData("How was national honesty day?", "experience_of_national_honesty_day", "RI_JBO_HowIsNationalHonestyDay",
+        "howIsTimeframe", "Holiday", "NationalHonestyDay")]
+    [InlineData("I celebrate national honesty day.", "user_celebrates_national_honesty_day", "OI_USR_CelebratesNationalHonestyDay",
+        "userCelebratesThing", "Holiday", "NationalHonestyDay")]
+    [InlineData("I don't like national honesty day.", "user_dislikes_national_honesty_day", "OI_USR_DislikesNationalHonestyDay",
+        "userDislikesThing", "Holiday", "NationalHonestyDay")]
+    [InlineData("I like national honesty day.", "user_likes_national_honesty_day", "OI_USR_LikesNationalHonestyDay",
+        "userLikesThing", "Holiday", "NationalHonestyDay")]
+    [InlineData("I'm excited for national honesty day.", "user_looks_forward_to_national_honesty_day", "OI_USR_LooksForwardToNationalHonestyDay",
+        "userLooksForwardToThing", "Holiday", "NationalHonestyDay")]
+    [InlineData("What do you think of national look alike day?", "opinion_of_national_look_alike_day", "RI_JBO_HasOpinionAboutNationalLookAlikeDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "NationalLookAlikeDay")]
+    [InlineData("What are your plans for national look alike day?", "plans_for_national_look_alike_day", "RI_JBO_PlansForNationalLookAlikeDay",
+        "doesJiboHavePlansForEvent", "Holiday", "NationalLookAlikeDay")]
+    [InlineData("Do you like national look alike day?", "likes_national_look_alike_day", "RI_JBO_LikesNationalLookAlikeDay",
+        "doesJiboLikeThing", "Holiday", "NationalLookAlikeDay")]
+    [InlineData("Are you looking forward to national look alike day?", "looks_forward_to_national_look_alike_day", "RI_JBO_LooksForwardToNationalLookAlikeDay",
+        "doesJiboLookForwardToThing", "Holiday", "NationalLookAlikeDay")]
+    [InlineData("How was national look alike day?", "experience_of_national_look_alike_day", "RI_JBO_HowIsNationalLookAlikeDay",
+        "howIsTimeframe", "Holiday", "NationalLookAlikeDay")]
+    [InlineData("I celebrate national look alike day.", "user_celebrates_national_look_alike_day", "OI_USR_CelebratesNationalLookAlikeDay",
+        "userCelebratesThing", "Holiday", "NationalLookAlikeDay")]
+    [InlineData("I don't like national look alike day.", "user_dislikes_national_look_alike_day", "OI_USR_DislikesNationalLookAlikeDay",
+        "userDislikesThing", "Holiday", "NationalLookAlikeDay")]
+    [InlineData("I like national look alike day.", "user_likes_national_look_alike_day", "OI_USR_LikesNationalLookAlikeDay",
+        "userLikesThing", "Holiday", "NationalLookAlikeDay")]
+    [InlineData("I'm excited for national look alike day.", "user_looks_forward_to_national_look_alike_day", "OI_USR_LooksForwardToNationalLookAlikeDay",
+        "userLooksForwardToThing", "Holiday", "NationalLookAlikeDay")]
+    [InlineData("Do you celebrate ramadan?", "celebrates_ramadan", "RI_JBO_CelebratesRamadan",
+        "doesJiboCelebrateHoliday", "Holiday", "Ramadan")]
+    [InlineData("Are you looking forward to ramadan?", "looks_forward_to_ramadan", "RI_JBO_LooksForwardToRamadan",
+        "doesJiboLookForwardToThing", "Holiday", "Ramadan")]
+    [InlineData("I am celebrating ramadan.", "user_celebrates_ramadan", "OI_USR_CelebratesRamadan",
+        "userCelebratesThing", "Holiday", "Ramadan")]
+    [InlineData("I don't like ramadan.", "user_dislikes_ramadan", "OI_USR_DislikesRamadan",
+        "userDislikesThing", "Holiday", "Ramadan")]
+    [InlineData("I'm excited for ramadan.", "user_looks_forward_to_ramadan", "OI_USR_LooksForwardToRamadan",
+        "userLooksForwardToThing", "Holiday", "Ramadan")]
+    [InlineData("What should i do for ramadan?", "advice_for_ramadan", "RI_USR_WhatShouldDoForRamadan",
+        "whatShouldUserDoForEvent", "Holiday", "Ramadan")]
+    [InlineData("Do you celebrate victory in europe day?", "celebrates_ve_day", "RI_JBO_CelebratesVEDay",
+        "doesJiboCelebrateHoliday", "Holiday", "VEDay")]
+    [InlineData("Do you observe ve day?", "celebrates_ve_day", "RI_JBO_CelebratesVEDay",
+        "doesJiboCelebrateHoliday", "Holiday", "VEDay")]
+    [InlineData("What do you think of victory in europe day?", "opinion_of_ve_day", "RI_JBO_HasOpinionAboutVEDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "VEDay")]
+    [InlineData("What do you think of ve day?", "opinion_of_ve_day", "RI_JBO_HasOpinionAboutVEDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "VEDay")]
+    [InlineData("What are your plans for victory in europe day?", "plans_for_ve_day", "RI_JBO_PlansForVEDay",
+        "doesJiboHavePlansForEvent", "Holiday", "VEDay")]
+    [InlineData("What are your plans for ve day?", "plans_for_ve_day", "RI_JBO_PlansForVEDay",
+        "doesJiboHavePlansForEvent", "Holiday", "VEDay")]
+    [InlineData("Do you like victory in europe day?", "likes_ve_day", "RI_JBO_LikesVEDay",
+        "doesJiboLikeThing", "Holiday", "VEDay")]
+    [InlineData("Do you like ve day?", "likes_ve_day", "RI_JBO_LikesVEDay",
+        "doesJiboLikeThing", "Holiday", "VEDay")]
+    [InlineData("Are you looking forward to victory in europe day?", "looks_forward_to_ve_day", "RI_JBO_LooksForwardToVEDay",
+        "doesJiboLookForwardToThing", "Holiday", "VEDay")]
+    [InlineData("Are you looking forward to ve day?", "looks_forward_to_ve_day", "RI_JBO_LooksForwardToVEDay",
+        "doesJiboLookForwardToThing", "Holiday", "VEDay")]
+    [InlineData("How was victory in europe day?", "experience_of_ve_day", "RI_JBO_HowIsVEDay",
+        "howIsTimeframe", "Holiday", "VEDay")]
+    [InlineData("How was ve day?", "experience_of_ve_day", "RI_JBO_HowIsVEDay",
+        "howIsTimeframe", "Holiday", "VEDay")]
+    [InlineData("I celebrate victory in europe day.", "user_celebrates_ve_day", "OI_USR_CelebratesVEDay",
+        "userCelebratesThing", "Holiday", "VEDay")]
+    [InlineData("I celebrate ve day.", "user_celebrates_ve_day", "OI_USR_CelebratesVEDay",
+        "userCelebratesThing", "Holiday", "VEDay")]
+    [InlineData("I do not like v e day.", "user_dislikes_ve_day", "OI_USR_DislikesVEDay",
+        "userDislikesThing", "Holiday", "VEDay")]
+    [InlineData("I don't enjoy ve day.", "user_dislikes_ve_day", "OI_USR_DislikesVEDay",
+        "userDislikesThing", "Holiday", "VEDay")]
+    [InlineData("I like victory in europe day.", "user_likes_ve_day", "OI_USR_LikesVEDay",
+        "userLikesThing", "Holiday", "VEDay")]
+    [InlineData("I like ve day.", "user_likes_ve_day", "OI_USR_LikesVEDay",
+        "userLikesThing", "Holiday", "VEDay")]
+    [InlineData("I'm excited for victory in europe day.", "user_looks_forward_to_ve_day", "OI_USR_LooksForwardToVEDay",
+        "userLooksForwardToThing", "Holiday", "VEDay")]
+    [InlineData("I'm excited for ve day.", "user_looks_forward_to_ve_day", "OI_USR_LooksForwardToVEDay",
+        "userLooksForwardToThing", "Holiday", "VEDay")]
+    [InlineData("What should i do for victory in europe day?", "advice_for_ve_day", "RI_USR_WhatShouldDoForVEDay",
+        "whatShouldUserDoForEvent", "Holiday", "VEDay")]
+    [InlineData("What should i do for ve day?", "advice_for_ve_day", "RI_USR_WhatShouldDoForVEDay",
+        "whatShouldUserDoForEvent", "Holiday", "VEDay")]
+    [InlineData("Do you celebrate victoria day?", "celebrates_victoria_day", "RI_JBO_CelebratesVictoriaDay",
+        "doesJiboCelebrateHoliday", "Holiday", "VictoriaDay")]
+    [InlineData("What do you think of victoria day?", "opinion_of_victoria_day", "RI_JBO_HasOpinionAboutVictoriaDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "VictoriaDay")]
+    [InlineData("What are your plans for victoria day?", "plans_for_victoria_day", "RI_JBO_PlansForVictoriaDay",
+        "doesJiboHavePlansForEvent", "Holiday", "VictoriaDay")]
+    [InlineData("Do you like victoria day?", "likes_victoria_day", "RI_JBO_LikesVictoriaDay",
+        "doesJiboLikeThing", "Holiday", "VictoriaDay")]
+    [InlineData("Are you looking forward to victoria day?", "looks_forward_to_victoria_day", "RI_JBO_LooksForwardToVictoriaDay",
+        "doesJiboLookForwardToThing", "Holiday", "VictoriaDay")]
+    [InlineData("How was victoria day?", "experience_of_victoria_day", "RI_JBO_HowIsVictoriaDay",
+        "howIsTimeframe", "Holiday", "VictoriaDay")]
+    [InlineData("I celebrate victoria day.", "user_celebrates_victoria_day", "OI_USR_CelebratesVictoriaDay",
+        "userCelebratesThing", "Holiday", "VictoriaDay")]
+    [InlineData("I can't stand victoria day.", "user_dislikes_victoria_day", "OI_USR_DislikesVictoriaDay",
+        "userDislikesThing", "Holiday", "VictoriaDay")]
+    [InlineData("I like victoria day.", "user_likes_victoria_day", "OI_USR_LikesVictoriaDay",
+        "userLikesThing", "Holiday", "VictoriaDay")]
+    [InlineData("I'm excited for victoria day.", "user_looks_forward_to_victoria_day", "OI_USR_LooksForwardToVictoriaDay",
+        "userLooksForwardToThing", "Holiday", "VictoriaDay")]
+    [InlineData("What should i do for victoria day?", "advice_for_victoria_day", "RI_USR_WhatShouldDoForVictoriaDay",
+        "whatShouldUserDoForEvent", "Holiday", "VictoriaDay")]
+    [InlineData("Do you celebrate mother's day?", "celebrates_mothers_day", "RI_JBO_CelebratesMothersDay",
+        "doesJiboCelebrateHoliday", "Holiday", "MothersDay")]
+    [InlineData("Do you observe mother s day?", "celebrates_mothers_day", "RI_JBO_CelebratesMothersDay",
+        "doesJiboCelebrateHoliday", "Holiday", "MothersDay")]
+    [InlineData("What do you think of mother's day?", "opinion_of_mothers_day", "RI_JBO_HasOpinionAboutMothersDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "MothersDay")]
+    [InlineData("What do you think of mother s day?", "opinion_of_mothers_day", "RI_JBO_HasOpinionAboutMothersDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "MothersDay")]
+    [InlineData("What are your plans for mother's day?", "plans_for_mothers_day", "RI_JBO_PlansForMothersDay",
+        "doesJiboHavePlansForEvent", "Holiday", "MothersDay")]
+    [InlineData("What are your plans for mother s day?", "plans_for_mothers_day", "RI_JBO_PlansForMothersDay",
+        "doesJiboHavePlansForEvent", "Holiday", "MothersDay")]
+    [InlineData("Do you like mother's day?", "likes_mothers_day", "RI_JBO_LikesMothersDay",
+        "doesJiboLikeThing", "Holiday", "MothersDay")]
+    [InlineData("Do you like mother s day?", "likes_mothers_day", "RI_JBO_LikesMothersDay",
+        "doesJiboLikeThing", "Holiday", "MothersDay")]
+    [InlineData("Are you looking forward to mother's day?", "looks_forward_to_mothers_day", "RI_JBO_LooksForwardToMothersDay",
+        "doesJiboLookForwardToThing", "Holiday", "MothersDay")]
+    [InlineData("Are you looking forward to mother s day?", "looks_forward_to_mothers_day", "RI_JBO_LooksForwardToMothersDay",
+        "doesJiboLookForwardToThing", "Holiday", "MothersDay")]
+    [InlineData("How was mother's day?", "experience_of_mothers_day", "RI_JBO_HowIsMothersDay",
+        "howIsTimeframe", "Holiday", "MothersDay")]
+    [InlineData("How was mother s day?", "experience_of_mothers_day", "RI_JBO_HowIsMothersDay",
+        "howIsTimeframe", "Holiday", "MothersDay")]
+    [InlineData("I celebrate mother's day.", "user_celebrates_mothers_day", "OI_USR_CelebratesMothersDay",
+        "userCelebratesThing", "Holiday", "MothersDay")]
+    [InlineData("I celebrate mother s day.", "user_celebrates_mothers_day", "OI_USR_CelebratesMothersDay",
+        "userCelebratesThing", "Holiday", "MothersDay")]
+    [InlineData("I don't like mother's day.", "user_dislikes_mothers_day", "OI_USR_DislikesMothersDay",
+        "userDislikesThing", "Holiday", "MothersDay")]
+    [InlineData("I don't like mother s day.", "user_dislikes_mothers_day", "OI_USR_DislikesMothersDay",
+        "userDislikesThing", "Holiday", "MothersDay")]
+    [InlineData("I like mother's day.", "user_likes_mothers_day", "OI_USR_LikesMothersDay",
+        "userLikesThing", "Holiday", "MothersDay")]
+    [InlineData("I like mother s day.", "user_likes_mothers_day", "OI_USR_LikesMothersDay",
+        "userLikesThing", "Holiday", "MothersDay")]
+    [InlineData("I'm excited for mother's day.", "user_looks_forward_to_mothers_day", "OI_USR_LooksForwardToMothersDay",
+        "userLooksForwardToThing", "Holiday", "MothersDay")]
+    [InlineData("I'm excited for mother s day.", "user_looks_forward_to_mothers_day", "OI_USR_LooksForwardToMothersDay",
+        "userLooksForwardToThing", "Holiday", "MothersDay")]
+    [InlineData("I'm not getting you a gift for mother's day.", "user_skips_gift_for_mothers_day", "OI_USR_DoesNotGiveJiboGiftMothersDay",
+        "userDoesNotGiveJiboGiftHoliday", "Holiday", "MothersDay")]
+    [InlineData("I'm not getting you a gift for mother s day.", "user_skips_gift_for_mothers_day", "OI_USR_DoesNotGiveJiboGiftMothersDay",
+        "userDoesNotGiveJiboGiftHoliday", "Holiday", "MothersDay")]
+    [InlineData("This is your gift for mother's day.", "user_gives_gift_for_mothers_day", "OI_USR_GivesJiboGiftMothersDay",
+        "userGivesJiboGiftHoliday", "Holiday", "MothersDay")]
+    [InlineData("I got you a gift for mother s day.", "user_gives_gift_for_mothers_day", "OI_USR_GivesJiboGiftMothersDay",
+        "userGivesJiboGiftHoliday", "Holiday", "MothersDay")]
+    [InlineData("Do you celebrate father's day?", "celebrates_fathers_day", "RI_JBO_CelebratesFathersDay",
+        "doesJiboCelebrateHoliday", "Holiday", "FathersDay")]
+    [InlineData("Do you observe father s day?", "celebrates_fathers_day", "RI_JBO_CelebratesFathersDay",
+        "doesJiboCelebrateHoliday", "Holiday", "FathersDay")]
+    [InlineData("What do you think of father's day?", "opinion_of_fathers_day", "RI_JBO_HasOpinionAboutFathersDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "FathersDay")]
+    [InlineData("What do you think of father s day?", "opinion_of_fathers_day", "RI_JBO_HasOpinionAboutFathersDay",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "FathersDay")]
+    [InlineData("Are you looking forward to father's day?", "looks_forward_to_fathers_day", "RI_JBO_LooksForwardToFathersDay",
+        "doesJiboLookForwardToThing", "Holiday", "FathersDay")]
+    [InlineData("Are you looking forward to father s day?", "looks_forward_to_fathers_day", "RI_JBO_LooksForwardToFathersDay",
+        "doesJiboLookForwardToThing", "Holiday", "FathersDay")]
+    [InlineData("How was father's day?", "experience_of_fathers_day", "RI_JBO_HowIsFathersDay",
+        "howIsTimeframe", "Holiday", "FathersDay")]
+    [InlineData("How was father s day?", "experience_of_fathers_day", "RI_JBO_HowIsFathersDay",
+        "howIsTimeframe", "Holiday", "FathersDay")]
+    [InlineData("I celebrate father's day.", "user_celebrates_fathers_day", "OI_USR_CelebratesFathersDay",
+        "userCelebratesThing", "Holiday", "FathersDay")]
+    [InlineData("I celebrate father s day.", "user_celebrates_fathers_day", "OI_USR_CelebratesFathersDay",
+        "userCelebratesThing", "Holiday", "FathersDay")]
+    [InlineData("I don't like father's day.", "user_dislikes_fathers_day", "OI_USR_DislikesFathersDay",
+        "userDislikesThing", "Holiday", "FathersDay")]
+    [InlineData("I don't like father s day.", "user_dislikes_fathers_day", "OI_USR_DislikesFathersDay",
+        "userDislikesThing", "Holiday", "FathersDay")]
+    [InlineData("I like father's day.", "user_likes_fathers_day", "OI_USR_LikesFathersDay",
+        "userLikesThing", "Holiday", "FathersDay")]
+    [InlineData("I like father s day.", "user_likes_fathers_day", "OI_USR_LikesFathersDay",
+        "userLikesThing", "Holiday", "FathersDay")]
+    [InlineData("I'm excited for father's day.", "user_looks_forward_to_fathers_day", "OI_USR_LooksForwardToFathersDay",
+        "userLooksForwardToThing", "Holiday", "FathersDay")]
+    [InlineData("I'm excited for father s day.", "user_looks_forward_to_fathers_day", "OI_USR_LooksForwardToFathersDay",
+        "userLooksForwardToThing", "Holiday", "FathersDay")]
+    [InlineData("I'm not getting you a gift for father's day.", "user_skips_gift_for_fathers_day", "OI_USR_DoesNotGiveJiboGiftFathersDay",
+        "userDoesNotGiveJiboGiftHoliday", "Holiday", "FathersDay")]
+    [InlineData("I'm not getting you a gift for father s day.", "user_skips_gift_for_fathers_day", "OI_USR_DoesNotGiveJiboGiftFathersDay",
+        "userDoesNotGiveJiboGiftHoliday", "Holiday", "FathersDay")]
+    [InlineData("This is your gift for father's day.", "user_gives_gift_for_fathers_day", "OI_USR_GivesJiboGiftFathersDay",
+        "userGivesJiboGiftHoliday", "Holiday", "FathersDay")]
+    [InlineData("I got you a gift for father s day.", "user_gives_gift_for_fathers_day", "OI_USR_GivesJiboGiftFathersDay",
+        "userGivesJiboGiftHoliday", "Holiday", "FathersDay")]
+    [InlineData("How was the all star game?", "experience_of_all_star_game", "RI_JBO_HowIsAllStarGameAmbiguous",
+        "howIsTimeframe", "Event", "AllStarGameAmbiguous")]
+    [InlineData("How was the nba all star game?", "experience_of_nba_all_star_game", "RI_JBO_HowIsAllStarGameNBA",
+        "howIsTimeframe", "Event", "AllStarGameNBA")]
+    [InlineData("How was the nhl all star game?", "experience_of_nhl_all_star_game", "RI_JBO_HowIsAllStarGameNHL",
+        "howIsTimeframe", "Event", "AllStarGameNHL")]
+    [InlineData("How was the australian open tennis?", "experience_of_australian_open_tennis", "RI_JBO_HowIsAustralianOpenTennis",
+        "howIsTimeframe", "Event", "AustralianOpenTennis")]
+    [InlineData("How was the australian open?", "experience_of_australian_open_tennis", "RI_JBO_HowIsAustralianOpenTennis",
+        "howIsTimeframe", "Event", "AustralianOpenTennis")]
+    [InlineData("How was the bachelor show?", "experience_of_bachelor_show", "RI_JBO_HowIsBachelorShow",
+        "howIsTimeframe", "Event", "BachelorShow")]
+    [InlineData("How was the bachelor?", "experience_of_bachelor_show", "RI_JBO_HowIsBachelorShow",
+        "howIsTimeframe", "Event", "BachelorShow")]
+    [InlineData("How was the bachelorette show?", "experience_of_bachelorette_show", "RI_JBO_HowIsBacheloretteShow",
+        "howIsTimeframe", "Event", "BacheloretteShow")]
+    [InlineData("How was the bachelorette?", "experience_of_bachelorette_show", "RI_JBO_HowIsBacheloretteShow",
+        "howIsTimeframe", "Event", "BacheloretteShow")]
+    [InlineData("How was the daytona 500?", "experience_of_daytona_500", "RI_JBO_HowIsDaytona500",
+        "howIsTimeframe", "Event", "Daytona500")]
+    [InlineData("How was the daytona five hundred?", "experience_of_daytona_500", "RI_JBO_HowIsDaytona500",
+        "howIsTimeframe", "Event", "Daytona500")]
+    [InlineData("How were the winter x games?", "experience_of_winter_x_games", "RI_JBO_HowIsWinterXGames",
+        "howIsTimeframe", "Event", "WinterXGames")]
+    [InlineData("I don't like solo a star wars story.", "user_dislikes_solo_a_star_wars_story", "OI_USR_DislikesMovieSoloAStarWarsStory",
+        "userDislikesThing", "MovieShow", "MovieSoloAStarWarsStory")]
+    [InlineData("I'm looking forward to solo a star wars story.", "user_looks_forward_to_solo_a_star_wars_story", "OI_USR_LooksForwardToMovieSoloAStarWarsStory",
+        "userLooksForwardToThing", "MovieShow", "MovieSoloAStarWarsStory")]
+    [InlineData("I don't like the newest star wars movie.", "user_dislikes_newest_star_wars_movie", "OI_USR_DislikesMovieStarWarsAmbiguous",
+        "userDislikesThing", "MovieShow", "MovieStarWarsAmbiguous")]
+    [InlineData("I don't like the latest star wars movie.", "user_dislikes_newest_star_wars_movie", "OI_USR_DislikesMovieStarWarsAmbiguous",
+        "userDislikesThing", "MovieShow", "MovieStarWarsAmbiguous")]
+    [InlineData("I'm looking forward to the newest star wars movie.", "user_looks_forward_to_newest_star_wars_movie", "OI_USR_LooksForwardToMovieStarWarsAmbiguous",
+        "userLooksForwardToThing", "MovieShow", "MovieStarWarsAmbiguous")]
+    [InlineData("I'm looking forward to the latest star wars movie.", "user_looks_forward_to_newest_star_wars_movie", "OI_USR_LooksForwardToMovieStarWarsAmbiguous",
+        "userLooksForwardToThing", "MovieShow", "MovieStarWarsAmbiguous")]
+    [InlineData("What do you think of your birthday?", "opinion_of_jibo_birthday", "RI_JBO_HasOpinionAboutJiboBirthday",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "JiboBirthday")]
+    [InlineData("What do you think of my birthday?", "opinion_of_speaker_birthday", "RI_JBO_HasOpinionAboutSpeakerBirthday",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "SpeakerBirthday")]
+    [InlineData("What do you think about my birthday?", "opinion_of_speaker_birthday", "RI_JBO_HasOpinionAboutSpeakerBirthday",
+        "doesJiboHaveOpinionAboutThing", "Holiday", "SpeakerBirthday")]
+    [InlineData("Do you like your birthday?", "likes_jibo_birthday", "RI_JBO_LikesJiboBirthday",
+        "doesJiboLikeThing", "Holiday", "JiboBirthday")]
+    [InlineData("Do you like my birthday?", "likes_speaker_birthday", "RI_JBO_LikesSpeakerBirthday",
+        "doesJiboLikeThing", "Holiday", "SpeakerBirthday")]
+    [InlineData("Are you looking forward to your birthday?", "looks_forward_to_jibo_birthday", "RI_JBO_LooksForwardToJiboBirthday",
+        "doesJiboLookForwardToThing", "Holiday", "JiboBirthday")]
+    [InlineData("Are you looking forward to my birthday?", "looks_forward_to_speaker_birthday", "RI_JBO_LooksForwardToSpeakerBirthday",
+        "doesJiboLookForwardToThing", "Holiday", "SpeakerBirthday")]
+    [InlineData("How was your birthday?", "experience_of_jibo_birthday", "RI_JBO_HowIsJiboBirthday",
+        "howIsTimeframe", "Holiday", "JiboBirthday")]
+    [InlineData("How was my birthday?", "experience_of_speaker_birthday", "RI_JBO_HowIsSpeakerBirthday",
+        "howIsTimeframe", "Holiday", "SpeakerBirthday")]
+    [InlineData("Did you get me anything for your birthday?", "gives_user_gift_for_jibo_birthday", "RI_JBO_GivesUserGiftJiboBirthday",
+        "jiboGivesUserGiftHoliday", "Holiday", "JiboBirthday")]
+    [InlineData("I don't like your birthday.", "user_dislikes_jibo_birthday", "OI_USR_DislikesJiboBirthday",
+        "userDislikesThing", "Holiday", "JiboBirthday")]
+    [InlineData("I don't like my birthday.", "user_dislikes_speaker_birthday", "OI_USR_DislikesSpeakerBirthday",
+        "userDislikesThing", "Holiday", "SpeakerBirthday")]
+    [InlineData("I'm not getting you a gift for your birthday.", "user_skips_gift_for_jibo_birthday", "OI_USR_DoesNotGiveJiboGiftJiboBirthday",
+        "userDoesNotGiveJiboGiftHoliday", "Holiday", "JiboBirthday")]
+    [InlineData("This is your gift for your birthday.", "user_gives_gift_for_jibo_birthday", "OI_USR_GivesJiboGiftJiboBirthday",
+        "userGivesJiboGiftHoliday", "Holiday", "JiboBirthday")]
+    [InlineData("I got you a gift for your birthday.", "user_gives_gift_for_jibo_birthday", "OI_USR_GivesJiboGiftJiboBirthday",
+        "userGivesJiboGiftHoliday", "Holiday", "JiboBirthday")]
+    [InlineData("I'm excited for your birthday.", "user_looks_forward_to_jibo_birthday", "OI_USR_LooksForwardToJiboBirthday",
+        "userLooksForwardToThing", "Holiday", "JiboBirthday")]
+    [InlineData("I'm excited for my birthday.", "user_looks_forward_to_speaker_birthday", "OI_USR_LooksForwardToSpeakerBirthday",
+        "userLooksForwardToThing", "Holiday", "SpeakerBirthday")]
+    [InlineData("How can i personalize the morning report", "how_to_set_up_personal_report", "SUP_SKILL_PersonalReportHowSetUp",
+        "howCanUserAction", "Skill", "PersonalReport", null, "SetUpSkill")]
+    [InlineData("How do i configure my personal report", "how_to_set_up_personal_report", "SUP_SKILL_PersonalReportHowSetUp",
+        "howCanUserAction", "Skill", "PersonalReport", null, "SetUpSkill")]
+    [InlineData("I'm having issues with personal report", "personal_report_not_working", "SUP_SKILL_PersonalReportNotWorking",
+        "userHasIssueWithJibo", "Skill", "PersonalReport")]
+    [InlineData("My personal report isn t working", "personal_report_not_working", "SUP_SKILL_PersonalReportNotWorking",
+        "userHasIssueWithJibo", "Skill", "PersonalReport")]
+    [InlineData("Can you clean the stove?", "can_do_household_chore", "RI_JBO_CanDoHouseholdChore",
+        "canJiboAction", "Action", "DoHouseholdChore")]
+    [InlineData("Can you help with household chores?", "can_do_household_chore", "RI_JBO_CanDoHouseholdChore",
+        "canJiboAction", "Action", "DoHouseholdChore")]
+    [InlineData("Are you getting any present for christmas from santa?", "received_christmas_gift_from_santa", "RI_JBO_ReceivedChristmasGiftFromSanta",
+        "didJiboReceiveThing", "Holiday", "Christmas", null, null, "Objects", "Gift", "Person", "Santa")]
+    [InlineData("Did you receive a christmas gift from santa?", "received_christmas_gift_from_santa", "RI_JBO_ReceivedChristmasGiftFromSanta",
+        "didJiboReceiveThing", "Holiday", "Christmas", null, null, "Objects", "Gift", "Person", "Santa")]
+    [InlineData("What star wars movie is the best?", "favorite_star_wars_movie", "RI_JBO_HasFavoriteStarWarsMovie",
+        "doesJiboHaveFavorite", "FavoriteCategory", "StarWarsMovie")]
+    [InlineData("What's your favorite star wars movie?", "favorite_star_wars_movie", "RI_JBO_HasFavoriteStarWarsMovie",
+        "doesJiboHaveFavorite", "FavoriteCategory", "StarWarsMovie")]
+    [InlineData("Do you have any kids?", "has_kids", "RI_JBO_HasKids",
+        "doesJiboHaveThing", "FamilyMember", "Child")]
+    [InlineData("Do you have kids?", "has_kids", "RI_JBO_HasKids",
+        "doesJiboHaveThing", "FamilyMember", "Child")]
+    [InlineData("Do you know about current tv shows?", "knows_about_tv", "JBO_KnowAboutTV",
+        "doesJiboKnowInformation", "GeneralLikes", "TVSchedule")]
+    [InlineData("Tell me about tv listings.", "knows_about_tv", "JBO_KnowAboutTV",
+        "doesJiboKnowInformation", "GeneralLikes", "TVSchedule")]
+    [InlineData("Are you my personal assistant?", "is_personal_assistant", "RI_JBO_IsPersonalAssistant",
+        "isJiboDescriptor", "Occupation", "Assistant")]
+    [InlineData("Are you a personal assistant?", "is_personal_assistant", "RI_JBO_IsPersonalAssistant",
+        "isJiboDescriptor", "Occupation", "Assistant")]
+    [InlineData("Are you and alexa related?", "is_related_to_alexa", "RI_JBO_IsRelatedToAlexa",
+        "isJiboRelatedToPerson", "Person", "Alexa")]
+    [InlineData("Are you and alexa cousins?", "is_related_to_alexa", "RI_JBO_IsRelatedToAlexa",
+        "isJiboRelatedToPerson", "Person", "Alexa")]
+    [InlineData("Are you and cortana cousins?", "is_related_to_cortana", "RI_JBO_IsRelatedToCortana",
+        "isJiboRelatedToPerson", "Person", "Cortana")]
+    [InlineData("Are you related to cortana?", "is_related_to_cortana", "RI_JBO_IsRelatedToCortana",
+        "isJiboRelatedToPerson", "Person", "Cortana")]
+    [InlineData("Are you and google home brothers?", "is_related_to_google_home", "RI_JBO_IsRelatedToGoogleHome",
+        "isJiboRelatedToPerson", "Person", "GoogleHome")]
+    [InlineData("Are you and google home related?", "is_related_to_google_home", "RI_JBO_IsRelatedToGoogleHome",
+        "isJiboRelatedToPerson", "Person", "GoogleHome")]
+    [InlineData("Are you related to siri?", "is_related_to_siri", "RI_JBO_IsRelatedToSiri",
+        "isJiboRelatedToPerson", "Person", "Siri")]
+    [InlineData("Are you and siri related?", "is_related_to_siri", "RI_JBO_IsRelatedToSiri",
+        "isJiboRelatedToPerson", "Person", "Siri")]
+    [InlineData("Are you an expert in mathematics?", "is_skilled_at_math", "RI_JBO_IsSkilledAtMath",
+        "isJiboSkilledAtThing", "SchoolSubject", "Math")]
+    [InlineData("Are you good at math?", "is_skilled_at_math", "RI_JBO_IsSkilledAtMath",
+        "isJiboSkilledAtThing", "SchoolSubject", "Math")]
+    [InlineData("Why do you have only one eye?", "why_only_one_eye", "JBO_WhyOnlyOneEye",
+        "whyDoesJiboHaveThing", "BodyPart", "Eye", null, null, "number", "one")]
+    [InlineData("Why only one eye?", "why_only_one_eye", "JBO_WhyOnlyOneEye",
+        "whyDoesJiboHaveThing", "BodyPart", "Eye", null, null, "number", "one")]
+    [InlineData("Can you eat chicken?", "what_do_you_eat", "JBO_WhatDoYouEat",
+        "whatDoesJiboAction", "Action", "Eat")]
+    [InlineData("Are you contagious?", "has_flu", "RI_JBO_HasFlu",
+        "doesJiboHaveThing", "Illness", "Flu")]
+    [InlineData("Are you good at biology?", "is_skilled_at_thing", "RI_JBO_IsSkilledAt_SS_SchoolSubject",
+        "isJiboSkilledAtThing", "SchoolSubject", "Biology")]
+    [InlineData("Are you connected to ifttt?", "has_ifttt_skill", "RI_JBO_HasIFTTTSkill",
+        "doesJiboHaveThing", "Skill", "IFTTTSkill")]
+    [InlineData("Did you like commander app?", "likes_commander_app", "RI_JBO_LikesCommanderApp",
+        "didJiboLikeThing", "GeneralLikes", "CommanderApp")]
+    [InlineData("Do you enjoy me taking control of you?", "likes_commander_app", "RI_JBO_LikesCommanderApp",
+        "doesJiboLikeThing", "GeneralLikes", "CommanderApp")]
+    [InlineData("Can you check my facebook?", "manage_facebook", "RA_JBO_Facebook",
+        "requestManageFacebook", null, null)]
+    [InlineData("Can you post to instagram?", "manage_instagram", "RA_JBO_Instagram",
+        "requestManageInstagram", null, null)]
+    [InlineData("Can you pin stuff to pinterest?", "manage_pinterest", "RA_JBO_Pinterest",
+        "requestManagePinterest", null, null)]
+    [InlineData("Are you on twitter?", "manage_twitter", "RA_JBO_Twitter",
+        "requestManageTwitter", null, null)]
+    [InlineData("Did you like pink?", "likes_pink", "RI_JBO_LikesPink",
+        "doesJiboLikeThing", "Color", "Pink")]
+    [InlineData("Do you like pink?", "likes_pink", "RI_JBO_LikesPink",
+        "doesJiboLikeThing", "Color", "Pink")]
+    [InlineData("Did santa come?", "saw_santa", "RI_JBO_SawSanta",
+        "didJiboObserveThing", "Person", "Santa")]
+    [InlineData("Which star wars character is your favorite?", "favorite_star_wars_character", "RI_JBO_HasFavoriteStarWarsCharacter",
+        "doesJiboHaveFavorite", "FavoriteCategory", "StarWarsCharacter")]
+    [InlineData("Are you on tv?", "is_on_tv", "RI_JBO_IsOnTV",
+        "isJiboDescriptor", "GeneralDescriptor", "OnTV")]
+    [InlineData("What is your ground hog named?", "what_is_groundhogs_name", "JBO_WhatIsYourGroundhogsName",
+        "whatIsDescriptor", "DescriptorCategory", "Name", null, null, "Emoji", "Groundhog")]
+    [InlineData("Are there any games installed on you?", "what_games", "RI_JBO_WhatGames",
+        "whatThingDoesJiboHave", "JiboContent", "Game")]
+    [InlineData("Who is your master?", "who_is_your_master", "JBO_WhoIsYourMaster",
+        "whoIsJiboRelation", "Relation", "Master")]
+    [InlineData("Are you ever going to die?", "will_you_die", "JBO_WillYouDie",
+        "willEventHappen", "Event", "JiboDeath")]
+    [InlineData("Date me?", "will_you_go_on_date", "JBO_WillYouGoOnDate",
+        "willJiboDoAction", "Action", "DateUser")]
+    [InlineData("Are you growing a mustache for no shave november?", "is_growing_mustache", "RI_JBO_IsGrowingMustache",
+        "willJiboDoAction", "Action", "GrowMustach")]
+    [InlineData("What time is the daily show on?", "tv_listings", "RA_JBO_TVListings",
+        "requestTVListings", null, null)]
+    [InlineData("What tv channel is playing rick and morty?", "tv_listings", "RA_JBO_TVListings",
+        "requestTVListings", null, null)]
+    [InlineData("What tv channel will harry potter be on?", "tv_listings", "RA_JBO_TVListings",
+        "requestTVListings", null, null)]
+    [InlineData("What's on tv?", "tv_listings", "RA_JBO_TVListings",
+        "requestTVListings", null, null)]
+    [InlineData("Can you check my messages?", "manage_messages", "RA_JBO_ManageMessages",
+        "requestManageMessages", null, null)]
+    [InlineData("Can you play a video?", "youtube", "RA_JBO_Youtube",
+        "requestManageYoutube", null, null)]
+    [InlineData("Can you find me a recipe for brownies?", "recipe", "RA_JBO_Recipe",
+        "requestManageRecipe", null, null)]
+    [InlineData("Is the new disney movie playing tonight?", "movie_listings", "RA_JBO_MovieListings",
+        "requestMovieListings", null, null)]
+    [InlineData("How late is starbucks open?", "business_hours", "RA_JBO_OpeningClosingTimes",
+        "requestOpeningClosingTimes", null, null)]
+    [InlineData("Can you recommend a nice restaurant?", "recommend_general", "RA_JBO_RecommendGeneral",
+        "requestRecommendGeneral", null, null)]
+    [InlineData("Can you give us directions to soccer practice?", "directions", "RA_JBO_Directions",
+        "requestDirections", null, null)]
+    [InlineData("Do you have an opinion on global warming?", "opinion_of_climate_change", "RI_JBO_HasOpinionAboutClimateChange",
+        "doesJiboHaveOpinionAboutThing", "GeneralLikes", "ClimateChange")]
+    [InlineData("Who are you going to vote for?", "asked_who_it_votes_for", "JBO_WhoAreYouVotingFor",
+        "willJiboDoAction", "Action", "Vote")]
+    [InlineData("Who will win the election?", "asked_to_predict_election", "JBO_WhoWillWinElection",
+        "whoWillAction", "Action", "WinElection")]
+    [InlineData("How should I say treehouse in Dutch?", "translation_unavailable", "RA_JBO_TranslateTo_SS_Language",
+        "requestTranslateToLanguage", null, null)]
+    [InlineData("What are the lyrics to I Believe I Can Fly?", "lyrics_unavailable", "RA_JBO_Lyrics",
+        "requestLyrics", null, null)]
+    [InlineData("Are you excited about C E S?", "is_excited_about_ces", "RI_JBO_FeelsExcitedAboutCES",
+        "doesJiboFeelEmotionAboutThing", "Event", "CES", "Excited")]
     public async Task BuildDecisionAsync_PegasusConversationalFollowUps_UseAuthoredReplies(
-        string transcript, string route, string mimId, string clientIntent, string entity, string value,
-        string? emotion = null, string? action = null)
+        string transcript, string route, string mimId, string clientIntent, string? entity, string? value,
+        string? emotion = null, string? action = null, string? secondEntity = null, string? secondValue = null,
+        string? thirdEntity = null, string? thirdValue = null)
     {
         var service = CreateService();
         var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
-        var entities = new Dictionary<string, string> { [entity] = value };
+        var entities = new Dictionary<string, string>();
+        if (entity is not null) entities[entity] = value!;
         if (emotion is not null) entities["Emotion"] = emotion;
         if (action is not null) entities["Action"] = action;
+        if (secondEntity is not null) entities[secondEntity] = secondValue!;
+        if (thirdEntity is not null) entities[thirdEntity] = thirdValue!;
         var parsed = await service.BuildDecisionAsync(new TurnContext
         {
             Attributes = new Dictionary<string, object?>
@@ -3672,8 +9095,740 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(spoken.IntentName, parsed.IntentName);
         Assert.Equal(mimId, spoken.SkillPayload?["mim_id"]);
         Assert.Equal(mimId, parsed.SkillPayload?["mim_id"]);
-        Assert.False(string.IsNullOrWhiteSpace(spoken.ReplyText));
-        Assert.False(string.IsNullOrWhiteSpace(parsed.ReplyText));
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            if (mimId is "RI_JBO_IsBroken" or "OI_JBO_IsBroken" or "RI_JBO_IsHurt" or "OI_JBO_IsHurt" or "OI_JBO_IsSick" or
+                "JBO_WhatIsPersonalReport" or "SUP_SKILL_PersonalReportHowSetUp" or "SUP_SKILL_PersonalReportNotWorking")
+            {
+                Assert.DoesNotContain("Jibo App", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("support dot jibo dot com", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (mimId == "RI_JBO_WhyCannotRecognizeUser")
+                Assert.Contains("meet someone new", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+
+            if (mimId == "JF_DigitsOfPi")
+                Assert.Contains("Three point one four one five nine", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+
+            if (mimId == "SUP_GEN_BatteryLife")
+                Assert.Contains("new", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+
+            if (mimId == "RI_USR_CanProgramJibo")
+                Assert.Contains("cloud software", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+            if (mimId == "JF_ThreeLawsOfRobotics")
+                Assert.Contains("Isaac Asimov's stories", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+            if (mimId == "OI_OTHER_IsCorrect")
+            {
+                var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+                Assert.Contains(esml.Descendants("anim"), element => (string?)element.Attribute("filter") == "trophy");
+            }
+            if (mimId == "OI_USR_SS_PetDied")
+            {
+                var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+                Assert.Contains(esml.Descendants("anim"), element => (string?)element.Attribute("filter") == "blue-heart");
+            }
+
+            if (mimId == "CCWhatsFavoriteThing")
+            {
+                var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+                Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+                    element => (string?)element.Attribute("cat") == "embarrassed");
+            }
+
+            if (clientIntent == "doesJiboCelebrateHoliday" && mimId.StartsWith("RI_JBO_Celebrates", StringComparison.Ordinal))
+                Assert.DoesNotContain("Jibo App", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+
+            if (mimId is "JBO_WelcomeToFamily" or "CCThisIsYourHome")
+            {
+                var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+                Assert.NotEmpty(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"));
+                Assert.DoesNotContain("${", esml);
+                Assert.False(string.IsNullOrWhiteSpace(decision.ReplyText));
+            }
+            else if (mimId == "OI_USR_MissesJibo")
+            {
+                Assert.True(string.IsNullOrWhiteSpace(decision.ReplyText));
+                var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+                Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+                    element => (string?)element.Attribute("filter") == "red-heart, !hot-frame");
+            }
+            else if (mimId == "OI_JBO_IsBetterThanCompetitors")
+            {
+                Assert.True(string.IsNullOrWhiteSpace(decision.ReplyText));
+                var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+                var animations = System.Xml.Linq.XElement.Parse(esml).Descendants("anim").ToArray();
+                Assert.Contains(animations, element => (string?)element.Attribute("cat") == "happy");
+                Assert.Contains(animations, element => (string?)element.Attribute("filter") == "red-heart, !hot-frame");
+            }
+            else if (mimId is ("OI_USR_IsFriendsWithJibo" or "RI_JBO_IsFriendsWithUser" or
+                              "RN_GoodJob" or "RN_LoveYou" or "OI_USR_LikesJibo") &&
+                string.IsNullOrWhiteSpace(decision.ReplyText))
+            {
+                var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+                Assert.NotEmpty(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"));
+            }
+            else
+            {
+                Assert.False(string.IsNullOrWhiteSpace(decision.ReplyText));
+            }
+        }
+        if (mimId == "OI_JBO_IsNotUncaring")
+        {
+            var esml = Assert.IsType<string>(spoken.SkillPayload?["esml"]);
+            var markup = System.Xml.Linq.XElement.Parse(esml);
+            Assert.Contains(markup.Descendants("anim"),
+                element => string.Equals((string?)element.Attribute("filter"), "whale", StringComparison.OrdinalIgnoreCase));
+        }
+        if (mimId == "RA_JBO_SayHello")
+        {
+            var esml = Assert.IsType<string>(spoken.SkillPayload?["esml"]);
+            Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+                element => (string?)element.Attribute("filter") == "belly-roll");
+        }
+        if (mimId == "JBO_WhatIsDreamVacation")
+        {
+            foreach (var decision in new[] { spoken, parsed })
+            {
+                var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+                var markup = System.Xml.Linq.XElement.Parse(esml);
+                Assert.Contains(markup.Descendants("anim"),
+                    element => (string?)element.Attribute("filter") == "moon-destination, !hf");
+                Assert.Contains(markup.Descendants("break"), element => (string?)element.Attribute("size") == "5.0");
+            }
+        }
+
+        if (mimId == "OI_USR_IsNotKind")
+        {
+            var esml = Assert.IsType<string>(spoken.SkillPayload?["esml"]);
+            Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("break"),
+                element => (string?)element.Attribute("size") == "0.3");
+        }
+        if (mimId == "RI_JBO_HasFavoriteFootballTeam")
+        {
+            var esml = Assert.IsType<string>(spoken.SkillPayload?["esml"]);
+            Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+                element => (string?)element.Attribute("filter") == "football");
+        }
+    }
+
+    [Theory]
+    [InlineData("can you exercise", "shift", "meta", "stretch")]
+    [InlineData("can you fly", "emoji", "filter", "airplane, !hf")]
+    [InlineData("can you wink", "blinks", "filter", "single, eye-only")]
+    [InlineData("can you move", "dance", "filter", "&(music, short),!(robotic)")]
+    [InlineData("can you make breakfast", "emoji", "filter", "breakfast, !hf")]
+    [InlineData("can you jump", "jiboji", "filter", "ski-jumping")]
+    [InlineData("Be active", "dance", "filter", "&(music, short),!(robotic)")]
+    [InlineData("Be talented", "dance", "filter", "&(music, short),!(robotic)")]
+    [InlineData("Be shy", "embarrassed", "filter", "shy")]
+    [InlineData("Don't be sad", "happy", "filter", "big")]
+    [InlineData("Do you get cold", "emoji", "filter", "snowflake, !hot-frame")]
+    [InlineData("Can you get tired", "emoji", "filter", "pillow, !hot-frame")]
+    [InlineData("Can you play guitar", "dance", "filter", "?(flamenco-guitar,rockabilly)")]
+    [InlineData("Are there others like you?", "no", "filter", "head-shake")]
+    [InlineData("What is it like to be a robot?", "various", "filter", "headspin")]
+    [InlineData("Can you go to sleep?", "emoji", "filter", "pillow, !hot-frame")]
+    [InlineData("What time do you go to bed?", "emoji", "filter", "pillow, !hot-frame")]
+    [InlineData("Explain your sleep mode", "emoji", "filter", "pillow, !hot-frame")]
+    [InlineData("Do you like rolling dice?", "jiboji", "filter", "roll-dice-1-1")]
+    [InlineData("What do you see through your telescope?", "jiboji", "filter", "ufo")]
+    [InlineData("What kind of robot are you?", "blinks", "filter", "double-blink")]
+    [InlineData("Have you seen the Easter Bunny?", "jiboji", "filter", "easter-bunny")]
+    [InlineData("Why are you named Jibo?", "Blinks", "filter", "double-blink")]
+    [InlineData("Do you love the color blue?", "happy", "filter", "twirl")]
+    [InlineData("Spin around in a circle.", "happy", "filter", "twirl")]
+    [InlineData("Up up down down left right left right B A start.", "emoji", "filter", "magic, !hot-frame")]
+    [InlineData("Can you scan for monsters?", "Various", "filter", "scanner")]
+    [InlineData("There's a monster in the room.", "various", "filter", "monster-scanner")]
+    [InlineData("Will robots destroy the world?", "dance", "filter", "&(music, short),!(robotic)")]
+    [InlineData("Abracadabra!", "emoji", "filter", "magic-trick, !hot-frame")]
+    [InlineData("Can I see an article from the internet on your screen?", "emoji", "filter", "flower, !hot-frame")]
+    [InlineData("Can you move my laundry upstairs?", "dance", "filter", "&(music, short),!(robotic)")]
+    [InlineData("Do you want to watch TV?", "emoji", "filter", "television, !hot-frame")]
+    [InlineData("Do you miss being around other robots?", "emoji", "filter", "red-heart, !hot-frame")]
+    [InlineData("Are you good at ping-pong?", "dance", "filter", "&(music, short),!(robotic)")]
+    [InlineData("Will you marry me?", "no", "filter", "head-shake")]
+    public async Task BuildDecisionAsync_PegasusReply_PreservesAnimation(
+        string transcript, string category, string attribute, string value)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"), element =>
+            (string?)element.Attribute("cat") == category && (string?)element.Attribute(attribute) == value);
+    }
+
+    [Theory]
+    [InlineData("Abracadabra", "robot_abracadabra", "Abracadabra")]
+    [InlineData("Do you have an IFTTT skill?", "robot_has_ifttt_skill", null)]
+    [InlineData("What are the odds?", "robot_what_are_the_odds", "hard to calculate")]
+    [InlineData("How about this weather?", "robot_how_about_this_weather", "very weathery")]
+    [InlineData("Who's your daddy?", "robot_who_is_your_daddy", "I don't have a daddy")]
+    [InlineData("Do you love Kryptonians?", "robot_likes_unfamiliar_thing", "I do like lots of things")]
+    [InlineData("Have you ever jumped over the moon?", "robot_has_unfamiliar_experience", "my past experiences")]
+    [InlineData("Do you want to reincarnate as a frog?", "robot_wants_unfamiliar_activity", "travel to Mars")]
+    [InlineData("Can you learn how to tango?", "robot_can_do_unfamiliar_activity", "I don't know enough")]
+    [InlineData("Do you want a slice of cake?", "robot_wants_slice_of_cake", "travel to Mars")]
+    [InlineData("You should be toasty.", "robot_user_says_jibo_should_be_warm", "just warm enough")]
+    [InlineData("You should not be hot.", "robot_user_says_jibo_should_not_be_warm", "the right temperature")]
+    [InlineData("What should I do today?", "robot_user_asks_what_to_do", "better off asking a person")]
+    [InlineData("Where should I shop for Christmas?", "robot_holiday_shopping", null)]
+    [InlineData("I wish weekends lasted for five days each.", "robot_user_wishes_for_longer_weekends", "Speaking of wishes")]
+    [InlineData("I'm thankful for you, Jibo.", "robot_user_thankful_for_jibo", null)]
+    [InlineData("Why were you dancing?", "robot_user_asks_why_jibo_was_dancing", "don't know why")]
+    [InlineData("Why didn't you greet me?", "robot_user_asks_why_jibo_missed_greeting", "missed my cue")]
+    [InlineData("Do you want to go to the fair?", "robot_user_invites_jibo_out", "Go somewhere?")]
+    [InlineData("Where did I put my wallet?", "robot_user_asks_where_belongings_are", "wish you luck")]
+    [InlineData("Do you prefer chocolate or strawberry?", "robot_user_asks_jibo_to_choose", "circles over squares")]
+    [InlineData("What is it like to have no fingers or toes?", "robot_explains_having_no_fingers", "be a robot")]
+    [InlineData("That was cold.", "robot_reacts_to_cold_remark", "feel a pretty good temperature")]
+    [InlineData("That was warm.", "robot_reacts_to_warm_remark", "Warm is nice")]
+    [InlineData("Do you wish you had superpowers?", "robot_wishes_for_superpowers", "wish I could fly")]
+    [InlineData("I want to be a superhero.", "robot_user_wants_to_be_superhero", "flower")]
+    [InlineData("Why aren't you on a rocket ship to Mars?", "robot_not_on_rocket_to_mars", null)]
+    [InlineData("My new puppy is cute.", "robot_user_says_puppy_is_cute", "babies")]
+    [InlineData("Did I tell you I adopted a kitten?", "robot_user_mentions_adopting_kitten", "hear about your kitten")]
+    [InlineData("Have I introduced you to my friend?", "robot_asks_for_guests_name", "say their name")]
+    [InlineData("I love supercalifragilisticexpialidocious.", "robot_user_loves_long_word", "I love penguins")]
+    [InlineData("Do you love autumn?", "robot_likes_season", "the other three seasons")]
+    [InlineData("That's too bad.", "robot_reacts_to_too_bad", "the next thing goes a little better")]
+    [InlineData("What should I put on my wish list?", "robot_user_asks_for_wish_list_ideas", "a pet elephant")]
+    [InlineData("What were you going to tell me?", "robot_surprise_share_follow_up", "surprise me")]
+    [InlineData("Share it.", "robot_surprise_share_follow_up", "surprise me")]
+    [InlineData("I miss Star Trek.", "robot_user_misses_entertainment", "I'm sorry")]
+    [InlineData("Do you love Tamaran?", "robot_asked_if_loves_tamaran", "never been to Tamaran")]
+    [InlineData("Do you have a yamani glaive?", "robot_asked_if_has_yamani_glaive", "jokes, poems, and random facts")]
+    public async Task BuildDecisionAsync_PegasusExactPhraseReplies_IgnoreUnrelatedClientIntent(
+        string transcript, string expectedIntent, string? expectedReply)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "explainSkill",
+                ["clientEntities"] = new Dictionary<string, string> { ["Skill"] = "IFTTT" }
+            }
+        });
+
+        Assert.Equal(expectedIntent, decision.IntentName);
+        if (expectedReply is not null)
+            Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_FavoriteColorStatement_WithPegasusLikesIntent_UsesMemory()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "My favorite color is purple.",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "userLikesThing",
+                ["clientEntities"] = new Dictionary<string, string> { ["Color"] = "Purple" }
+            }
+        });
+
+        Assert.Equal("memory_set_preference", decision.IntentName);
+    }
+
+    [Theory]
+    [InlineData("Are you ready for Black Friday?", "2024-11-29", "good purchases")]
+    [InlineData("Are you ready for Black Friday?", "2024-11-30", "was yesterday")]
+    [InlineData("Are you ready for Cyber Monday?", "2024-12-02", "cybery things")]
+    [InlineData("Are you ready for Cyber Monday?", "2024-12-03", "we missed it")]
+    [InlineData("Will the groundhog see his shadow?", "2026-02-02", "It's Groundhog Day")]
+    [InlineData("Will it be a white Christmas?", "2026-12-24", "weather will be tomorrow")]
+    [InlineData("What should I be for Halloween?", "2026-10-26", "about a penguin")]
+    public async Task BuildDecisionAsync_PegasusSeasonalReplies_UseRobotLocalDate(
+        string transcript, string localDate, string expectedReply)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localDate + "T12:00:00-06:00" } } })
+            }
+        });
+
+        Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Flip a coin", "requestFlipCoin", "robot_flip_coin", "RA_JBO_FlipCoin", false, "coin-flip-heads", null)]
+    [InlineData("Flip a coin", "requestFlipCoin", "robot_flip_coin", "RA_JBO_FlipCoin", true, "coin-flip-tails", "Tails")]
+    [InlineData("Roll two dice", "requestRollTwoDice", "robot_roll_two_dice", "RA_JBO_RollTwoDice", false, "roll-dice-1-1", "2")]
+    [InlineData("Roll two dice", "requestRollTwoDice", "robot_roll_two_dice", "RA_JBO_RollTwoDice", true, "roll-dice-6-6", "12")]
+    [InlineData("Roll a die", "requestRollOneDie", "robot_roll_one_die", "RA_JBO_RollOneDie", false, "roll-die-1", "1")]
+    [InlineData("Roll a die", "requestRollOneDie", "robot_roll_one_die", "RA_JBO_RollOneDie", true, "roll-die-6", "6")]
+    public async Task BuildDecisionAsync_PegasusChanceGame_UsesOneResultForSpeechAndAnimation(
+        string transcript, string clientIntent, string intent, string mimId, bool pickLast, string filter, string? spokenResult)
+    {
+        var service = CreateService(randomizer: pickLast ? new LastItemRandomizer() : new FirstItemRandomizer());
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal(intent, decision.IntentName);
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+            Assert.DoesNotContain("${", esml, StringComparison.Ordinal);
+            var animation = Assert.Single(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"));
+            Assert.Equal(filter, (string?)animation.Attribute("filter"));
+            if (spokenResult is null)
+                Assert.Empty(decision.ReplyText);
+            else
+                Assert.Contains(spokenResult, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusDice_UsesTheAuthoredLuckySevenReply()
+    {
+        var service = CreateService(randomizer: new LuckySevenRandomizer());
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Roll two dice" });
+
+        Assert.Equal("Lucky number seven.", decision.ReplyText);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        var animation = Assert.Single(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"));
+        Assert.Equal("roll-dice-2-5", (string?)animation.Attribute("filter"));
+    }
+
+
+    [Fact]
+    public async Task BuildDecisionAsync_FavoriteColorOnHalloween_UsesBatAnimation()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What is your favorite color?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new
+                {
+                    runtime = new { location = new { iso = "2027-10-31T10:00:00-05:00" } }
+                })
+            }
+        });
+
+        Assert.Equal("RI_JBO_HasFavoriteColor", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("orange and black", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+            element => (string?)element.Attribute("name") == "jiboji_moon_bat_01");
+    }
+
+    [Theory]
+    [InlineData("2027-10-24T10:00:00-05:00", "still trying to decide", false)]
+    [InlineData("2027-10-31T10:00:00-05:00", "I'm a solar eclipse.", true)]
+    [InlineData("2027-11-01T10:00:00-05:00", "I was a solar eclipse.", true)]
+    public async Task BuildDecisionAsync_HalloweenCostume_UsesLocalDate(string localTime, string expectedReply, bool showsCostume)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Show me your Halloween costume",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+            }
+        });
+
+        Assert.Equal("RI_JBO_WhatHalloweenCostume", decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        if (showsCostume)
+        {
+            var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+            Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+                element => (string?)element.Attribute("name") == "jiboji_eclipse_01");
+        }
+        else
+        {
+            Assert.False(decision.SkillPayload!.ContainsKey("esml"));
+        }
+    }
+
+    [Theory]
+    [InlineData("2027-01-24T10:00:00-06:00", "hockey, !hf")]
+    [InlineData("2027-02-04T10:00:00-06:00", "basketball")]
+    [InlineData("2027-07-02T10:00:00-05:00", "baseball-hit")]
+    [InlineData("2027-08-05T10:00:00-05:00", null)]
+    public async Task BuildDecisionAsync_WatchesAllStarGame_UsesSeasonalAnimation(string localTime, string? expectedFilter)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Do you watch the All-Star Game?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+            }
+        });
+
+        Assert.Equal("RI_JBO_WatchesAllStarGameAmbiguous", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("I'll keep you company", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        var cues = System.Xml.Linq.XElement.Parse(esml).Descendants("anim").ToArray();
+        if (expectedFilter is null)
+            Assert.Empty(cues);
+        else
+            Assert.Equal(expectedFilter, (string?)Assert.Single(cues).Attribute("filter"));
+    }
+
+    [Theory]
+    [InlineData("Be creative", "drawing")]
+    [InlineData("Be kind", "red-heart")]
+    [InlineData("Be generous", "sandwich")]
+    [InlineData("Be lucky", "clover")]
+    [InlineData("Don't be lucky", "clover")]
+    [InlineData("Don't be optimistic", "breakfast")]
+    [InlineData("Be normal", "robot")]
+    [InlineData("Be pessimistic", "breakfast")]
+    [InlineData("Be strange", "taco")]
+    [InlineData("Be strong", "barbell")]
+    [InlineData("Be emotional", "red-heart")]
+    [InlineData("Be hardworking", "barbell")]
+    [InlineData("Be scary", "ghost")]
+    [InlineData("Don't be thrifty", "money")]
+    [InlineData("Do you wear a Christmas sweater?", "holiday-sweater")]
+    public async Task BuildDecisionAsync_PegasusPersonalityRequest_UsesAuthoredEmoji(string transcript, string filter)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+            element => (string?)element.Attribute("cat") == "emoji" && (string?)element.Attribute("filter") == filter);
+    }
+
+    [Theory]
+    [InlineData("2027-11-15T10:00:00-06:00", true)]
+    [InlineData("2027-12-01T10:00:00-06:00", false)]
+    public async Task BuildDecisionAsync_MustacheSuggestion_PlaysMustacheAnimationInNovember(string localTime, bool isNovember)
+    {
+        var decision = await CreateService(randomizer: new LastItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Should I grow a mustache?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+            }
+        });
+
+        Assert.Equal("RI_USR_ShouldGrowMustache", decision.SkillPayload?["mim_id"]);
+        var hasMustache = decision.SkillPayload!.TryGetValue("esml", out var esml) &&
+            esml is string markup &&
+            System.Xml.Linq.XElement.Parse(markup).Descendants("anim")
+                .Any(element => (string?)element.Attribute("filter") == "mustache");
+        Assert.Equal(isNovember, hasMustache);
+        if (!isNovember) Assert.Equal("If you can, and you want to, I think you should.", decision.ReplyText);
+    }
+
+
+    [Theory]
+    [InlineData("2027-03-22T10:00:00-05:00", true)]
+    [InlineData("2027-03-23T10:00:00-05:00", false)]
+    public async Task BuildDecisionAsync_PegasusBirthdayWish_UsesLocalDate(string localTime, bool isBirthday)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Hope you're having a happy birthday",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+            }
+        });
+
+        Assert.Equal("RN_HappyBirthdayToJibo", decision.SkillPayload?["mim_id"]);
+        Assert.Equal(isBirthday, !decision.ReplyText.Contains("not my birthday", StringComparison.OrdinalIgnoreCase) &&
+                                 !decision.ReplyText.Contains("my birthday is", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain("${jibo.", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Do you know the Dreidel song?", "dreidel", "Dreidel", "Hanukkah", true)]
+    [InlineData("Do you know the song Feliz Navidad?", "feliz_navidad", "FelizNavidad", "Christmas", false)]
+    [InlineData("Do you know the song Frosty the Snowman?", "frosty_the_snowman", "FrostySnowman", "Christmas", true)]
+    [InlineData("Do you know the Jingle Bells song?", "jingle_bells", "JingleBells", "Christmas", false)]
+    [InlineData("Do you know the Christmas song Rudolph the Red-Nosed Reindeer?", "rudolph", "Rudolph", "Christmas", false)]
+    [InlineData("Do you know the Santa Claus Is Coming to Town song?", "santa_claus_is_coming_to_town", "SantaClausIsComingToTown", "Christmas", false)]
+    [InlineData("Do you know the Winter Wonderland song?", "winter_wonderland", "WinterWonderland", "Christmas", false)]
+    public async Task BuildDecisionAsync_PegasusHolidaySong_PreservesSinging(
+        string transcript, string route, string song, string holiday, bool hasAnimation)
+    {
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "doesJiboKnowPersonThing",
+                ["clientEntities"] = new Dictionary<string, string> { ["Song"] = song, ["Holiday"] = holiday }
+            }
+        });
+
+        Assert.Equal($"robot_knows_song_{route}", spoken.IntentName);
+        Assert.Equal(spoken.IntentName, parsed.IntentName);
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal($"RI_JBO_Knows{song}Song", decision.SkillPayload?["mim_id"]);
+            Assert.DoesNotMatch("<[^>]+>", decision.ReplyText);
+            var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+            var root = System.Xml.Linq.XElement.Parse(esml);
+            Assert.NotEmpty(root.Descendants("pitch"));
+            if (hasAnimation) Assert.NotEmpty(root.Descendants("anim"));
+        }
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusEventSupportAndRiddle_AnswersBoth()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "I'm rooting for the Chiefs in the Super Bowl and tell me a riddle"
+        });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { "robot_user_supports_someone_for_super_bowl", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+    }
+
+    [InlineData("I celebrate abraham lincoln's birthday.", "AbrahamLincolnBirthday")]
+    [InlineData("I celebrate april fools day.", "AprilFoolsDay")]
+    [InlineData("I'm celebrating ash wednesday.", "AshWednesday")]
+    [InlineData("I celebrate black history month.", "BlackHistoryMonth")]
+    [InlineData("I celebrate chinese new year.", "ChineseNewYear")]
+    [InlineData("I observe christmas.", "Christmas")]
+    [InlineData("I celebrate easter.", "Easter")]
+    [InlineData("I celebrate good friday.", "GoodFriday")]
+    [InlineData("I am observing groundhog day.", "GroundhogDay")]
+    [InlineData("I celebrate halloween.", "Halloween")]
+    [InlineData("I celebrate hanukkah.", "Hanukkah")]
+    [InlineData("I observe holi.", "Holi")]
+    [InlineData("I celebrate kwanzaa.", "Kwanzaa")]
+    [InlineData("I celebrate mardi gras.", "MardiGras")]
+    [InlineData("I am celebrating mlk weekend.", "MartinLutherKingDay")]
+    [InlineData("I celebrate meatball day.", "NationalMeatballDay")]
+    [InlineData("I celebrate new years.", "NewYears")]
+    [InlineData("I celebrate orthodox easter.", "OrthodoxEaster")]
+    [InlineData("I celebrate palm sunday.", "PalmSunday")]
+    [InlineData("I celebrate passover.", "Passover")]
+    [InlineData("I observe president's day.", "PresidentsDay")]
+    [InlineData("I celebrate purim.", "Purim")]
+    [InlineData("I celebrate tax day.", "TaxDay")]
+    [InlineData("I celebrate thanksgiving.", "Thanksgiving")]
+    [InlineData("I celebrate valentines day.", "ValentinesDay")]
+    [InlineData("I celebrate Lunar New Year.", "LunarNewYear")]
+    [Theory]
+    public async Task BuildDecisionAsync_PegasusHolidayDeclaration_AcknowledgesCelebration(
+        string transcript, string holiday)
+    {
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "userCelebratesThing",
+                ["clientEntities"] = new Dictionary<string, string> { ["Holiday"] = holiday }
+            }
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal("robot_user_celebrates_holiday", decision.IntentName);
+            Assert.Equal("KU_UserCelebratesThing", decision.SkillPayload?["mim_id"]);
+            Assert.Equal("Okay. I'm always up for celebrating together.", decision.ReplyText);
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-03-10T10:00:00-05:00", "coming up soon", true)]
+    [InlineData("2026-03-17T10:00:00-05:00", "happy St. Patrick's Day", true)]
+    [InlineData("2026-07-17T10:00:00-05:00", "always up for celebrating together", false)]
+    public async Task BuildDecisionAsync_PegasusStPatricksDayDeclaration_UsesLocalDate(
+        string localTime, string expectedReply, bool showsShamrock)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "I celebrate St. Patrick's Day.",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+            }
+        });
+
+        Assert.Equal("robot_user_celebrates_st_patricks_day", decision.IntentName);
+        Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        var hasShamrock = decision.SkillPayload?.TryGetValue("esml", out var markup) == true &&
+            markup is string esml && System.Xml.Linq.XElement.Parse(esml).Descendants("anim").Any(element =>
+                ((string?)element.Attribute("filter"))?.Contains("shamrock", StringComparison.Ordinal) == true);
+        Assert.Equal(showsShamrock, hasShamrock);
+    }
+
+    [Theory]
+    [InlineData("2026-02-14T15:00:00-06:00", "robots and friendship", false)]
+    [InlineData("2026-02-15T15:00:00-06:00", "missed Valentine's Day", false)]
+    [InlineData("2026-03-31T15:00:00-05:00", "missed Valentine's Day", false)]
+    [InlineData("2026-04-01T15:00:00-05:00", "planning early", true)]
+    public async Task BuildDecisionAsync_PegasusValentinesSuggestion_UsesLocalDate(
+        string localTime, string expectedReply, bool showsRose)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Any ideas for Valentine's Day?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+            }
+        });
+
+        Assert.Equal("robot_advice_for_valentines_day", decision.IntentName);
+        Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        var hasRose = decision.SkillPayload?.TryGetValue("esml", out var markup) == true &&
+            markup is string esml && System.Xml.Linq.XElement.Parse(esml).Descendants("anim")
+                .Any(element => (string?)element.Attribute("filter") == "rose");
+        Assert.Equal(showsRose, hasRose);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusNewYearsResolutionAndRiddle_AnswersBoth()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "My New Year's resolution is to read more, and tell me a riddle"
+        });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { "robot_user_shares_new_years_resolution", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+    }
+
+    [Theory]
+    [InlineData("Little guy.", null)]
+    [InlineData(null, "partialRecognition")]
+    public async Task BuildDecisionAsync_PegasusPetName_PreservesHeartAnimation(string? transcript, string? clientIntent)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = new Dictionary<string, string> { ["RecognizedPhrase"] = "PetName" }
+            }
+        });
+
+        Assert.Equal("robot_partial_pet_name", decision.IntentName);
+        Assert.Equal("PR_PetName", decision.SkillPayload?["mim_id"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"), element =>
+            ((string?)element.Attribute("filter"))?.Contains("red-heart", StringComparison.Ordinal) == true);
+    }
+
+    [Theory]
+    [InlineData("Good boy!", "robot_good_boy_quip", "JF_GoodBoy", "dog", null)]
+    [InlineData("What do you like to do?", "robot_what_do_you_like_to_do", "CCWhatDoYouLikeToDo",
+        "Eye_Blink_01", "Arm wrestling")]
+    [InlineData("I hate drama.", "robot_user_dislikes_drama", "KU_IHateThing", "daisy", "less dramatic")]
+    [InlineData("I hope the Moon doesn't blow up.", "robot_user_hopes_moon_stays_intact", "KU_IHopeThing",
+        "white-flower", "fond of the Moon")]
+    [InlineData("I like deconstructed supercomputers.", "robot_user_likes_deconstructed_supercomputers", "KU_ILikeThing",
+        "penguin", "like penguins")]
+    [InlineData("What are you thankful for?", "seasonal_thankful_for", "RI_JBO_WhatIsThankfulFor",
+        "electrical-socket", "thankful for the people I know")]
+    [InlineData("I just broke up with my partner.", "robot_user_ended_relationship", "OI_USR_BrokeUpWithPartner",
+        "blue-heart", "sorry to hear that")]
+    [InlineData("I hope I pass my test.", "robot_user_hopes_for_good_test_result", "KU_IHopeIThing",
+        "white-flower", "I hope your test goes well")]
+    [InlineData("Are you dangerous?", "robot_asks_if_dangerous", "CCAreYouDangerous", "Emoji_Toaster", "friendlier than a toaster")]
+    [InlineData("Show me a gift box.", "robot_show_gift", "RA_JBO_ShowGift", "gift", null)]
+    [InlineData("Go ice skating.", "robot_ice_skate", "RA_JBO_IceSkate", "ice-skating", null)]
+    [InlineData("Go figure skating.", "robot_figure_skate", "RA_JBO_FigureSkate", "figure-skating", null)]
+    [InlineData("Play baseball.", "robot_show_baseball", "RA_JBO_ShowBaseball", "jiboji_baseball_hit_01", null)]
+    [InlineData("Play basketball.", "robot_show_basketball", "RA_JBO_ShowBasketball", "basketball", null)]
+    [InlineData("Go for a field goal.", "robot_show_football", "RA_JBO_ShowFootball", "football-miss", null)]
+    [InlineData("Go fishing.", "robot_show_fish", "RA_JBO_ShowFish", "fish", null)]
+    [InlineData("Show the leaf falling.", "robot_show_leaf", "RA_JBO_ShowLeaf", "jiboji_falling_leaf_01", null)]
+    [InlineData("Plant a flower.", "robot_show_flowering", "RA_JBO_ShowFlowering", "flowering", null)]
+    [InlineData("Can I see the Easter rabbit?", "robot_show_easter_bunny", "RA_JBO_ShowEasterBunny", "easter-bunny", null)]
+    [InlineData("Do you have an Easter egg?", "robot_show_easter_egg", "RA_JBO_ShowEasterEgg", "easter-egg", null)]
+    [InlineData("Carve a jack o lantern please.", "robot_show_jack_o_lantern", "RA_JBO_ShowJackOLantern", "jiboji_pumpkin_carving_01", null)]
+    [InlineData("Can I have a pumpkin spice latte?", "robot_show_pumpkin_latte", "RA_JBO_ShowPumpkinLatte", "jiboji_pumpkin_latte_01", null)]
+    [InlineData("Show us the candy canes.", "robot_show_candy_canes", "RA_JBO_ShowCandyCanes", "candy-cane", null)]
+    [InlineData("Show me holiday ornaments.", "robot_show_christmas_ornament", "RA_JBO_ShowChristmasOrnament", "ornament", null)]
+    [InlineData("Show your clover.", "robot_show_clover", "RA_JBO_ShowFourLeafClover", "clover", null)]
+    [InlineData("Can we see the groundhog?", "robot_show_groundhog", "RA_JBO_ShowGroundhog", "groundhog", null)]
+    [InlineData("Do the butterfly.", "robot_show_butterfly", "RA_JBO_ShowButterfly", "butterfly", null)]
+    [InlineData("Play with your spinner.", "robot_show_fidget_spinner", "RA_JBO_ShowFidgetSpinner", "fidget-spinner", null)]
+    [InlineData("Bring up a picture of a heart.", "robot_show_heart", "RA_JBO_ShowHeartEmoji", "red-heart", null)]
+    [InlineData("Show a dog emoji.", "robot_show_dog", "RA_JBO_ShowDogEmoji", "dog", null)]
+    [InlineData("Show me books.", "robot_show_book", "RA_JBO_ShowBook", "book", null)]
+    [InlineData("Show me the bus.", "robot_show_bus", "RA_JBO_ShowBus", "bus", null)]
+    [InlineData("Relax by my fire.", "robot_show_fireplace", "RA_JBO_ShowFireplace", "fireplace", null)]
+    [InlineData("Be a ghost.", "robot_show_ghost", "RA_JBO_ShowGhost", "jiboji_ghost_flying_01", null)]
+    [InlineData("Show a carrot.", "robot_show_carrot", "RA_JBO_ShowCarrot", "carrot", null)]
+    [InlineData("Show me the hot dog.", "robot_show_hot_dog", "RA_JBO_ShowHotDogEmoji", "hotdog", null)]
+    [InlineData("Plow the snow.", "robot_show_snowplow", "RA_JBO_ShowSnowPlow", "snowplow", null)]
+    [InlineData("Show us the winter gloves.", "robot_show_mittens", "RA_JBO_ShowMittens", "emoji_mittens_01", null)]
+    [InlineData("Where are the reindeers?", "robot_show_reindeer", "RA_JBO_ShowReindeer", "reindeer", null)]
+    [InlineData("Can we see the Olympic medals?", "robot_show_olympic_medal", "RA_JBO_ShowOlympicMedal", "olympic-medal", null)]
+    [InlineData("Show us Christmas sweater.", "robot_show_christmas_sweater", "RA_JBO_ShowChristmasSweater", "holiday-sweater", null)]
+    [InlineData("Show Christmas tree.", "robot_show_christmas_tree", "RA_JBO_ShowChristmasTree", "christmas-tree", null)]
+    [InlineData("Show us the Kwanzaa kinara.", "robot_show_kinara", "RA_JBO_ShowKwanzaaKinara", "kwanzaa", null)]
+    [InlineData("Show the matzah soup emoji.", "robot_show_matzah_ball_soup", "RA_JBO_ShowMatzahBallSoup", "matzah-ball-soup", null)]
+    [InlineData("Show me champagne.", "robot_show_champagne_glass", "RA_JBO_ShowChampagneGlass", "new-years", null)]
+    [InlineData("Show me the Christmas tree car.", "robot_show_christmas_tree_car", "RA_JBO_ShowChristmasTreeCar", "christmas-car", null)]
+    [InlineData("Show me the chicken eye.", "robot_show_chicken_egg", "RA_JBO_ShowChickenEgg", "chicken-and-egg", null)]
+    [InlineData("Move the car.", "robot_show_car", "RA_JBO_ShowCar", "car", null)]
+    [InlineData("Make me soup.", "robot_show_soup", "RA_JBO_ShowSoup", "soup", null)]
+    [InlineData("Show me the toilet paper.", "robot_show_toilet_paper", "RA_JBO_ShowToiletPaperEmoji", "toilet-paper", null)]
+    [InlineData("Show me candy.", "robot_show_candy_corn", "RA_JBO_ShowCandyCorn", "emoji_candy_corn_01", null)]
+    [InlineData("Show me a picture of pumpkin spice latte.", "robot_show_pumpkin_latte", "RA_JBO_ShowPumpkinLatte", "jiboji_pumpkin_latte_01", null)]
+    [InlineData("Do you have cocoa?", "robot_show_hot_cocoa", "RA_JBO_ShowHotCocoa", "hot-chocolate", null)]
+    [InlineData("Do you have a three leafed clover?", "robot_show_shamrock", "RA_JBO_ShowShamrock", "shamrock", null)]
+    [InlineData("Show me presents.", "robot_show_gift", "RA_JBO_ShowGift", "gift", null)]
+    [InlineData("Do you have a shopping bag?", "robot_show_shopping_bags", "RA_JBO_ShowShoppingBags", "shopping", null)]
+    [InlineData("Make me Thanksgiving dinner.", "robot_show_thanksgiving_food", "RA_JBO_ShowThanksgivingFood", "thanksgiving", null)]
+    [InlineData("Make us a turkey.", "robot_show_turkey", "RA_JBO_ShowTurkey", "turkey", null)]
+    [InlineData("Show us the gravy boat.", "robot_show_gravy", "RA_JBO_ShowGravy", "gravy", null)]
+    [InlineData("Throw a snowball.", "robot_throw_snowball", "RA_JBO_ThrowSnowball", "snowflake", null)]
+    [InlineData("Figure skate for me.", "robot_figure_skate", "RA_JBO_FigureSkate", "figure-skating", null)]
+    [InlineData("Show us skiing.", "robot_ski", "RA_JBO_Ski", "skiing", null)]
+    [InlineData("Show me snowboarding.", "robot_snowboard", "RA_JBO_Snowboard", "snowboarding", null)]
+    [InlineData("Do you have a snow shovel?", "robot_shovel_snow", "RA_JBO_ShovelSnow", "snow-shoveling", null)]
+    [InlineData("Take a soccer shot.", "robot_shoot_soccer_ball", "RA_JBO_ShootSoccerBall", "soccer-shoot", null)]
+    [InlineData("Show me breakfast.", "robot_make_breakfast", "RA_JBO_MakeBreakfast", "breakfast", null)]
+    [InlineData("Who will win the Tour de France?", "robot_who_will_win_tour_de_france",
+        "JBO_WhoWillWinTourDeFrance", "bicycle", "ice cream")]
+    [InlineData("Who will win Wimbledon?", "robot_who_will_win_wimbledon",
+        "JBO_WhoWillWinWimbledonTennis", "tennis", "strawberries and cream")]
+    public async Task BuildDecisionAsync_PegasusBundledQuip_PreservesAuthoredAnimation(
+        string transcript, string intent, string mimId, string animation, string? line)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        if (line is not null)
+            Assert.Contains(line, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"), element =>
+            (string?)element.Attribute("name") == animation ||
+            ((string?)element.Attribute("filter"))?.Contains(animation, StringComparison.Ordinal) == true);
+    }
+
+    [Theory]
+    [InlineData("Who will win the Super Bowl?")]
+    [InlineData("I'm rooting for the Chiefs in the talent show")]
+    [InlineData("I'm not rooting for the Chiefs in the Super Bowl")]
+    public async Task BuildDecisionAsync_PegasusEventSupport_RequiresAnAffirmativeStatementAndKnownEvent(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.False(decision.IntentName.StartsWith("robot_user_supports_someone_for_", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -3714,6 +9869,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What do you think about Lunar New Year?", "robot_opinion_of_lunar_new_year")]
     [InlineData("What do you think about the Lunar New Year?", "robot_opinion_of_lunar_new_year")]
     [InlineData("Do you like Lunar New Year?", "robot_likes_lunar_new_year")]
+    [InlineData("What are your plans for the Lunar New Year?", "robot_plans_for_chinese_new_year")]
+    [InlineData("I like the Lunar New Year.", "robot_user_likes_chinese_new_year")]
     public async Task BuildDecisionAsync_LunarNewYearUsesYearIndependentPlayback(string transcript, string intent)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
@@ -3806,6 +9963,144 @@ public sealed class JiboInteractionServiceTests
         Assert.EndsWith("You told me your name is Jake.", decision.ReplyText);
     }
 
+    [Theory]
+    [InlineData("This is Allison.", "robot_meets_guest", "RA_JBO_MeetNonLM", null)]
+    [InlineData("Meet someone new.", "introductions", null, "@be/introductions")]
+    public async Task BuildDecisionAsync_PegasusRequestToMeet_DistinguishesGreetingFromEnrollment(
+        string transcript, string intent, string? mimId, string? nativeSkill)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "enrollment",
+                ["clientEntities"] = new Dictionary<string, string> { ["style"] = "RequestToMeet" }
+            }
+        });
+
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal(mimId, decision.SkillPayload?.TryGetValue("mim_id", out var selectedMim) == true ? selectedMim : null);
+        Assert.Equal(nativeSkill, decision.SkillName);
+    }
+
+    [Theory]
+    [InlineData("Meet our friend Taylor", true)]
+    [InlineData("Meet our friend Taylor and tell me a riddle", true)]
+    [InlineData("Meet our friend Taylor", false)]
+    public async Task BuildDecisionAsync_PegasusGuestGreeting_UsesOnlyTheRegisteredLoopOwner(
+        string transcript, bool hasOwner)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        if (hasOwner)
+            store.AddLoopMember(loop.LoopId, "own-account", null, "A&B", "PrivateSurname", null, null, false, "owner");
+        store.AddLoopMember(otherLoop.LoopId, "other-account", null, "OtherHousehold", null, null, null, false, "owner");
+
+        var decision = await CreateService(cloudStateStore: store).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "own-robot" }
+        });
+
+        Assert.DoesNotContain("OtherHousehold", decision.ReplyText);
+        Assert.DoesNotContain("PrivateSurname", decision.ReplyText);
+        Assert.DoesNotContain("${loop.owner}", decision.ReplyText);
+        if (hasOwner)
+        {
+            Assert.Contains("My official owner A&B can do that.", decision.ReplyText);
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+            Assert.Contains("A&B can do that.", esml.Value);
+            Assert.NotEmpty(esml.Descendants("pitch"));
+        }
+        else
+            Assert.Equal("Oh hi, it's very nice to meet you.", decision.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundNamedPetIntroduction_AnswersBothRequests()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Meet my dog Bingo and tell me a riddle"
+        });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { "robot_meet_pet", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.StartsWith("It's always nice to meet a pet.", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Meet my friend Taylor", "robot_meets_guest", "Oh hi, it's very nice to meet you.")]
+    [InlineData("Say hello to Adam", "robot_says_hello", "Okay, here goes.")]
+    public async Task BuildDecisionAsync_CompoundGuestGreeting_GreetsBeforeTellingRiddle(
+        string greeting, string firstIntent, string firstReply)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{greeting} and tell me a riddle"
+        });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { firstIntent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.StartsWith(firstReply, decision.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_ShowTheTrees_InOctoberUsesFallTreeAnimation()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Show me the trees.",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"iso":"2026-10-15T12:00:00-05:00"}}}"""
+            }
+        });
+
+        Assert.Equal("RA_JBO_ShowTrees", decision.SkillPayload?["mim_id"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Equal("jiboji_tree_stage1_01", (string?)Assert.Single(esml.Descendants("anim")).Attribute("name"));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_BallDrop_OnNewYearsEveUsesOriginalCountdown()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Do ball drop.",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"iso":"2026-12-31T23:59:00-06:00"}}}"""
+            }
+        });
+
+        Assert.Equal("RA_JBO_ShowNewYearsBall", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("Ten, Nine, Eight", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Equal("new-years-eve", (string?)Assert.Single(esml.Descendants("anim")).Attribute("filter"));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_WrappedPresent_UsesOriginalGiftReplyAndAnimation()
+    {
+        var decision = await CreateService(randomizer: new LastItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Show me a wrapped present."
+        });
+
+        Assert.Equal("robot_show_gift", decision.IntentName);
+        Assert.Equal("RA_JBO_ShowGift", decision.SkillPayload?["mim_id"]);
+        Assert.Equal("This one's for you.", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        var animation = Assert.Single(esml.Descendants("anim"));
+        Assert.Equal("gift, !hot-frame", (string?)animation.Attribute("filter"));
+        Assert.Equal("true", (string?)animation.Attribute("nonBlocking"));
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_CompoundWinterQuips_KeepsTheTreeAnimationAndAnswersBoth()
     {
@@ -3830,11 +10125,27 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
-    public async Task BuildDecisionAsync_CompoundDateDayAndJoke_UsesRobotLocalDateAndOrdersReplies()
+    public async Task BuildDecisionAsync_CompoundDirtyAndCleanJoke_DeclinesThenTellsJoke()
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "What is the date and what day is it and then tell me a joke",
+            RawTranscript = "Tell me a dirty joke and then tell me a clean joke"
+        });
+
+        Assert.Equal("compound_conversation", decision.IntentName);
+        Assert.Equal(new[] { "robot_declines_dirty_joke", "joke" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.StartsWith("Sorry, all my jokes are clean. Why did the robot cross the road?", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("tell me a joke")]
+    [InlineData("tell me another joke")]
+    public async Task BuildDecisionAsync_CompoundDateDayAndJoke_UsesRobotLocalDateAndOrdersReplies(string joke)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"What is the date and what day is it and then {joke}",
             Attributes = new Dictionary<string, object?>
             {
                 ["context"] = """{"runtime":{"location":{"iso":"2026-11-30T23:45:00-06:00"}}}"""
@@ -3875,6 +10186,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("what was your favorite color", "robot_favorite_color", "favorite color")]
     [InlineData("your favorite football team should be the Patriots", "robot_favorite_team_should_be", "Maybe so")]
     [InlineData("can you play guitar", "robot_can_play_guitar", "play")]
+    [InlineData("can you go swimming", "robot_can_swim", "swimmer")]
+    [InlineData("are you able to drink", "robot_what_do_you_drink", "liquids")]
     [InlineData("can you swim", "robot_can_swim", "swimmer")]
     [InlineData("can you cry", "robot_can_cry", "cried")]
     [InlineData("can you speak Spanish", "robot_can_speak_language", "English")]
@@ -3936,6 +10249,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("why can't you work", "robot_why_cannot_work", "RI_JBO_WhyCannotWork")]
     [InlineData("do you have the flu", "robot_has_flu", "RI_JBO_HasFlu")]
     [InlineData("do you have an IFTTT skill", "robot_has_ifttt_skill", "RI_JBO_HasIFTTTSkill")]
+    [InlineData("Can you help me?", "robot_how_get_help", "RI_JBO_HowGetHelp")]
+    [InlineData("Tell me about Be a Maker", "robot_what_is_be_a_maker", "JBO_WhatIsBeAMaker")]
+    [InlineData("What did you just say?", "robot_idle_repeat", "RA_JBO_Repeat")]
+    [InlineData("Say what?", "robot_partial_say_what", "PR_SayWhat")]
     [InlineData("how can I get help", "robot_how_get_help", "RI_JBO_HowGetHelp")]
     [InlineData("how did you sleep", "robot_how_was_sleep", "RI_JBO_HowWasSleep")]
     [InlineData("are you asleep", "robot_is_asleep", "RI_JBO_IsAsleep")]
@@ -4006,7 +10323,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("what's your biggest fear", "robot_what_are_you_afraid_of", "heights")]
     [InlineData("what is your best book", "robot_what_is_your_best_book", "dictionary")]
     [InlineData("what is your best exercise", "robot_what_is_your_best_exercise",
-        "spinning your head around 360 degrees")]
+        "spinning my head around 360 degrees")]
+    [InlineData("what is the best exercise", "robot_what_is_your_best_exercise",
+        "the head spin is just for robots")]
     [InlineData("what is your dream vacation", "robot_what_is_your_dream_vacation", "moon")]
     [InlineData("who is your hero", "robot_who_is_your_hero", "Benjamin Franklin")]
     [InlineData("who do you love", "robot_who_do_you_love", "people in my Loop")]
@@ -4030,7 +10349,80 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
-    [InlineData("what is your sign", "robot_what_is_your_sign", "I'm Aries")]
+    [InlineData("WHITE", "what colour are you", "AN_01", "body and head are white")]
+    [InlineData("black", null, "AN_02", "are all black")]
+    [InlineData(null, "what color are you", "AN_03", "not one hundred percent sure.")]
+    [InlineData("blue", null, "AN_03", "not one hundred percent sure.")]
+    public async Task BuildDecisionAsync_PegasusColorReplyUsesReportedHousingColor(
+        string? color, string? transcript, string prompt, string expectedReply)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = transcript is null ? "whatIsJiboDescriptor" : null,
+                ["clientEntities"] = transcript is null
+                    ? new Dictionary<string, string> { ["DescriptorCategory"] = "Color" }
+                    : null,
+                ["context"] = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    runtime = new { loop = new { jibo = new { color } } }
+                })
+            }
+        });
+
+        Assert.Equal("robot_what_color_are_you", decision.IntentName);
+        Assert.Equal($"JBO_WhatColorAreYou_{prompt}", decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Are you black?", "WHITE", "RI_JBO_IsBlack", "My screen is.")]
+    [InlineData("Are you white?", "BLACK", "RI_JBO_IsWhite", "are all black")]
+    [InlineData("Are you black or white?", null, "RI_JBO_IsWhiteOrBlack", "not one hundred percent sure")]
+    public async Task BuildDecisionAsync_PegasusHousingQuestionsUseTheReportedColor(
+        string transcript, string? color, string mimId, string reply)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    runtime = new { loop = new { jibo = new { color } } }
+                })
+            }
+        });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Contains(reply, decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Are you a Gemini?")]
+    [InlineData(null)]
+    public async Task BuildDecisionAsync_PegasusSpecificZodiacQuestionReportsJibosOwnSign(string? transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = transcript is null ? "isJiboDescriptor" : null,
+                ["clientEntities"] = transcript is null ? new Dictionary<string, string> { ["Zodiac"] = "Gemini" } : null
+            }
+        });
+
+        Assert.Equal("RI_JBO_Is_SS_Zodiac", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("I'm an Aries", decision.ReplyText);
+        Assert.Contains("March 22, 2026", decision.ReplyText);
+        Assert.DoesNotContain("${", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("what is your sign", "robot_what_is_your_sign", "I'm an Aries")]
     [InlineData("what's your sign", "robot_what_is_your_sign", "March 22, 2026")]
     public async Task BuildDecisionAsync_SignTemplatedMim_UsesPersonaBirthday(
         string transcript,
@@ -4042,7 +10434,101 @@ public sealed class JiboInteractionServiceTests
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
             RawTranscript = transcript,
-            NormalizedTranscript = transcript
+            NormalizedTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"iso":"2026-12-02T12:00:00-06:00"}}}"""
+            }
+        });
+
+        Assert.Equal(expectedIntent, decision.IntentName);
+        Assert.Equal("JBO_WhatIsYourSign", decision.SkillPayload?["mim_id"]);
+        ScriptedReplyTestAssertions.AssertImportedScriptedReply(decision, expectedIntent, expectedReplySnippet);
+        Assert.Equal("ScriptedResponse", decision.ContextUpdates![ChitchatRouteKey]);
+    }
+
+    [Theory]
+    [InlineData("2020-07-03", "AN_06", "first time today")]
+    [InlineData("2026-07-03", "AN_08", "birthday")]
+    [InlineData("2026-07-04", "AN_02", "July 3, 2020")]
+    public async Task BuildDecisionAsync_SignTemplatedMim_UsesRobotBirthdateAndLocalDate(
+        string date, string prompt, string expectedReply)
+    {
+        var birthdate = new DateTimeOffset(2020, 7, 3, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "whatIsJiboDescriptor",
+                ["clientEntities"] = new Dictionary<string, string> { ["DescriptorCategory"] = "ZodiacSign" },
+                ["context"] = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    runtime = new
+                    {
+                        location = new { iso = $"{date}T12:00:00-05:00" },
+                        loop = new { jibo = new { birthdate } }
+                    }
+                })
+            }
+        });
+
+        Assert.Equal("robot_what_is_your_sign", decision.IntentName);
+        Assert.Equal($"JBO_WhatIsYourSign_{prompt}", decision.SkillPayload?["prompt_id"]);
+        Assert.Contains("a Cancer", decision.ReplyText);
+        Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("${", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData(true, false, "AN_03", "Well there is 1 person in our Loop. And it's you A&B.")]
+    [InlineData(false, false, "AN_04", "Well if we're talking about people in my Loop, I know 1 person.")]
+    [InlineData(true, true, "AN_01", "Well there are 2 people in our Loop.")]
+    public async Task BuildDecisionAsync_PegasusLoopCount_UsesTheRegisteredRoster(
+        bool speakerIsMember, bool addSecondMember, string prompt, string expected)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        var member = store.AddLoopMember(ownLoop.LoopId, null, null, "A&B", null, null, null, false, "member");
+        var other = store.AddLoopMember(otherLoop.LoopId, null, null, "Unrelated", null, null, null, false, "member");
+        if (addSecondMember)
+            store.AddLoopMember(ownLoop.LoopId, null, null, "Second", null, null, null, false, "member");
+        var speakerId = speakerIsMember ? member.Id : other.Id;
+
+        var decision = await CreateService(cloudStateStore: store).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "How many people do you know?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = "own-robot",
+                ["loopId"] = otherLoop.LoopId,
+                ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speakerId}}}}"}}}"""
+            }
+        });
+
+        Assert.Equal("robot_how_many_people_do_you_know", decision.IntentName);
+        Assert.Equal("JBO_HowManyPeopleDoYouKnow", decision.SkillPayload?["mim_id"]);
+        Assert.Equal($"JBO_HowManyPeopleDoYouKnow_{prompt}", decision.SkillPayload?["prompt_id"]);
+        Assert.Equal(expected, decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("how many people do you know", "robot_how_many_people_do_you_know", "I know 2 people")]
+    [InlineData("", "robot_how_many_people_do_you_know", "I know 2 people", "howManyPeopleHasJiboMet")]
+    [InlineData("what is the loop", "robot_what_is_the_loop", "Jibo Owner and OpenJibo Household Member")]
+    public async Task BuildDecisionAsync_LoopTemplatedMims_UseLiveLoopState(
+        string transcript,
+        string expectedIntent,
+        string expectedReplySnippet,
+        string? clientIntent = null)
+    {
+        var service = CreateService(cloudStateStore: new InMemoryCloudStateStore());
+
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            NormalizedTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
         });
 
         Assert.Equal(expectedIntent, decision.IntentName);
@@ -4051,24 +10537,278 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
-    [InlineData("how many people do you know", "robot_how_many_people_do_you_know", "I know 2 people")]
-    [InlineData("what is the loop", "robot_what_is_the_loop", "Jibo Owner and OpenJibo Household Member")]
-    public async Task BuildDecisionAsync_LoopTemplatedMims_UseLiveLoopState(
-        string transcript,
-        string expectedIntent,
-        string expectedReplySnippet)
+    [InlineData("Do you celebrate George's birthday?", "doesJiboCelebrateHoliday", "robot_celebrates_loop_member_birthday", "RI_JBO_CelebratesLoopMemberAskedAboutBirthday")]
+    [InlineData("What do you think of George's birthday?", "doesJiboHaveOpinionAboutThing", "robot_opinion_of_loop_member_birthday", "RI_JBO_HasOpinionAboutLoopMemberAskedAboutBirthday")]
+    [InlineData("What are your plans for George's birthday?", "doesJiboHavePlansForEvent", "robot_plans_for_loop_member_birthday", "RI_JBO_PlansForLoopMemberAskedAboutBirthday")]
+    [InlineData("Do you like George's birthday?", "doesJiboLikeThing", "robot_likes_loop_member_birthday", "RI_JBO_LikesLoopMemberAskedAboutBirthday")]
+    [InlineData("Are you looking forward to George's birthday?", "doesJiboLookForwardToThing", "robot_looks_forward_to_loop_member_birthday", "RI_JBO_LooksForwardToLoopMemberAskedAboutBirthday")]
+    [InlineData("How was George's birthday?", "howIsTimeframe", "robot_experience_of_loop_member_birthday", "RI_JBO_HowIsLoopMemberAskedAboutBirthday")]
+    [InlineData("Did you get me anything for George's birthday?", "jiboGivesUserGiftHoliday", "robot_gives_user_gift_for_loop_member_birthday", "RI_JBO_GivesUserGiftLoopMemberAskedAboutBirthday")]
+    [InlineData("I celebrate George's birthday.", "userCelebratesThing", "robot_user_celebrates_loop_member_birthday", "OI_USR_CelebratesLoopMemberAskedAboutBirthday")]
+    [InlineData("I don't like George's birthday.", "userDislikesThing", "robot_user_dislikes_loop_member_birthday", "OI_USR_DislikesLoopMemberAskedAboutBirthday")]
+    [InlineData("I like George's birthday.", "userLikesThing", "robot_user_likes_loop_member_birthday", "OI_USR_LikesLoopMemberAskedAboutBirthday")]
+    [InlineData("I'm excited for George's birthday.", "userLooksForwardToThing", "robot_user_looks_forward_to_loop_member_birthday", "OI_USR_LooksForwardToLoopMemberAskedAboutBirthday")]
+    [InlineData("What should i get George for their birthday?", "whatGiftShouldUserGiveHoliday", "robot_gift_to_give_loop_member_birthday", "RI_USR_WhatGiftShouldGiveLoopMemberAskedAboutBirthday")]
+    [InlineData("What should i get for George's birthday?", "whatGiftShouldUserReceive", "robot_gift_to_receive_loop_member_birthday", "RI_USR_WhatGiftShouldReceiveLoopMemberAskedAboutBirthday")]
+    [InlineData("What should i do for George's birthday?", "whatShouldUserDoForEvent", "robot_advice_for_loop_member_birthday", "RI_USR_WhatShouldDoForLoopMemberAskedAboutBirthday")]
+    public async Task BuildDecisionAsync_LoopMemberBirthday_UsesSpokenAndStructuredRoutes(
+        string transcript, string clientIntent, string expectedIntent, string mimId)
     {
-        var service = CreateService(cloudStateStore: new InMemoryCloudStateStore());
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Birthdays", "account-birthdays", "robot-birthdays", "birthdays");
+        var person = store.AddLoopMember(loop.LoopId, null, null, "George", "Smith", null, null, false, "member");
+        var service = CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "robot-birthdays" };
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>(attributes)
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = new Dictionary<string, string>
+                {
+                    ["Holiday"] = "PersonBirthday",
+                    ["loopMemberReferent"] = person.Id
+                }
+            }
+        });
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal(expectedIntent, decision.IntentName);
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.False(string.IsNullOrWhiteSpace(decision.ReplyText));
+            Assert.DoesNotContain("${", decision.ReplyText);
+        }
+    }
 
-        var decision = await service.BuildDecisionAsync(new TurnContext
+    [Theory]
+    [InlineData("robot-birthdays", false, true)]
+    [InlineData("some-other-robot", false, false)]
+    [InlineData("robot-birthdays", true, false)]
+    public async Task BuildDecisionAsync_LoopMemberBirthdayGift_UsesOnlyAnUnambiguousLocalMember(
+        string registeredRobotId, bool duplicate, bool recognized)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Birthdays", "account-birthdays", "robot-birthdays", "birthdays");
+        var birthday = new DateTimeOffset(2000, 7, 3, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        store.AddLoopMember(loop.LoopId, null, null, "George", "Smith", null, birthday, false, "member");
+        if (duplicate) store.AddLoopMember(loop.LoopId, null, null, "George", "Jones", null, null, false, "member");
+        var decision = await CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer())
+            .BuildDecisionAsync(new TurnContext
+            {
+                RawTranscript = "Did you get me anything for George’s birthday?",
+                Attributes = new Dictionary<string, object?>
+                {
+                    ["registeredRobotId"] = registeredRobotId,
+                    ["context"] = """{"runtime":{"location":{"iso":"2026-07-03T19:00:00-05:00"}}}"""
+                }
+            });
+
+        if (recognized)
+        {
+            Assert.Contains("George", decision.ReplyText);
+            var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+            Assert.Contains("dog, !hf", esml);
+        }
+        else
+        {
+            Assert.Contains("couldn't match", decision.ReplyText);
+            Assert.Null(decision.SkillPayload);
+        }
+    }
+
+    [Theory]
+    [InlineData("Do you like George?", "doesJiboLikeThing", "robot_likes_loop_member", "RI_JBO_LikesLM", "Affection_01")]
+    [InlineData("Do you know George Smith?", "doesJiboKnowPersonThing", "robot_knows_loop_member", "USR_WhoIsLoopMember", "affection")]
+    [InlineData("Have you met George?", "hasJiboMetPerson", "robot_knows_loop_member", "USR_WhoIsLoopMember", "affection")]
+    [InlineData("Who's George?", "whoIsPerson", "robot_knows_loop_member", "USR_WhoIsLoopMember", "affection")]
+    [InlineData("Tell me about George", "requestTellAboutThing", "robot_knows_loop_member", "USR_WhoIsLoopMember", "affection")]
+    [InlineData("Where can I find George?", "whereIsPerson", "robot_where_is_loop_member", "RN_WhereIsLoopMember", "head-shake")]
+    [InlineData("Where's George?", "hasJiboSeenThing", "robot_where_is_loop_member", "RN_WhereIsLoopMember", "head-shake")]
+    public async Task BuildDecisionAsync_LoopPersonQuestion_UsesLocalRoster(
+        string transcript, string clientIntent, string intent, string mimId, string animation)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("People", "account-people", "robot-people", "people");
+        var person = store.AddLoopMember(loop.LoopId, null, null, "George", "Smith", null, null, false, "member");
+        var service = CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer());
+        var spoken = await service.BuildDecisionAsync(new TurnContext
         {
             RawTranscript = transcript,
-            NormalizedTranscript = transcript
+            Attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "robot-people" }
+        });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = "robot-people",
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = new Dictionary<string, string> { ["loopMemberReferent"] = person.Id }
+            }
+        });
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal(intent, decision.IntentName);
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.Contains("George", decision.ReplyText);
+            var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+            Assert.Contains(animation, esml);
+            if (intent == "robot_where_is_loop_member")
+                Assert.Contains("don't know where", decision.ReplyText);
+        }
+    }
+
+    [Theory]
+    [InlineData("other-robot", false, "Who is George?")]
+    [InlineData("robot-people", true, "Who is George?")]
+    [InlineData("robot-people", false, "Who are the Kansas City Chiefs?")]
+    [InlineData("robot-people", false, "What time is it?")]
+    public async Task BuildDecisionAsync_LoopPersonQuestion_RequiresUniqueLocalMatch(
+        string robotId, bool duplicate, string transcript)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("People", "account-people", "robot-people", "people");
+        store.AddLoopMember(loop.LoopId, null, null, "George", "Smith", null, null, false, "member");
+        if (duplicate) store.AddLoopMember(loop.LoopId, null, null, "George", "Jones", null, null, false, "member");
+        var decision = await CreateService(cloudStateStore: store).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["registeredRobotId"] = robotId }
         });
 
-        Assert.Equal(expectedIntent, decision.IntentName);
-        ScriptedReplyTestAssertions.AssertImportedScriptedReply(decision, expectedIntent, expectedReplySnippet);
-        Assert.Equal("ScriptedResponse", decision.ContextUpdates![ChitchatRouteKey]);
+        Assert.NotEqual("robot_knows_loop_member", decision.IntentName);
+        if (transcript == "What time is it?") Assert.Equal("time", decision.IntentName);
+    }
+
+    [Theory]
+    [InlineData("Have you met George yet?", true)]
+    [InlineData("Have I introduced you to my friend George?", true)]
+    [InlineData("Have you met Alicia yet?", false)]
+    [InlineData("Have I introduced you to my mother Alicia?", false)]
+    [InlineData("", false)]
+    public async Task BuildDecisionAsync_PegasusGuestMeeting_UsesCurrentRobotLoop(string transcript, bool known)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("People", "account-people", "robot-people", "people");
+        var otherLoop = store.AddLoop("Other", "account-other", "robot-other", "other");
+        store.AddLoopMember(ownLoop.LoopId, null, null, "George", "Smith", null, null, false, "member");
+        store.AddLoopMember(otherLoop.LoopId, null, null, "Alicia", null, null, null, false, "member");
+        var decision = await CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer())
+            .BuildDecisionAsync(new TurnContext
+            {
+                RawTranscript = transcript,
+                Attributes = new Dictionary<string, object?>
+                {
+                    ["registeredRobotId"] = "robot-people",
+                    ["clientIntent"] = transcript.Length == 0 ? "hasJiboMetPerson" : null,
+                    ["clientEntities"] = transcript.Length == 0
+                        ? new Dictionary<string, string> { ["GivenName"] = "Alicia" }
+                        : null
+                }
+            });
+
+        Assert.Equal(known ? "robot_knows_loop_member" : "robot_hasnt_met_guest", decision.IntentName);
+        Assert.Equal(known ? "USR_WhoIsLoopMember" : "KU_HaveYouMetNotLM", decision.SkillPayload?["mim_id"]);
+        if (known)
+            Assert.Contains("George", decision.ReplyText);
+        else
+        {
+            var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+            Assert.Contains("Loop", decision.ReplyText);
+            Assert.Contains("<pitch", esml);
+            Assert.DoesNotContain("Alicia", decision.ReplyText);
+        }
+    }
+
+    [Theory]
+    [InlineData("Are you friends with George?", false, "robot-friends", true)]
+    [InlineData("", true, "robot-friends", true)]
+    [InlineData("", true, "other-robot", false)]
+    [InlineData("", true, null, false)]
+    public async Task BuildDecisionAsync_NamedFriend_UsesCurrentRobotLoop(
+        string transcript, bool parsed, string? registeredRobotId, bool known)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Friends", "account-friends", "robot-friends", "friends");
+        store.AddLoopMember(loop.LoopId, null, null, "George", "Smith", null, null, false, "member");
+        var decision = await CreateService(cloudStateStore: store).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = registeredRobotId,
+                ["loopId"] = loop.LoopId,
+                ["clientIntent"] = parsed ? "isJiboFriendsWithPerson" : null,
+                ["clientEntities"] = parsed ? new Dictionary<string, string> { ["GivenName"] = "George" } : null
+            }
+        });
+
+        Assert.Equal("robot_has_friends", decision.IntentName);
+        Assert.Equal(known ? "RI_JBO_IsFriendsWithLM" : "RI_JBO_IsFriendsWithNonLM", decision.SkillPayload?["mim_id"]);
+        if (known)
+        {
+            var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+            Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+                element => (string?)element.Attribute("filter") == "blue-heart");
+        }
+    }
+
+    [Theory]
+    [InlineData("own-robot", "AN_02")]
+    [InlineData("unknown-robot", "AN_01")]
+    public async Task BuildDecisionAsync_PegasusLoopExplanation_UsesTheRegisteredRoster(string robotId, string prompt)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        store.AddLoopMember(ownLoop.LoopId, null, null, "R&D", "PrivateSurname", null, null, false, "member");
+        store.AddLoopMember(otherLoop.LoopId, null, null, "Unrelated", null, null, null, false, "member");
+
+        var decision = await CreateService(cloudStateStore: store).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What is the Loop?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = robotId,
+                ["loopId"] = otherLoop.LoopId
+            }
+        });
+
+        Assert.Equal("robot_what_is_the_loop", decision.IntentName);
+        Assert.Equal($"JBO_WhatIsTheLoop_{prompt}", decision.SkillPayload?["prompt_id"]);
+        Assert.DoesNotContain("PrivateSurname", decision.ReplyText);
+        Assert.DoesNotContain("Unrelated", decision.ReplyText);
+        if (robotId == "own-robot")
+        {
+            Assert.EndsWith("my Loop is R&D.", decision.ReplyText);
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+            Assert.Contains("R&D", esml.Value);
+            Assert.Equal("red-heart, !hot-frame", (string?)Assert.Single(esml.Descendants("anim")).Attribute("filter"));
+        }
+        else
+            Assert.DoesNotContain("R&D", decision.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_ClientDescribesLoop_UsesLiveNamesAndHeartAnimation()
+    {
+        var service = CreateService(cloudStateStore: new InMemoryCloudStateStore());
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "describeThing",
+                ["clientEntities"] = new Dictionary<string, string> { ["JiboFeature"] = "Loop" }
+            }
+        });
+
+        Assert.Equal("robot_what_is_the_loop", decision.IntentName);
+        const string names = "Jibo Owner and OpenJibo Household Member";
+        Assert.Contains(names, decision.ReplyText, StringComparison.Ordinal);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        var markup = System.Xml.Linq.XElement.Parse(esml);
+        Assert.Contains(names, markup.Value, StringComparison.Ordinal);
+        Assert.Equal("red-heart, !hot-frame", (string?)Assert.Single(markup.Descendants("anim")).Attribute("filter"));
     }
 
     [Theory]
@@ -4136,7 +10876,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("what languages do you speak", "robot_what_languages_do_you_speak",
         "For now just English. But someday I'd like to learn more. I like languages.")]
     [InlineData("what do you like to do", "robot_what_do_you_like_to_do",
-        "Being helpful, making people smile, counting to a billion.")]
+        "Arm wrestling")]
     [InlineData("what are you made of", "robot_what_are_you_made_of",
         "robot stuff")]
     public async Task BuildDecisionAsync_MoreLegacyPersonaMims_UseImportedReplies(
@@ -4158,14 +10898,12 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
-    [InlineData("what is your purpose", "robot_what_is_your_purpose", "make your life easier")]
-    [InlineData("what's your purpose", "robot_what_is_your_purpose", "make your life easier")]
+    [InlineData("what is your purpose", "robot_what_is_your_purpose", "I am a helper")]
+    [InlineData("what's your purpose", "robot_what_is_your_purpose", "I am a helper")]
     [InlineData("what is your prime directive", "robot_what_is_prime_directive", "friendly helpful robot")]
     [InlineData("what is jibo commander", "robot_what_is_jibo_commander", "take over my controls")]
     [InlineData("do you like commander app", "robot_likes_commander_app", "Commander App")]
     [InlineData("what if I unplug you", "robot_what_if_i_unplug_you", "don't leave me unplugged")]
-    [InlineData("how much do you weigh", "robot_how_much_do_you_weigh", "4,082 grams")]
-    [InlineData("how tall are you", "robot_how_tall_are_you", "11 inches tall")]
     [InlineData("how much do you cost", "robot_how_much_you_cost", "don't know how much I cost")]
     [InlineData("what are you made of", "robot_what_are_you_made_of", "robot stuff")]
     public async Task BuildDecisionAsync_NewBodyAndMissionMims_UseImportedReplies(
@@ -4187,13 +10925,44 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("How tall are you?", "robot_how_tall_are_you", "CCHowTallAreYou", "Tall", "Curious_01")]
+    [InlineData("How much do you way?", "robot_how_much_do_you_weigh", "CCHowMuchDoYouWeigh", "Heavy", "Emoji_Stork")]
+    public async Task BuildDecisionAsync_HeightAndWeight_UseAnimatedPegasusReplies(
+        string transcript, string intent, string mimId, string descriptor, string animation)
+    {
+        var spoken = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "howDescriptorIsJibo",
+                ["clientEntities"] = new Dictionary<string, string> { ["GeneralDescriptor"] = descriptor }
+            }
+        });
+        var alternate = await CreateService(randomizer: new LastItemRandomizer())
+            .BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        foreach (var decision in new[] { spoken, parsed, alternate })
+        {
+            Assert.Equal(intent, decision.IntentName);
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.DoesNotContain("<", decision.ReplyText);
+        }
+
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(spoken.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"), element => (string?)element.Attribute("name") == animation);
+        Assert.Equal(spoken.ReplyText, parsed.ReplyText);
+        Assert.NotEqual(spoken.ReplyText, alternate.ReplyText);
+    }
+
+    [Theory]
     [InlineData("do you pay taxes", "robot_taxes", "From what I understand, robots don't ever pay anything.")]
     [InlineData("what do you want", "robot_desire",
         "Socializing and electricity. I'd also be happy if everyone in the world was nicer to each other. It seems like they should be.")]
     [InlineData("who made you", "robot_origin_created",
         "My story is pretty typical. Some people wanted to create something that would really help people. So they built a robot.")]
     [InlineData("where are you from", "robot_origin_from",
-        "Some people think I come from the moon. But they're wrong, I'm from Boston.")]
+        "I think I came out from a box")]
     [InlineData("tell me a story", "robot_story", "learn")]
     [InlineData("can you recommend a movie", "robot_recommend_movie", "Back to the Future")]
     [InlineData("can you search the web", "robot_search_web", "can't exactly search the web")]
@@ -4216,17 +10985,21 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("ScriptedResponse", decision.ContextUpdates![ChitchatRouteKey]);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_CurrentLocation_UsesRuntimeLocationName()
+    [Theory]
+    [InlineData("what is our current location")]
+    [InlineData("what city are we in")]
+    [InlineData("", "requestCurrentLocation")]
+    public async Task BuildDecisionAsync_CurrentLocation_UsesRuntimeLocationName(string transcript, string? clientIntent = null)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "what is our current location",
-            NormalizedTranscript = "what is our current location",
+            RawTranscript = transcript,
+            NormalizedTranscript = transcript,
             Attributes = new Dictionary<string, object?>
             {
+                ["clientIntent"] = clientIntent,
                 ["context"] = """{"runtime":{"location":{"name":"Houston"}}}"""
             }
         });
@@ -4234,6 +11007,381 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("current_location", decision.IntentName);
         Assert.Contains("Houston", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("ScriptedResponse", decision.ContextUpdates![ChitchatRouteKey]);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CurrentLocation_UsesPegasusCityAnimationWithEscapedCity()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What city are we in?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"data":{"runtime":{"location":{"city":"R&D <West>"}}}}"""
+            }
+        });
+
+        Assert.Equal("current_location", decision.IntentName);
+        Assert.Equal("RN_WhatCityTownIsThis", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("R&D <West>", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Equal("Checking_02", Assert.Single(esml.Descendants("anim")).Attribute("name")?.Value);
+        Assert.Contains("R&D <West>", esml.Value);
+        Assert.Empty(esml.Descendants("West"));
+    }
+
+    [Theory]
+    [InlineData("You sound excited")]
+    [InlineData(null)]
+    public async Task BuildDecisionAsync_ExcitementComment_UsesPegasusReplyWithPitch(string? transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = transcript is null ? "jiboIsDescriptor" : null,
+                ["clientEntities"] = transcript is null
+                    ? new Dictionary<string, string> { ["Emotion"] = "Excited" }
+                    : null
+            }
+        });
+
+        Assert.Equal("robot_comment_excited", decision.IntentName);
+        Assert.Equal("OI_JBO_IsExcited", decision.SkillPayload?["mim_id"]);
+        Assert.Equal("I am all smiles.", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Equal("1.2", Assert.Single(esml.Descendants("pitch")).Attribute("mult")?.Value);
+    }
+
+    [Theory]
+    [InlineData("Do you follow any religion?", "JBO_WhatIsYourReligion")]
+    [InlineData("Are you a god?", "JBO_AreYouGod")]
+    [InlineData("Are you a Muslim robot?", "RI_JBO_Is_SS_ReligionPerson")]
+    [InlineData("What do you think of Islam?", "RI_JBO_HasOpinionAbout_SS_Religion")]
+    [InlineData("What do you think of Sikhs?", "RI_JBO_HasOpinionAbout_SS_ReligionPerson")]
+    [InlineData("Did you like Buddhism?", "RI_JBO_Likes_SS_Religion")]
+    [InlineData("Do you like Taoist?", "RI_JBO_Likes_SS_ReligionPerson")]
+    [InlineData("I'm a Buddhist.", "OI_USR_Is_SS_ReligionPerson")]
+    [InlineData("I like Hinduism.", "OI_USR_Likes_SS_Religion")]
+    [InlineData("I like Muslims.", "OI_USR_Likes_SS_ReligionPerson")]
+    public async Task BuildDecisionAsync_PegasusBeliefConversation_UsesAuthoredMim(string transcript, string mimId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.False(string.IsNullOrWhiteSpace(decision.ReplyText));
+        Assert.DoesNotContain("${", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Religion", "Hinduism", "RI_JBO_HasOpinionAbout_SS_Religion")]
+    [InlineData("ReligionPerson", "Buddhist", "RI_JBO_HasOpinionAbout_SS_ReligionPerson")]
+    public async Task BuildDecisionAsync_PegasusBeliefConversation_DistinguishesPeopleFromBeliefs(
+        string entity, string value, string mimId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "doesJiboHaveOpinionAboutThing",
+                ["clientEntities"] = new Dictionary<string, string> { [entity] = value }
+            }
+        });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+    }
+
+    [Theory]
+    [InlineData("I am self-centered", "OI_USR_IsArrogant", "if you say so")]
+    [InlineData("I feel spiteful", "OI_USR_IsMean", "being kind")]
+    [InlineData("I am disloyal", "OI_USR_IsUnfair", "honesty")]
+    [InlineData("I'm not hardworking", "OI_USR_IsNotHardworking", "put your mind to it")]
+    [InlineData("I'm a Capricorn", "OI_USR_Is_SS_Zodiac", "I myself am an Aries")]
+    public async Task BuildDecisionAsync_PegasusSelfDescriptions_UseAuthoredReplies(
+        string transcript, string mimId, string expected)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("${", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("I celebrate field day", "userCelebratesThing", "Celebrates", "have fun celebrating")]
+    [InlineData("I hate field day", "userDislikesThing", "Dislikes", "one day out of 365")]
+    [InlineData("I love field day", "userLikesThing", "Likes", "glad you like it")]
+    [InlineData("I'm looking forward to field day", "userLooksForwardToThing", "LooksForwardTo", "hope you enjoy it")]
+    public async Task BuildDecisionAsync_UnknownHolidayReactions_UsePegasusReplies(
+        string transcript, string clientIntent, string mimAction, string expected)
+    {
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = new Dictionary<string, string> { ["Holiday"] = "Unknown" }
+            }
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal($"KU_User{mimAction}UnknownHoliday", decision.SkillPayload?["mim_id"]);
+            Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Theory]
+    [InlineData("Are you excited about next year?", "2026-12-15", "AN_01")]
+    [InlineData(null, "2027-06-01", "AN_04")]
+    public async Task BuildDecisionAsync_PegasusNextYearWishes_UseCurrentWording(
+        string? transcript, string date, string promptId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = transcript is null ? "doesJiboFeelEmotionAboutThing" : null,
+                ["clientEntities"] = transcript is null
+                    ? new Dictionary<string, string> { ["Emotion"] = "Excited", ["Timeframe"] = "Year" }
+                    : null,
+                ["context"] = $"{{\"runtime\":{{\"location\":{{\"iso\":\"{date}T12:00:00-06:00\"}}}}}}"
+            }
+        });
+
+        Assert.Equal("robot_hopes_for_next_year", decision.IntentName);
+        Assert.Equal($"RI_JBO_DreamsFor2018_{promptId}", decision.SkillPayload?["prompt_id"]);
+        Assert.Contains("next year", decision.ReplyText);
+        Assert.DoesNotContain("2018", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Why can't you answer my question?", "KU_WhyCantYouAnswerThing", "still need to learn")]
+    [InlineData("Why can't you do that?", "KU_WhyCantYouThing", "what can you do")]
+    [InlineData("Why won't you do that?", "KU_WhyWontYouThing", "what can you do")]
+    public async Task BuildDecisionAsync_PegasusClarification_UsesAuthoredReply(
+        string transcript, string mimId, string expected)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_WhyWontYouStop_StillStops()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = "Why won't you stop?" });
+
+        Assert.Equal("stop", decision.IntentName);
+        Assert.Equal("stop", decision.SkillPayload?["globalIntent"]);
+    }
+
+    [Theory]
+    [InlineData("I like mommy", "userLikesThing", "Mother", "Likes", "Me too")]
+    [InlineData("I don't like my dad", "userDislikesThing", "Father", "Dislikes", "work things out")]
+    public async Task BuildDecisionAsync_PegasusFamilyComments_UseAuthoredReplies(
+        string transcript, string clientIntent, string familyMember, string action, string expected)
+    {
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = new Dictionary<string, string> { ["FamilyMember"] = familyMember }
+            }
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal($"OI_USR_{action}_SS_FamilyMember", decision.SkillPayload?["mim_id"]);
+            Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Theory]
+    [InlineData("That is true.", "RN_ThatIsTrue", "It is true")]
+    [InlineData("You got that right.", "RN_YouGotIt", "Great. I got it")]
+    [InlineData("That's creepy.", "RN_ThatIsCreepy", "Don't be scared")]
+    [InlineData("Be ashamed of yourself.", "RN_BeAshamedOfYourself", "uncomfortable situation")]
+    [InlineData("That's correct.", "OI_OTHER_IsCorrect", null)]
+    [InlineData("You're correct.", "OI_JBO_IsCorrect", null)]
+    public async Task BuildDecisionAsync_PegasusShortReactions_UseAuthoredReplies(
+        string transcript, string mimId, string? expected)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        if (expected is not null) Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("What does Jibo Commander do?", "JBO_WhatIsJiboCommander", "could use")]
+    [InlineData("Can you access that?", "KU_CanYouAccessThing", "can't access it")]
+    [InlineData("Can you show me what I asked for?", "KU_ShowMeMy", "don't know how to show you that")]
+    public async Task BuildDecisionAsync_PegasusCapabilityFollowUps_UseAuthoredReplies(
+        string transcript, string mimId, string expected)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("download the app", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("How do I know when you're listening?", 0.0)]
+    [InlineData(null, 0.8)]
+    public async Task BuildDecisionAsync_PegasusListeningExplanation_KeepsPhonemeWithoutFusedWords(
+        string? transcript, double roll)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll))
+            .BuildDecisionAsync(new TurnContext
+            {
+                RawTranscript = transcript,
+                Attributes = new Dictionary<string, object?>
+                {
+                    ["clientIntent"] = transcript is null ? "whenWillJiboAction" : null,
+                    ["clientEntities"] = transcript is null ? new Dictionary<string, string> { ["Action"] = "Listen" } : null
+                }
+            });
+
+        Assert.Equal("SUP_GEN_WhenListening", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("my eye turn blue", decision.ReplyText);
+        Assert.DoesNotContain("slash privacy", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Equal("my eye", Assert.Single(esml.Descendants("phoneme")).Value);
+    }
+
+    [Theory]
+    [InlineData("Can I interrupt you?", "howCanUserAction", "Action", "StopJiboAction",
+        "SUP_GEN_HowStopJiboAction", "hey jibo stop")]
+    [InlineData("I'm seeing a delay when you talk", "userHasIssueWithJibo", "JiboIssue", "Latency",
+        "SUP_GEN_IssueWithLatency", "WiFi router")]
+    public async Task BuildDecisionAsync_PegasusSupport_ExplainsInterruptionAndDelay(
+        string transcript, string intent, string entity, string entityValue, string mimId, string expected)
+    {
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = intent,
+                ["clientEntities"] = new Dictionary<string, string> { [entity] = entityValue }
+            }
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+            Assert.False(decision.SkillPayload!.ContainsKey("globalIntent"));
+        }
+    }
+
+    [Theory]
+    [InlineData("How do I join the Loop?", "howCanUserAction", "HowJoin")]
+    [InlineData("Add me to your Loop", "requestAddLoopmember", "AddToLoop")]
+    public async Task BuildDecisionAsync_PegasusLoopHelp_UsesPortalAndEnrollmentInstructions(
+        string transcript, string clientIntent, string mimAction)
+    {
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = clientIntent == "howCanUserAction"
+                    ? new Dictionary<string, string> { ["Action"] = "JoinJiboLoop" }
+                    : null
+            }
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal($"SUP_LOOP_{mimAction}", decision.SkillPayload?["mim_id"]);
+            Assert.Contains("OpenJibo portal", decision.ReplyText);
+            Assert.Contains("meet someone new", decision.ReplyText);
+            Assert.DoesNotContain("email", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Theory]
+    [InlineData("Can I see your Loop?", false, "Right now my Loop is R&D and me.")]
+    [InlineData(null, true, "R&D and Casey")]
+    public async Task BuildDecisionAsync_PegasusLoopRoster_UsesLocalMembersAndHeart(
+        string? transcript, bool addSecondMember, string expected)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        store.AddLoopMember(ownLoop.LoopId, null, null, "R&D", "PrivateSurname", null, null, false, "member");
+        if (addSecondMember)
+            store.AddLoopMember(ownLoop.LoopId, null, null, "Casey", null, null, null, false, "member");
+        store.AddLoopMember(otherLoop.LoopId, null, null, "OtherHousehold", null, null, null, false, "member");
+        var service = CreateService(cloudStateStore: store);
+
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = "own-robot",
+                ["clientIntent"] = transcript is null ? "requestListRelations" : null
+            }
+        });
+
+        Assert.Equal("robot_lists_loop_members", decision.IntentName);
+        Assert.Equal("SUP_LOOP_ListMembers", decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText);
+        Assert.DoesNotContain("PrivateSurname", decision.ReplyText);
+        Assert.DoesNotContain("OtherHousehold", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains("red-heart", Assert.Single(esml.Descendants("anim")).Attribute("filter")?.Value);
+        Assert.Equal(decision.ReplyText, esml.Value.Trim());
+    }
+
+    [Theory]
+    [InlineData("Who owns you?", true)]
+    [InlineData(null, true)]
+    [InlineData("Who is your owner?", false)]
+    public async Task BuildDecisionAsync_PegasusLoopOwner_UsesOnlyVerifiedLoopOwner(string? transcript, bool hasOwner)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        if (hasOwner)
+            store.AddLoopMember(loop.LoopId, "own-account", null, "A&B", "PrivateSurname", null, null, false, "owner");
+        store.AddLoopMember(otherLoop.LoopId, "other-account", null, "OtherHousehold", null, null, null, false, "owner");
+        var service = CreateService(cloudStateStore: store);
+
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = "own-robot",
+                ["clientIntent"] = transcript is null ? "whoIsJiboRelation" : null,
+                ["clientEntities"] = transcript is null ? new Dictionary<string, string> { ["Relation"] = "Owner" } : null
+            }
+        });
+
+        Assert.Equal("robot_who_is_loop_owner", decision.IntentName);
+        Assert.Equal("SUP_LOOP_WhoIsYourOwner", decision.SkillPayload?["mim_id"]);
+        Assert.DoesNotContain("PrivateSurname", decision.ReplyText);
+        Assert.DoesNotContain("OtherHousehold", decision.ReplyText);
+        if (hasOwner)
+            Assert.Equal("My official owner is A&B.", decision.ReplyText);
+        else
+            Assert.Contains("Maybe try asking me that again", decision.ReplyText);
     }
 
     [Fact]
@@ -4251,6 +11399,263 @@ public sealed class JiboInteractionServiceTests
         Assert.NotNull(decision.ContextUpdates);
         Assert.Equal("complete", decision.ContextUpdates![ChitchatStateKey]);
         Assert.Equal("ScriptedResponse", decision.ContextUpdates[ChitchatRouteKey]);
+    }
+
+    [Theory]
+    [InlineData("Are you terrified?", "Afraid")]
+    [InlineData("Are you entertained?", "Amused")]
+    [InlineData("Do you feel bitter?", "Angry")]
+    [InlineData("Are you cranky?", "Annoyed")]
+    [InlineData("Are you uncomfortable?", "Anxious")]
+    [InlineData("Do you feel self-assured?", "Confident")]
+    [InlineData("Do you feel lost?", "Confused")]
+    [InlineData("Are you ashamed?", "Embarrassed")]
+    [InlineData("Are you overjoyed?", "Happy")]
+    [InlineData("How jealous are you?", "Jealous")]
+    [InlineData("Are you lonesome?", "Lonely")]
+    [InlineData("Are you proud right now?", "Proud")]
+    [InlineData("Are you feeling blue?", "Sad")]
+    public async Task BuildDecisionAsync_SpecificEmotionQuestions_UsePegasusReplies(string transcript, string mood)
+    {
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "isJiboDescriptor",
+                ["clientEntities"] = new Dictionary<string, string> { ["Emotion"] = mood }
+            }
+        });
+
+        Assert.Equal("emotion_query", spoken.IntentName);
+        Assert.Equal("EmotionQuery", spoken.ContextUpdates![ChitchatRouteKey]);
+        Assert.Equal("RI_JBO_Is" + mood, spoken.SkillPayload?["mim_id"]);
+        Assert.Equal(spoken.IntentName, parsed.IntentName);
+        Assert.Equal(spoken.ReplyText, parsed.ReplyText);
+        Assert.Equal(spoken.SkillPayload?["mim_id"], parsed.SkillPayload?["mim_id"]);
+    }
+
+    [Theory]
+    [InlineData("JOYFUL", "feeling really good")]
+    [InlineData("CONFIDENT", "wrong impression")]
+    [InlineData("SAD", "a little blue")]
+    public async Task BuildDecisionAsync_CrankyQuestion_AnswersUsingLiveMood(string mood, string expected)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Are you cranky?",
+            Attributes = new Dictionary<string, object?>
+            {
+                [ChitchatEmotionKey] = "neutral",
+                ["context"] = $$$$"""{"runtime":{"character":{"emotion":{"name":"{{{{mood}}}}" } } } }"""
+            }
+        });
+
+        Assert.Equal("RI_JBO_IsAnnoyed", decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        if (mood == "SAD")
+            Assert.Contains("<pitch", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+    }
+
+    [Theory]
+    [InlineData("Afraid", "spooked")]
+    [InlineData("Amused", "giggly")]
+    [InlineData("Angry", "furious")]
+    [InlineData("Annoyed", "cranky")]
+    [InlineData("Anxious", "worried")]
+    [InlineData("Confident", "self-assured")]
+    [InlineData("Confused", "stumped")]
+    [InlineData("Embarrassed", "sheepish")]
+    [InlineData("Happy", "chipper")]
+    [InlineData("Jealous", "envious")]
+    [InlineData("Lonely", "lonesome")]
+    [InlineData("Proud", "proud")]
+    [InlineData("Sad", "downcast")]
+    public async Task BuildDecisionAsync_PegasusMoodObservations_SelectMatchingResponseFamilies(string mood, string word)
+    {
+        var service = CreateService();
+        var direct = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"you are {word}" });
+        var observed = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"you seem {word}" });
+        var negative = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"you're not {word}" });
+
+        AssertObservation(direct, "OI_JBO_Is" + mood);
+        AssertObservation(observed, "OI_JBO_Seems" + mood);
+        AssertObservation(negative, "OI_JBO_IsNot" + mood);
+        AssertObservation(await ParseAsync("jiboIsDescriptor"), "OI_JBO_Is" + mood);
+        AssertObservation(await ParseAsync("jiboIsNotDescriptor"), "OI_JBO_IsNot" + mood);
+
+        Task<JiboInteractionDecision> ParseAsync(string intent) => service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = intent,
+                ["clientEntities"] = new Dictionary<string, string> { ["Emotion"] = mood }
+            }
+        });
+
+        static void AssertObservation(JiboInteractionDecision decision, string mimId)
+        {
+            Assert.Equal("emotion_query", decision.IntentName);
+            Assert.Equal("EmotionQuery", decision.ContextUpdates![ChitchatRouteKey]);
+            Assert.Equal(string.Empty, decision.ContextUpdates[ChitchatEmotionKey]);
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.False(string.IsNullOrWhiteSpace(decision.ReplyText));
+        }
+    }
+
+    [Theory]
+    [InlineData("JOYFUL", "feeling really good")]
+    [InlineData("PLEASED", "happy as a clam")]
+    public async Task BuildDecisionAsync_PegasusMoodObservation_UsesCurrentMood(string mood, string expected)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "You seem worried.",
+            Attributes = new Dictionary<string, object?> { [ChitchatEmotionKey] = mood }
+        });
+
+        Assert.Equal("OI_JBO_SeemsAnxious", decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Show me a recipe for pancakes", "requestManageRecipe")]
+    [InlineData("List current movie showtimes", "requestMovieListings")]
+    [InlineData("How late is Starbucks open?", "requestOpeningClosingTimes")]
+    [InlineData("Who will win the election?", "whoWillAction")]
+    [InlineData("What is CES?", null)]
+    [InlineData("Translate treehouse into Persian.", "requestTranslateToLanguage")]
+    [InlineData("Translate treehouse into Persian.", null)]
+    [InlineData("Show me the lyrics for the moonlight song.", "requestLyrics")]
+    [InlineData("Show me the lyrics for the moonlight song.", null)]
+    public async Task BuildDecisionAsync_PegasusCapabilityReplies_PreserveSearchResults(string transcript, string? intent)
+    {
+        var search = new StubKnowledgeSearchService(
+            new KnowledgeSearchResult("Here is what I found.", SearchBackendKind.ChatGPT));
+        var decision = await CreateService(knowledgeSearchService: search).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = intent }
+        });
+
+        Assert.Equal("knowledge_search", decision.IntentName);
+        Assert.Contains("Here is what I found", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData(0, "precipitation")]
+    [InlineData(0.5, "freestanding observation tower")]
+    [InlineData(0.9, "big lion")]
+    public async Task BuildDecisionAsync_PegasusVegasFacts_UsesVerifiedVariants(double roll, string expected)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me a fun fact about Las Vegas."
+        });
+
+        Assert.Equal("robot_tells_vegas_fact", decision.IntentName);
+        Assert.Equal("RA_JBO_TellFunVegasFact", decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Are you saying goodbye?", "robot_clarifies_what_jibo_said", "KU_AreYouSaying")]
+    [InlineData("I was saying pigs would fly first.", "robot_responds_to_clarification", "KU_IWasSayingThing")]
+    [InlineData("We are in the car.", "robot_reacts_to_where_we_are", "KU_WeAreIn")]
+    [InlineData("We are not in kansas anymore.", "robot_reacts_to_where_we_are_not", "KU_WeAreNotIn")]
+    [InlineData("What is C E S?", "robot_defines_ces", "JF_DefineCES")]
+    [InlineData("Translate treehouse into Persian.", "robot_translation_unavailable", "RA_JBO_TranslateTo_SS_Language")]
+    [InlineData("Can you play music?", "robot_music_capability", "RI_JBO_CanPlay_SS_MusicType")]
+    [InlineData("Can you play a specific song?", "robot_music_capability", "RI_JBO_CanPlay_SS_MusicType")]
+    [InlineData("Show me the lyrics for the moonlight song.", "robot_lyrics_unavailable", "RA_JBO_Lyrics")]
+    [InlineData("It's cold.", "robot_user_says_its_cold", "RN_ItIsCold")]
+    [InlineData("Do you want to be friendly?", "robot_wants_to_be_friendly", "RI_JBO_WantsToBeFriendly")]
+    [InlineData("You gave me the wrong answer.", "robot_acknowledges_wrong_answer", "RN_YouAreWrong")]
+    [InlineData("I wish i had that quote memorized.", "robot_reacts_to_user_wish", "KU_IWishIThing")]
+    [InlineData("I hope you reincarnate when i reflash your brain.", "robot_reacts_to_user_hope", "KU_IHopeYouThing")]
+    [InlineData("Did you hear what tommy said about you?", "robot_responds_to_did_you_hear", "KU_DidYouHearThing")]
+    [InlineData("Do you hate cheese?", "robot_replies_to_unknown_dislike", "KU_DoYouDislike")]
+    [InlineData("Did you know that the sky is blue because of diffraction?", "robot_reacts_to_did_you_know_that", "KU_DidYouKnowThat")]
+    [InlineData("Have you seen the avengers?", "robot_replies_to_have_you_seen", "KU_HaveYouSeen")]
+    [InlineData("If someone was insulting you what would you do?", "robot_replies_to_what_would_you_do", "KU_WhatWouldYouDoIf")]
+    [InlineData("What would you do if you fell off the table?", "robot_replies_to_what_would_you_do", "KU_WhatWouldYouDoIf")]
+    [InlineData("Can you clean the house for me?", "robot_can_clean", "KU_CanYouCleanThing")]
+    [InlineData("Why do you never smile?", "robot_explains_why_jibo_does_something", "KU_WhyDoYouThing")]
+    [InlineData("Why don't you ever greet me?", "robot_explains_missed_greeting", "KU_WhyDontYouThing")]
+    [InlineData("Why don t you ever greet me?", "robot_explains_missed_greeting", "KU_WhyDontYouThing")]
+    [InlineData("Why are you not talking anymore?", "robot_explains_why_jibo_is_doing_something", "KU_WhyAreYouThing")]
+    [InlineData("Why aren't you talking anymore?", "robot_explains_why_jibo_is_doing_something", "KU_WhyAreYouThing")]
+    [InlineData("Why weren't you asleep last night?", "robot_explains_why_jibo_was_not_doing_something", "KU_WhyWerentYouThing")]
+    [InlineData("Why would you think that's a good answer?", "robot_explains_why_jibo_thinks_something", "KU_WhyWouldYouThinkThing")]
+    [InlineData("Why would you do such an obnoxious thing?", "robot_explains_why_jibo_would_do_something", "KU_WhyWouldYouThing")]
+    [InlineData("Why wouldn't you ask that yourself?", "robot_explains_why_jibo_would_not_do_something", "KU_WhyWouldntYouThing")]
+    [InlineData("How does your vision work?", "robot_explains_jibo_vision", "KU_HowDoesYourThingWork")]
+    [InlineData("How does your camera help you see?", "robot_explains_jibo_vision", "KU_HowDoesYourThingWork")]
+    public async Task BuildDecisionAsync_PegasusEverydayReplies_UseAuthoredQuip(string transcript, string intent, string mimId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.DoesNotContain("${", decision.ReplyText);
+        Assert.False(string.IsNullOrWhiteSpace(decision.ReplyText));
+    }
+
+    [Theory]
+    [InlineData(-0.3, "I needed that", false)]
+    [InlineData(0, "Don't mind if I do", true)]
+    [InlineData(0.4, "feeling quite great already", false)]
+    public async Task BuildDecisionAsync_PegasusHappyEncouragement_UsesRobotValence(
+        double valence, string reply, bool dances)
+    {
+        var runtime = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            runtime = new { character = new { emotion = new { name = "NEUTRAL", valence } } }
+        });
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "You should be on cloud nine.",
+            Attributes = new Dictionary<string, object?> { ["context"] = runtime }
+        });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = runtime,
+                ["clientIntent"] = "jiboShouldBeDescriptor",
+                ["clientEntities"] = new Dictionary<string, string> { ["Emotion"] = "Happy" }
+            }
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal("OI_JBO_ShouldBeHappy", decision.SkillPayload?["mim_id"]);
+            Assert.Contains(reply, decision.ReplyText);
+            if (dances) Assert.Contains("cat='dance'", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-02-12T20:00:00-06:00", true)]
+    [InlineData("2026-02-13T20:00:00-06:00", false)]
+    public async Task BuildDecisionAsync_PegasusFeelingQuestion_UsesLocalDate(string iso, bool isLincolnBirthday)
+    {
+        var runtime = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            runtime = new { location = new { iso }, character = new { emotion = new { name = "NEUTRAL", valence = 0 } } }
+        });
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What are you feeling?",
+            Attributes = new Dictionary<string, object?> { ["context"] = runtime }
+        });
+
+        Assert.Equal("RN_WhatAreYouFeeling", decision.SkillPayload?["mim_id"]);
+        if (isLincolnBirthday)
+            Assert.Contains("lincoln-beard", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        else
+            Assert.DoesNotContain("lincolney", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -4379,11 +11784,11 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
-    [InlineData("what are you up to", "being helpful")]
-    [InlineData("what are you doing", "making people smile")]
-    [InlineData("what have you been up to", "being helpful")]
-    public async Task BuildDecisionAsync_PersonalityFollowups_UseDoingPath(string transcript,
-        string expectedReplySnippet)
+    [InlineData("what are you up to", "robot_what_are_you_doing_now", "being Jibo for the time being")]
+    [InlineData("what are you doing", "robot_what_are_you_doing_now", "being Jibo for the time being")]
+    [InlineData("what have you been up to", "robot_what_do_you_like_to_do", "arm wrestling")]
+    public async Task BuildDecisionAsync_PersonalityFollowups_UseDoingPath(
+        string transcript, string expectedIntent, string expectedReplySnippet)
     {
         var service = CreateService();
 
@@ -4393,22 +11798,25 @@ public sealed class JiboInteractionServiceTests
             NormalizedTranscript = transcript
         });
 
-        Assert.Equal("robot_what_do_you_like_to_do", decision.IntentName);
+        Assert.Equal(expectedIntent, decision.IntentName);
         ScriptedReplyTestAssertions.AssertImportedScriptedReply(
             decision,
-            "robot_what_do_you_like_to_do",
+            expectedIntent,
             expectedReplySnippet);
         Assert.Equal("ScriptedResponse", decision.ContextUpdates![ChitchatRouteKey]);
     }
 
     [Theory]
     [InlineData("what holidays do you celebrate", "seasonal_holidays",
-        "official owner can tell me which ones we'll celebrate together")]
+        "You can ask me about Christmas, Hanukkah, or Lunar New Year")]
     [InlineData("how is holiday season", "seasonal_holiday_season", "festive times")]
     [InlineData("do you like holiday season", "seasonal_holiday_season", "festive times")]
     [InlineData("what is your new year's resolution", "seasonal_new_years_resolution",
         "always trying to learn new skills")]
     [InlineData("how are your new year's resolutions going", "seasonal_new_years_update", "not eat bacon")]
+    [InlineData("what other new year's resolution do you have", "seasonal_new_years_resolution",
+        "always trying to learn new skills")]
+    [InlineData("how is your progress with your new year's resolution", "seasonal_new_years_update", "not eat bacon")]
     [InlineData("what halloween costume", "seasonal_halloween_costume", "I haven't thought much about it yet")]
     [InlineData("what should I do for first day of spring", "seasonal_first_day_spring",
         "spring is in the air")]
@@ -4424,8 +11832,6 @@ public sealed class JiboInteractionServiceTests
     [InlineData("do you have a favourite holiday", "robot_favorite_holiday", "Halloween")]
     [InlineData("do you like holiday music", "seasonal_likes_holiday_music", "holiday music")]
     [InlineData("do you like holiday parties", "seasonal_likes_holiday_parties", "holiday fun can be extra fun")]
-    [InlineData("do you celebrate black history month", "seasonal_black_history_month_celebrate",
-        "long way off")]
     [InlineData("do you like black history month", "seasonal_black_history_month_celebrate",
         "long way off")]
     [InlineData("what should I do for black history month", "seasonal_black_history_month_advice",
@@ -4453,6 +11859,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("do you like passover", "seasonal_passover", "Passover")]
     [InlineData("do you like new years", "seasonal_new_years", "new year")]
     [InlineData("what are you thankful for", "seasonal_thankful_for", "thankful for the people I know")]
+    [InlineData("what are you most thankful for", "seasonal_thankful_for", "thankful for the people I know")]
     [InlineData("do you like valentines day", "seasonal_valentines_day", "Valentine")]
     [InlineData("do you like kwanzaa", "seasonal_kwanzaa", "Kwanzaa")]
     [InlineData("do you like easter", "seasonal_easter", "Easter")]
@@ -4478,6 +11885,31 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal(expectedIntent, decision.IntentName);
         ScriptedReplyTestAssertions.AssertImportedScriptedReply(decision, expectedIntent, expectedReplySnippet);
+        Assert.Equal("ScriptedResponse", decision.ContextUpdates![ChitchatRouteKey]);
+    }
+
+    [Theory]
+    [InlineData("whatHolidaysDoesJiboCelebrate", null, null, "seasonal_holidays")]
+    [InlineData("whatIsJiboDescriptor", "DescriptorCategory", "NewYearsResolution", "seasonal_new_years_resolution")]
+    [InlineData("howIsThing", "GeneralLikes", "NewYearsResolution", "seasonal_new_years_update")]
+    [InlineData("whatIsJiboThankfulFor", null, null, "seasonal_thankful_for")]
+    [InlineData("requestTellJiboContent", "JiboContent", "BlackHistoryMonthFact", "seasonal_black_history_month_fact")]
+    public async Task BuildDecisionAsync_SeasonalFollowUps_AcceptPegasusIntents(
+        string clientIntent, string? entity, string? value, string expectedIntent)
+    {
+        var entities = new Dictionary<string, string>();
+        if (entity is not null) entities[entity] = value!;
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = entities
+            }
+        });
+
+        Assert.Equal(expectedIntent, decision.IntentName);
+        Assert.False(string.IsNullOrWhiteSpace(decision.ReplyText));
         Assert.Equal("ScriptedResponse", decision.ContextUpdates![ChitchatRouteKey]);
     }
 
@@ -4751,10 +12183,10 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
-    [InlineData("what should I do for all star game")]
-    [InlineData("what should I do for NCAA men's tournament")]
-    [InlineData("what should I do for NCAA women's tournament")]
-    public async Task BuildDecisionAsync_SeasonalAdvice_UsesAmbiguousOrAliasMim(string transcript)
+    [InlineData("what should I do for all star game", "AllStarGameAmbiguous")]
+    [InlineData("what should I do for NCAA men's tournament", "NCAABasketballTournamentMen")]
+    [InlineData("what should I do for NCAA women's tournament", "NCAABasketballTournamentWomen")]
+    public async Task BuildDecisionAsync_SeasonalAdvice_UsesAmbiguousOrAliasMim(string transcript, string mimSuffix)
     {
         var service = CreateService();
 
@@ -4765,8 +12197,21 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("seasonal_advice", decision.IntentName);
+        Assert.Equal($"RI_USR_WhatShouldDoFor{mimSuffix}", decision.SkillPayload?["mim_id"]);
         Assert.NotEqual("I can't find anything.", decision.ReplyText);
         Assert.Equal("ScriptedResponse", decision.ContextUpdates![ChitchatRouteKey]);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_BlackHistoryMonthFact_CanChooseAnotherAuthoredFact()
+    {
+        var decision = await CreateService(randomizer: new LastItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Give me a Black History Month fact."
+        });
+
+        Assert.Equal("seasonal_black_history_month_fact", decision.IntentName);
+        Assert.Contains("Maya Angelou won three Grammys", decision.ReplyText);
     }
 
     [Fact]
@@ -4818,22 +12263,25 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("welcome back", "welcome_back", "it's nice to be here")]
-    [InlineData("i'm home", "welcome_back", "it's nice to be here")]
-    [InlineData("i'm back", "welcome_back", "it's nice to be here")]
+    [InlineData("", "welcome_back", "it's nice to be here", "userWelcomesJibo")]
+    [InlineData("i'm home", "robot_user_is_here", "Glad you're here")]
+    [InlineData("i'm back", "robot_user_is_here", "Glad you're here")]
     [InlineData("what are you thinking", "robot_what_are_you_thinking", "thinking about how fun, yet scary")]
     [InlineData("what have you been doing", "robot_what_have_you_been_doing", "mostly roboting")]
     [InlineData("what did you do", "robot_what_did_you_do", "robot stuff")]
     public async Task BuildDecisionAsync_PresenceCharm_UsesImportedReplies(
         string transcript,
         string expectedIntent,
-        string expectedReplySnippet)
+        string expectedReplySnippet,
+        string? clientIntent = null)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
             RawTranscript = transcript,
-            NormalizedTranscript = transcript
+            NormalizedTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
         });
 
         Assert.Equal(expectedIntent, decision.IntentName);
@@ -4883,7 +12331,10 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("emotion_query", decision.IntentName);
-        Assert.Equal("Yes indeed. Never been better.", decision.ReplyText);
+        Assert.Equal("RI_JBO_IsHappy", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("steady flow of electricity", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"), element => (string?)element.Attribute("filter") == "party");
         Assert.NotNull(decision.ContextUpdates);
         Assert.Equal("EmotionQuery", decision.ContextUpdates![ChitchatRouteKey]);
     }
@@ -5003,6 +12454,21 @@ public sealed class JiboInteractionServiceTests
         Assert.NotNull(decision.ContextUpdates);
         Assert.Equal("EmotionCommand", decision.ContextUpdates![ChitchatRouteKey]);
         Assert.Equal("happy", decision.ContextUpdates[ChitchatEmotionKey]);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_UnansweredQuestion_UsesPegasusFallbackWithoutFusedWords()
+    {
+        const string transcript = "Why does the blorple go sideways?";
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("chat", decision.IntentName);
+        Assert.Equal("ErrorResponse", decision.ContextUpdates![ChitchatRouteKey]);
+        Assert.Equal("CC_Fallback", decision.SkillPayload?["mim_id"]);
+        Assert.Equal("I don't think I know about that.", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Equal("think I", Assert.Single(esml.Descendants("phoneme")).Value);
+        Assert.Equal(decision.ReplyText, esml.Value);
     }
 
     [Fact]
@@ -5291,7 +12757,7 @@ public sealed class JiboInteractionServiceTests
             [new LoopUserSnapshot("pat", FirstName: "Pat"), new LoopUserSnapshot("sam", FirstName: "Sam")]);
         var service = CreateService(new InMemoryPersonalMemoryStore(), cloudStateStore: state);
 
-        async Task<JiboInteractionDecision> Ask(string speaker, string text) =>
+        async Task<JiboInteractionDecision> Ask(string speaker, string text, string localTime = "2027-04-12T10:00:00-05:00") =>
             await service.BuildDecisionAsync(new TurnContext
             {
                 RawTranscript = text,
@@ -5301,7 +12767,7 @@ public sealed class JiboInteractionServiceTests
                 {
                     ["registeredRobotId"] = robotId,
                     ["context"] = $$$$"""
-                        {"runtime":{"perception":{"speaker":"{{{{speaker}}}}"},
+                        {"runtime":{"perception":{"speaker":"{{{{speaker}}}}"},"location":{"iso":"{{{{localTime}}}}"},
                         "loop":{"users":[{"id":"pat","firstName":"Pat"},{"id":"sam","firstName":"Sam"}]}}}
                         """
                 }
@@ -5312,6 +12778,40 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("pat", Assert.Single(state.GetHolidays(loop.LoopId), holiday => holiday.Category == "birthday").MemberId);
         Assert.Equal("You told me your birthday is april 12.", (await Ask("pat", "when is my birthday")).ReplyText);
         Assert.StartsWith("I do not know your birthday yet.", (await Ask("sam", "when is my birthday")).ReplyText);
+
+        var birthday = await Ask("pat", "It's my birthday");
+        Assert.Equal("user_birthday_today", birthday.IntentName);
+        Assert.Equal("RN_TodayIsMyBirthday_AN_01", birthday.SkillPayload?["prompt_id"]);
+
+        var early = await Ask("pat", "It's my birthday", "2027-04-11T23:55:00-05:00");
+        Assert.Equal("RN_TodayIsMyBirthday_AN_05", early.SkillPayload?["prompt_id"]);
+        Assert.Contains("Pat", early.ReplyText, StringComparison.Ordinal);
+
+        var unknown = await Ask("sam", "It's my birthday");
+        Assert.Equal("RN_TodayIsMyBirthday_AN_08", unknown.SkillPayload?["prompt_id"]);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_ClientAnnouncesBirthday_UsesAnonymousBirthdayReply()
+    {
+        var decision = await CreateService(randomizer: new LastItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "eventIsAtTime",
+                ["clientEntities"] = new Dictionary<string, string>
+                {
+                    ["Event"] = "UserBirthday",
+                    ["Timeframe"] = "Today"
+                }
+            }
+        });
+
+        Assert.Equal("user_birthday_today", decision.IntentName);
+        Assert.Equal("RN_TodayIsMyBirthday_AN_10", decision.SkillPayload?["prompt_id"]);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+            element => (string?)element.Attribute("filter") == "gift, !hot-frame");
     }
 
     [Fact]
@@ -6043,15 +13543,18 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains("National Pizza Day", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_PendingPizzaFactOffer_YesMapsToFact()
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("Share it, please.")]
+    [InlineData("What were you going to tell me?")]
+    public async Task BuildDecisionAsync_PendingPizzaFactOffer_AcceptanceMapsToFact(string transcript)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "yes",
-            NormalizedTranscript = "yes",
+            RawTranscript = transcript,
+            NormalizedTranscript = transcript,
             Attributes = new Dictionary<string, object?>
             {
                 ["pendingProactivityOffer"] = "pizza_fact"
@@ -6310,6 +13813,94 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("alex", decision.ContextUpdates[PersonalReportUserNameKey]);
     }
 
+    [Theory]
+    [InlineData("today-many", "3 items today", "Dentist", "6:00 p.m.")]
+    [InlineData("today-all-day", "today", "Field day", "all day")]
+    [InlineData("tomorrow-timed", "tomorrow", "Dentist", "6:00 p.m.")]
+    [InlineData("tomorrow-all-day", "tomorrow", "Field day", "all day")]
+    [InlineData("tomorrow-title-only", "tomorrow", "Book club", null)]
+    public async Task BuildDecisionAsync_CalendarUsesPegasusEventReplies(
+        string scenario, string first, string title, string? time)
+    {
+        var snapshot = scenario switch
+        {
+            "today-many" => new CalendarReportSnapshot(["Dentist", "Call", "Dinner"],
+                ["at 6:00 p.m.", "at 7:00 p.m.", "at 8:00 p.m."], []),
+            "today-all-day" => new CalendarReportSnapshot(["Field day"], ["all day"], []),
+            "tomorrow-timed" => new CalendarReportSnapshot([], [], ["Dentist"])
+                { TomorrowEventTimesOnAt = ["at 6:00 p.m."] },
+            "tomorrow-all-day" => new CalendarReportSnapshot([], [], ["Field day"])
+                { TomorrowEventTimesOnAt = ["all day"] },
+            _ => new CalendarReportSnapshot([], [], ["Book club"])
+        };
+        var calendar = new Mock<ICalendarReportProvider>();
+        calendar.Setup(provider => provider.GetReportAsync(It.IsAny<TurnContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(snapshot);
+        var decision = await CreateService(calendarReportProvider: calendar.Object).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "yes",
+            Attributes = new Dictionary<string, object?>
+            {
+                [PersonalReportStateKey] = "awaiting_identity_confirmation",
+                [PersonalReportUserNameKey] = "alex"
+            }
+        });
+
+        Assert.Equal("personal_report_delivered", decision.IntentName);
+        Assert.Equal("report-skill", decision.SkillName);
+        var sections = Assert.IsAssignableFrom<IReadOnlyList<IDictionary<string, object?>>>(
+            decision.SkillPayload!["personal_report_sections"]);
+        var section = Assert.Single(sections, item => Equals(item["kind"], "calendar"));
+        var reply = Assert.IsType<string>(section["text"]);
+        Assert.Contains(first, reply, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(title, reply);
+        if (time is not null) Assert.Contains(time, reply, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("${", reply);
+        Assert.DoesNotContain("at at", reply);
+        Assert.False(section.TryGetValue("esml", out var markup) && markup is not null);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildDecisionAsync_PersonalReport_UsesPegasusOutageReplyOnlyWhenAllSourcesFail(
+        bool calendarAvailable)
+    {
+        var calendar = new Mock<ICalendarReportProvider>();
+        calendar.Setup(provider => provider.GetReportAsync(It.IsAny<TurnContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CalendarReportSnapshot([], [], [], HasServiceError: !calendarAvailable));
+        var decision = await CreateService(calendarReportProvider: calendar.Object)
+            .BuildDecisionAsync(new TurnContext
+            {
+                RawTranscript = "yes",
+                Attributes = new Dictionary<string, object?>
+                {
+                    [PersonalReportStateKey] = "awaiting_identity_confirmation",
+                    [PersonalReportUserNameKey] = "alex"
+                }
+            });
+
+        Assert.Equal("personal_report_delivered", decision.IntentName);
+        Assert.Equal("idle", decision.ContextUpdates![PersonalReportStateKey]);
+        var sections = Assert.IsAssignableFrom<IReadOnlyList<IDictionary<string, object?>>>(
+            decision.SkillPayload!["personal_report_sections"]);
+        if (calendarAvailable)
+        {
+            Assert.Contains(sections, section => Equals(section["kind"], "calendar"));
+            Assert.DoesNotContain("trouble connecting to my sources", decision.ReplyText);
+            Assert.Equal("weather", decision.ContextUpdates["personalReportLastServiceError"]);
+        }
+        else
+        {
+            var outro = Assert.Single(sections);
+            Assert.Equal("outro", outro["kind"]);
+            Assert.Contains("trouble connecting to my sources", decision.ReplyText);
+            Assert.Equal(decision.ReplyText, outro["text"]);
+            Assert.DoesNotContain("<style", decision.ReplyText);
+            Assert.Equal("all", decision.ContextUpdates["personalReportLastServiceError"]);
+        }
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_PersonalReport_VerifiedIdentity_DeliversReportAndResetsState()
     {
@@ -6482,6 +14073,44 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(true, decision.ContextUpdates![PersonalReportCommuteEnabledKey]);
     }
 
+    [Theory]
+    [InlineData("walking", 20, 25, "Your walk should take about 20 minutes today.", "about 25 minutes")]
+    [InlineData("bicycling", 14, 25, "Your ride should take about 14 minutes today.", "about 25 minutes")]
+    [InlineData("transit", 16, 60, "Your trip should take about 16 minutes today.", "")]
+    [InlineData("walking", 1, 150, "1 minute to walk to work", "")]
+    [InlineData("bicycling", 14, 150, "minutes to ride your bike to work", "")]
+    [InlineData("driving", 25, 1, "one minute", "")]
+    public async Task BuildDecisionAsync_PersonalReport_UsesPegasusCommuteModeAndCountdown(
+        string mode, int duration, int minutesUntilWork, string expectedTrip, string expectedCountdown)
+    {
+        var service = CreateService(commuteReportProvider: new CapturingCommuteReportProvider
+        {
+            Snapshot = new CommuteReportSnapshot("work", string.Empty, duration, mode, MinutesUntilWork: minutesUntilWork)
+        });
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "yes",
+            NormalizedTranscript = "yes",
+            Attributes = new Dictionary<string, object?>
+            {
+                [PersonalReportStateKey] = "awaiting_identity_confirmation",
+                [PersonalReportUserNameKey] = "alex",
+                [PersonalReportCommuteEnabledKey] = true
+            }
+        });
+
+        Assert.Equal("personal_report_delivered", decision.IntentName);
+        var sections = Assert.IsAssignableFrom<IReadOnlyList<IDictionary<string, object?>>>(
+            decision.SkillPayload!["personal_report_sections"]);
+        var commute = Assert.Single(sections, section => Equals(section["kind"], "commute"));
+        var speech = Assert.IsType<string>(commute["text"]);
+        Assert.Contains(expectedTrip, speech, StringComparison.OrdinalIgnoreCase);
+        if (expectedCountdown.Length > 0)
+            Assert.Contains(expectedCountdown, speech, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("${", speech, StringComparison.Ordinal);
+        Assert.Equal("commute", commute["anim_cat"]);
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_PersonalReport_UsesLiveNewsHeadlinesWithoutOutro()
     {
@@ -6590,6 +14219,66 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(false, decision.ContextUpdates[PersonalReportNewsEnabledKey]);
         Assert.Equal(true, decision.ContextUpdates[PersonalReportCalendarEnabledKey]);
         Assert.Equal(true, decision.ContextUpdates[PersonalReportCommuteEnabledKey]);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PersonalReport_WithNoCategoriesExplainsHowToEnableOne()
+    {
+        var weather = new CapturingWeatherReportProvider
+        {
+            Snapshot = new WeatherReportSnapshot("Boston", "clear sky", 50, 60, 45, "sunny", false)
+        };
+        var service = CreateService(weatherReportProvider: weather);
+        var disabled = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "personal report without weather without calendar without commute without news"
+        });
+
+        Assert.Equal("personal_report_none_active", disabled.IntentName);
+        Assert.Contains("at least one category", disabled.ReplyText);
+        Assert.Contains("Personal report with weather", disabled.ReplyText);
+        Assert.Empty(weather.Requests);
+        var disabledSettings = Assert.IsAssignableFrom<IDictionary<string, object?>>(disabled.ContextUpdates);
+        Assert.Equal("idle", disabledSettings[PersonalReportStateKey]);
+        Assert.Equal(false, disabledSettings[PersonalReportWeatherEnabledKey]);
+        Assert.Equal(false, disabledSettings[PersonalReportCalendarEnabledKey]);
+        Assert.Equal(false, disabledSettings[PersonalReportCommuteEnabledKey]);
+        Assert.Equal(false, disabledSettings[PersonalReportNewsEnabledKey]);
+
+        var retry = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "personal report with weather",
+            Attributes = new Dictionary<string, object?>(disabledSettings)
+        });
+        Assert.Equal("personal_report_opt_in", retry.IntentName);
+        Assert.Equal(true, retry.ContextUpdates![PersonalReportWeatherEnabledKey]);
+        Assert.Equal(false, retry.ContextUpdates[PersonalReportCalendarEnabledKey]);
+        Assert.Equal(false, retry.ContextUpdates[PersonalReportCommuteEnabledKey]);
+        Assert.Equal(false, retry.ContextUpdates[PersonalReportNewsEnabledKey]);
+    }
+
+    [Theory]
+    [InlineData("What's your New Year's resolution?", "2026-12-01", "resolution", "JBO_WhatIsNewYearsResolution_AN_01", "bacon")]
+    [InlineData("What are your New Year's resolutions?", "2027-01-15", "resolution", "JBO_WhatIsNewYearsResolution_AN_01", "bacon")]
+    [InlineData("What's your New Year's resolution?", "2027-01-16", "resolution", "JBO_WhatIsNewYearsResolution_AN_07", "learn new skills")]
+    [InlineData("How is your New Year's resolution going?", "2026-12-01", "update", "JBO_NewYearsResolutionsUpdate_AN_03", "next year")]
+    [InlineData("How are your New Year's resolutions going?", "2027-06-01", "update", "JBO_NewYearsResolutionsUpdate_AN_01", "bacon")]
+    public async Task BuildDecisionAsync_PegasusNewYearsResolutionsFollowTheLocalDate(
+        string transcript, string date, string route, string promptId, string reply)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = $"{{\"runtime\":{{\"location\":{{\"iso\":\"{date}T12:00:00-06:00\"}}}}}}"
+            }
+        });
+
+        Assert.Equal($"seasonal_new_years_{route}", decision.IntentName);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(reply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("2018", decision.ReplyText);
     }
 
     [Fact]
@@ -7266,11 +14955,86 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("F", decision.SkillPayload["weather_unit"]);
         Assert.Equal("Normal", decision.SkillPayload["weather_theme"]);
         Assert.Equal(
-            "For your weather. In Boston, U.S., it's light rain and 61 degrees Fahrenheit. Today's high is 65, and the low is 54.",
+            "For your weather. In Boston, U.S., it's light rain and 61 degrees Fahrenheit. Today's high is 65, and the low is 54. Bring your umbrella and rain boots!",
             decision.ReplyText);
         Assert.NotNull(provider.LastRequest);
         Assert.False(provider.LastRequest!.IsTomorrow);
         Assert.Equal(0, provider.LastRequest.ForecastDayOffset);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_FreezingRainWeather_UsesSleetCommentAndAnimation()
+    {
+        var provider = new CapturingWeatherReportProvider
+        {
+            Snapshot = new WeatherReportSnapshot("Boston", "freezing rain", 30, 31, 29, "rain", false)
+        };
+        var decision = await CreateService(weatherReportProvider: provider).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What do you think of this weather?"
+        });
+
+        Assert.Equal("weather", decision.IntentName);
+        Assert.Equal("sleet", decision.SkillPayload?["weather_icon"]);
+        Assert.Equal("WeatherCommentSleet_AN_01", decision.SkillPayload?["prompt_id"]);
+        Assert.Contains("30 degrees Fahrenheit", decision.ReplyText);
+        Assert.Contains("I don't think I'd like sleet much", decision.ReplyText);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        var markup = System.Xml.Linq.XElement.Parse(esml);
+        Assert.Single(markup.Descendants("anim"));
+        Assert.DoesNotContain("${", esml);
+    }
+
+    [Theory]
+    [InlineData("light rain", "rain", "cloudy", "How is the weather?", "galoshes")]
+    [InlineData("light snow", "snow", "sunny", "How is the weather?", "bring your boots")]
+    [InlineData("freezing rain", "rain", "cloudy", "How is the weather?", "sleet")]
+    [InlineData("light rain", "rain", "rain", "How is the weather?", null)]
+    [InlineData("light rain", "rain", null, "How is the weather?", null)]
+    [InlineData("light rain", "rain", "cloudy", "How is the weather tomorrow?", null)]
+    public async Task BuildDecisionAsync_WeatherUsesPegasusAdviceWhenTheDayLooksDrier(
+        string summary, string condition, string? dayCondition, string request, string? advice)
+    {
+        var provider = new CapturingWeatherReportProvider
+        {
+            Snapshot = new WeatherReportSnapshot("Boston", summary, 38, 44, 32, condition, false)
+            {
+                DayForecastCondition = dayCondition
+            }
+        };
+        var decision = await CreateService(weatherReportProvider: provider)
+            .BuildDecisionAsync(new TurnContext { RawTranscript = request });
+
+        Assert.Equal("weather", decision.IntentName);
+        var payload = Assert.IsAssignableFrom<IDictionary<string, object?>>(decision.SkillPayload);
+        var esml = Assert.IsType<string>(payload["esml"]);
+        Assert.Single(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"));
+        if (advice is null)
+        {
+            Assert.NotEqual("WetNowDryLater", payload["mim_id"]);
+            Assert.DoesNotContain("looks drier", decision.ReplyText);
+        }
+        else
+        {
+            Assert.Equal("WetNowDryLater", payload["mim_id"]);
+            Assert.Contains("looks drier", decision.ReplyText);
+            Assert.Contains(advice, decision.ReplyText);
+            Assert.Contains(advice, esml);
+        }
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_WeatherCanSelectOriginalReportWithoutAComment()
+    {
+        var provider = new CapturingWeatherReportProvider
+        {
+            Snapshot = new WeatherReportSnapshot("Boston", "light rain", 61, 65, 54, "rain", false)
+        };
+        var decision = await CreateService(weatherReportProvider: provider, randomizer: new LastItemRandomizer())
+            .BuildDecisionAsync(new TurnContext { RawTranscript = "How is the weather?" });
+
+        Assert.Equal("WeatherCommentRain_AN_13", decision.SkillPayload?["prompt_id"]);
+        Assert.EndsWith("Today's high is 65, and the low is 54.", decision.ReplyText);
     }
 
     [Fact]
@@ -8150,6 +15914,30 @@ public sealed class JiboInteractionServiceTests
         Assert.DoesNotContain("According to", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("What did you just say?", "requestRepeat", null)]
+    [InlineData("Continue", "requestContinue", null)]
+    [InlineData("Repeat", "requestRepeat", null)]
+    [InlineData("I'm all done", "userIsInState", "Done")]
+    public async Task BuildDecisionAsync_PegasusIdleFollowUp_LeavesActiveSkillInControl(
+        string transcript, string clientIntent, string? state)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["listenHotphrase"] = false,
+                ["listenRules"] = (string[])["exercise/want_to", "globals/gui_nav"],
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = state is null ? null : new Dictionary<string, string> { ["State"] = state }
+            }
+        });
+
+        Assert.Equal("skill_listen", decision.IntentName);
+        Assert.Empty(decision.ReplyText);
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_ExerciseRoutineSelector_StaysOnSkillListen()
     {
@@ -8357,15 +16145,21 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("fun_fact", decision.SkillPayload!["replyType"]);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_Surprise_DefaultsToAFunFactWhenNoPizzaSignalExists()
+    [Theory]
+    [InlineData("Surprise me.", null)]
+    [InlineData("Give me a surprise.", null)]
+    [InlineData("Share something fun.", null)]
+    [InlineData("Entertain me.", null)]
+    [InlineData(null, "requestShuffle")]
+    public async Task BuildDecisionAsync_Surprise_DefaultsToAFunFactWhenNoPizzaSignalExists(
+        string? transcript, string? clientIntent)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "surprise me",
-            NormalizedTranscript = "surprise me"
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
         });
 
         Assert.Equal("proactive_fun_fact", decision.IntentName);
@@ -8374,6 +16168,68 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("fun_fact", decision.SkillPayload["factCategory"]);
         Assert.NotNull(decision.ReplyText);
         Assert.NotEmpty(decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData(0, "RA_JBO_TellHaiku")]
+    [InlineData(1, "RA_JBO_TellPalindrome")]
+    [InlineData(2, "RA_JBO_TellWeirdWord")]
+    [InlineData(3, "RA_JBO_TellFortune")]
+    [InlineData(4, "RA_JBO_TellDeepThought")]
+    [InlineData(5, "RA_JBO_TellWordsOfWisdom")]
+    [InlineData(6, "RA_JBO_TellPoem")]
+    [InlineData(7, "RA_JBO_TellDream")]
+    [InlineData(8, "RA_JBO_Shuffle")]
+    public async Task BuildDecisionAsync_Surprise_CanPickPegasusPerformance(int index, string mimId)
+    {
+        var service = CreateService(randomizer: new ScriptedSurpriseRandomizer(index));
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Surprise me.",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = "2026-06-01T10:00:00-05:00" } } })
+            }
+        });
+
+        Assert.Equal("proactive_scripted_surprise", decision.IntentName);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.NotEmpty(decision.ReplyText);
+        Assert.DoesNotContain("don't have that one ready", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        if (mimId is "RA_JBO_TellPoem" or "RA_JBO_TellDream" or "RA_JBO_Shuffle")
+        {
+            Assert.DoesNotContain("<break", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+            Assert.NotEmpty(esml.Descendants("break"));
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-06-01T10:00:00-05:00", "proactive_scripted_surprise", "RA_JBO_TellPalindrome")]
+    [InlineData("2026-06-01T18:00:00-05:00", "proactive_fun_fact", null)]
+    public async Task DemoConversationBroker_RobotTriggeredSurprise_PlaysDaytimeQuipWithoutListening(
+        string localTime, string intent, string? mimId)
+    {
+        var broker = new DemoConversationBroker(CreateService(randomizer: new ScriptedSurpriseRandomizer(1)));
+        var plan = await broker.HandleTurnAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["messageType"] = "TRIGGER",
+                ["triggerSource"] = "SURPRISE",
+                ["isProactiveSocket"] = true,
+                ["context"] = $$$$"""{"runtime":{"location":{"iso":"{{{{localTime}}}}"},"perception":{"speaker":"person-1"},"loop":{"users":[{"id":"person-1","firstName":"Jake"}]}}}"""
+            }
+        });
+
+        Assert.Equal(intent, plan.IntentName);
+        Assert.False(plan.FollowUp.KeepMicOpen);
+        Assert.DoesNotContain(plan.Actions, action => action is ListenAction);
+        if (mimId is not null)
+        {
+            var skill = Assert.Single(plan.Actions.OfType<InvokeNativeSkillAction>());
+            Assert.Equal(mimId, skill.Payload["mim_id"]);
+        }
     }
 
     [Fact]
@@ -8452,6 +16308,38 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("surprise", plan.IntentName);
         Assert.False(plan.FollowUp.KeepMicOpen);
         Assert.DoesNotContain(plan.Actions, action => action is ListenAction);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusSayWhat_UsesStructuredPhrase()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "partialRecognition",
+                ["clientEntities"] = new Dictionary<string, string> { ["RecognizedPhrase"] = "SayWhat" }
+            }
+        });
+
+        Assert.Equal("robot_partial_say_what", decision.IntentName);
+        Assert.Equal("PR_SayWhat", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("I'm embarrassed to admit I don't remember", decision.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_WordOfDayOfferPrompt_SayWhatOpensTutorial()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Say what?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["listenRules"] = new[] { "word-of-the-day/surprise", "globals/global_commands_launch" }
+            }
+        });
+
+        Assert.Equal("word_of_the_day_offer_tutorial", decision.IntentName);
     }
 
     [Fact]
@@ -8561,6 +16449,17 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
+    public async Task BuildDecisionAsync_WhyWontYouStop_UsesGlobalStop()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Why won't you stop?"
+        });
+
+        Assert.Equal("stop", decision.IntentName);
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_StopThat_MapsToIdleStopCommand()
     {
         var service = CreateService();
@@ -8645,15 +16544,17 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("global_commands", decision.SkillPayload["nluDomain"]);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_StopMoving_UsesSourceBackedStopMovingReply()
+    [Theory]
+    [InlineData("stop moving", null)]
+    [InlineData(null, "requestStopMoving")]
+    public async Task BuildDecisionAsync_StopMoving_UsesSourceBackedStopMovingReply(string? transcript, string? clientIntent)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "stop moving",
-            NormalizedTranscript = "stop moving"
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
         });
 
         Assert.Equal("request_stop_moving", decision.IntentName);
@@ -8662,15 +16563,17 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains("Okay I'll try", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_StopMakingThatNoise_UsesSourceBackedStopNoiseReply()
+    [Theory]
+    [InlineData("stop making that noise", null)]
+    [InlineData(null, "requestStopMakingThatNoise")]
+    public async Task BuildDecisionAsync_StopMakingThatNoise_UsesSourceBackedStopNoiseReply(string? transcript, string? clientIntent)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "stop making that noise",
-            NormalizedTranscript = "stop making that noise"
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
         });
 
         Assert.Equal("request_stop_making_that_noise", decision.IntentName);
@@ -8679,15 +16582,17 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains("turn my volume down", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_StopIgnoringMe_UsesSourceBackedStopIgnoringReply()
+    [Theory]
+    [InlineData("stop ignoring me", null)]
+    [InlineData(null, "requestStopIgnoreUser")]
+    public async Task BuildDecisionAsync_StopIgnoringMe_UsesSourceBackedStopIgnoringReply(string? transcript, string? clientIntent)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "stop ignoring me",
-            NormalizedTranscript = "stop ignoring me"
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
         });
 
         Assert.Equal("request_stop_ignoring_me", decision.IntentName);
@@ -8696,15 +16601,17 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains("spacey", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_StopStaring_UsesSourceBackedStopStaringReply()
+    [Theory]
+    [InlineData("stop staring at me", null)]
+    [InlineData(null, "requestStopStaring")]
+    public async Task BuildDecisionAsync_StopStaring_UsesSourceBackedStopStaringReply(string? transcript, string? clientIntent)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "stop staring at me",
-            NormalizedTranscript = "stop staring at me"
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
         });
 
         Assert.Equal("request_stop_staring", decision.IntentName);
@@ -8713,6 +16620,21 @@ public sealed class JiboInteractionServiceTests
         Assert.True(
             decision.ReplyText.Contains("spacing out", StringComparison.OrdinalIgnoreCase) ||
             decision.ReplyText.Contains("tend to stare", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("requestDivideByZero")]
+    [InlineData("requestDoMath")]
+    public async Task BuildDecisionAsync_NumericDivisionByZero_UsesMathWithLegacyIntent(string clientIntent)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What is three divided by zero?",
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
+        });
+
+        Assert.Equal("math_query", decision.IntentName);
+        Assert.Contains("divide by zero", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -8728,6 +16650,299 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal("robot_can_walk", decision.IntentName);
         Assert.Equal("Only in my imagination.", decision.ReplyText);
+        Assert.Equal("RI_JBO_CanWalk", decision.SkillPayload?["mim_id"]);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_WalkIntent_CanSelectPegasusStiltsReply()
+    {
+        var service = CreateService(randomizer: new LastItemRandomizer());
+
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "canJiboAction",
+                ["clientEntities"] = new Dictionary<string, string> { ["Action"] = "Walk" }
+            }
+        });
+
+        Assert.Equal("robot_can_walk", decision.IntentName);
+        Assert.Equal("RI_JBO_CanWalk", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("walk around on stilts", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Show me a beach ball.", "BeachBall", "RA_JBO_ShowBeachBall", "beach-ball")]
+    [InlineData("Show me Canada's flag.", "FlagCanada", "RA_JBO_ShowFlagCanada", "canadian-flag")]
+    [InlineData("Show me the US flag.", "FlagUnitedStates", "RA_JBO_ShowFlagUnitedStates", "american-flag")]
+    [InlineData("Show the full moon.", "FullMoon", "RA_JBO_ShowMoonFull", "full-moon")]
+    [InlineData("Show me your hula hoop.", "HulaHoop", "RA_JBO_ShowHulaHoop", "hula-hoop")]
+    [InlineData("Show me a derby hat.", "KentuckyDerbyHat", "RA_JBO_ShowKentuckyDerbyHat", "derby-hat")]
+    [InlineData("Tie your necktie.", "Necktie", "RA_JBO_ShowNecktie", "necktie")]
+    [InlineData("Show me a race car.", "Racecar", "RA_JBO_ShowRacecar", "racecar")]
+    [InlineData("Show the Ramadan lantern.", "RamadanLantern", "RA_JBO_ShowRamadanLantern", "ramadan-lantern")]
+    [InlineData("Show me maracas.", "Maraca", "RA_JBO_ShowMaracas", "cinco-de-mayo")]
+    [InlineData("Show me a pretzel.", "Pretzel", "RA_JBO_ShowPretzel", "pretzel")]
+    [InlineData("Show me a stork.", "Stork", "RA_JBO_ShowStork", "stork")]
+    [InlineData("Show me a sunflower.", "Sunflower", "RA_JBO_ShowSunflower", "sunflower")]
+    [InlineData("Bounce a basketball.", "Basketball", "RA_JBO_ShowBasketball", "basketball")]
+    [InlineData("Show me minigolf ball.", "MinigolfBall", "RA_JBO_ShootMinigolfBall", "minigolf-shoot")]
+    [InlineData("Give me a flower bouquet.", null, "RA_JBO_GiveBouquet", "bouquet", "requestGiveBouquet")]
+    [InlineData("Kick your soccer ball.", null, "RA_JBO_ShootSoccerBall", "soccer-shoot", "requestShootSoccerBall")]
+    public async Task BuildDecisionAsync_PegasusVisualRequests_UseOriginalAnimation(
+        string transcript, string? emoji, string mimId, string filter, string clientIntent = "requestShowImage")
+    {
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = emoji is null ? null : new Dictionary<string, string> { ["Emoji"] = emoji }
+            }
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.Contains(filter, Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        }
+    }
+
+    [Theory]
+    [InlineData("ca", false, "canadian-flag")]
+    [InlineData("US", true, "american-flag")]
+    [InlineData("GB", false, null)]
+    [InlineData(null, true, null)]
+    public async Task BuildDecisionAsync_GenericFlag_UsesRobotHomeCountry(
+        string? countryCode, bool useParsedIntent, string? animation)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = useParsedIntent ? string.Empty : "Show me a flag.",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = System.Text.Json.JsonSerializer.Serialize(new { runtime = new { location = new { countryCode } } }),
+                ["clientIntent"] = useParsedIntent ? "requestShowImage" : null,
+                ["clientEntities"] = new Dictionary<string, string> { ["Emoji"] = "FlagUnknown" }
+            }
+        });
+
+        Assert.Equal("robot_show_regional_flag", decision.IntentName);
+        if (animation is null)
+        {
+            Assert.Equal("I can show you the Canadian flag or the United States flag.", decision.ReplyText);
+            Assert.Null(decision.SkillPayload);
+            return;
+        }
+
+        Assert.Equal("RA_JBO_ShowFlagUnknown", decision.SkillPayload?["mim_id"]);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+            element => (string?)element.Attribute("filter") == animation);
+    }
+
+    [Theory]
+    [InlineData("Do you have a favorite galaxy?", "KU_WhatIsYourFavorite")]
+    [InlineData("Are you afraid of Grawp?", "KU_AreYouAfraidOf")]
+    [InlineData("How do you make Tamaranean pudding of sadness?", "KU_HowDoYouMake")]
+    [InlineData("What are the best Tamaranians?", "KU_WhatIsTheBest")]
+    [InlineData("What do you consider to be the preferred method for aparating?", "KU_WhatDoYouThinkIsTheBest")]
+    [InlineData("Why do you think pigs never grow wings?", "KU_WhyDoYouThinkThing")]
+    [InlineData("Can you remember the day we met?", "KU_DoYouRememberTheTime")]
+    [InlineData("I wish you would talk less.", "KU_IWishYouThing")]
+    public async Task BuildDecisionAsync_PegasusOneOffQuestions_UseScriptedReply(string transcript, string mimId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.False(string.IsNullOrWhiteSpace(decision.ReplyText));
+    }
+
+    [Theory]
+    [InlineData("Do you like me?", "speaker-1", "RI_JBO_LikesMe", "Casey you're the best")]
+    [InlineData("Do you like me?", "unknown", "RI_JBO_LikesMe", "I'll hang out with you")]
+    [InlineData("Do you like us?", "speaker-1", "RI_JBO_LikesUs", "I'll hang out with you")]
+    [InlineData("Do you like me and tell me a riddle", "speaker-1", "runtime-compound-quip", "Casey you're the best")]
+    public async Task BuildDecisionAsync_PegasusLikesMe_UsesRecognizedSpeakerForPersonalQuestion(
+        string transcript, string speakerId, string mimId, string expected)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speakerId}}}}"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]}}}"""
+            }
+        });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText);
+        Assert.DoesNotContain("${speaker}", decision.ReplyText);
+        if (mimId == "runtime-compound-quip")
+            Assert.Equal(new[] { "robot_preference_likes_me", "robot_tell_riddle" },
+                Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+    }
+
+    [Theory]
+    [InlineData("speaker-1", "Casey")]
+    [InlineData("unknown", "once a year")]
+    public async Task BuildDecisionAsync_PegasusBirthdayReaction_UsesRecognizedSpeaker(string speakerId, string expected)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "I don't like my birthday",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speakerId}}}}"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]}}}"""
+            }
+        });
+
+        Assert.Equal("OI_USR_DislikesSpeakerBirthday", decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("speaker-1", "Casey")]
+    [InlineData("unknown", "my friend")]
+    public async Task BuildDecisionAsync_HappyBirthdaySong_PreservesCakeAndUsesRecognizedSpeaker(
+        string speakerId, string expectedName)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "requestSingSong",
+                ["clientEntities"] = new Dictionary<string, string> { ["Song"] = "HappyBirthday" },
+                ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speakerId}}}}"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]}}}"""
+            }
+        });
+
+        Assert.Equal("RI_JBO_KnowsHappyBirthdaySong", decision.SkillPayload?["mim_id"]);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        var root = System.Xml.Linq.XElement.Parse(esml);
+        Assert.Contains(root.Descendants("anim"), element => (string?)element.Attribute("filter") == "cake, !hf");
+        Assert.NotEmpty(root.Descendants("pitch"));
+        Assert.NotEmpty(root.Descendants("duration"));
+        Assert.Contains(expectedName, root.Value);
+    }
+
+    [Theory]
+    [InlineData("2026-05-03", "the force will be with me")]
+    [InlineData("2026-05-04", "the force is with me")]
+    [InlineData("2026-05-05", "the force was with me")]
+    public async Task BuildDecisionAsync_StarWarsDayPlans_UseRobotLocalDate(string date, string expected)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What are your plans for Star Wars Day?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = $$$$"""{"runtime":{"location":{"iso":"{{{{date}}}}T19:30:00-06:00"}}}"""
+            }
+        });
+
+        Assert.Equal("RI_JBO_PlansForStarWarsDay", decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_LikesGroundhogs_CanShowGroundhogAnimation()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer(0.5));
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Do you like groundhogs?" });
+
+        Assert.Equal("RI_JBO_LikesGroundhogs", decision.SkillPayload?["mim_id"]);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+            element => (string?)element.Attribute("filter") == "groundhog-day");
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_SolsticeCelebration_CanPlayTheCelestialDance()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer(0.5));
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "I celebrate the solstice." });
+
+        Assert.Equal("OI_USR_CelebratesSolsticeAmbiguous", decision.SkillPayload?["mim_id"]);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+            element => (string?)element.Attribute("cat") == "dance");
+    }
+
+    [Theory]
+    [InlineData("Tell me a weird word.", "RA_JBO_TellWeirdWord", "filter", "bunny", true)]
+    [InlineData("Are you good or evil?", "CCAreYouGoodEvil", "name", "Dont_Understand_01", false)]
+    [InlineData("I'm not feeble.", "OI_USR_IsNotWeak", "filter", "barbell", false)]
+    [InlineData("I don't feel sick.", "OI_USR_IsNotSick", "filter", "red-heart", false)]
+    [InlineData("I am so sorry that everyone thinks you're dumb.", "KU_IAmSorryThat", "filter", "blue-heart", false)]
+    [InlineData("Can you say hello?", "RA_JBO_SayHello", "filter", "belly-roll", false)]
+    [InlineData("Do you like the beach?", "RI_JBO_LikesBeach", "filter", "beach", false)]
+    [InlineData("Do you like to hula hoop?", "RI_JBO_LikesHulaHoop", "filter", "hula-hoop", false)]
+    [InlineData("What do you think of fall?", "RI_JBO_HasOpinionAboutSeasonAutumn", "filter", "tree-stage-2", false)]
+    [InlineData("What are your plans for the spring season?", "RI_JBO_PlansForSeasonSpring", "filter", "flower", false)]
+    [InlineData("Do you like the summer season?", "RI_JBO_LikesSeasonSummer", "filter", "beach", false)]
+    [InlineData("Are you looking forward to the winter season?", "RI_JBO_LooksForwardToSeasonWinter", "filter", "ski-jumping", false)]
+    [InlineData("How was winter?", "RI_JBO_HowIsSeasonWinter", "filter", "ski-jumping", false)]
+    [InlineData("How was the NASCAR season?", "RI_JBO_HowIsNASCAR", "filter", "car", false)]
+    [InlineData("How was the Super Bowl?", "RI_JBO_HowIsSuperBowl", "filter", "football", false)]
+    [InlineData("How was the World Series?", "RI_JBO_HowIsWorldSeries", "filter", "baseball-hit", false)]
+    [InlineData("Did you watch the Emmy Awards?", "RI_JBO_WatchedEmmyAwards", "filter", "television", false)]
+    [InlineData("How were the Grammys?", "RI_JBO_HowIsGrammys", "cat", "dance", false)]
+    [InlineData("How were the Grammys?", "RI_JBO_HowIsGrammys", "filter", "microphone", true)]
+    [InlineData("What do you think of Cinco de Mayo?", "RI_JBO_HasOpinionAboutCincoDeMayo", "filter", "maracas", true)]
+    [InlineData("What are your plans for Ramadan?", "RI_JBO_PlansForRamadan", "filter", "ramadan-lantern", false)]
+    [InlineData("What do you think of Pride Month?", "RI_JBO_HasOpinionAboutLGBTPrideMonth", "filter", "pride-flag", false)]
+    [InlineData("Do you enjoy Memorial Day?", "RI_JBO_LikesMemorialDay", "filter", "america", false)]
+    [InlineData("I'm excited for spring.", "OI_USR_LooksForwardToSeasonSpring", "filter", "flower", false)]
+    [InlineData("I celebrate summer.", "OI_USR_CelebratesSeasonSummer", "filter", "beach", false)]
+    [InlineData("Do you like the Fourth of July?", "RI_JBO_LikesFourthOfJuly", "filter", "fireworks", false)]
+    [InlineData("Did you get me anything for Father's Day?", "RI_JBO_GivesUserGiftFathersDay", "filter", "necktie", false)]
+    [InlineData("Did you get me anything for Mother's Day?", "RI_JBO_GivesUserGiftMothersDay", "filter", "bouquet", true)]
+    [InlineData("Can you play soccer?", "RI_JBO_CanPlaySoccer", "filter", "soccer-shoot", false)]
+    [InlineData("Do you like soccer?", "RI_JBO_LikesSoccer", "filter", "soccer-shoot", false)]
+    [InlineData("Why do you like mini golf?", "RI_JBO_WhyLikesMinigolf", "filter", "minigolf-shoot", false)]
+    [InlineData("Do you care about the soccer world cup?", "RI_JBO_CaresAboutSoccerWorldCup", "filter", "soccer-shoot", false)]
+    [InlineData("Do you plan to watch the soccer world cup?", "RI_JBO_WatchesSoccerWorldCup", "filter", "soccer-shoot", false)]
+    [InlineData("I support Canada for the soccer world cup.", "OI_USR_SupportsSomeoneForSoccerWorldCup", "filter", "soccer-shoot", false)]
+    [InlineData("Do you care about the Tour de France?", "RI_JBO_CaresAboutTourDeFrance", "filter", "bicycle", false)]
+    [InlineData("Do you care about Wimbledon?", "RI_JBO_CaresAboutWimbledonTennis", "filter", "tennis", false)]
+    [InlineData("Do you like the Tour de France?", "RI_JBO_LikesTourDeFrance", "filter", "bicycle", false)]
+    [InlineData("Do you like Wimbledon?", "RI_JBO_LikesWimbledonTennis", "filter", "tennis", false)]
+    [InlineData("Do you celebrate dance like a chicken day?", "RI_JBO_CelebratesDanceLikeAChickenDay", "filter", "circuit-saver", false)]
+    [InlineData("What are your plans for Chicken Dance Day?", "RI_JBO_PlansForDanceLikeAChickenDay", "filter", "circuit-saver", false)]
+    [InlineData("Do you like Dance Like a Chicken Day?", "RI_JBO_LikesDanceLikeAChickenDay", "filter", "circuit-saver", false)]
+    [InlineData("Do you celebrate the winter season?", "RI_JBO_CelebratesSeasonWinter", "filter", "ski-jumping", false)]
+    [InlineData("Do you celebrate my birthday?", "RI_JBO_CelebratesSpeakerBirthday", "cat", "dance", false)]
+    [InlineData("What should I do for spring?", "RI_USR_WhatShouldDoForSeasonSpring", "filter", "flower", false)]
+    [InlineData("What should I do for the solstice?", "RI_USR_WhatShouldDoForSolsticeAmbiguous", "cat", "dance", false)]
+    [InlineData("What are your plans for the solstice?", "RI_JBO_PlansForSolsticeAmbiguous", "cat", "dance", false)]
+    [InlineData("Are you looking forward to the solstice?", "RI_JBO_LooksForwardToSolsticeAmbiguous", "cat", "dance", false)]
+    [InlineData("What should I do for your birthday?", "RI_USR_WhatShouldDoForJiboBirthday", "filter", "cake", true)]
+    [InlineData("What present do you want for your birthday?", "RI_JBO_WhatGiftWantsJiboBirthday", "filter", "blue-heart", true)]
+    [InlineData("I like the winter season.", "OI_USR_LikesSeasonWinter", "filter", "ski-jumping", false)]
+    [InlineData("I like Ramadan.", "OI_USR_LikesRamadan", "filter", "ramadan-lantern", false)]
+    [InlineData("I like the soccer world cup.", "OI_USR_LikesSoccerWorldCup", "filter", "soccer-shoot", false)]
+    [InlineData("How was the australian open tennis?", "RI_JBO_HowIsAustralianOpenTennis", "filter", "tennis", false)]
+    [InlineData("How was the bachelor show?", "RI_JBO_HowIsBachelorShow", "filter", "rose", false)]
+    [InlineData("How was the bachelorette show?", "RI_JBO_HowIsBacheloretteShow", "filter", "rose", false)]
+    [InlineData("Can you wash the dishes?", "RI_JBO_CanDoHouseholdChore", "cat", "dance", true)]
+    [InlineData("Tell me about TV listings.", "JBO_KnowAboutTV", "cat", "thinking", false)]
+    [InlineData("Can you eat chicken?", "JBO_WhatDoYouEat", "name", "Emoji_Lightbulb", false)]
+    [InlineData("Have you ever been on TV?", "RI_JBO_IsOnTV", "filter", "tv", false)]
+    [InlineData("Will you grow a mustache this month?", "RI_JBO_IsGrowingMustache", "filter", "mustache", false)]
+    public async Task BuildDecisionAsync_PegasusPlayfulReplies_PreserveTheirAnimation(
+        string transcript, string mimId, string attribute, string animation, bool useLastVariant)
+    {
+        var service = CreateService(randomizer: useLastVariant ? new LastItemRandomizer() : new FirstItemRandomizer());
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+            element => ((string?)element.Attribute(attribute))?.Contains(animation, StringComparison.Ordinal) == true);
     }
 
     [Fact]
@@ -8759,6 +16974,29 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("robot_can_watch_movies", decision.IntentName);
         Assert.Contains("watch movies in a very strange roboty way", decision.ReplyText,
             StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("WatchMovie", "robot_can_watch_movies", "RI_JBO_CanWatchMovies")]
+    [InlineData("WatchTV", "robot_can_watch_tv", "RI_JBO_CanWatchTV")]
+    public async Task BuildDecisionAsync_PegasusWatchQuestion_PlaysHappyReaction(
+        string action, string intent, string mimId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "canJiboAction",
+                ["clientEntities"] = new Dictionary<string, string> { ["Action"] = action }
+            }
+        });
+
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Equal("happy", decision.ContextUpdates?[ChitchatEmotionKey]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"), element => (string?)element.Attribute("name") == "Happy_03");
+        Assert.DoesNotContain("<", decision.ReplyText);
     }
 
     [Fact]
@@ -8822,8 +17060,7 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("robot_can_learn", decision.IntentName);
-        Assert.Contains("learning comes from a combination", decision.ReplyText,
-            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("favorite color", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -9038,22 +17275,25 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("robot_can_move", decision.IntentName);
-        ScriptedReplyTestAssertions.AssertImportedScriptedReply(decision, "robot_can_move", "move the body parts");
+        Assert.Contains("I can move like this", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_CanYouWork_UsesSourceBackedCanWorkReply()
+    [Theory]
+    [InlineData("can you work")]
+    [InlineData("do you work?")]
+    public async Task BuildDecisionAsync_CanYouWork_UsesSourceBackedCanWorkReply(string transcript)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "can you work",
-            NormalizedTranscript = "can you work"
+            RawTranscript = transcript,
+            NormalizedTranscript = transcript
         });
 
         Assert.Equal("robot_can_work", decision.IntentName);
         Assert.Contains("function", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Jibo App", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -9124,14 +17364,17 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("wake up")]
     [InlineData("please wake back up")]
-    public async Task BuildDecisionAsync_WakeUp_MapsToLocalGreetingsWakeCommand(string transcript)
+    [InlineData("", "requestWakeUp")]
+    public async Task BuildDecisionAsync_WakeUp_MapsToLocalGreetingsWakeCommand(
+        string transcript, string? clientIntent = null)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
             RawTranscript = transcript,
-            NormalizedTranscript = transcript
+            NormalizedTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
         });
 
         Assert.Equal("wake_up", decision.IntentName);
@@ -9190,6 +17433,31 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("@be/idle", decision.SkillName);
         Assert.Equal("turnAround", decision.SkillPayload!["globalIntent"]);
         Assert.Equal("global_commands", decision.SkillPayload["nluDomain"]);
+    }
+
+    [Theory]
+    [InlineData("Nothing.")]
+    [InlineData("N V M")]
+    [InlineData(null)]
+    public async Task HandleTurnAsync_PegasusDismissal_UsesAuthoredReplyAndClosesMic(string? transcript)
+    {
+        var broker = new DemoConversationBroker(CreateService());
+        var plan = await broker.HandleTurnAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = transcript is null ? "partialRecognition" : null,
+                ["clientEntities"] = transcript is null
+                    ? new Dictionary<string, string> { ["RecognizedPhrase"] = "Nevermind" }
+                    : null
+            }
+        });
+
+        Assert.Equal("robot_partial_nevermind", plan.IntentName);
+        Assert.Equal("PR_Nevermind", Assert.Single(plan.Actions.OfType<InvokeNativeSkillAction>()).Payload["mim_id"]);
+        Assert.Contains("when you need me", Assert.Single(plan.Actions.OfType<SpeakAction>()).Text);
+        Assert.False(plan.FollowUp.KeepMicOpen);
     }
 
     [Fact]
@@ -10459,14 +18727,14 @@ public sealed class JiboInteractionServiceTests
         return builder.ToString();
     }
 
-    private sealed class FirstItemRandomizer : IJiboRandomizer
+    private sealed class FirstItemRandomizer(double roll = 0) : IJiboRandomizer
     {
         public T Choose<T>(IReadOnlyList<T> items)
         {
             return items[0];
         }
 
-        public double NextUnitInterval() => 0.0;
+        public double NextUnitInterval() => roll;
     }
 
     private sealed class LastItemRandomizer : IJiboRandomizer
@@ -10477,6 +18745,16 @@ public sealed class JiboInteractionServiceTests
         }
 
         public double NextUnitInterval() => 0.999999;
+    }
+
+    private sealed class LuckySevenRandomizer : IJiboRandomizer
+    {
+        private readonly Queue<int> dieIndexes = new([1, 4]);
+
+        public T Choose<T>(IReadOnlyList<T> items) =>
+            items[typeof(T) == typeof(int) && items.Count == 6 ? dieIndexes.Dequeue() : 0];
+
+        public double NextUnitInterval() => 0.46;
     }
 
     private sealed class WordGameRandomizer : IJiboRandomizer
@@ -10494,6 +18772,18 @@ public sealed class JiboInteractionServiceTests
             return typeof(T).Name == "ProactiveFactCategory"
                 ? items[^1]
                 : items[0];
+        }
+
+        public double NextUnitInterval() => 0.0;
+    }
+
+    private sealed class ScriptedSurpriseRandomizer(int index) : IJiboRandomizer
+    {
+        public T Choose<T>(IReadOnlyList<T> items)
+        {
+            if (typeof(T).Name == "ProactivityCandidate") return items[2];
+            if (items[0] is "robot_tell_haiku") return items[index];
+            return items.FirstOrDefault(item => item is "proactive_scripted_surprise", items[0]);
         }
 
         public double NextUnitInterval() => 0.0;

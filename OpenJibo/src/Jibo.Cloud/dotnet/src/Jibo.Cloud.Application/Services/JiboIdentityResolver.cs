@@ -52,6 +52,27 @@ public static class JiboIdentityResolver
         return matchingLoops.Length == 1 ? matchingLoops[0] : null;
     }
 
+    internal static LoopMemberRecord? FindLoopMember(
+        ICloudStateStore store, string loopId, string? name, string? memberId)
+    {
+        var normalized = TranscriptTextNormalizer.NormalizeLooseText(name);
+        if (normalized.Length == 0 && string.IsNullOrWhiteSpace(memberId)) return null;
+
+        var matches = store.GetLoopMembers(loopId).Where(member =>
+            IsActiveHumanLoopMember(member) &&
+            (string.IsNullOrWhiteSpace(memberId)
+                ? normalized == TranscriptTextNormalizer.NormalizeLooseText(member.FirstName) ||
+                  normalized == TranscriptTextNormalizer.NormalizeLooseText(member.Nickname) ||
+                  normalized == TranscriptTextNormalizer.NormalizeLooseText($"{member.FirstName} {member.LastName}")
+                : member.Id.Equals(memberId, StringComparison.OrdinalIgnoreCase))).Take(2).ToArray();
+        return matches.Length == 1 && !string.IsNullOrWhiteSpace(matches[0].FirstName) ? matches[0] : null;
+    }
+
+    internal static bool IsActiveHumanLoopMember(LoopMemberRecord member) =>
+        member.Status.Equals("active", StringComparison.OrdinalIgnoreCase) &&
+        !member.Type.Equals("robot", StringComparison.OrdinalIgnoreCase) &&
+        !IsStockOwnerPlaceholder(member.Id);
+
     internal static DeviceRegistration? FindRobotForStockOwnerPlaceholder(string candidate, ICloudStateStore store)
     {
         // Resolve only an owner edge generated for an existing Loop with an active robot registration.

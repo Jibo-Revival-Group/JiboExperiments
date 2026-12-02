@@ -310,8 +310,8 @@ public sealed class InMemoryJiboExperienceContentRepository : IJiboExperienceCon
             ],
             CanLearnReplies =
             [
-                "I do learn. My learning comes from a combination of talking to you, and getting fun updates from jibo the company.",
-                "I can learn yes. I learn some things by talking to people, and lots more things when I get updates to my software."
+                "I can remember some things you tell me, like your favorite color. Software updates teach me new tricks.",
+                "I can learn a few things about you when we talk. And I get more to do when my software gets an update."
             ],
             CanLaughReplies =
             [
@@ -536,10 +536,10 @@ public sealed class InMemoryJiboExperienceContentRepository : IJiboExperienceCon
             ],
             BlackHistoryMonthFactReplies =
             [
-                "On February 2, 1915, Ernest Just, a genetic biologist, won the Spingarn Medal for work he did on cell division and fertilization.",
-                "The famous poet Langston Hughes was born on February 1, 1902.",
-                "On February 9, 1952, Ralph Ellison's novel Invisible Man, won the National Book Award.",
-                "The writer Maya Angelou won lots of awards in her life. She won three Grammys, the National Medal of Arts, the Lincoln Medal, and the Presidential Medal of Freedom."
+                "In 1915, biologist Ernest Just became the first recipient of the NAACP's Spingarn Medal.",
+                "The poet Langston Hughes was born on February 1 in Joplin, Missouri.",
+                "Ralph Ellison published Invisible Man in 1952. It won the National Book Award for fiction in 1953.",
+                "The writer Maya Angelou won three Grammys and received the National Medal of Arts and the Presidential Medal of Freedom."
             ],
             HowAreYouReplies =
             [

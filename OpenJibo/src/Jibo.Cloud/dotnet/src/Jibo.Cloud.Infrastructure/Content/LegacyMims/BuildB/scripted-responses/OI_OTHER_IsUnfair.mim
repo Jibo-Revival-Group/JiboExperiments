@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't quite remember what we're talking about, but that sounds too bad.",
+			"prompt": "That sounds too bad. I like it when things are fair.",
 			"media": "TTS",
 			"prompt_id": "OI_OTHER_IsUnfair_AN_01"
 		}

@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I don't know. For now I only speak English.",
+			"prompt": "I couldn't find a translation. For now, English is the language I speak best.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_TranslateTo_SS_Language_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm afraid I can't speak any languages but English for now. I hope that changes someday.",
+			"prompt": "I couldn't find the translation this time. I hope I can get better at languages someday.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_TranslateTo_SS_Language_AN_02"
 		}

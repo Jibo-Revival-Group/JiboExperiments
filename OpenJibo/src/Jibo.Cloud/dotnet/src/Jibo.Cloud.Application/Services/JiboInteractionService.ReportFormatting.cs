@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Jibo.Cloud.Application.Abstractions;
 
 namespace Jibo.Cloud.Application.Services;
@@ -101,7 +102,7 @@ public sealed partial class JiboInteractionService
             $"{currentIntro} In {location}, it's {summary} and {snapshot.Temperature} degrees {unit}. {currentHighLow}";
     }
 
-    private static string BuildCommuteSpokenReply(
+    private string BuildCommuteSpokenReply(
         CommuteReportSnapshot snapshot,
         JiboExperienceCatalog catalog)
     {
@@ -128,8 +129,11 @@ public sealed partial class JiboInteractionService
         {
             case > 0 and < 30:
             {
-                var minutesTemplate = ChooseShortestTemplate(catalog.CommuteMinutesLeftReplies)
-                                      ?? "That's in about ${skill.commute.minsLeft} minutes.";
+                var minutesTemplate = ChooseCommuteMimReply(
+                    catalog,
+                    "CommuteMinutesLeft",
+                    minutesLeft == 1 ? "skill.commute.minsLeft === 1" : "skill.commute.minsLeft > 1")
+                    ?? (minutesLeft == 1 ? "That's in one minute." : "That's in about ${skill.commute.minsLeft} minutes.");
                 reply =
                     $"{reply} {RenderCommuteTemplate(minutesTemplate, durationText, minutesLeftText, durationNumberText, minutesLeftNumberText, extraMinutesText)}";
                 break;
@@ -152,11 +156,12 @@ public sealed partial class JiboInteractionService
             catalog.CommuteAppSetupReplies, "I need your commute settings before I can give you a commute report.");
     }
 
-    private static string ChooseCommuteTemplate(
+    private string ChooseCommuteTemplate(
         CommuteReportSnapshot snapshot,
         JiboExperienceCatalog catalog,
         string mode)
     {
+        const string fallback = "For your commute, it should take about ${skill.commute.durationMins} minutes.";
         var minutesUntilWork = snapshot.MinutesUntilWork;
         var extraMinutes = Math.Max(0, snapshot.ExtraMinutes);
         var isLate = minutesUntilWork <= 0;
@@ -167,19 +172,23 @@ public sealed partial class JiboInteractionService
         var isTerrible = hasTrafficSeverity && extraMinutes >= 15;
         var isPoor = hasTrafficSeverity && extraMinutes >= 5;
 
-        var loweredMode = mode.Trim().ToLowerInvariant();
+        var loweredMode = mode.ToLowerInvariant();
+        var isTransport = loweredMode is "walking" or "transit" or "bicycling";
+        if (isFarAway || (isTransport && isNormal))
+        {
+            var condition = isTransport
+                ? $"skill.userPrefs.commute.mode === '{loweredMode}'"
+                : "skill.commute.modeIsDriving";
+            var mimId = isFarAway ? "CommuteNow" : "CommuteTransportNormal";
+            return ChooseCommuteMimReply(catalog, mimId, condition) ?? fallback;
+        }
+
         var candidates = loweredMode switch
         {
-            "walking" when isHurry => catalog.CommuteTransportHurryReplies,
-            "walking" when isLate => catalog.CommuteTransportLateReplies,
-            "walking" => catalog.CommuteTransportNormalReplies,
-            "transit" when isHurry => catalog.CommuteTransportHurryReplies,
-            "transit" when isLate => catalog.CommuteTransportLateReplies,
-            "transit" => catalog.CommuteTransportNormalReplies,
+            "walking" or "transit" when isHurry => catalog.CommuteTransportHurryReplies,
+            "walking" or "transit" when isLate => catalog.CommuteTransportLateReplies,
             "bicycling" when isHurry => catalog.CommuteDriveHurryReplies,
             "bicycling" when isLate => catalog.CommuteDriveLateReplies,
-            "bicycling" => catalog.CommuteDriveNormalReplies,
-            _ when isFarAway => catalog.CommuteNowReplies,
             _ when isTerrible => catalog.CommuteDriveTerribleReplies,
             _ when isPoor => catalog.CommuteDrivePoorReplies,
             _ when isHurry => catalog.CommuteDriveHurryReplies,
@@ -188,13 +197,15 @@ public sealed partial class JiboInteractionService
             _ => catalog.CommuteNowReplies
         };
 
-        if (candidates.Count == 0)
-            return "For your commute, it should take about ${skill.commute.durationMins} minutes.";
+        return ChooseShortestTemplate(candidates) ?? fallback;
+    }
 
-        var selected = ChooseShortestTemplate(candidates);
-        return string.IsNullOrWhiteSpace(selected)
-            ? "For your commute, it should take about ${skill.commute.durationMins} minutes."
-            : selected;
+    private string? ChooseCommuteMimReply(JiboExperienceCatalog catalog, string mimId, string condition)
+    {
+        if (!catalog.MimReplies.TryGetValue(mimId, out var replies)) return null;
+
+        var matching = replies.Where(reply => string.Equals(reply.Condition, condition, StringComparison.Ordinal)).ToArray();
+        return matching.Length > 0 ? randomizer.Choose(matching).Reply : null;
     }
 
     private static string ChooseCommuteDepartTimeTemplate(
@@ -229,6 +240,7 @@ public sealed partial class JiboInteractionService
         string extraMinutesText)
     {
         return template
+            .Replace("${skill.commute.durationMins} minutes", durationText, StringComparison.OrdinalIgnoreCase)
             .Replace("${skill.commute.durationMins}", durationNumberText, StringComparison.OrdinalIgnoreCase)
             .Replace("${skill.commute.minsLeft}", minutesLeftNumberText, StringComparison.OrdinalIgnoreCase)
             .Replace("${skill.commute.extraMins}", extraMinutesText, StringComparison.OrdinalIgnoreCase)
@@ -452,7 +464,8 @@ public sealed partial class JiboInteractionService
     private static IDictionary<string, object?> BuildWeatherSkillPayload(
         string spokenReply,
         WeatherReportSnapshot snapshot,
-        DateTimeOffset? referenceLocalTime)
+        DateTimeOffset? referenceLocalTime,
+        LegacyMimSelection? comment = null)
     {
         var weatherIcon = ResolveWeatherAnimationIcon(snapshot, referenceLocalTime);
         var promptToken = ResolveWeatherPromptToken(weatherIcon);
@@ -460,16 +473,21 @@ public sealed partial class JiboInteractionService
         var lowTemperature = snapshot.LowTemperature ?? snapshot.Temperature;
         var temperatureUnit = snapshot.UseCelsius ? "C" : "F";
         var temperatureBand = ResolveWeatherTemperatureBand(highTemperature, snapshot.UseCelsius);
+        var commentPlayback = string.IsNullOrWhiteSpace(comment?.ReplyText)
+            ? string.Empty
+            : comment.Esml is { } esml
+                ? string.Concat(XElement.Parse(esml).Nodes().Select(node => node.ToString(SaveOptions.DisableFormatting)))
+                : "<break size='0.5'/>" + EscapeForEsml(comment.ReplyText);
 
         return new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
             ["skillId"] = "report-skill",
             ["cloudSkill"] = "weather",
             ["esml"] =
-                $"<speak><anim cat='weather' meta='{weatherIcon}' nonBlocking='true' /><break size='0.35'/><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeForEsml(spokenReply)}</es></speak>",
-            ["mim_id"] = $"WeatherComment{promptToken}",
+                $"<speak><anim cat='weather' meta='{weatherIcon}' nonBlocking='true' /><break size='0.35'/><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeForEsml(spokenReply)}</es>{commentPlayback}</speak>",
+            ["mim_id"] = comment?.MimId ?? $"WeatherComment{promptToken}",
             ["mim_type"] = "announcement",
-            ["prompt_id"] = $"WeatherComment{promptToken}_AN_13",
+            ["prompt_id"] = comment?.PromptId ?? $"WeatherComment{promptToken}_AN_13",
             ["prompt_sub_category"] = "AN",
             ["weather_view_enabled"] = true,
             ["weather_view_kind"] = "weatherHiLo",
@@ -484,6 +502,30 @@ public sealed partial class JiboInteractionService
         };
     }
 
+    private LegacyMimSelection? ChooseWetNowDryLaterReply(
+        JiboExperienceCatalog catalog, WeatherReportSnapshot snapshot, DateTimeOffset? referenceLocalTime)
+    {
+        if (snapshot.DayForecastCondition is not ("sunny" or "cloudy") ||
+            !catalog.MimReplies.TryGetValue("WetNowDryLater", out var replies))
+            return null;
+
+        var icon = ResolveWeatherAnimationIcon(snapshot, referenceLocalTime);
+        if (icon is not ("rain" or "sleet" or "snow")) return null;
+
+        var condition = $"skill.weather.current.icon === '{icon}'";
+        var matching = replies.Where(reply => string.Equals(reply.Condition, condition, StringComparison.Ordinal)).ToArray();
+        if (matching.Length == 0) return null;
+
+        var chosen = randomizer.Choose(matching);
+        return new LegacyMimSelection
+        {
+            ReplyText = LegacyMimTemplateRenderer.Render(chosen.Reply, null),
+            Esml = LegacyMimTemplateRenderer.RenderEsml(chosen.Reply, null),
+            MimId = chosen.MimId,
+            PromptId = chosen.PromptId
+        };
+    }
+
     private static string ResolveWeatherAnimationIcon(
         WeatherReportSnapshot snapshot,
         DateTimeOffset? referenceLocalTime)
@@ -492,17 +534,17 @@ public sealed partial class JiboInteractionService
         var normalized = NormalizeCommandPhrase(
             $"{snapshot.Condition ?? string.Empty} {snapshot.Summary ?? string.Empty}");
 
+        if (normalized.Contains("sleet", StringComparison.Ordinal) ||
+            normalized.Contains("freezing rain", StringComparison.Ordinal) ||
+            normalized.Contains("ice", StringComparison.Ordinal))
+            return "sleet";
+
         if (normalized.Contains("thunder", StringComparison.Ordinal) ||
             normalized.Contains("drizzle", StringComparison.Ordinal) ||
             normalized.Contains("rain", StringComparison.Ordinal))
             return "rain";
 
         if (normalized.Contains("snow", StringComparison.Ordinal)) return "snow";
-
-        if (normalized.Contains("sleet", StringComparison.Ordinal) ||
-            normalized.Contains("freezing rain", StringComparison.Ordinal) ||
-            normalized.Contains("ice", StringComparison.Ordinal))
-            return "sleet";
 
         if (normalized.Contains("fog", StringComparison.Ordinal) ||
             normalized.Contains("mist", StringComparison.Ordinal) ||
@@ -636,10 +678,16 @@ public sealed partial class JiboInteractionService
     private string BuildCalendarSpokenReply(CalendarReportSnapshot snapshot, JiboExperienceCatalog catalog)
     {
         string? template;
-        if (snapshot.EventSummaries.Count > 0 && snapshot.EventTimesOnAt.Count > 0)
+        if (snapshot.EventSummaries.Count > 0)
         {
             var summary = snapshot.EventSummaries[0];
-            var time = snapshot.EventTimesOnAt[0];
+            var time = snapshot.EventTimesOnAt.FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(time)) return $"Your calendar says {summary}.";
+            if ((snapshot.EventSummaries.Count > 1 || IsAllDay(time)) &&
+                TryBuildCalendarEventReply(catalog, summary, time, snapshot.EventSummaries.Count, tomorrow: false)
+                    is { } todayReply)
+                return todayReply;
+
             template = ChooseCalendarTemplate(
                 catalog.CalendarReplies,
                 "calendar summary",
@@ -658,18 +706,43 @@ public sealed partial class JiboInteractionService
 
         if (snapshot.TomorrowEventSummaries.Count <= 0) return ChooseCalendarNothingReply(catalog);
 
-        template = ChooseCalendarTemplate(
-            catalog.CalendarReplies,
-            "calendar tomorrow",
-            "Looking at your calendar, there's nothing scheduled for the rest of the day today. Here's what's going on tomorrow.");
-        if (template.Contains("tomorrow", StringComparison.OrdinalIgnoreCase))
-            return template
-                .Replace("${speaker}", string.Empty, StringComparison.OrdinalIgnoreCase)
-                .Replace("  ", " ", StringComparison.Ordinal)
-                .Trim();
+        var tomorrowSummary = snapshot.TomorrowEventSummaries[0];
+        var tomorrowTime = snapshot.TomorrowEventTimesOnAt.FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(tomorrowTime) &&
+            TryBuildCalendarEventReply(catalog, tomorrowSummary, tomorrowTime, snapshot.TomorrowEventSummaries.Count, tomorrow: true)
+                is { } tomorrowReply)
+            return tomorrowReply;
 
-        return
-            $"Looking at your calendar, there's nothing scheduled for the rest of the day today. Here's what's going on tomorrow: {snapshot.TomorrowEventSummaries[0]}.";
+        var intro = catalog.MimReplies.TryGetValue("CalendarTomorrowOnly", out var introductions) && introductions.Count > 0
+            ? randomizer.Choose(introductions).Reply
+            : "Looking at your calendar, there's nothing scheduled for the rest of today. Here's what's going on tomorrow.";
+        return $"{intro} Your first item is {tomorrowSummary}.";
+    }
+
+    private static bool IsAllDay(string timeLabel) => string.Equals(timeLabel.Trim(), "all day", StringComparison.OrdinalIgnoreCase);
+
+    private string? TryBuildCalendarEventReply(
+        JiboExperienceCatalog catalog, string summary, string timeLabel, int count, bool tomorrow)
+    {
+        const string summaryIsPresent = "!!skill.calendar.events[0].summary";
+        var allDay = IsAllDay(timeLabel);
+        var mimId = (tomorrow ? "CalendarEventTomorrow" : "CalendarEventToday") + (allDay ? "FullDay" : "");
+        if (!catalog.MimReplies.TryGetValue(mimId, out var replies)) return null;
+
+        var countCondition = count switch { 1 => "=== 1", 2 => "=== 2", _ => ">= 3" };
+        var condition = tomorrow ? summaryIsPresent : $"skill.calendar.numEventsToday {countCondition} && {summaryIsPresent}";
+        var matching = replies.Where(reply => string.Equals(reply.Condition, condition, StringComparison.Ordinal)).ToArray();
+        if (matching.Length == 0) return null;
+
+        var time = timeLabel.Trim();
+        if (time.StartsWith("at ", StringComparison.OrdinalIgnoreCase)) time = time[3..];
+        return Regex.Replace(randomizer.Choose(matching).Reply, @"\$\{(?:[^{}]|\{[^{}]*\})+\}", substitution => substitution.Value switch
+        {
+            "${skill.calendar.events[0].summary}" => summary,
+            "${skill.calendar.events[0].dateTime.toString({timeOnly: true})}" => time.TrimEnd('.'),
+            "${skill.calendar.numEventsToday}" => count.ToString(CultureInfo.InvariantCulture),
+            _ => string.Empty
+        });
     }
 
     private static string ChooseCalendarTemplate(
@@ -687,7 +760,6 @@ public sealed partial class JiboInteractionService
             {
                 "calendar summary" => lowered.Contains("event", StringComparison.OrdinalIgnoreCase) ||
                                       lowered.Contains("summary", StringComparison.OrdinalIgnoreCase),
-                "calendar tomorrow" => lowered.Contains("tomorrow", StringComparison.OrdinalIgnoreCase),
                 _ => true
             };
         }).ToList();

@@ -9,7 +9,18 @@ internal static class LegacyMimConditionEvaluator
         string? PodClaim = null,
         string? Pod = null,
         bool HasSpeaker = false,
-        string? Emotion = null);
+        string? Emotion = null,
+        DateOnly? RobotBirthdate = null,
+        string? CoinFace = null,
+        (int First, int? Second)? Dice = null,
+        DateOnly? SpeakerBirthdate = null,
+        bool? HasReferent = null,
+        string? HomeCountryCode = null,
+        string? ReferentName = null,
+        DateOnly? ReferentBirthdate = null,
+        double? EmotionValence = null,
+        string? RobotColor = null,
+        string? LocationCity = null);
 
     internal static bool Matches(string? condition, Context context)
     {
@@ -47,8 +58,78 @@ internal static class LegacyMimConditionEvaluator
         if (string.Equals(atom, "!!speaker", StringComparison.OrdinalIgnoreCase))
             return context.HasSpeaker;
 
+        if (atom == "!!location.city")
+            return !string.IsNullOrWhiteSpace(context.LocationCity);
+
+        if (context.HasReferent is { } hasReferent)
+        {
+            if (atom == "!!referent") return hasReferent;
+            if (atom == "!referent") return !hasReferent;
+        }
+
+        if (context.ReferentBirthdate is { } referentBirthdate)
+        {
+            var isBirthday = context.CurrentDate.Month == referentBirthdate.Month &&
+                             context.CurrentDate.Day == referentBirthdate.Day;
+            if (atom == "referent.isBirthday") return isBirthday;
+            if (atom == "!referent.isBirthday") return !isBirthday;
+        }
+
+        if (context.SpeakerBirthdate is { } speakerBirthdate)
+        {
+            var isBirthday = context.CurrentDate.Month == speakerBirthdate.Month &&
+                             context.CurrentDate.Day == speakerBirthdate.Day;
+            if (atom == "speaker.isBirthday") return isBirthday;
+            if (atom == "!speaker.isBirthday") return !isBirthday;
+        }
+
         if (string.Equals(atom, "!jibo.emotion", StringComparison.OrdinalIgnoreCase))
-            return string.IsNullOrWhiteSpace(context.Emotion);
+            return string.IsNullOrWhiteSpace(context.Emotion) && context.EmotionValence is null;
+
+        if (context.EmotionValence is { } valence)
+        {
+            switch (atom.Replace(" ", "", StringComparison.Ordinal))
+            {
+                case "jibo.emotion.valence==0": return valence == 0;
+                case "jibo.emotion.valence<0": return valence < 0;
+                case "jibo.emotion.valence>0": return valence > 0;
+            }
+        }
+
+        if (context.CoinFace is { } face &&
+            TryMatchEquality(atom.Replace(" ", "", StringComparison.Ordinal), "coin.a", out var expectedFace))
+            return StringEquals(expectedFace, face);
+
+        if (context.Dice is { } dice)
+        {
+            var expression = atom.Replace(" ", "", StringComparison.Ordinal);
+            if (TryMatchEquality(expression, "dice.a", out var first) && int.TryParse(first, out var a))
+                return dice.First == a;
+            if (dice.Second is { } second)
+            {
+                if (expression == "dice.a!==dice.b") return dice.First != second;
+                if (TryMatchEquality(expression, "dice.b", out var expectedSecond) && int.TryParse(expectedSecond, out var b))
+                    return second == b;
+                if (TryMatchEquality(expression, "(dice.a+dice.b)", out var sum) && int.TryParse(sum, out var total))
+                    return dice.First + second == total;
+            }
+        }
+
+        if (context.RobotBirthdate is { } birthdate)
+        {
+            var isBirthday = context.CurrentDate.Month == birthdate.Month && context.CurrentDate.Day == birthdate.Day;
+            switch (atom.Replace(" ", "", StringComparison.Ordinal).ToLowerInvariant())
+            {
+                case "!!jibo": return true;
+                case "jibo.isbirthday": return isBirthday;
+                case "!jibo.isbirthday": return !isBirthday;
+                case "jibo.age.days.value>1": return context.CurrentDate.DayNumber - birthdate.DayNumber > 1;
+                case "jibo.age.value==0": return context.CurrentDate == birthdate;
+            }
+        }
+
+        if (TryMatchEquality(atom, "jibo.color", out var colorExpected))
+            return StringEquals(colorExpected, context.RobotColor);
 
         if (TryMatchEquality(atom, "holidayclaim", out var holidayClaimExpected))
             return StringEquals(holidayClaimExpected, context.HolidayClaim);
@@ -77,18 +158,24 @@ internal static class LegacyMimConditionEvaluator
         if (atom.Contains("isinrange(", StringComparison.OrdinalIgnoreCase))
             return JiboLegacyDateRange.MatchesDateRangeCondition(atom, context.CurrentDate);
 
+        const string homeRegionCall = "location.home.isInRegion(";
+        if (atom.StartsWith(homeRegionCall, StringComparison.OrdinalIgnoreCase) && atom.EndsWith(')'))
+            return StringEquals(Unquote(atom[homeRegionCall.Length..^1]), context.HomeCountryCode);
+
         return false;
     }
 
     private static bool TryMatchEquality(string atom, string key, out string expected)
     {
         expected = string.Empty;
+        if (!atom.StartsWith(key, StringComparison.OrdinalIgnoreCase)) return false;
+
+        var comparison = atom[key.Length..].TrimStart();
         foreach (var op in new[] { "===", "==" })
         {
-            var prefix = key + op;
-            if (!atom.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!comparison.StartsWith(op, StringComparison.Ordinal)) continue;
 
-            expected = Unquote(atom[prefix.Length..]);
+            expected = Unquote(comparison[op.Length..]);
             return true;
         }
 

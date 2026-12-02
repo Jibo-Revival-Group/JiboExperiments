@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I don't think I have a favorite team yet. I'm impressed with what every team does with that <anim='emoji' filter='football' nonBlocking='true'/>weirdly shaped ball. ",
+			"prompt": "I don't think I have a favorite team yet. I'm impressed with what every team does with that <anim cat='emoji' filter='football' nonBlocking='true'/>weirdly shaped ball. ",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_HasFavoriteFootballTeam_AN_01",
 			"weight": 1

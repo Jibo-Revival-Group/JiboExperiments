@@ -6,6 +6,7 @@ public sealed class SpellCommandParserTests
 {
     [Theory]
     [InlineData("how do you spell attacking", "attacking")]
+    [InlineData("how does one spell crepuscular", "crepuscular")]
     [InlineData("hey jibo how do you spell attacking", "attacking")]
     [InlineData("spell cat", "cat")]
     [InlineData("can you spell dog", "dog")]
@@ -27,6 +28,7 @@ public sealed class SpellCommandParserTests
     [Theory]
     [InlineData("how do you spell")]
     [InlineData("how do you spell?")]
+    [InlineData("how does one spell?")]
     [InlineData("spell")]
     public void TryParse_SpellRequestsWithoutWord_ReturnTrueWithNullWord(string transcript)
     {

@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Yes. <anim cat='ifttt' filter='ifttt'>Just go to I F T T T dot com and we can get that set up.</anim>",
+			"prompt": "I don't have an I F T T T connection. OpenJibo can connect to Home Assistant through the robot portal.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_HasIFTTTSkill",
 			"weight": 1

@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't show you pictures from the internet yet.<break size='0.5'/> One of these days.",
+			"prompt": "I can't show you pictures from the internet.<break size='0.5'/> You can ask me to show your photo gallery.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_SearchImage_AN_01",
 			"weight": 1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "For now I can't show pictures of things from the internet. But that'll change in the future.",
+			"prompt": "For now I can't show pictures of things from the internet. I can take pictures with my camera, though.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_SearchImage_AN_02",
 			"weight": 1,

@@ -18,7 +18,8 @@ internal static class JiboHolidayGreeting
         ("happy holidays", null),
         ("season's greetings", null),
         ("seasons greetings", null),
-        ("season s greetings", null)
+        ("season s greetings", null),
+        ("wishing you a great holiday", null)
     ];
 
     private static readonly (string Phrase, string Claim)[] HolidayNamePhrases =

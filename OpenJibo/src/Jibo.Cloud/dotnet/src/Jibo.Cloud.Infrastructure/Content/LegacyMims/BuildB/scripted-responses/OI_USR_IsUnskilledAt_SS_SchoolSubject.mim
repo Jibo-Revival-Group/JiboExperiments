@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm not very good at it either. But I still think we're kind of great.",
+			"prompt": "Everybody gets stuck sometimes. I still think you're kind of great.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsUnskilledAt_SS_SchoolSubject_AN_02"
 		}

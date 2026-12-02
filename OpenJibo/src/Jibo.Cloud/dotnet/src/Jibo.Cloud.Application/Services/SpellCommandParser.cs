@@ -30,6 +30,7 @@ public static class SpellCommandParser
         "what s the spelling of",
         "what's the spelling of",
         "how do you spell",
+        "how does one spell",
         "could you spell",
         "can you spell",
         "how to spell",

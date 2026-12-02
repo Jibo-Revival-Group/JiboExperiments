@@ -90,9 +90,10 @@ python3 -B OpenJibo/scripts/cloud/prepare-published-starter.py \
 <article class="release-card"><span class="badge">Experienced testers</span><h3>AVX2</h3><p>An optimized build for compatible CPUs. It needs an explicit check of the actual Docker host. See the advanced guide below.</p><details class="technical"><summary>ZIP, signature, and checksum</summary><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/starter-avx2-preview.zip">Download signed AVX2 ZIP</a> · <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/starter-avx2-attestation.json">Signature bundle</a></p><code class="digest">6124c5876c6f3fb4230ddea4c7a3129c16ede5d63bfb8fb87d255959006f9e50</code></details></article>
 </section>
 </section>
-<section class="step" id="launch"><div class="step-heading"><span class="step-number" aria-hidden="true">3</span><h2>Start your server.</h2></div><p>We’ll first check the folder, Docker access, and port. Then the <code>--start</code> command creates the test stack and its private settings. Your computer may ask for your Linux password through <code>sudo</code>.</p><p>This example uses the loopback port <strong>8093</strong>, reachable only from this computer. If it’s already in use, stop and choose another unused port in both commands.</p>
+<section class="step" id="launch"><div class="step-heading"><span class="step-number" aria-hidden="true">3</span><h2>Start your server.</h2></div><p>We’ll first check the folder, Docker access, and port. Then the <code>--start</code> command creates the test stack and its private settings. Your computer may ask for your Linux password through <code>sudo</code>.</p><p>The preview uses a loopback port, reachable only from this computer. If port <strong>8093</strong> is busy, change the first line below to an unused port. The same setting is used for the preflight, launch, and health check.</p>
 <div class="command-heading"><span>Check, then launch · Same terminal window</span><button type="button" class="copy-button" data-copy="launch-command" hidden>Copy commands</button></div>
-<pre><code id="launch-command">(
+<pre><code id="launch-command">preview_port=8093
+(
 set -euo pipefail
 : "${preview_dir:?Run step 2 in this terminal first}"
 : "${preview_project:?Run step 2 in this terminal first}"
@@ -100,17 +101,18 @@ cd "$HOME/JiboExperiments"
 sudo -v
 python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
   --directory "$preview_dir" \
-  --project "$preview_project" --port 8093 --sudo-docker
+  --project "$preview_project" --port "$preview_port" --sudo-docker
 python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
   --directory "$preview_dir" \
-  --project "$preview_project" --port 8093 --sudo-docker --start
+  --project "$preview_project" --port "$preview_port" --sudo-docker --start
+printf 'Check this preview at http://127.0.0.1:%s/health\n' "$preview_port"
 )</code></pre>
 <div class="success-note"><p><strong>Look for:</strong> <code>"docker_started": true</code> and <code>"health_passed": true</code>. The first command is a check only; the second starts the stack. Don’t share the generated <code>.env</code> file—it contains private settings.</p></div>
 </section>
-<section class="step" id="verify"><div class="step-heading"><span class="step-number" aria-hidden="true">4</span><h2>Check that it works.</h2></div><p>Open <code>http://localhost:8093/health</code> in a browser <strong>on the Linux computer</strong>. You should see a small JSON response containing <code>"ok": true</code>. Optionally, if you have a recent <code>curl</code> with <code>--fail-with-body</code> support, check in the terminal instead:</p>
+<section class="step" id="verify"><div class="step-heading"><span class="step-number" aria-hidden="true">4</span><h2>Check that it works.</h2></div><p>Open the health URL printed in step 3 in a browser <strong>on the Linux computer</strong>. You should see a small JSON response containing <code>"ok": true</code>. You can also run this check in the same terminal:</p>
 <div class="command-heading"><span>Check the running server</span><button type="button" class="copy-button" data-copy="health-command" hidden>Copy command</button></div>
-<pre><code id="health-command">curl --fail-with-body --max-time 15 http://localhost:8093/health</code></pre>
-<p><strong>A healthy local preview confirms the server started.</strong> Try the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/published-starter-provenance-20261006.md">connection and recorded-audio tests</a>, using port 8093 and test robot IDs. These simulate the server side without changing a physical Jibo.</p><p>Keep the downloaded folder, private settings, keys, and volumes. Use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md">backup and recovery guide</a> to test restoring a separate copy. Updates to an existing installation need backups and a separate, operator-reviewed update plan.</p>
+<pre><code id="health-command">curl --fail --max-time 15 "http://127.0.0.1:${preview_port:?Run step 3 in this terminal first}/health"</code></pre>
+<p><strong>A healthy local preview confirms the server started.</strong> Try the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/published-starter-provenance-20261006.md">connection and recorded-audio tests</a>, using your chosen port and test robot IDs. These simulate the server side without changing a physical Jibo.</p><p>Keep the downloaded folder, private settings, keys, and volumes. Use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md">backup and recovery guide</a> to test restoring a separate copy. Updates to an existing installation need backups and a separate, operator-reviewed update plan.</p>
 <p>If you later prepare a network-accessible server for the study or conversion workflow, use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-readiness.md">host readiness and AutoMod review guide</a>. The loopback setup above stays local to this computer. The readiness check requires the selected server address before it can export an AutoMod target for review.</p>
 </section>
 <section class="step" id="help"><div class="section-heading"><p class="eyebrow">No need to guess</p><h2>If something doesn’t work.</h2></div><div class="trouble-list">
@@ -149,7 +151,7 @@ sudo -n docker compose --project-directory "$preview_dir" \
   --env-file "$preview_dir/.env" \
   -p "$preview_project" \
   -f "$preview_dir/docker-compose.yml" \
-  -f "$preview_dir/preview-launch.compose.yaml" stop
+  -f "$preview_dir/preview-launch.compose.yaml" stop --timeout 45 api migrate postgres
 )</code></pre></details>
 <details class="technical" id="previous-signed-preview"><summary>Earlier signed previews</summary><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-38165346370">Previous guarded preview</a>, <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-37540893708">First signed preview</a>, and <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-38139481435">earlier audio preview</a> remain unchanged and explicitly selectable by reviewed version. Their evidence applies only to their own digests.</p></details>
 <details class="technical" id="legacy-preview"><summary>Previous preview — checksum-only ZIPs (2026-10-01)</summary><p>Preserved for reference, not the recommended signed path. Its image provenance was verified separately; the ZIPs have no signed ZIP provenance.</p><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-36863178102/starter-portable-preview.zip">Legacy portable ZIP</a> — SHA-256:</p><code class="digest">68f7181b4c50b08c632a482efd9f0a20be3ab3a2ad1de97fe6281a5e320b6a91</code><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-36863178102/starter-avx2-preview.zip">Legacy AVX2 ZIP</a> — SHA-256:</p><code class="digest">eaab909b46e1166d08344c7582fb3833fe9bdc596a005e0ce4ee4a8c3bdb6466</code><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/published-starter-acceptance-20261006.md">Earlier acceptance instructions and limits</a>. Do not mix versions, signatures or expected checksums.</p></details>

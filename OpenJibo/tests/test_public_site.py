@@ -102,7 +102,7 @@ class PublicSiteTests(unittest.TestCase):
             self.assertIn(digest, page)
         self.assertIn("gh attestation verify --help", page)
         self.assertIn("set -euo pipefail", page)
-        self.assertIn("--port 8093", page)
+        self.assertIn("preview_port=8093", page)
         self.assertIn("--port 8094", page)
         self.assertIn("--cpu-profile avx2", page)
         self.assertIn("--avx2-local-daemon", page)
@@ -187,6 +187,7 @@ class PublicSiteTests(unittest.TestCase):
         check = page.commands['check-command']
         prepare = page.commands['prepare-command']
         launch = page.commands['launch-command']
+        health = page.commands['health-command']
         stop = page.commands['stop-command']
         self.assertIn('preview_project="openjibo-preview-$(date -u +%Y%m%d%H%M%S)"', prepare)
         self.assertIn('preview_dir="$HOME/Downloads/$preview_project"', prepare)
@@ -194,9 +195,12 @@ class PublicSiteTests(unittest.TestCase):
         self.assertIn('--destination "$preview_dir" --plan', prepare)
         self.assertIn('--destination "$preview_dir" --download-with-gh', prepare)
         self.assertIn('--directory "$preview_dir"', launch)
-        self.assertIn('--project "$preview_project" --port 8093', launch)
+        self.assertTrue(launch.startswith('preview_port=8093\n'))
+        self.assertEqual(launch.count('--project "$preview_project" --port "$preview_port"'), 2)
+        self.assertIn("http://127.0.0.1:%s/health", launch)
+        self.assertIn('http://127.0.0.1:${preview_port:?Run step 3 in this terminal first}/health', health)
         self.assertIn('${preview_dir:?Run step 2 in this terminal first}', launch)
-        self.assertIn('preview-launch.compose.yaml" stop', stop)
+        self.assertIn('preview-launch.compose.yaml" stop --timeout 45 api migrate postgres', stop)
         for command in page.commands.values():
             self.assertNotRegex(command, r'\b(?:rm|prune)\b|down\s+-v|curl[^\n]*\|\s*(?:sh|bash)')
 

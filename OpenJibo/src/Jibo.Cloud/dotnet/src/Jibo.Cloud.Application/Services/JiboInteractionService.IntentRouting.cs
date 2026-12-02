@@ -2600,7 +2600,6 @@ public sealed partial class JiboInteractionService
                 "what s your favourite drink",
                 "what drink do you like",
                 "what kind of drink do you like",
-                "do you like hot cocoa",
                 "do you enjoy hot cocoa",
                 "are you into hot cocoa",
                 "are you a fan of hot cocoa",

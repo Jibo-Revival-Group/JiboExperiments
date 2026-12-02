@@ -3200,9 +3200,9 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Sweet", "CandyCane", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_hot_cocoa", "RI_JBO_LikesHotCocoa",
-            ["do you like hot chocolate", "do you like cocoa", "did you like hot cocoa"],
+            ["do you like hot chocolate", "do you like hot cocoa", "do you like hot coco", "do you like cocoa", "did you like hot cocoa"],
             "doesJiboLikeThing", "Drink", "HotCocoa", PreserveAnimation: true,
-            AlternateClientIntents: ["didJiboLikeThing"]),
+            AlternateClientIntents: ["didJiboLikeThing"], AlternateEntity: "Food"),
         new("robot_likes_mistletoe", "RI_JBO_LikesMistletoe",
             ["do you like mistletoe", "do you love mistletoe",
              "do you like hanging mistletoe", "did you like mistletoe"],
@@ -11568,7 +11568,7 @@ public static class PegasusQuipRoutes
             "whyDoesJiboHaveThing", "BodyPart", "Eye", AdditionalEntity: ("number", "one")),
         new("robot_what_do_you_eat", "JBO_WhatDoYouEat",
             ["can you eat chicken", "have you ever eaten anything", "what do you like to eat", "do you eat food"],
-            "whatDoesJiboAction", "Action", "Eat", PreserveAnimation: true),
+            "whatDoesJiboAction", "Action", "Eat", PreserveAnimation: true, AlternateEntity: "GeneralAction"),
         new("robot_has_flu", "RI_JBO_HasFlu",
             ["are you contagious", "are you infected", "do you have a cold", "do you have flu", "do you have virus", "do you have the flu", "do you have a virus"],
             "doesJiboHaveThing", "Illness", "Flu"),
@@ -14116,7 +14116,12 @@ public static class PegasusQuipRoutes
     internal static bool IsSurpriseSharingFollowUp(string phrase) =>
         SurpriseSharingFollowUps.Contains(phrase, StringComparer.Ordinal);
 
-    internal static string? GetMimId(string intent) => ByIntent.GetValueOrDefault(intent)?.MimId;
+    internal static string? GetMimId(string intent) => intent switch
+    {
+        "robot_likes_coffee" => "RI_JBO_LikesCoffee",
+        "robot_favorite_fruit" => "RI_JBO_HasFavoriteFruit",
+        _ => ByIntent.GetValueOrDefault(intent)?.MimId
+    };
 
     public static bool UsesRecognizedSpeaker(string mimId) =>
         mimId.EndsWith("SpeakerBirthday", StringComparison.Ordinal) ||
@@ -14125,7 +14130,9 @@ public static class PegasusQuipRoutes
             "JBO_WhoDoYouLove" or "JBO_HaveYouBeenInLove" or "RI_JBO_HasSoul" or "RI_JBO_WhatIsPurpose" or
             "RN_NiceToMeetJibo" or "OI_USR_LikesJibo" or "OI_USR_ProudOfJibo" or "OI_USR_IsThankfulForJibo" or
             "JBO_WelcomeToFamily" or "RN_HowDoILook" or "RN_WhatYouLookingAt" or "RN_IHadGreatDay" or "RN_UserIsEating" or
-            "RI_JBO_HasOpinionAboutAlexa" or "RI_JBO_HasOpinionAboutSiri";
+            "RI_JBO_HasOpinionAboutAlexa" or "RI_JBO_HasOpinionAboutSiri" or
+            "JBO_WhatDoYouEat" or "RI_JBO_LikesCoffee" or "RI_JBO_LikesHotCocoa" or
+            "RI_JBO_HasFavoriteFruit" or "RI_JBO_HasFavoriteDrink";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

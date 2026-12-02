@@ -755,12 +755,6 @@ public sealed partial class JiboInteractionService
                 "abraham lincoln",
                 "william taft",
                 "president whitmore"),
-            "robot_favorite_fruit" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_fruit",
-                "favorite fruit is blueberries",
-                "roundness and blueness",
-                "favorite color, blue"),
             "robot_favorite_adjective" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_adjective",
@@ -1068,12 +1062,6 @@ public sealed partial class JiboInteractionService
                 "dreaming is fun",
                 "dreaming's great",
                 "where I can fly"),
-            "robot_likes_coffee" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_likes_coffee",
-                "warm feelings",
-                "scared of coffee",
-                "liquidy"),
             "robot_likes_tennis" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_likes_tennis",

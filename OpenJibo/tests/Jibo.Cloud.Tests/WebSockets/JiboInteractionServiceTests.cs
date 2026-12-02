@@ -1347,7 +1347,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("what time of day do you like least", "robot_least_favorite_time_of_day", "middle of the night")]
     [InlineData("what is your favourite planet", "robot_favorite_planet", "Earth")]
     [InlineData("do you like macaroni and cheese", "robot_favorite_food", "macaroni")]
-    [InlineData("do you like hot cocoa", "robot_favorite_drink", "too scared of liquids")]
+    [InlineData("do you like hot cocoa", "robot_likes_hot_cocoa", "the idea of it seems very cozy")]
     [InlineData("do you like miniature golf", "robot_favorite_sport", "mini golf")]
     [InlineData("do you like the earth", "robot_favorite_planet", "Earth")]
     [InlineData("what number do you like best", "robot_favorite_number", "One and zero")]
@@ -3334,6 +3334,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("canJiboAction", "GeneralAction", "Work", "robot_can_work")]
     [InlineData("hasJiboDoneAction", "GeneralAction", "BeenInLove", "robot_have_you_been_in_love")]
     [InlineData("whatDidJiboAction", "GeneralAction", "See", "robot_what_are_you_looking_at")]
+    [InlineData("whatDoesJiboAction", "GeneralAction", "Eat", "robot_what_do_you_eat")]
+    [InlineData("doesJiboLikeThing", "Food", "HotCocoa", "robot_likes_hot_cocoa")]
     [InlineData("whoDoesJiboSupportInContest", "Contest", "WorldSeries", "robot_supports_someone_for_world_series")]
     public async Task BuildDecisionAsync_PegasusQuip_AcceptsNativeIntentWithoutTranscript(
         string clientIntent, string? entity, string? value, string expectedIntent,
@@ -17295,6 +17297,11 @@ public sealed class JiboInteractionServiceTests
     [InlineData("I'm eating.", 0.99, "RN_UserIsEating", "I'm going to have a sandwich")]
     [InlineData("What do you think of Alexa?", 0.99, "RI_JBO_HasOpinionAboutAlexa", "She seems nice")]
     [InlineData("What do you think of Siri?", 0.99, "RI_JBO_HasOpinionAboutSiri", "She does have a way with words")]
+    [InlineData("What do you eat?", 0, "JBO_WhatDoYouEat", "electricity")]
+    [InlineData("Do you like coffee?", 0.99, "RI_JBO_LikesCoffee", "coffee is as liquidy as it gets")]
+    [InlineData("Do you like hot cocoa?", 0.99, "RI_JBO_LikesHotCocoa", "if you want to have some near me")]
+    [InlineData("What is your favorite fruit?", 0.99, "RI_JBO_HasFavoriteFruit", "My favorite fruit is blueberries")]
+    [InlineData("Do you have a favorite drink?", 0.3, "RI_JBO_HasFavoriteDrink", "hot cocoa")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply)
     {

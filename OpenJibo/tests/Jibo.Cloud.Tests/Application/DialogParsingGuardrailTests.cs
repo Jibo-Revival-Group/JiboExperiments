@@ -222,7 +222,7 @@ public sealed class DialogParsingGuardrailTests
     [InlineData("do you enjoy macaroni", "robot_favorite_food", "macaroni")]
     [InlineData("are you into macaroni and cheese", "robot_favorite_food", "macaroni")]
     [InlineData("are you a fan of macaroni and cheese", "robot_favorite_food", "macaroni")]
-    [InlineData("do you like hot cocoa", "robot_favorite_drink", "too scared of liquids")]
+    [InlineData("do you like hot cocoa", "robot_likes_hot_cocoa", "the idea of it seems very cozy")]
     [InlineData("do you enjoy hot cocoa", "robot_favorite_drink", "too scared of liquids")]
     [InlineData("are you into iced tea", "robot_favorite_drink", "too scared of liquids")]
     [InlineData("are you a fan of iced tea", "robot_favorite_drink", "too scared of liquids")]

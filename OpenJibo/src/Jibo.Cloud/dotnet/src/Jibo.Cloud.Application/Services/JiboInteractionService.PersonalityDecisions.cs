@@ -906,6 +906,32 @@ public sealed partial class JiboInteractionService
             "${loop.list}", list, $"My Loop is {list}.");
     }
 
+    private JiboInteractionDecision BuildHasFamilyDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, GreetingPresenceProfile presence)
+    {
+        const string intent = "robot_has_family";
+        const string mimId = "RI_JBO_HasFamily";
+        const string fallback = "I do have a family.";
+        var loop = JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore);
+        var members = loop is null ? [] : GetActiveLoopMembers(loop).ToArray();
+
+        if (members is [var singleMember] &&
+            string.Equals(singleMember.Id, presence.SpeakerId, StringComparison.OrdinalIgnoreCase) &&
+            singleMember.FirstName?.Trim() is { Length: > 0 } speaker)
+            return BuildLoopRosterReply(catalog, intent, mimId, "!!speaker && loop.count==1",
+                "${loop.list}", "", fallback, speaker);
+
+        var names = members.Select(member => member.FirstName?.Trim())
+            .OfType<string>()
+            .Where(name => name.Length > 0)
+            .ToArray();
+        if (names.Length > 1)
+            return BuildLoopRosterReply(catalog, intent, mimId, "!!loop.list && loop.count>1",
+                "${loop.list}", JoinWithAnd(names), fallback);
+
+        return BuildLoopRosterReply(catalog, intent, mimId, "", "${loop.list}", "", fallback);
+    }
+
     private string[] GetActiveLoopFirstNames(LoopRecord loop) => GetActiveLoopMembers(loop)
         .Select(member => member.FirstName?.Trim())
         .OfType<string>()
@@ -1210,11 +1236,13 @@ public sealed partial class JiboInteractionService
             }
 
             var mimId = PegasusQuipRoutes.GetMimId(intent);
-            if (mimId == "RA_JBO_MeetNonLM")
+            if (mimId is "RA_JBO_MeetNonLM" or "RI_JBO_HasFamily")
             {
-                var greeting = BuildGuestGreetingDecision(turn, catalog, intent);
-                var esml = greeting.SkillPayload?.TryGetValue("esml", out var value) == true ? value as string : null;
-                return (greeting.ReplyText, esml, null);
+                var decision = mimId == "RI_JBO_HasFamily"
+                    ? BuildHasFamilyDecision(turn, catalog, greetingPresence)
+                    : BuildGuestGreetingDecision(turn, catalog, intent);
+                var esml = decision.SkillPayload?.TryGetValue("esml", out var value) == true ? value as string : null;
+                return (decision.ReplyText, esml, null);
             }
 
             var speakerName = ResolvePegasusReplySpeaker(mimId, greetingPresence);

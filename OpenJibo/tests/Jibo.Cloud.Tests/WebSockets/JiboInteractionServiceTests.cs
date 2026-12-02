@@ -10721,6 +10721,45 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData(true, false, false, "RI_JBO_HasFamily_AN_02", "A&B you're my family.")]
+    [InlineData(false, false, false, "RI_JBO_HasFamily_AN_04", "I do have a family.")]
+    [InlineData(false, true, false, "RI_JBO_HasFamily_AN_01", "It's A&B and Second.")]
+    [InlineData(false, true, true, "runtime-compound-quip", "It's A&B and Second.")]
+    public async Task BuildDecisionAsync_PegasusFamilyReply_UsesOnlyTheRegisteredRoster(
+        bool speakerIsMember, bool addSecondMember, bool compound, string prompt, string expected)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var member = store.AddLoopMember(loop.LoopId, null, null, "A&B", null, null, null, false, "member");
+        var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        var other = store.AddLoopMember(otherLoop.LoopId, null, null, "Unrelated", null, null, null, false, "member");
+        if (addSecondMember)
+            store.AddLoopMember(loop.LoopId, null, null, "Second", null, null, null, false, "member");
+        var speakerId = speakerIsMember ? member.Id : other.Id;
+
+        var decision = await CreateService(cloudStateStore: store).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = compound ? "Do you have a family and tell me a riddle" : "Do you have a family?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = "own-robot",
+                ["loopId"] = otherLoop.LoopId,
+                ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speakerId}}}}"}}}"""
+            }
+        });
+
+        Assert.Equal(compound ? "compound_pegasus_quips" : "robot_has_family", decision.IntentName);
+        Assert.Equal(prompt, decision.SkillPayload?[compound ? "mim_id" : "prompt_id"]);
+        Assert.Contains(expected, decision.ReplyText);
+        Assert.DoesNotContain("Unrelated", decision.ReplyText);
+        Assert.DoesNotContain("${", decision.ReplyText);
+        var markup = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains("blue-heart", markup);
+        if (speakerIsMember || addSecondMember)
+            Assert.Contains("A&amp;B", markup);
+    }
+
+    [Theory]
     [InlineData("how many people do you know", "robot_how_many_people_do_you_know", "I know 2 people")]
     [InlineData("", "robot_how_many_people_do_you_know", "I know 2 people", "howManyPeopleHasJiboMet")]
     [InlineData("what is the loop", "robot_what_is_the_loop", "Jibo Owner and OpenJibo Household Member")]

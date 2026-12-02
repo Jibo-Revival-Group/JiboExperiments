@@ -90,7 +90,7 @@ public static class LegacyMimCatalogImporter
                          or "USR_HowOldAmIMinutes" or "USR_HowOldAmISeconds"
                          or "RI_JBO_KnowsHappyBirthdaySong" or "JBO_WhatIsYourSign" or "RN_WhatCityTownIsThis"
                          or "OI_USR_Is_SS_Zodiac" or "RI_JBO_Is_SS_Zodiac" or "SUP_LOOP_ListMembers" or "SUP_LOOP_WhoIsYourOwner"
-                         or "RA_JBO_MeetNonLM" or "JBO_HowManyPeopleDoYouKnow" or "JBO_WhatIsTheLoop",
+                         or "RA_JBO_MeetNonLM" or "JBO_HowManyPeopleDoYouKnow" or "JBO_WhatIsTheLoop" or "RI_JBO_HasFamily",
                     preserveTtsMarkup,
                     preserveAnimation: PegasusQuipRoutes.PreservesAnimation(mimId),
                     preservePitch: PegasusQuipRoutes.PreservesPitch(mimId));

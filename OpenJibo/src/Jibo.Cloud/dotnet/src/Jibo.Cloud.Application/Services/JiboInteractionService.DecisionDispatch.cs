@@ -187,6 +187,9 @@ public sealed partial class JiboInteractionService
             if (quipMimId == "RA_JBO_MeetNonLM")
                 return BuildGuestGreetingDecision(turn, catalog, semanticIntent);
 
+            if (quipMimId == "RI_JBO_HasFamily")
+                return BuildHasFamilyDecision(turn, catalog, greetingPresence);
+
             if (quipMimId is "RI_JBO_IsBlack" or "RI_JBO_IsWhite" or "RI_JBO_IsWhiteOrBlack")
                 return BuildWhatColorAreYouDecision(turn, catalog, referenceLocalTime, semanticIntent, quipMimId);
 

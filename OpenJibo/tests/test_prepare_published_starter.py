@@ -299,6 +299,45 @@ class PublishedStarterTests(unittest.TestCase):
                     installer.prepare(data, target, require_provenance=False, version=installer.SIGNED_VERSION)
             self.assertFalse(target.exists())
 
+    def test_github_cli_path_downloads_exact_signed_assets_and_attests_before_extraction(self):
+        version = installer.PRIVACY_VERSION
+        archive = ROOT / "OpenJibo/tests/fixtures/published-starters" / version / "starter-portable-preview.zip"
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "new"
+            def fetch(argv, **kwargs):
+                self.assertEqual(argv[:6], ["gh", "release", "download", version, "--repo",
+                                            "transcendentsoftware-jd/JiboExperiments"])
+                self.assertEqual(argv[8:], ["--pattern", archive.name, "--pattern",
+                                            "starter-portable-attestation.json"])
+                output = Path(argv[7])
+                (output / archive.name).write_bytes(archive.read_bytes())
+                (output / "starter-portable-attestation.json").write_bytes(b"fixture proof")
+                return subprocess.CompletedProcess(argv, 0)
+
+            def verify(data, proof, requested_version):
+                self.assertEqual(hashlib.sha256(data).hexdigest(), installer.PRIVACY_SHA256)
+                self.assertEqual(proof.read_bytes(), b"fixture proof")
+                self.assertEqual(requested_version, version)
+                self.assertFalse(target.exists())
+
+            with patch.object(installer.subprocess, "run", side_effect=fetch), \
+                    patch.object(installer, "verify_provenance", side_effect=verify) as attested:
+                result = installer.prepare_with_github_cli(target, version, "portable")
+            self.assertTrue(result["provenance_verified"])
+            attested.assert_called_once()
+            self.assertFalse((target / ".env").exists())
+
+    def test_github_cli_download_failure_does_not_prepare_or_downgrade(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "new"
+            with patch.object(installer.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)) as fetch:
+                with self.assertRaises(ValueError):
+                    installer.prepare_with_github_cli(target, installer.VERSION, "portable")
+                fetch.assert_not_called()
+                with self.assertRaises(RuntimeError):
+                    installer.prepare_with_github_cli(target, installer.PRIVACY_VERSION, "portable")
+            self.assertFalse(target.exists())
+
     def test_unknown_versions_cannot_supply_download_pins(self):
         for version in ("latest", "stable", "runtime-preview-999", "../other"):
             with self.subTest(version=version), self.assertRaises(ValueError):

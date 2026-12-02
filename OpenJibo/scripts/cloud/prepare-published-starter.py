@@ -150,6 +150,28 @@ def download(version=VERSION, cpu_profile="portable"):
         return read_bounded(response)
 
 
+def prepare_with_github_cli(destination, version, cpu_profile):
+    if not release_identity(version, cpu_profile)["release_zip_attested"]:
+        raise ValueError("GitHub CLI download requires a signed preview")
+    archive_name = f"starter-{cpu_profile}-preview.zip"
+    proof_name = f"starter-{cpu_profile}-attestation.json"
+    with tempfile.TemporaryDirectory() as temp:
+        assets = Path(temp)
+        result = subprocess.run(
+            ["gh", "release", "download", version, "--repo", "transcendentsoftware-jd/JiboExperiments",
+             "--dir", str(assets), "--pattern", archive_name, "--pattern", proof_name],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90, check=False,
+        )
+        if result.returncode:
+            raise RuntimeError("GitHub CLI could not download the pinned release assets")
+        archive = assets / archive_name
+        proof = assets / proof_name
+        if not archive.is_file() or archive.is_symlink() or not proof.is_file() or proof.is_symlink():
+            raise ValueError("The downloaded archive and attestation must both be regular files")
+        with archive.open("rb") as stream:
+            return prepare(read_bounded(stream), destination, True, proof, version, cpu_profile)
+
+
 def verify_provenance(data, attestation=None, version=VERSION, cpu_profile="portable"):
     identity = release_identity(version, cpu_profile)
     spec = importlib.util.spec_from_file_location("published_provenance_verifier", Path(__file__).with_name("verify-starter-provenance.py"))
@@ -225,7 +247,10 @@ def main():
     parser.add_argument("--cpu-profile", choices=["portable", "avx2"], default="portable",
                         help="Explicit profile; AVX2 daemon-host compatibility is checked separately at launch")
     parser.add_argument("--destination", required=True, type=Path)
-    parser.add_argument("--bundle", type=Path, help="Optional local copy of this exact release ZIP")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--bundle", type=Path, help="Optional local copy of this exact release ZIP")
+    source.add_argument("--download-with-gh", action="store_true",
+                        help="Download the pinned signed ZIP and attestation with GitHub CLI")
     parser.add_argument("--plan", action="store_true", help="Print pinned identity without downloading or writing")
     parser.add_argument("--require-provenance", action="store_true", help="Require provenance for legacy preview too; the new signed preview always requires it")
     parser.add_argument("--attestation", type=Path, help="Optional local signature bundle; signed verification must be selected")
@@ -237,6 +262,8 @@ def main():
     required = args.require_provenance or identity["release_zip_attested"]
     if args.attestation is not None and not required:
         parser.error("--attestation requires --require-provenance")
+    if args.download_with_gh and (args.attestation is not None or not identity["release_zip_attested"]):
+        parser.error("--download-with-gh requires a signed release and downloads its own attestation")
     if args.plan:
         print(json.dumps(dict(identity, cpu_profile=args.cpu_profile, provenance_required=required), sort_keys=True))
         return 0
@@ -245,12 +272,16 @@ def main():
             raise ValueError("Destination already exists; upgrades are not supported")
         if required:
             check_provenance_cli()
-        if args.bundle:
-            with args.bundle.open("rb") as stream:
-                data = read_bounded(stream)
+        if args.download_with_gh:
+            report = prepare_with_github_cli(args.destination, args.version, args.cpu_profile)
         else:
-            data = download(args.version, args.cpu_profile)
-        print(json.dumps(prepare(data, args.destination, required, args.attestation, args.version, args.cpu_profile), sort_keys=True))
+            if args.bundle:
+                with args.bundle.open("rb") as stream:
+                    data = read_bounded(stream)
+            else:
+                data = download(args.version, args.cpu_profile)
+            report = prepare(data, args.destination, required, args.attestation, args.version, args.cpu_profile)
+        print(json.dumps(report, sort_keys=True))
         return 0
     except ProvenancePrerequisiteError:
         print("Preview preparation stopped: GitHub CLI is missing, outdated or unavailable. Upgrade gh from its official repository and confirm gh attestation verify --help succeeds. No download or extraction was attempted.", file=sys.stderr)

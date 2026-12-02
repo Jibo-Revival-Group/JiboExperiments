@@ -27,19 +27,20 @@ host's installation paths safely.
 From `OpenJibo`, choose a fresh destination and an unused project/loopback port:
 
 ```powershell
-py -3 -I -B scripts/cloud/prepare-published-starter.py --channel preview --version runtime-preview-41768412801 --cpu-profile portable --destination C:\Jibo\transfer-preview
+py -3 -I -B scripts/cloud/prepare-published-starter.py --channel preview --version runtime-preview-41768412801 --cpu-profile portable --destination C:\Jibo\transfer-preview --download-with-gh
 py -3 -I -B scripts/cloud/launch-published-starter.py --directory C:\Jibo\transfer-preview --project openjibo-transfer-preview --port 8099
 ```
 
-Preparation verifies the exact archive and source-bound signature before
-extraction. The launch command above is read-only: it checks files, host/daemon
+The preparer uses GitHub CLI to fetch the pinned ZIP and attestation into a
+temporary directory. It verifies the exact archive and source-bound signature
+before extraction. The launch command above is read-only: it checks files, host/daemon
 resources, project conflicts and the port without creating `.env` or starting
 Docker. Curated prerequisite failures explain missing resources; arbitrary
 failure text remains redacted.
 
-If Python's HTTPS download fails on Windows, download the same ZIP and its
-attestation with GitHub CLI, then hand both files to the preparer. Use a new
-download directory and a fresh installation destination:
+To retain the downloaded ZIP and attestation for a later rehearsal, download
+the same files separately and pass them to the preparer. Use a new download
+directory and a fresh installation destination:
 
 ```powershell
 $downloads = Join-Path $env:USERPROFILE 'Downloads\openjibo-transfer-preview'

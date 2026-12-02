@@ -3592,6 +3592,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What do you think of hamsters?", "opinion_of_pets", "RI_JBO_HasOpinionAbout_SS_Pet", "doesJiboHaveOpinionAboutThing", "Pet", "SomePet")]
     [InlineData("What do you think of blueberries?", "opinion_of_fruit", "RI_JBO_HasOpinionAbout_SS_Fruit", "doesJiboHaveOpinionAboutThing", "Fruit", "SomeFruit")]
     [InlineData("What do you think of brie?", "opinion_of_cheese", "RI_JBO_HasOpinionAbout_SS_Cheese", "doesJiboHaveOpinionAboutThing", "Cheese", "SomeCheese")]
+    [InlineData("What do you think of Bree?", "opinion_of_cheese", "RI_JBO_HasOpinionAbout_SS_Cheese", "doesJiboHaveOpinionAboutThing", "Cheese", "SomeCheese")]
     [InlineData("What is your opinion on eggplant?", "opinion_of_vegetables", "RI_JBO_HasOpinionAbout_SS_Vegetable", "doesJiboHaveOpinionAboutThing", "Vegetable", "SomeVegetable")]
     [InlineData("What do you think of folk music?", "opinion_of_music_genres", "RI_JBO_HasOpinionAbout_SS_MusicType", "doesJiboHaveOpinionAboutThing", "MusicType", "SomeMusicType")]
     [InlineData("Do you want to visit Saturn?", "wants_to_visit_other_planets", "RI_JBO_WantsToTravelTo_SS_Planet", "doesJiboWantToAction", "Planet", "SomePlanet", null, "TravelToLocation")]
@@ -3757,6 +3758,20 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("compound_pegasus_quips", decision.IntentName);
         Assert.Equal(new[] { "robot_feels_angry_at_user", "robot_knows_user_feelings" },
             Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+    }
+
+    [Theory]
+    [InlineData("Do you like triceratops what do you think of Bree")]
+    [InlineData("Do you like triceratops and what do you think about Brie")]
+    public async Task BuildDecisionAsync_PegasusTriceratopsAndBrie_AnswersBothInOrder(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { "robot_likes_dinosaurs", "robot_opinion_of_cheese" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.Contains("dinosaurs are really cool", decision.ReplyText);
+        Assert.Contains("pretty cheesy", decision.ReplyText);
     }
 
     [Theory]

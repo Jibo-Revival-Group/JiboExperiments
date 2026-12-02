@@ -8758,6 +8758,11 @@ public sealed class JiboWebSocketServiceTests
         "tell me the weather today tell me the weather tomorrow then tell me your cloud version", true)]
     [InlineData("do you know r2d2 what were you up to today", false, false, false, null,
         "compound_pegasus_quips", null, "do you know r2d2 what were you up to today")]
+    [InlineData("do you like triceratops what do you think of", false, true, false,
+        "do you like triceratops what do you think of bree", "compound_pegasus_quips",
+        null, "do you like triceratops what do you think of bree")]
+    [InlineData("do you like triceratops what do you think of", true, false, false, null,
+        "compound_request_incomplete", null, "do you like triceratops what do you think of")]
     [InlineData("tell me the weather today then tell me the weather tomorrow then tell me your cloud", true, false,
         false, null, "compound_request_incomplete", null,
         "tell me the weather today then tell me the weather tomorrow then tell me your cloud")]

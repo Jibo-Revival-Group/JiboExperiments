@@ -2,6 +2,8 @@ namespace Jibo.Cloud.Application.Services;
 
 public static class PegasusQuipRoutes
 {
+    private const string TriceratopsQuestion = "do you like triceratops";
+
     private sealed record Route(
         string Intent, string MimId, string[] Phrases, string ClientIntent,
         string? Entity = null, string? Value = null, bool PreserveAnimation = false, bool PreservePitch = false,
@@ -3110,7 +3112,7 @@ public static class PegasusQuipRoutes
             ["do you like ducks", "do you like sparrows", "do you like pigeons", "did you like birds"],
             "doesJiboLikeThing", "Bird", "SomeBird", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_dinosaurs", "RI_JBO_Likes_SS_Dinosaur",
-            ["do you like triceratops", "do you like stegosaurus", "do you like ankylosaurus", "did you like ankylosaurus"],
+            [TriceratopsQuestion, "do you like stegosaurus", "do you like ankylosaurus", "did you like ankylosaurus"],
             "doesJiboLikeThing", "Dinosaur", "SomeDinosaur", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_fish", "RI_JBO_Likes_SS_Fish",
             ["do you like goldfish", "do you like carp", "do you like perch", "did you like bass"],
@@ -3140,7 +3142,8 @@ public static class PegasusQuipRoutes
              "what do you think of blueberry"],
             "doesJiboHaveOpinionAboutThing", "Fruit", "SomeFruit"),
         new("robot_opinion_of_cheese", "RI_JBO_HasOpinionAbout_SS_Cheese",
-            ["what do you think of brie", "what do you think of monterey jack", "what do you think of american cheese"],
+            ["what do you think of brie", "what do you think of bree", "what do you think about brie",
+             "what do you think about bree", "what do you think of monterey jack", "what do you think of american cheese"],
             "doesJiboHaveOpinionAboutThing", "Cheese", "SomeCheese"),
         new("robot_opinion_of_vegetables", "RI_JBO_HasOpinionAbout_SS_Vegetable",
             ["what do you think of carrots", "what do you think of tomatoes", "what is your opinion on eggplant"],
@@ -3453,6 +3456,14 @@ public static class PegasusQuipRoutes
         if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
 
         phrase = SkipLeadingDisfluencies(NormalizeSpokenPhrase(phrase), sourceTranscript);
+        if (phrase.StartsWith(TriceratopsQuestion + " ", StringComparison.Ordinal))
+        {
+            var followUp = phrase[(TriceratopsQuestion.Length + 1)..];
+            followUp = followUp[ReadCompoundJoinerLength(followUp)..];
+            if (followUp is "what do you" or "what do you think" or "what do you think of" or "what do you think about")
+                return (TriceratopsQuestion, true);
+        }
+
         foreach (var suffix in new[] { " and then tell me", " and tell me", " but tell me", " then tell me",
                      " or tell me", " and then tell", " and tell", " then tell",
                      " and then tell me your", " and tell me your", " then tell me your",
@@ -3532,9 +3543,7 @@ public static class PegasusQuipRoutes
                  boundary = remainingPhrase.IndexOf(' ', boundary + 1))
             {
                 var remaining = remainingPhrase.AsSpan(boundary + 1);
-                var separatorLength = remaining.StartsWith("and then ", StringComparison.Ordinal) ? 9 :
-                    remaining.StartsWith("and ", StringComparison.Ordinal) ? 4 :
-                    remaining.StartsWith("then ", StringComparison.Ordinal) ? 5 : 0;
+                var separatorLength = ReadCompoundJoinerLength(remaining);
                 // The recognizer can join these specific pairs without a conjunction.
                 var adjacentForecast = separatorLength == 0 &&
                                        remaining.StartsWith("tell me the weather tomorrow", StringComparison.Ordinal) &&
@@ -3543,7 +3552,10 @@ public static class PegasusQuipRoutes
                                        remainingPhrase.StartsWith("do you know r", StringComparison.Ordinal) &&
                                        remaining.StartsWith("what ", StringComparison.Ordinal) &&
                                        ResolveClause(remaining.ToString()) is ("robot_what_have_you_been_doing" or "robot_what_did_you_do");
-                if ((!adjacentForecast && !adjacentActivity && separatorLength == 0) ||
+                var adjacentCheeseOpinion = separatorLength == 0 &&
+                                            remainingPhrase.AsSpan(0, boundary).SequenceEqual(TriceratopsQuestion) &&
+                                            ResolveClause(remaining.ToString()) == "robot_opinion_of_cheese";
+                if ((!adjacentForecast && !adjacentActivity && !adjacentCheeseOpinion && separatorLength == 0) ||
                     ResolveClause(remainingPhrase[..boundary]) is not { } intent ||
                     adjacentActivity && intent != "robot_knows_r2d2")
                     continue;
@@ -3577,6 +3589,11 @@ public static class PegasusQuipRoutes
             return distinct is [var intent] && intent != "robot_turn_off_eye" ? intent : null;
         }
     }
+
+    private static int ReadCompoundJoinerLength(ReadOnlySpan<char> text) =>
+        text.StartsWith("and then ", StringComparison.Ordinal) ? 9 :
+        text.StartsWith("and ", StringComparison.Ordinal) ? 4 :
+        text.StartsWith("then ", StringComparison.Ordinal) ? 5 : 0;
 
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {

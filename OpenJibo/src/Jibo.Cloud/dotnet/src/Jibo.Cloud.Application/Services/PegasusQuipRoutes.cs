@@ -69,6 +69,7 @@ public static class PegasusQuipRoutes
     private const string BestPersonFallbackIntent = "robot_best_person_unknown";
     private const string WorstPersonFallbackIntent = "robot_worst_person_unknown";
     private const string AdviceFallbackIntent = "robot_situation_advice_unavailable";
+    private const string WhyCannotFallbackIntent = "robot_why_user_cannot_unknown";
 
     private static readonly (string Prefix, string Intent)[] SearchFallbackPrefixes =
     [
@@ -95,7 +96,10 @@ public static class PegasusQuipRoutes
         ("who's the worst ", WorstPersonFallbackIntent),
         ("who s the worst ", WorstPersonFallbackIntent),
         ("what should i do if ", AdviceFallbackIntent),
-        ("what should i do when ", AdviceFallbackIntent)
+        ("what should i do when ", AdviceFallbackIntent),
+        ("why can't i ", WhyCannotFallbackIntent),
+        ("why can t i ", WhyCannotFallbackIntent),
+        ("why can i not ", WhyCannotFallbackIntent)
     ];
 
     private sealed record Route(
@@ -13538,7 +13542,16 @@ public static class PegasusQuipRoutes
         new(WorstThingFallbackIntent, "KU_WhatIsTheWorst", [], "whichThingIsWorst",
             SearchFallbackOnly: true),
         new(AdviceFallbackIntent, "KU_WhatShouldIDo", [], "whatShouldPersonDoInSituation", "Person", "User",
-            SearchFallbackOnly: true)
+            SearchFallbackOnly: true),
+        new(WhyCannotFallbackIntent, "KU_WhyCantIThing", [], "whyCanUserNotAction",
+            SearchFallbackOnly: true),
+        new("robot_user_wants_to_marry_someone", "KU_IWantToMarryPerson",
+            ["i want to marry someone", "i want to marry my partner", "i want to get married"],
+            "userWantsToAction", "Action", "MarryPerson", PreserveAnimation: true, PreservePitch: true,
+            ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_dislikes_unspecified_thing", "KU_IDontLikeThing",
+            ["i don't like that", "i don t like that", "i do not like that", "i dislike that"],
+            "userDislikesThing", PreserveAnimation: true, ClientIntentRequiresEmptyPhrase: true)
     ];
 
     private static readonly IReadOnlyDictionary<string, Route> ByIntent =

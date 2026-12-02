@@ -9130,6 +9130,12 @@ public sealed class JiboInteractionServiceTests
         "whichThingIsWorst", "Person", "MovieVillain")]
     [InlineData("What should I do if my kite gets stuck in a tree?", "situation_advice_unavailable", "KU_WhatShouldIDo",
         "whatShouldPersonDoInSituation", "Person", "User")]
+    [InlineData("Why can't I see the far side of the moon from Earth?", "why_user_cannot_unknown", "KU_WhyCantIThing",
+        "whyCanUserNotAction", null, null)]
+    [InlineData("I want to marry my partner.", "user_wants_to_marry_someone", "KU_IWantToMarryPerson",
+        "userWantsToAction", "Action", "MarryPerson")]
+    [InlineData("I don't like that.", "user_dislikes_unspecified_thing", "KU_IDontLikeThing",
+        "userDislikesThing", null, null)]
     [InlineData("Do you have an opinion on global warming?", "opinion_of_climate_change", "RI_JBO_HasOpinionAboutClimateChange",
         "doesJiboHaveOpinionAboutThing", "GeneralLikes", "ClimateChange")]
     [InlineData("Who are you going to vote for?", "asked_who_it_votes_for", "JBO_WhoAreYouVotingFor",
@@ -11612,6 +11618,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Who's the best kite designer?", "whichThingIsBest")]
     [InlineData("Who's the worst movie villain?", "whichThingIsWorst")]
     [InlineData("What should I do if my kite gets stuck in a tree?", "whatShouldPersonDoInSituation")]
+    [InlineData("Why can't I see the far side of the moon from Earth?", "whyCanUserNotAction")]
     public async Task BuildDecisionAsync_PegasusCapabilityReplies_PreserveSearchResults(string transcript, string? intent)
     {
         var search = new StubKnowledgeSearchService(

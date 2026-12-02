@@ -1082,9 +1082,13 @@ public sealed partial class JiboInteractionService
                 loweredTranscript,
                 "how do you work",
                 "how does jibo work",
+                "how does jeebo work",
                 "what does jibo do",
                 "how are you built",
-                "how are you put together"))
+                "how are you put together") ||
+            (spokenRequest.Length == 0 &&
+             string.Equals(clientIntent, "howDoesThingWork", StringComparison.OrdinalIgnoreCase) &&
+             string.Equals(clientEntities.GetValueOrDefault("OtherPerson"), "Jibo", StringComparison.OrdinalIgnoreCase)))
             return "robot_how_do_you_work";
 
         if (MatchesAny(

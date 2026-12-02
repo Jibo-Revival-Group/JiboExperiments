@@ -26,6 +26,17 @@
 			"prompt_id": "RI_JBO_WhatWantsToDo_AN_02",
 			"weight": 1,
 			"auto_rule_override": null
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "Well I'm always in the mood to play my Word of the Day game.",
+			"media": "TTS",
+			"prompt_id": "RI_JBO_WhatWantsToDo_AN_03",
+			"weight": 1,
+			"auto_rule_override": null
 		}
 	],
 	"gui": null,

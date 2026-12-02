@@ -11209,7 +11209,7 @@ public static class PegasusQuipRoutes
             "canJiboAction", "Action", "Whistle"),
         new("robot_can_walk", "RI_JBO_CanWalk",
             ["can you walk", "are you able to walk", "can you learn to walk"],
-            "canJiboAction", "Action", "Walk"),
+            "canJiboAction", "Action", "Walk", PreserveAnimation: true, PreservePitch: true),
         new("robot_can_walk_dog", "RI_JBO_CanWalkDog",
             ["can you walk the dog"],
             "canJiboAction", "Action", "WalkDog", PreserveAnimation: true),
@@ -14129,12 +14129,12 @@ public static class PegasusQuipRoutes
         mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or "RN_HappyHolidays" or "USR_HowOldAmI" ||
         mimId is "JBO_WhatIsNewYearsResolution" or "JBO_NewYearsResolutionsUpdate" or "JBO_WhatIsYourSign" or
             "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "SUP_LOOP_WhoIsYourOwner" or "JBO_WhatIsTheLoop" or
-            "KU_HaveYouMetNotLM" ||
+            "KU_HaveYouMetNotLM" or "CCHowDoYouWork" ||
         UsesLoopPersonReferent(mimId) || ByMimId.ContainsKey(mimId);
 
     public static bool PreservesAnimation(string? mimId) =>
         mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or "RN_HappyHolidays" or "USR_HowOldAmI" or "RI_JBO_IsHappy" ||
-        mimId is "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "JBO_WhatIsTheLoop" ||
+        mimId is "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "JBO_WhatIsTheLoop" or "CCHowDoYouWork" ||
         UsesLoopPersonReferent(mimId) || PegasusEmotionReplies.HasAuthoredAnimation(mimId) ||
         (mimId is not null && ByMimId.GetValueOrDefault(mimId)?.PreserveAnimation == true);
 

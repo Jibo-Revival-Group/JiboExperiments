@@ -3329,6 +3329,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("whatDoesJiboAction", "GeneralAction", "Want", "robot_desire")]
     [InlineData("doesJiboBelieveInThing", "OtherSubject", "ClimateChange", "robot_believes_in_climate_change")]
     [InlineData("whatActionDoesJiboWant", "Activities", "Conversation", "robot_want_to_talk_about")]
+    [InlineData("howDoesThingWork", "OtherPerson", "Jibo", "robot_how_do_you_work")]
     [InlineData("whoDoesJiboSupportInContest", "Contest", "WorldSeries", "robot_supports_someone_for_world_series")]
     public async Task BuildDecisionAsync_PegasusQuip_AcceptsNativeIntentWithoutTranscript(
         string clientIntent, string? entity, string? value, string expectedIntent,
@@ -16966,7 +16967,7 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
-    public async Task BuildDecisionAsync_WalkIntent_CanSelectPegasusStiltsReply()
+    public async Task BuildDecisionAsync_WalkIntent_CanSelectPegasusFigureSkatingReply()
     {
         var service = CreateService(randomizer: new LastItemRandomizer());
 
@@ -16981,7 +16982,27 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal("robot_can_walk", decision.IntentName);
         Assert.Equal("RI_JBO_CanWalk", decision.SkillPayload?["mim_id"]);
-        Assert.Contains("walk around on stilts", decision.ReplyText);
+        Assert.Contains("figure skate", decision.ReplyText);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains("figure-skating", esml);
+    }
+
+    [Theory]
+    [InlineData("how does jeebo work", "robot_how_do_you_work", "JBO_HowDoYouWork_AN_07", "I couldn't tell you.")]
+    [InlineData("what do you want to do", "robot_what_wants_to_do", "RI_JBO_WhatWantsToDo_AN_03", "Word of the Day")]
+    public async Task BuildDecisionAsync_PersonalityQuestions_CanSelectRestoredPegasusVariants(
+        string transcript, string intent, string promptId, string expectedReply)
+    {
+        var service = CreateService(randomizer: new LastItemRandomizer());
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            NormalizedTranscript = transcript
+        });
+
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(expectedReply, decision.ReplyText);
     }
 
     [Theory]

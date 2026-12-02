@@ -1526,6 +1526,32 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("2026-11-26T23:00:00-06:00", 0, "JF_GuessWhat_AN_01", null)]
+    [InlineData("2026-11-26T23:00:00-06:00", 0.6, "JF_GuessWhat_AN_20", "thanksgiving")]
+    [InlineData("2026-11-27T00:00:00-06:00", 0.6, "JF_GuessWhat_AN_16", null)]
+    [InlineData("2026-11-15T23:00:00-06:00", 0.73, "JF_GuessWhat_AN_22", "mustache")]
+    [InlineData("2024-02-29T23:00:00-06:00", 0.74, "JF_GuessWhat_AN_25", "snowman, !hot-frame")]
+    [InlineData(null, 0.99, "JF_GuessWhat_AN_31", "cheeseburger, !hf")]
+    public async Task BuildDecisionAsync_PegasusGuessWhat_KeepsSeasonalAndEverydayGuessesAvailable(
+        string? iso, double roll, string promptId, string? animation)
+    {
+        var runtime = new { location = new { iso } };
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Guess what?",
+            Attributes = new Dictionary<string, object?> { ["context"] = JsonSerializer.Serialize(new { runtime }) }
+        });
+
+        Assert.Equal("robot_guess_what", decision.IntentName);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        if (animation is not null)
+        {
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+            Assert.Contains(esml.Descendants("anim"), node => (string?)node.Attribute("filter") == animation);
+        }
+    }
+
+    [Theory]
     [InlineData("2026-10-31T20:00:00-06:00", 0, "RA_JBO_Rap_AN_01")]
     [InlineData("2026-10-31T20:00:00-06:00", 0.7, "RA_JBO_Rap_AN_10")]
     [InlineData("2026-10-15T23:00:00-06:00", 0.7, "RA_JBO_Rap_AN_11")]

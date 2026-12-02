@@ -195,15 +195,6 @@ internal static class ChitchatStateMachine
                 return BuildEmotionQueryDecision(
                     "how_are_you",
                     SelectEmotionQueryReply(catalog, randomizer, currentEmotion, preferredName));
-            case "robot_desire":
-                return BuildScriptedResponseDecision(
-                    catalog,
-                    randomizer,
-                    "robot_desire",
-                        "socializing and electricity",
-                        "want to hang out",
-                        "be helpful",
-                        "dance from time to time"                );
             case "robot_job":
                 return BuildScriptedResponseDecision(
                     catalog,

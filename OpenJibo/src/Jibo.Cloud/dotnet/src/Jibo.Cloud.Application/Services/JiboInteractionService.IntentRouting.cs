@@ -991,16 +991,6 @@ public sealed partial class JiboInteractionService
 
         if (MatchesAny(
                 loweredTranscript,
-                "what do you want",
-                "what is it you want",
-                "what do you really want") ||
-            (spokenRequest.Length == 0 &&
-             string.Equals(clientIntent, "whatDoesJiboAction", StringComparison.OrdinalIgnoreCase) &&
-             string.Equals(clientEntities.GetValueOrDefault("GeneralAction"), "Want", StringComparison.OrdinalIgnoreCase)))
-            return "robot_desire";
-
-        if (MatchesAny(
-                loweredTranscript,
                 "how much do you weigh",
                 "what do you weigh",
                 "how heavy are you",

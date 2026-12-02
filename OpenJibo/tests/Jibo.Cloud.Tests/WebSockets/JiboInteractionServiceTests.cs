@@ -1886,6 +1886,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do something cool.", "robot_show_off", "RA_JBO_ShowOff")]
     [InlineData("Would you please count up to ten?", "robot_count_to_ten", "RA_JBO_CountTo10")]
     [InlineData("Tell me something.", "robot_tell_something", "RA_JBO_TellSomething")]
+    [InlineData("Talk dirty to me.", "robot_talks_about_dirt", "RA_JBO_TalkDirty")]
     [InlineData("Give me a fact about robots.", "robot_tell_robot_fact", "RA_JBO_TellRobotFact")]
     [InlineData("Tell me a fact about humans.", "robot_tell_human_fact", "RA_JBO_TellHumanFact")]
     [InlineData("Tell me a sci-fi quote.", "robot_tell_scifi_quote", "RA_JBO_TellScifiQuote")]
@@ -2757,6 +2758,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("requestStory", null, null, "robot_story")]
     [InlineData("requestCountToNumber", "CountNumber", "10", "robot_count_to_ten")]
     [InlineData("requestShowImage", "Emoji", "Wave", "robot_wave")]
+    [InlineData("requestTalkDirty", null, null, "robot_talks_about_dirt")]
     [InlineData("requestTellJiboContent", "JiboContent", "HumanFact", "robot_tell_human_fact")]
     [InlineData("requestMakeSound", "Animal", "Fox", "robot_make_fox_sound")]
     [InlineData("requestTellJiboContent", "Joke", "NewYearsJoke", "robot_tell_new_year_joke")]
@@ -11731,6 +11733,26 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains(esml.Descendants("anim"), element => (string?)element.Attribute("name") == animation);
         Assert.Equal(spoken.ReplyText, parsed.ReplyText);
         Assert.NotEqual(spoken.ReplyText, alternate.ReplyText);
+    }
+
+    [Theory]
+    [InlineData(0.75, "JBO_WhatDoYouWant_AN_04", "meet a penguin")]
+    [InlineData(0.99, "JBO_WhatDoYouWant_AN_05", "lives a little easier")]
+    public async Task BuildDecisionAsync_PegasusDesire_UsesTheLaterAuthoredReplies(
+        double roll, string promptId, string expected)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll))
+            .BuildDecisionAsync(new TurnContext { RawTranscript = "What do you really want?" });
+
+        Assert.Equal("robot_desire", decision.IntentName);
+        Assert.Equal("JBO_WhatDoYouWant", decision.SkillPayload?["mim_id"]);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(expected, decision.ReplyText);
+        if (promptId.EndsWith("_05", StringComparison.Ordinal))
+        {
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+            Assert.Equal("l ai v z", (string?)Assert.Single(esml.Descendants("phoneme")).Attribute("ph"));
+        }
     }
 
     [Theory]

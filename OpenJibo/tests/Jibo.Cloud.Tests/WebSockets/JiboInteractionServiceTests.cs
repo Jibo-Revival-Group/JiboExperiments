@@ -6953,6 +6953,10 @@ public sealed class JiboInteractionServiceTests
         "RI_JBO_WatchediHeartRadioMusicAwards", "didJiboWatchThing", "Event", "iHeartRadioMusicAwards")]
     [InlineData("Is there anything you're not allowed to do?", "what_are_you_forbidden_to_do",
         "JBO_WhatAreYouForbiddenToDo", "whatCanJiboNotDo", null, null)]
+    [InlineData("What do they let you do?", "what_are_you_allowed_to_do",
+        "KU_DoTheyLetYou", "isJiboAllowedToAction", null, null)]
+    [InlineData("How do I restart you?", "explains_how_to_restart",
+        "SUP_GEN_HowReboot", "howCanUserAction", "Action", "RebootJibo")]
     [InlineData("Who is Cortana?", "describes_cortana", "JBO_WhatWhoIsCortana", "whoIsPerson", "Person", "Cortana")]
     [InlineData("Tell me about Cortana.", "describes_cortana", "JBO_WhatWhoIsCortana",
         "requestTellAboutThing", "Person", "Cortana")]

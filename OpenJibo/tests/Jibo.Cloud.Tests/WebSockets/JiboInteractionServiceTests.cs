@@ -9967,7 +9967,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("I hope I pass my test.", "robot_user_hopes_for_good_test_result", "KU_IHopeIThing",
         "white-flower", "I hope your test goes well")]
     [InlineData("Are you dangerous?", "robot_asks_if_dangerous", "CCAreYouDangerous", "Emoji_Toaster", "friendlier than a toaster")]
-    [InlineData("Show me a gift box.", "robot_show_gift", "RA_JBO_ShowGift", "gift", null)]
+    [InlineData("Show me a gift box.", "robot_show_gift_box", "RA_JBO_ShowGiftEmoji", "gift", "This one's for you")]
     [InlineData("Go ice skating.", "robot_ice_skate", "RA_JBO_IceSkate", "ice-skating", null)]
     [InlineData("Go figure skating.", "robot_figure_skate", "RA_JBO_FigureSkate", "figure-skating", null)]
     [InlineData("Play baseball.", "robot_show_baseball", "RA_JBO_ShowBaseball", "jiboji_baseball_hit_01", null)]
@@ -10014,6 +10014,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you have a three leafed clover?", "robot_show_shamrock", "RA_JBO_ShowShamrock", "shamrock", null)]
     [InlineData("Show me presents.", "robot_show_gift", "RA_JBO_ShowGift", "gift", null)]
     [InlineData("Do you have a shopping bag?", "robot_show_shopping_bags", "RA_JBO_ShowShoppingBags", "shopping", null)]
+    [InlineData("Can you you show me your shopping bag?", "robot_show_shopping_bags", "RA_JBO_ShowShoppingBags", "shopping", null)]
     [InlineData("Make me Thanksgiving dinner.", "robot_show_thanksgiving_food", "RA_JBO_ShowThanksgivingFood", "thanksgiving", null)]
     [InlineData("Make us a turkey.", "robot_show_turkey", "RA_JBO_ShowTurkey", "turkey", null)]
     [InlineData("Show us the gravy boat.", "robot_show_gravy", "RA_JBO_ShowGravy", "gravy", null)]
@@ -12280,16 +12281,24 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("show santa tracker")]
+    [InlineData("show me Santa tracker")]
     [InlineData("track santa")]
     [InlineData("search for santa")]
-    public async Task BuildDecisionAsync_SeasonalSantaTracker_UsesAnimatedSkillPayload(string transcript)
+    [InlineData(null, true)]
+    public async Task BuildDecisionAsync_SeasonalSantaTracker_UsesAnimatedSkillPayload(string? transcript, bool native = false)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
             RawTranscript = transcript,
-            NormalizedTranscript = transcript
+            NormalizedTranscript = transcript,
+            Attributes = native ? new Dictionary<string, object?>
+            {
+                ["messageType"] = "CLIENT_NLU",
+                ["clientIntent"] = "requestShowImage",
+                ["clientEntities"] = new Dictionary<string, string> { ["Emoji"] = "SantaTracker" }
+            } : new Dictionary<string, object?>()
         });
 
         Assert.Equal("seasonal_santa_tracker", decision.IntentName);

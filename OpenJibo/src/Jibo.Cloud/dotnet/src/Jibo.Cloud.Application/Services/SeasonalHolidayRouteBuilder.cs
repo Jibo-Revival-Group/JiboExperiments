@@ -365,13 +365,17 @@ internal static class SeasonalHolidayRouteBuilder
         if (MatchesAny(
                 loweredTranscript,
                 "show santa tracker",
+                "show me santa tracker",
                 "can you show santa tracker",
                 "santa tracker",
                 "track santa",
                 "search for santa",
                 "where is santa",
                 "where is santa right now",
-                "can you show me santa tracker"))
+                "can you show me santa tracker") ||
+            (string.IsNullOrWhiteSpace(loweredTranscript) &&
+             string.Equals(clientIntent, "requestShowImage", StringComparison.OrdinalIgnoreCase) &&
+             string.Equals(clientEntities.GetValueOrDefault("Emoji"), "SantaTracker", StringComparison.OrdinalIgnoreCase)))
         {
             semanticIntent = "seasonal_santa_tracker";
             return true;

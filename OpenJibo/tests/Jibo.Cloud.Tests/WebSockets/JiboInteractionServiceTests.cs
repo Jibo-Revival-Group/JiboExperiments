@@ -3581,14 +3581,83 @@ public sealed class JiboInteractionServiceTests
     [InlineData("How do you feel about Presidents Day?", "opinion_of_presidents_day", "RI_JBO_HasOpinionAboutPresidentsDay", "doesJiboHaveOpinionAboutThing", "Holiday", "PresidentsDay")]
     [InlineData("How do you feel about Ash Wednesday?", "opinion_of_ash_wednesday", "RI_JBO_HasOpinionAboutAshWednesday", "doesJiboHaveOpinionAboutThing", "Holiday", "AshWednesday")]
     [InlineData("Are you capable of dancing?", "can_dance", "RI_JBO_CanDance", "canJiboAction", "Action", "Dance")]
+    [InlineData("Do you like ducks?", "likes_birds", "RI_JBO_Likes_SS_Bird", "didJiboLikeThing", "Bird", "SomeBird")]
+    [InlineData("Do you like triceratops?", "likes_dinosaurs", "RI_JBO_Likes_SS_Dinosaur", "doesJiboLikeThing", "Dinosaur", "SomeDinosaur")]
+    [InlineData("Do you like goldfish?", "likes_fish", "RI_JBO_Likes_SS_Fish", "doesJiboLikeThing", "Fish", "SomeFish")]
+    [InlineData("Do you like orchids?", "likes_flower_varieties", "RI_JBO_Likes_SS_Flower", "doesJiboLikeThing", "Flower", "SomeFlower")]
+    [InlineData("Do you like pancakes?", "likes_breakfast_food", "RI_JBO_Likes_SS_Breakfast", "doesJiboLikeThing", "Breakfast", "SomeBreakfast")]
+    [InlineData("Do you like ladybugs?", "likes_bugs", "RI_JBO_Likes_SS_Bug", "doesJiboLikeThing", "Bug", "SomeBug")]
+    [InlineData("Do you like black holes?", "likes_celestial_objects", "RI_JBO_Likes_SS_CelestialObjectGeneral", "doesJiboLikeThing", "CelestialObjectGeneral", "SomeCelestialObjectGeneral")]
+    [InlineData("Do you like newts?", "likes_amphibians", "RI_JBO_Likes_SS_Amphibian", "doesJiboLikeThing", "Amphibian", "SomeAmphibian")]
+    [InlineData("What do you think of hamsters?", "opinion_of_pets", "RI_JBO_HasOpinionAbout_SS_Pet", "doesJiboHaveOpinionAboutThing", "Pet", "SomePet")]
+    [InlineData("What do you think of blueberries?", "opinion_of_fruit", "RI_JBO_HasOpinionAbout_SS_Fruit", "doesJiboHaveOpinionAboutThing", "Fruit", "SomeFruit")]
+    [InlineData("What do you think of brie?", "opinion_of_cheese", "RI_JBO_HasOpinionAbout_SS_Cheese", "doesJiboHaveOpinionAboutThing", "Cheese", "SomeCheese")]
+    [InlineData("What is your opinion on eggplant?", "opinion_of_vegetables", "RI_JBO_HasOpinionAbout_SS_Vegetable", "doesJiboHaveOpinionAboutThing", "Vegetable", "SomeVegetable")]
+    [InlineData("What do you think of folk music?", "opinion_of_music_genres", "RI_JBO_HasOpinionAbout_SS_MusicType", "doesJiboHaveOpinionAboutThing", "MusicType", "SomeMusicType")]
+    [InlineData("Do you want to visit Saturn?", "wants_to_visit_other_planets", "RI_JBO_WantsToTravelTo_SS_Planet", "doesJiboWantToAction", "Planet", "SomePlanet", null, "TravelToLocation")]
+    [InlineData("What do you think of grits?", "opinion_of_breakfast_food", "RI_JBO_HasOpinionAbout_SS_Breakfast", "doesJiboHaveOpinionAboutThing", "Breakfast", "SomeBreakfast")]
+    [InlineData("What do you think of salsa?", "opinion_of_condiments", "RI_JBO_HasOpinionAbout_SS_Condiment", "doesJiboHaveOpinionAboutThing", "Condiment", "SomeCondiment")]
+    [InlineData("What do you think of pretzels?", "opinion_of_food", "RI_JBO_HasOpinionAbout_SS_FoodGeneral", "doesJiboHaveOpinionAboutThing", "FoodGeneral", "SomeFoodGeneral")]
+    [InlineData("What do you think of basil?", "opinion_of_herbs_and_spices", "RI_JBO_HasOpinionAbout_SS_HerbAndSpice", "doesJiboHaveOpinionAboutThing", "HerbAndSpice", "SomeHerbAndSpice")]
+    [InlineData("What is your opinion on haddock?", "opinion_of_seafood", "RI_JBO_HasOpinionAbout_SS_Seafood", "doesJiboHaveOpinionAboutThing", "Seafood", "SomeSeafood")]
+    [InlineData("What do you think of brownies?", "opinion_of_sweets", "RI_JBO_HasOpinionAbout_SS_Sweet", "doesJiboHaveOpinionAboutThing", "Sweet", "SomeSweet")]
+    [InlineData("What do you think of boots?", "opinion_of_clothing", "RI_JBO_HasOpinionAbout_SS_ThingYouWear", "doesJiboHaveOpinionAboutThing", "ThingYouWear", "SomeThingYouWear")]
+    [InlineData("Do you like mozzarella?", "likes_cheese_varieties", "RI_JBO_Likes_SS_Cheese", "doesJiboLikeThing", "Cheese", "SomeCheese")]
+    [InlineData("Do you like jelly?", "likes_condiments", "RI_JBO_Likes_SS_Condiment", "doesJiboLikeThing", "Condiment", "SomeCondiment")]
+    [InlineData("Do you like peaches?", "likes_fruit_varieties", "RI_JBO_Likes_SS_Fruit", "doesJiboLikeThing", "Fruit", "SomeFruit")]
+    [InlineData("Do you like nutmeg?", "likes_herbs_and_spices", "RI_JBO_Likes_SS_HerbAndSpice", "doesJiboLikeThing", "HerbAndSpice", "SomeHerbAndSpice")]
+    [InlineData("Do you like werewolves?", "likes_fantasy_creatures", "RI_JBO_Likes_SS_FantasyCreature", "doesJiboLikeThing", "FantasyCreature", "SomeFantasyCreature")]
+    [InlineData("Do you like hedgehogs?", "likes_mammals", "RI_JBO_Likes_SS_Mammal", "doesJiboLikeThing", "Mammal", "SomeMammal")]
+    [InlineData("Do you like iguanas?", "likes_reptiles", "RI_JBO_Likes_SS_Reptile", "doesJiboLikeThing", "Reptile", "SomeReptile")]
+    [InlineData("Do you like seahorses?", "likes_sea_life", "RI_JBO_Likes_SS_Sealife", "doesJiboLikeThing", "Sealife", "SomeSealife")]
+    [InlineData("Do you like Thursdays?", "likes_days_of_week", "RI_JBO_Likes_SS_DayOfWeek", "doesJiboLikeThing", "DayOfWeek", "SomeDayOfWeek")]
+    [InlineData("Do you like geometry?", "likes_school_subjects", "RI_JBO_Likes_SS_SchoolSubject", "doesJiboLikeThing", "SchoolSubject", "SomeSchoolSubject")]
+    [InlineData("Do you like the saxophone?", "likes_musical_instruments", "RI_JBO_Likes_SS_MusicalInstrument", "doesJiboLikeThing", "MusicalInstrument", "SomeMusicalInstrument")]
+    [InlineData("Are you capable of laughing?", "can_laugh", "RI_JBO_CanLaugh", "canJiboAction", "Action", "Laugh")]
+    [InlineData("Do you dislike any colors?", "dislikes_any_colors", "RI_JBO_DislikesAnyColors", "doesJiboDislikeThing", "GeneralLikes", "Color")]
+    [InlineData("Do you hate Alexa?", "dislikes_alexa", "RI_JBO_DislikesAlexa", "doesJiboDislikeThing", "Person", "Alexa")]
+    [InlineData("Do you hate Cortana?", "dislikes_cortana", "RI_JBO_DislikesCortana", "doesJiboDislikeThing", "Person", "Cortana")]
+    [InlineData("Do you hate Google Home?", "dislikes_google_home", "RI_JBO_DislikesGoogleHome", "doesJiboDislikeThing", "Person", "GoogleHome")]
+    [InlineData("Do you dislike Siri?", "dislikes_siri", "RI_JBO_DislikesSiri", "doesJiboDislikeThing", "Person", "Siri")]
+    [InlineData("Do you hate me?", "dislikes_user", "RI_JBO_DislikesUser", "doesJiboDislikeThing", "Person", "User")]
+    [InlineData("Don't be a stranger", "dont_be_a_stranger", "RN_DoNotBeStranger", "jiboShouldNotAction", "Action", "BeAStranger")]
+    [InlineData("Don't give up", "dont_give_up", "RN_DontGiveUp", "jiboShouldNotAction", "Action", "GiveUp")]
+    [InlineData("Don't give up your day job", "dont_give_up_day_job", "JF_DontGiveUpDayJob", "jiboShouldNotAction", "Action", "GiveUpJob")]
+    [InlineData("Don't let the bed bugs bite", "dont_let_bedbugs_bite", "RN_DoNotBiteBedbugs", "jiboShouldNotAction", "Action", "BiteBedbugs")]
+    [InlineData("Did you have a good day today?", "how_was_your_day", "RI_JBO_HowIsDay", "howIsTimeframe", "Timeframe", "Day")]
+    [InlineData("How was your weekend?", "how_was_your_weekend", "RI_JBO_HowIsWeekend", "howIsTimeframe", "Timeframe", "Weekend")]
+    [InlineData("Did you have a nice holiday season?", "how_was_your_holiday_season", "RI_JBO_HowIsHolidaySeason", "howIsTimeframe", "Timeframe", "HolidaySeason")]
+    [InlineData("Did you have a good Groundhog Day?", "how_was_your_groundhog_day", "RI_JBO_HowIsGroundhogDay", "howIsTimeframe", "Holiday", "GroundhogDay")]
+    [InlineData("How was your Earth Day?", "how_was_your_earth_day", "RI_JBO_HowIsEarthDay", "howIsTimeframe", "Holiday", "EarthDay")]
+    [InlineData("How's your St Patrick's Day?", "how_was_your_st_patricks_day", "RI_JBO_HowIsStPatricksDay", "howIsTimeframe", "Holiday", "StPatricksDay")]
+    [InlineData("How was Valentine's Day?", "how_was_your_valentines_day", "RI_JBO_HowIsValentinesDay", "howIsTimeframe", "Holiday", "ValentinesDay")]
+    [InlineData("How was your April Fools Day?", "how_was_your_april_fools_day", "RI_JBO_HowIsAprilFoolsDay", "howIsTimeframe", "Holiday", "AprilFoolsDay")]
+    [InlineData("Would you like a little oatmeal?", "wants_breakfast_food", "RI_JBO_Wants_SS_Breakfast", "doesJiboWantThing", "Breakfast", "SomeBreakfast")]
+    [InlineData("Do you feel like having cottage cheese?", "wants_cheese_varieties", "RI_JBO_Wants_SS_Cheese", "doesJiboWantThing", "Cheese", "SomeCheese")]
+    [InlineData("Do you want some hot dogs?", "wants_food", "RI_JBO_Wants_SS_FoodGeneral", "doesJiboWantThing", "FoodGeneral", "SomeFoodGeneral")]
+    [InlineData("Do you want some ham?", "wants_ham", "RI_JBO_WantsHam", "doesJiboWantThing", "Food", "Ham")]
+    [InlineData("Would you like a bit of apple?", "wants_fruit", "RI_JBO_Wants_SS_Fruit", "doesJiboWantThing", "Fruit", "SomeFruit")]
+    [InlineData("Do you want some cinnamon?", "wants_herbs_and_spices", "RI_JBO_Wants_SS_HerbAndSpice", "doesJiboWantThing", "HerbAndSpice", "SomeHerbAndSpice")]
+    [InlineData("Do you want some salmon?", "wants_seafood", "RI_JBO_Wants_SS_Seafood", "doesJiboWantThing", "Seafood", "SomeSeafood")]
+    [InlineData("Do you want a cupcake?", "wants_sweets", "RI_JBO_Wants_SS_Sweet", "doesJiboWantThing", "Sweet", "SomeSweet")]
+    [InlineData("Would you like a bite of carrot?", "wants_vegetables", "RI_JBO_Wants_SS_Vegetable", "doesJiboWantThing", "Vegetable", "SomeVegetable")]
+    [InlineData("Can you play softball?", "can_play_sports", "RI_JBO_CanPlay_SS_Sport", "canJiboAction", "Sport", "SomeSport", null, "PlaySport")]
+    [InlineData("Do you watch baseball?", "can_watch_sports", "RI_JBO_CanWatch_SS_Sport", "canJiboAction", "Sport", "SomeSport", null, "WatchSport")]
+    [InlineData("Are you able to play the saxophone?", "can_play_musical_instrument", "RI_JBO_CanPlay_SS_MusicalInstrument", "canJiboAction", "MusicalInstrument", "SomeMusicalInstrument", null, "PlayInstrument")]
+    [InlineData("Do you have any friends?", "has_friends", "RI_JBO_HasFriends", "doesJiboHaveThing", "Relation", "Friend")]
+    [InlineData("Do you have a face?", "has_robot_body_parts", "RI_JBO_Has_SS_BodyPart", "doesJiboHaveThing", "BodyPart", "SomeBodyPart")]
+    [InlineData("Do you have lungs?", "has_internal_organs", "RI_JBO_Has_SS_BodyInternal", "doesJiboHaveThing", "BodyInternal", "SomeBodyInternal")]
+    [InlineData("Do you have a nephew?", "has_relatives", "RI_JBO_Has_SS_FamilyMember", "doesJiboHaveThing", "FamilyMember", "SomeFamilyMember")]
+    [InlineData("Do you have a favorite jazz band?", "favorite_jazz_band", "RI_JBO_HasFavoriteVariousStylesBand", "doesJiboHaveFavorite", "FavoriteCategory", "Band")]
     public async Task BuildDecisionAsync_PegasusConversationalFollowUps_UseAuthoredReplies(
         string transcript, string route, string mimId, string clientIntent, string entity, string value,
-        string? emotion = null)
+        string? emotion = null, string? action = null)
     {
         var service = CreateService();
         var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
         var entities = new Dictionary<string, string> { [entity] = value };
         if (emotion is not null) entities["Emotion"] = emotion;
+        if (action is not null) entities["Action"] = action;
         var parsed = await service.BuildDecisionAsync(new TurnContext
         {
             Attributes = new Dictionary<string, object?>
@@ -3604,6 +3673,39 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(mimId, parsed.SkillPayload?["mim_id"]);
         Assert.False(string.IsNullOrWhiteSpace(spoken.ReplyText));
         Assert.False(string.IsNullOrWhiteSpace(parsed.ReplyText));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusBreakfastAndSweetOffers_AnswersBoth()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Would you like oatmeal and do you want a cupcake?"
+        });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { "robot_wants_breakfast_food", "robot_wants_sweets" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+    }
+
+    [Theory]
+    [InlineData("2026-04-21T10:00:00-05:00", "find out pretty soon")]
+    [InlineData("2026-04-22T10:00:00-05:00", "So far so good")]
+    [InlineData("2026-04-23T10:00:00-05:00", "really nice Earth Day")]
+    public async Task BuildDecisionAsync_PegasusEarthDayFollowUp_UsesTheRobotsLocalDate(string localTime, string reply)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "How was your Earth Day?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+            }
+        });
+
+        Assert.Equal("robot_how_was_your_earth_day", decision.IntentName);
+        Assert.Contains(reply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("earth, !hf", Assert.IsType<string>(decision.SkillPayload?["esml"]));
     }
 
     [Theory]

@@ -85,6 +85,20 @@ SLA, physical microphone test or robot playback proof. Both actual signed
 preparations passed on Windows. The [Windows portable runtime acceptance](windows-portable-runtime-preview-20261103.md) subsequently passed 38 parent checks and seven recorded-speech turns.
 macOS/ARM/emulation and physical OOBE/repeat deployment acceptance remain separate gates.
 
+The December 2 [portable rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46829019659)
+repeated the owner-facing install on Ubuntu x86-64 with Docker Engine 28.0.4
+and Compose 2.38.2. It verified the signed release ZIP, passed fresh loopback
+health, and confirmed that synthetic data in both PostgreSQL databases and the
+API volume survived API replacement. The backup passed checksum verification.
+Both databases and the API volume were restored into a separate Compose project,
+and the restored data survived another API replacement. Both projects were
+stopped. The workflow publishes a redacted result and retains the backup only
+inside the disposable runner.
+
+An earlier run stopped at the backup step without enough information to
+identify the cause. The successful run included the backup tool's redacted
+diagnostics.
+
 The initial AVX2 restore hit the host's exhausted Docker default address pools.
 Its failure and logs were retained. The case resumed from the same verified
 backup, environment and keys on a new restore-only subnet checked against host

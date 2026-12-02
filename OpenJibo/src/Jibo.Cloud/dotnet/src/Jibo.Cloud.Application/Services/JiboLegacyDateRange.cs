@@ -65,6 +65,7 @@ internal static class JiboLegacyDateRange
             "uspresidentsday" => HolidayDateCalculator.NthWeekdayOfMonth(year, 2, DayOfWeek.Monday, 3),
             "westerneaster" => HolidayDateCalculator.CalculateWesternEasterSunday(year),
             "orthodoxeaster" => HolidayDateCalculator.CalculateOrthodoxEasterSunday(year),
+            "lunarnewyear" => CalculateLunarNewYear(year),
             _ => (DateOnly?)null
         };
         if (holidayDate is not { } date) return TryParseMonthDay(value, out month, out day);
@@ -88,5 +89,15 @@ internal static class JiboLegacyDateRange
         month = boundary.Month;
         day = boundary.Day;
         return true;
+    }
+
+    private static DateOnly? CalculateLunarNewYear(int year)
+    {
+        var calendar = new ChineseLunisolarCalendar();
+        if (year < calendar.GetYear(calendar.MinSupportedDateTime) ||
+            year > calendar.GetYear(calendar.MaxSupportedDateTime))
+            return null;
+
+        return DateOnly.FromDateTime(calendar.ToDateTime(year, 1, 1, 0, 0, 0, 0));
     }
 }

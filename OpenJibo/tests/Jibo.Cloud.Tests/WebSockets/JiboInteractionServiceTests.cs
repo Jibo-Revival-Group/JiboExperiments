@@ -12302,8 +12302,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What are your plans for Presidents Day?", "2026-02-15T23:59:00-06:00", "RI_JBO_PlansForPresidentsDay_AN_01_FnL")]
     [InlineData("What are your plans for Presidents Day?", "2026-02-16T00:01:00-06:00", "RI_JBO_PlansForPresidentsDay_AN_02_FnL")]
     [InlineData("What are your plans for Presidents Day?", "2026-02-17T00:01:00-06:00", "RI_JBO_PlansForPresidentsDay_AN_03_FnL")]
+    [InlineData("How is your Lunar New Year going?", "2026-02-16T23:59:00-06:00", "RI_JBO_GoodChineseNewYear_AN_01_FnL")]
+    [InlineData("How is your Lunar New Year going?", "2026-02-17T00:01:00-06:00", "RI_JBO_GoodChineseNewYear_AN_02_FnL", true)]
+    [InlineData("How is your Lunar New Year going?", "2026-02-23T00:01:00-06:00", "RI_JBO_GoodChineseNewYear_AN_03_FnL", true)]
+    [InlineData("How is your Lunar New Year going?", "2027-02-06T12:00:00-06:00", "RI_JBO_GoodChineseNewYear_AN_02_FnL", true)]
     public async Task BuildDecisionAsync_PegasusMovableHolidays_UseRobotLocalHolidayDate(
-        string transcript, string localTime, string promptId)
+        string transcript, string localTime, string promptId, bool expectsFireworks = false)
     {
         var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
         {
@@ -12315,6 +12319,11 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        if (expectsFireworks)
+        {
+            Assert.DoesNotContain("Year of the Dog", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("fireworks, !hf", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        }
     }
 
     [Theory]

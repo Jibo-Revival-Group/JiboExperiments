@@ -17,8 +17,8 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('1/1', '3/3')",
-			"prompt": "Me too. <anim cat='emoji' filter='chinese-new-year-dog, !hf' layers='!audio'>It's very festive<break size='4.0'/>.</anim>",
+			"condition": "dt.now.isInRange('1/1', 'lunarNewYear+15')",
+			"prompt": "Me too. <anim cat='emoji' filter='fireworks, !hf' layers='!audio'>It's very festive<break size='4.0'/>.</anim>",
 			"media": "TTS",
 			"prompt_id": "OI_USR_LooksForwardToChineseNewYear_AN_01_FnL",
 			"weight": 2
@@ -27,8 +27,8 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('3/4', '4/30')",
-			"prompt": "<anim cat='emoji' filter='chinese-new-year-dog, !hf' layers='!audio'>It's very festive<break size='4.0'/>.</anim>",
+			"condition": "dt.now.isInRange('lunarNewYear+16', '4/30')",
+			"prompt": "<anim cat='emoji' filter='fireworks, !hf' layers='!audio'>It's very festive<break size='4.0'/>.</anim>",
 			"media": "TTS",
 			"prompt_id": "OI_USR_LooksForwardToChineseNewYear_AN_02_FnL",
 			"weight": 2
@@ -48,7 +48,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "<anim cat='emoji' filter='chinese-new-year-dog, !hf' layers='!audio'>It's very festive<break size='4.0'/>.</anim>",
+			"prompt": "<anim cat='emoji' filter='fireworks, !hf' layers='!audio'>It's very festive<break size='4.0'/>.</anim>",
 			"media": "TTS",
 			"prompt_id": "OI_USR_LooksForwardToChineseNewYear_AN_04_FnL",
 			"weight": 0.1

@@ -12,9 +12,12 @@ try {
     $env:TEST_LOG = Join-Path $fixture 'calls.log'
     $launcher = Join-Path $fixtureScriptDir 'Invoke-OpenJiboSelfHostedStack.ps1'
     $digest = 'registry.example/openjibo/cloud@sha256:' + ('a' * 64)
+    Push-Location (Join-Path $fixture 'repo')
+    try { $expectedRepo = (Get-Location).Path }
+    finally { Pop-Location }
 
     function docker {
-        if ((Get-Location).Path -ne (Join-Path $fixture 'repo')) {
+        if ((Get-Location).Path -ne $expectedRepo) {
             throw 'Docker was called outside the fixture checkout.'
         }
         Add-Content -LiteralPath $env:TEST_LOG -Value ('docker:{0}:{1}' -f $env:OPENJIBO_RUNTIME_IMAGE, ($args -join ' '))
@@ -82,15 +85,19 @@ try {
 
     Clear-Content -LiteralPath $env:TEST_LOG
     & $launcher
-    if ((Get-Content -LiteralPath $env:TEST_LOG -Raw) -notmatch 'docker:openjibo-cloud:self-hosted:compose config --quiet' -or
-        (Get-Content -LiteralPath $env:TEST_LOG -Raw) -notmatch 'docker:openjibo-cloud:self-hosted:compose up -d --build postgres api') {
+    $sourceCalls = @(Get-Content -LiteralPath $env:TEST_LOG)
+    if ($sourceCalls -cnotcontains 'docker:openjibo-cloud:self-hosted:compose config --quiet' -or
+        @($sourceCalls -ceq 'docker:openjibo-cloud:self-hosted:compose build api').Count -ne 1 -or
+        $sourceCalls -cnotcontains 'docker:openjibo-cloud:self-hosted:compose up -d --no-build postgres api') {
         throw 'Source launch did not override the inherited image.'
     }
 
     Clear-Content -LiteralPath $env:TEST_LOG
     & $launcher -SkipBuild
-    if ((Get-Content -LiteralPath $env:TEST_LOG -Raw) -notmatch 'docker:openjibo-cloud:self-hosted:compose config --quiet' -or
-        (Get-Content -LiteralPath $env:TEST_LOG -Raw) -notmatch 'docker:openjibo-cloud:self-hosted:compose up -d postgres api') {
+    $skipCalls = @(Get-Content -LiteralPath $env:TEST_LOG)
+    if ($skipCalls -cnotcontains 'docker:openjibo-cloud:self-hosted:compose config --quiet' -or
+        $skipCalls -cnotcontains 'docker:openjibo-cloud:self-hosted:image inspect openjibo-cloud:self-hosted' -or
+        $skipCalls -cnotcontains 'docker:openjibo-cloud:self-hosted:compose up -d --no-build postgres api') {
         throw 'SkipBuild source launch did not override the inherited image.'
     }
 

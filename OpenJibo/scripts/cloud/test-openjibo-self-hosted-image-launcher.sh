@@ -49,12 +49,14 @@ grep -Fx "docker:$digest:compose up -d --no-build --pull missing postgres migrat
 : > "$TEST_LOG"
 OPENJIBO_RUNTIME_IMAGE='example.invalid/poison:latest' bash "$launcher"
 grep -Fx 'docker:openjibo-cloud:self-hosted:compose config --quiet' "$TEST_LOG" >/dev/null
-grep -Fx 'docker:openjibo-cloud:self-hosted:compose up -d --build postgres api' "$TEST_LOG" >/dev/null
+[[ "$(grep -Fxc 'docker:openjibo-cloud:self-hosted:compose build api' "$TEST_LOG")" == 1 ]]
+grep -Fx 'docker:openjibo-cloud:self-hosted:compose up -d --no-build postgres api' "$TEST_LOG" >/dev/null
 
 : > "$TEST_LOG"
 OPENJIBO_RUNTIME_IMAGE='example.invalid/poison:latest' bash "$launcher" --skip-build
 grep -Fx 'docker:openjibo-cloud:self-hosted:compose config --quiet' "$TEST_LOG" >/dev/null
-grep -Fx 'docker:openjibo-cloud:self-hosted:compose up -d postgres api' "$TEST_LOG" >/dev/null
+grep -Fx 'docker:openjibo-cloud:self-hosted:image inspect openjibo-cloud:self-hosted' "$TEST_LOG" >/dev/null
+grep -Fx 'docker:openjibo-cloud:self-hosted:compose up -d --no-build postgres api' "$TEST_LOG" >/dev/null
 
 : > "$TEST_LOG"
 : > "$TEST_CWD_LOG"

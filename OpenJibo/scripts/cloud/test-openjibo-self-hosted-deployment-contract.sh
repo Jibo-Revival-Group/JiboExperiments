@@ -186,7 +186,8 @@ required_runbook_markers=(
   "--preview"
   "docker compose logs --no-color migrate"
   "docker compose logs --no-color postgres"
-  "docker compose down -v"
+  "docker compose --profile self-hosted down"
+  'Adding `--volumes` removes `postgres-data` and `api-data`.'
   "28P01: password authentication failed"
   "\\password openjibo"
 )

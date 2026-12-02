@@ -17,7 +17,8 @@ function fixture() {
         getURL: () => contents.url,
         url: 'file:///opt/jibo/lab%20releases/selected/index.html',
         isCrashed: () => false,
-        isLoadingMainFrame: () => false
+        isLoadingMainFrame: () => contents.loading,
+        loading: false
     });
     const skill = { webContents: contents, isVisible: () => skill.visible, visible: false };
     let current = skill;
@@ -47,6 +48,23 @@ test('observes the exact sender and waits for the stock visibility changes', asy
     });
     assert.equal(runtime.ipcMain.listenerCount('init-done'), 0);
     assert.deepEqual(runtime.contents.eventNames(), []);
+});
+
+test('keeps acknowledgement from the committed document while its first load finishes', async () => {
+    const runtime = fixture();
+    runtime.contents.loading = true;
+    let finished = false;
+    const { receipt } = runtime.observe();
+    const result = receipt.then((value) => { finished = true; return value; });
+    runtime.ipcMain.emit('init-done', { sender: runtime.contents });
+    runtime.show();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(finished, false);
+    runtime.contents.loading = false;
+    assert.deepEqual(await result, {
+        ...expected, initDone: true, rendererVisible: true, waitingScreenHidden: true
+    });
+    assert.equal(runtime.ipcMain.listenerCount('init-done'), 0);
 });
 
 test('requires both init-done from the selected renderer and the display handoff', async () => {

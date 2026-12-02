@@ -3,8 +3,8 @@
 var posix = require('path').posix;
 var invalidations = ['did-start-loading', 'did-navigate', 'did-fail-load', 'crashed', 'destroyed'];
 
-// Call from trusted SSM main-process code once the selected document is loaded,
-// before its init-done IPC arrives. This observes only the two supplied windows.
+// Call from trusted SSM main-process code after the selected document commits,
+// before its init-done IPC arrives. It may still be loading when IPC arrives.
 function observeStartupHealth(options, callback) {
     var expected = options.expected;
     var directory = expected.loadedDirectory;
@@ -32,7 +32,7 @@ function observeStartupHealth(options, callback) {
             !(waiting.isDestroyed && waiting.isDestroyed()) &&
             !(candidate.isDestroyed && candidate.isDestroyed()) &&
             !(contents.isDestroyed && contents.isDestroyed()) && !contents.isCrashed() &&
-            !contents.isLoadingMainFrame() && contents.getURL() === expectedUrl;
+            contents.getURL() === expectedUrl;
     }
 
     function cancel() {
@@ -62,7 +62,9 @@ function observeStartupHealth(options, callback) {
         if (stopped) return;
         if (!stillCurrent()) { invalidate(); return; }
         var visible;
-        try { visible = candidate.isVisible() === true && waiting.isVisible() === false; }
+        try {
+            visible = !contents.isLoadingMainFrame() && candidate.isVisible() === true && waiting.isVisible() === false;
+        }
         catch (_) { invalidate(); return; }
         if (visible) {
             finish({
@@ -81,6 +83,7 @@ function observeStartupHealth(options, callback) {
 
     function acknowledge(event) {
         if (!event || event.sender !== contents || acknowledged) return;
+        if (!stillCurrent()) { invalidate(); return; }
         acknowledged = true;
         // Give the stock init-done listener its turn before reading visibility.
         poll = setTimeout(sampleVisibility, 0);

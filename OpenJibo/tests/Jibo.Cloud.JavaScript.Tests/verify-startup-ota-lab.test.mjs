@@ -277,7 +277,8 @@ test('commits only after the installed Startup passes the modeled SSM display ha
         const contents = Object.assign(new EventEmitter(), {
             getURL: () => pathToFileURL(join(expected.loadedDirectory, 'index.html')).href,
             isCrashed: () => false,
-            isLoadingMainFrame: () => false
+            isLoadingMainFrame: () => contents.loading,
+            loading: true
         });
         const manager = systemManager([], {
             packageDirectories: () => [expected.loadedDirectory],
@@ -298,6 +299,7 @@ test('commits only after the installed Startup passes the modeled SSM display ha
         });
         if (reload) contents.emit('did-start-loading');
         manager.acceptInitDone(manager.openSkillSocket());
+        contents.loading = false;
         return receipt.then((observation) => {
             assert.equal(ipcMain.listenerCount('init-done'), 0);
             assert.deepEqual(contents.eventNames(), []);

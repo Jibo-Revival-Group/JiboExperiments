@@ -17976,7 +17976,7 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("Do you like me?", "speaker-1", "RI_JBO_LikesMe", "Casey you're the best")]
     [InlineData("Do you like me?", "unknown", "RI_JBO_LikesMe", "I'll hang out with you")]
-    [InlineData("Do you like us?", "speaker-1", "RI_JBO_LikesUs", "I'll hang out with you")]
+    [InlineData("Do you like us?", "speaker-1", "RI_JBO_LikesUs", "You're the best.")]
     [InlineData("Do you like me and tell me a riddle", "speaker-1", "runtime-compound-quip", "Casey you're the best")]
     public async Task BuildDecisionAsync_PegasusLikesMe_UsesRecognizedSpeakerForPersonalQuestion(
         string transcript, string speakerId, string mimId, string expected)
@@ -18063,6 +18063,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("This is a gift for you.", 0.99, "KU_UserGotJiboThing", "have. Thank you.")]
     [InlineData("I like taking supercomputers apart.", 0.99, "KU_ILikeThing", "I like liking things")]
     [InlineData("Have you ever jumped over the moon?", 0.80, "KU_HaveYouEver", "using different words")]
+    [InlineData("Do you hate me?", 0.99, "RI_JBO_DislikesUser", "No way")]
+    [InlineData("Do you like us?", 0.12, "RI_JBO_LikesUs", "I'll hang out with you")]
+    [InlineData("Do you think I'm likable?", 0.99, "RI_USR_IsLikable", "Definitely yes")]
+    [InlineData("Do you get tired?", 0.99, "RI_JBO_CanGetTired", "snoozing")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply,
         string localTime = "2026-06-01T08:30:00-05:00")

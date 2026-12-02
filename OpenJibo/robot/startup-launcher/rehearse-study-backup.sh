@@ -13,14 +13,15 @@ if [[ $# != 4 || ! $2 =~ ^[0-9a-f]{64}$ || ! $4 =~ ^[0-9a-f]{64}$ ]]; then
   exit 2
 fi
 image=$(realpath -e -- "$1")
+expected_image_sha=$2
 bundle=$(realpath -e -- "$3")
 [[ -f $image && -f $bundle ]]
-printf '%s  %s\n' "$2" "$image" "$4" "$bundle" | sha256sum --strict -c -
+printf '%s  %s\n' "$expected_image_sha" "$image" "$4" "$bundle" | sha256sum --strict -c -
 
 work=$(mktemp -d /tmp/openjibo-study-rehearsal.XXXXXX)
 echo "Private rehearsal directory is $work"
 printf '{"backupSha256":"%s","bundleSha256":"%s","syntheticCredentials":true}\n' \
-  "$2" "$4" > "$work/inputs.json"
+  "$expected_image_sha" "$4" > "$work/inputs.json"
 mkdir "$work/tool"
 python3 -m zipfile -e "$bundle" "$work/tool"
 (
@@ -60,6 +61,17 @@ PY
     echo "Could not detach the read-only loop $loop." >&2
     code=1
   fi
+  local final_hash source_verified=false
+  echo "Rechecking the source backup SHA-256 after cleanup." >&2
+  if final_hash=$(sha256sum < "$image") && [[ ${final_hash%% *} == "$expected_image_sha" ]]; then
+    source_verified=true
+  else
+    echo "The source backup could not be verified after the rehearsal." >&2
+    code=1
+  fi
+  if ! printf '{"sourceBackupHashVerified":%s}\n' "$source_verified" | tee "$work/source-backup-status.json"; then
+    code=1
+  fi
   exit "$code"
 }
 trap cleanup EXIT
@@ -80,7 +92,7 @@ var="${loop}p5"
 [[ $(lsblk -dnro PARTLABEL "$var") == var && $(lsblk -dnro RO "$var") == 1 ]]
 
 if [[ $inspect_ssm == true ]]; then
-  python3 -B - "$services" "$work/ssm-baseline.json" "$2" <<'PY'
+  python3 -B - "$services" "$work/ssm-baseline.json" "$expected_image_sha" <<'PY'
 import hashlib
 import json
 import re

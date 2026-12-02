@@ -90,7 +90,8 @@ jobs:
           assert read('apply.json')['candidateInstalled'] is True
           final = read('final-status.json')
           assert final['baselineRestored'] is True and final['unexpectedChanges'] is False
-          assert final['pendingStagedFiles'] == 0
+          assert final['rollbackStarted'] is True and final['pendingStagedFiles'] == 0
+          assert read('source-backup-status.json') == {'sourceBackupHashVerified': True}
           ssm = read('ssm-baseline.json')
           assert set(ssm) == {'source', 'backupSha256', 'ssmVersion', 'files'}
           assert ssm['source'] == 'retained-services-partition' and ssm['backupSha256'] == sys.argv[3]

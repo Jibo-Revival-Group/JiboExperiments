@@ -76,6 +76,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
         var isClockSkillLaunch = string.Equals(skill?.SkillName, "@be/clock", StringComparison.OrdinalIgnoreCase);
         var isReportSkillLaunch = string.Equals(skill?.SkillName, "report-skill", StringComparison.OrdinalIgnoreCase);
         var isIntroductionsLaunch = string.Equals(skill?.SkillName, "@be/introductions", StringComparison.OrdinalIgnoreCase);
+        var isCircuitSaverLaunch = string.Equals(skill?.SkillName, "@be/circuit-saver", StringComparison.OrdinalIgnoreCase);
         var idleRedirectDelayMs = 75;
         var idleCompletionDelayMs = isTurnAroundCommand ? 750 : 125;
         const int cloudSpeakDelayMs = 75;
@@ -119,6 +120,9 @@ public sealed class ResponsePlanToSocketMessagesMapper
                                           !isCloudOwnedFollowUp
                                             ? clientIntent
                                             : plan.IntentName ?? "unknown";
+        if (isCircuitSaverLaunch)
+            outboundIntent = "launchGame";
+
         var outboundAsrText = isWordOfDayGuess && !string.IsNullOrWhiteSpace(wordOfDayGuess)
             ? wordOfDayGuess
             : isWordOfDayLaunch
@@ -175,28 +179,33 @@ public sealed class ResponsePlanToSocketMessagesMapper
                                                 : isSkillListenIntent && !string.IsNullOrWhiteSpace(primarySkillRule)
                                                     ? [primarySkillRule]
                                                     : rules;
-        var entities = ReadEntities(
-            turn,
-            messageType,
-            isYesNoTurn && isYesNoIntent,
-            ShouldIncludeCreateDomain(yesNoRule),
-            isWordOfDayLaunch,
-            isGlobalCommand,
-            volumeLevel,
-            isRadioLaunch,
-            isWordOfDayGuess,
-            wordOfDayGuess,
-            radioStation,
-            isClockSkillLaunch,
-            clockDomain,
-            timerHours,
-            timerMinutes,
-            timerSeconds,
-            alarmTime,
-            alarmAmPm,
-            isReportSkillLaunch,
-            reportDate,
-            reportWeatherCondition);
+        if (isCircuitSaverLaunch)
+            outboundRules = ["circuit-saver/launch"];
+
+        var entities = isCircuitSaverLaunch
+            ? new Dictionary<string, object?> { ["skill"] = "@be/circuit-saver" }
+            : ReadEntities(
+                turn,
+                messageType,
+                isYesNoTurn && isYesNoIntent,
+                ShouldIncludeCreateDomain(yesNoRule),
+                isWordOfDayLaunch,
+                isGlobalCommand,
+                volumeLevel,
+                isRadioLaunch,
+                isWordOfDayGuess,
+                wordOfDayGuess,
+                radioStation,
+                isClockSkillLaunch,
+                clockDomain,
+                timerHours,
+                timerMinutes,
+                timerSeconds,
+                alarmTime,
+                alarmAmPm,
+                isReportSkillLaunch,
+                reportDate,
+                reportWeatherCondition);
         var isKnowledgeSearchIntent =
             string.Equals(plan.IntentName, "knowledge_search", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(plan.IntentName, "knowledge_search_not_found", StringComparison.OrdinalIgnoreCase) ||
@@ -214,11 +223,13 @@ public sealed class ResponsePlanToSocketMessagesMapper
             isPhotoCreateLaunch ? "@be/create" :
             isClockSkillLaunch ? "@be/clock" :
             isIntroductionsLaunch ? "@be/introductions" :
+            isCircuitSaverLaunch ? "@be/circuit-saver" :
             null;
         var shouldEmitCloudSpeak = emitSkillActions &&
                                    speak is not null &&
                                    !isSkillListenIntent &&
                                    !isPromptEchoIntent &&
+                                   !isCircuitSaverLaunch &&
                                    !(isYesNoIntent && isSkillOwnedYesNoTurn);
         // Pegasus answer LISTEN: skillID="answer", onRobot=false, launch=true, no cloudSkill on wire.
         // Robot remaps skillID → match.cloudSkill and launches @be/nimbus (Thinking_Eye for answer/news).
@@ -322,7 +333,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
                     entities,
                     localOnRobotSkillId ??
                     (isReportSkillLaunch ? "report-skill" : null),
-                    isGlobalCommand ? nluDomain ?? "global_commands" : null),
+                    isCircuitSaverLaunch ? "game" : isGlobalCommand ? nluDomain ?? "global_commands" : null),
                 ["match"] = listenMatch
             }
         };
@@ -494,20 +505,20 @@ public sealed class ResponsePlanToSocketMessagesMapper
                 125));
         }
 
-        if (isIntroductionsLaunch &&
+        if ((isIntroductionsLaunch || isCircuitSaverLaunch) &&
             !string.Equals(messageType, "CLIENT_NLU", StringComparison.OrdinalIgnoreCase))
         {
             messages.Add(new SocketReplyPlan(
                 JsonSerializer.Serialize(BuildSkillRedirectPayload(
                     transId,
-                    "@be/introductions",
+                    localOnRobotSkillId!,
                     outboundIntent,
                     outboundAsrText,
                     outboundRules,
                     entities)),
                 cloudSpeakDelayMs));
             messages.Add(new SocketReplyPlan(
-                JsonSerializer.Serialize(BuildCompletionOnlySkillPayload(transId, "@be/introductions")),
+                JsonSerializer.Serialize(BuildCompletionOnlySkillPayload(transId, localOnRobotSkillId!)),
                 125));
         }
 

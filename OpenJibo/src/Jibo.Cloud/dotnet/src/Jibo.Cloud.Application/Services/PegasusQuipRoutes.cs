@@ -14172,7 +14172,7 @@ public static class PegasusQuipRoutes
         mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or "RN_HappyHolidays" or "USR_HowOldAmI" ||
         mimId is "JBO_WhatIsNewYearsResolution" or "JBO_NewYearsResolutionsUpdate" or "JBO_WhatIsYourSign" or
             "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "SUP_LOOP_WhoIsYourOwner" or "JBO_WhatIsTheLoop" or
-            "KU_HaveYouMetNotLM" or "CCHowDoYouWork" ||
+            "KU_HaveYouMetNotLM" or "CCHowDoYouWork" or "RI_JBO_WhatWantsToDo" ||
         UsesLoopPersonReferent(mimId) || ByMimId.ContainsKey(mimId);
 
     public static bool PreservesAnimation(string? mimId) =>
@@ -14183,7 +14183,7 @@ public static class PegasusQuipRoutes
 
     public static bool PreservesPitch(string? mimId) =>
         mimId is "JBO_WhenIsJiboBirthday" or "RN_HappyHolidays" or "USR_HowOldAmI" or "JBO_NewYearsResolutionsUpdate" or
-            "KU_HaveYouMetNotLM" ||
+            "KU_HaveYouMetNotLM" or "RI_JBO_WhatWantsToDo" ||
         (mimId is not null && (mimId.StartsWith("WeatherComment", StringComparison.Ordinal) ||
                                PegasusEmotionReplies.HasAuthoredReply(mimId) ||
                                ByMimId.GetValueOrDefault(mimId)?.PreservePitch == true));

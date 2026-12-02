@@ -389,6 +389,7 @@ public sealed partial class JiboInteractionService
             "radio" => BuildRadioLaunchDecision(),
             "radio_genre" => BuildRadioGenreLaunchDecision(lowered),
             "bad_apple" => BuildBadAppleLaunchDecision(turn),
+            "circuit_saver" => BuildCircuitSaverLaunchDecision(),
             "introductions" => BuildIntroductionsLaunchDecision(),
             "stop" => BuildStopDecision(),
             "sleep" => BuildSleepDecision(),

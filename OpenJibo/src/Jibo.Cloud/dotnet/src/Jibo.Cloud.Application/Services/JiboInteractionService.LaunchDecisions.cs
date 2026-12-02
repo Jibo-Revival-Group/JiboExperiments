@@ -17,6 +17,18 @@ public sealed partial class JiboInteractionService
             });
     }
 
+    private static JiboInteractionDecision BuildCircuitSaverLaunchDecision()
+    {
+        return new JiboInteractionDecision(
+            "circuit_saver",
+            string.Empty,
+            "@be/circuit-saver",
+            new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["skillId"] = "@be/circuit-saver"
+            });
+    }
+
     private static JiboInteractionDecision BuildRadioLaunchDecision()
     {
         return new JiboInteractionDecision(

@@ -2260,6 +2260,53 @@ public sealed class JiboWebSocketServiceTests
                 .GetProperty("domain").GetString());
     }
 
+    [Theory]
+    [InlineData("""{"type":"CLIENT_ASR","transID":"trans-circuit","data":{"text":"play the circuit saver game"}}""", true)]
+    [InlineData("""{"type":"CLIENT_NLU","transID":"trans-circuit","data":{"intent":"launchGame","entities":{"skill":"@be/circuit-saver"}}}""", false)]
+    [InlineData("""{"type":"CLIENT_NLU","transID":"trans-circuit","data":{"intent":"loadMenu","entities":{"destination":"circuit-saver"}}}""", false)]
+    public async Task CircuitSaver_LaunchesBuiltInGame(string request, bool expectRedirect)
+    {
+        await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = "hub-circuit-token",
+            Text = """{"type":"LISTEN","transID":"trans-circuit","data":{"rules":["globals/global_commands_launch"]}}"""
+        });
+
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = "hub-circuit-token",
+            Text = request
+        });
+
+        Assert.Equal(expectRedirect ? new[] { "LISTEN", "EOS", "SKILL_REDIRECT", "SKILL_ACTION" } : new[] { "LISTEN", "EOS" },
+            replies.Select(ReadReplyType));
+
+        using var listen = JsonDocument.Parse(replies[0].Text!);
+        var data = listen.RootElement.GetProperty("data");
+        var nlu = data.GetProperty("nlu");
+        Assert.Equal("launchGame", nlu.GetProperty("intent").GetString());
+        Assert.Equal("game", nlu.GetProperty("domain").GetString());
+        Assert.Equal("@be/circuit-saver", nlu.GetProperty("entities").GetProperty("skill").GetString());
+        var match = data.GetProperty("match");
+        Assert.Equal("@be/circuit-saver", match.GetProperty("skillID").GetString());
+        Assert.True(match.GetProperty("onRobot").GetBoolean());
+        Assert.True(match.GetProperty("launch").GetBoolean());
+
+        if (expectRedirect)
+        {
+            using var redirect = JsonDocument.Parse(replies[2].Text!);
+            var redirectData = redirect.RootElement.GetProperty("data");
+            Assert.Equal("@be/circuit-saver", redirectData.GetProperty("match").GetProperty("skillID").GetString());
+            Assert.Equal("launchGame", redirectData.GetProperty("nlu").GetProperty("intent").GetString());
+        }
+    }
+
     [Fact]
     public async Task ClientAsr_OpenPhotoGallery_RedirectsIntoGallerySkill()
     {

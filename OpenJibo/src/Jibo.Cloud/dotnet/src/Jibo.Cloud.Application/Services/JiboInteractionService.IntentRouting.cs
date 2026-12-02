@@ -38,8 +38,14 @@ public sealed partial class JiboInteractionService
                 "snapshot" => "snapshot",
                 "photobooth" => "photobooth",
                 "gallery" or "photo-gallery" or "photos" => "photo_gallery",
+                "circuit-saver" => "circuit_saver",
                 _ => "chat"
             };
+
+        if (string.Equals(clientIntent, "launchGame", StringComparison.OrdinalIgnoreCase) &&
+            clientEntities.TryGetValue("skill", out var gameSkill) &&
+            string.Equals(gameSkill, "@be/circuit-saver", StringComparison.OrdinalIgnoreCase))
+            return "circuit_saver";
 
         var yesNoRule = ReadPrimaryYesNoRule(clientRules, listenRules);
         if (!string.IsNullOrWhiteSpace(pendingProactivityOffer) &&
@@ -403,6 +409,21 @@ public sealed partial class JiboInteractionService
                 "open word of the day",
                 "open word of a day"))
             return "word_of_the_day";
+
+        if (MatchesAny(
+                spokenRequest,
+                "circuit saver",
+                "circuit saver game",
+                "play circuit saver",
+                "play circuit saver game",
+                "play the circuit saver game",
+                "play your circuit saver game",
+                "start circuit saver",
+                "open circuit saver",
+                "launch circuit saver",
+                "let's play circuit saver",
+                "can we play circuit saver"))
+            return "circuit_saver";
 
         if (wordOfDayPuzzleTurn && !string.IsNullOrWhiteSpace(loweredTranscript)) return "word_of_the_day_guess";
 

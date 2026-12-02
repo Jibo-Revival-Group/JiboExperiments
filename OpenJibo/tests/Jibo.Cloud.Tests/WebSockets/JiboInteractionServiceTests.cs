@@ -17185,7 +17185,7 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("how does jeebo work", "robot_how_do_you_work", "JBO_HowDoYouWork_AN_07", "I couldn't tell you.")]
-    [InlineData("what do you want to do", "robot_what_wants_to_do", "RI_JBO_WhatWantsToDo_AN_03", "Word of the Day")]
+    [InlineData("what do you want to do", "robot_what_wants_to_do", "RI_JBO_WhatWantsToDo_AN_04", "Circuit Saver")]
     [InlineData("did you like pacific rim uprising", "robot_liked_pacific_rim_uprising",
         "RI_JBO_LikedMoviePacificRimUprising_AN_02_FnL", "serious and big robots")]
     [InlineData("did you like ready player one", "robot_liked_ready_player_one",

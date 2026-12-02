@@ -42,10 +42,12 @@ BUILD_BLOCK = (
     "        WHISPER_BUILD_JOBS: ${OPENJIBO_WHISPER_BUILD_JOBS:-2}\n"
 )
 IMAGE_LINE = "    image: ${OPENJIBO_RUNTIME_IMAGE:-openjibo-cloud:self-hosted}\n"
-POSTGRES_PORTS = '    ports:\n      - "5432:5432"\n'
 API_PORTS = '    ports:\n      - "8080:8080"\n'
-# Reviewed source Compose contract. Any change needs a packaging review.
-COMPOSE_SHA256 = "cbadc3c1b6aabb0f49d4a49551512cea0e85ad2f9a9b16a04e705e4e4818a212"
+# Retain the reviewed legacy input so its starter can still be reproduced.
+POSTGRES_PORTS_BY_COMPOSE_SHA256 = {
+    "cbadc3c1b6aabb0f49d4a49551512cea0e85ad2f9a9b16a04e705e4e4818a212": '    ports:\n      - "5432:5432"\n',
+    "33cb4d3f6737d2b01f6968b8ccf40d13cb1ca931107fd4e41720f93f56818cf5": '    ports:\n      - "127.0.0.1:5432:5432"\n',
+}
 
 
 def _source_bytes(root: Path, relative: str) -> bytes:
@@ -68,7 +70,8 @@ def _text(data: bytes) -> str:
 def transform_compose(compose: str, image: str) -> str:
     if not IMAGE_PATTERN.fullmatch(image):
         raise ValueError("--image must be a lowercase digest-pinned registry/repository reference")
-    if hashlib.sha256(compose.encode("utf-8")).hexdigest() != COMPOSE_SHA256:
+    postgres_ports = POSTGRES_PORTS_BY_COMPOSE_SHA256.get(hashlib.sha256(compose.encode("utf-8")).hexdigest())
+    if postgres_ports is None:
         raise ValueError("Source Compose changed; review and update starter bundle contract")
     if not compose.endswith("\n"):
         raise ValueError("Unexpected Compose structure: missing final newline")
@@ -80,7 +83,7 @@ def transform_compose(compose: str, image: str) -> str:
         raise ValueError("Unexpected Compose service/volume structure")
     if compose.count(BUILD_BLOCK) != 2 or compose.count(IMAGE_LINE) != 2:
         raise ValueError("Unexpected Compose build/image structure")
-    if compose.count(POSTGRES_PORTS) != 1 or compose.count(API_PORTS) != 1:
+    if compose.count(postgres_ports) != 1 or compose.count(API_PORTS) != 1:
         raise ValueError("Unexpected Compose ports structure")
     # Confirm the blocks are in their expected services before modifying them.
     service = dict(re.findall(
@@ -89,14 +92,14 @@ def transform_compose(compose: str, image: str) -> str:
     ))
     if len(service) != 4 or any(BUILD_BLOCK[4:] not in service[name] for name in ("migrate", "api")):
         raise ValueError("Unexpected Compose service build placement")
-    if POSTGRES_PORTS[4:] not in service["postgres"]:
+    if postgres_ports[4:] not in service["postgres"]:
         raise ValueError("Unexpected PostgreSQL port placement")
     if API_PORTS[4:] not in service["api"]:
         raise ValueError("Unexpected API port placement")
     if compose.count("${OPENJIBO_POSTGRES_PASSWORD}") != 3:
         raise ValueError("Unexpected PostgreSQL password structure")
     rendered = compose.replace(BUILD_BLOCK, "").replace(IMAGE_LINE, f"    image: {image}\n")
-    rendered = rendered.replace(POSTGRES_PORTS, "")
+    rendered = rendered.replace(postgres_ports, "")
     rendered = rendered.replace(API_PORTS, '    ports:\n      - "127.0.0.1:8080:8080"\n')
     rendered = rendered.replace("${OPENJIBO_POSTGRES_PASSWORD}", "${OPENJIBO_POSTGRES_PASSWORD:?Set OPENJIBO_POSTGRES_PASSWORD in .env}")
     if re.search(r"^\s+build:\s*$", rendered, flags=re.MULTILINE):

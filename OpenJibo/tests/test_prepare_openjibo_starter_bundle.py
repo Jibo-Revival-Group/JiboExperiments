@@ -65,11 +65,24 @@ class StarterBundleTests(unittest.TestCase):
             self.assertNotIn("WHISPER_CPU_PROFILE", compose)
             self.assertNotIn("WHISPER_BUILD_JOBS", compose)
             self.assertEqual(compose.count("restart: unless-stopped"), 2)
-            self.assertNotIn('"5432:5432"', compose)
+            postgres = compose.split("\n  postgres:\n", 1)[1].split("\n  smoke:\n", 1)[0]
+            self.assertNotIn("ports:", postgres)
             self.assertIn('"127.0.0.1:8080:8080"', compose)
             self.assertEqual(compose.count("${OPENJIBO_POSTGRES_PASSWORD:?"), 3)
             self.assertIn(IMAGE.encode(), archive.read("start.sh"))
             self.assertIn(IMAGE.encode(), archive.read("Start.ps1"))
+
+    def test_source_loopback_and_tcp_readiness_preserve_legacy_starter_recipe(self):
+        compose_file = self.repo / "OpenJibo/docker-compose.yml"
+        source = compose_file.read_text(encoding="utf-8")
+        self.assertEqual(source.count('"127.0.0.1:5432:5432"'), 1)
+        tcp_check = '["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "openjibo", "-d", "openjibo_state"]'
+        socket_check = '["CMD-SHELL", "pg_isready -U openjibo -d openjibo_state"]'
+        self.assertEqual(source.count(tcp_check), 1)
+        legacy = source.replace('"127.0.0.1:5432:5432"', '"5432:5432"').replace(tcp_check, socket_check)
+        current_compose = bundle.transform_compose(source, IMAGE)
+        legacy_compose = bundle.transform_compose(legacy, IMAGE)
+        self.assertEqual(current_compose.replace(tcp_check, socket_check), legacy_compose)
 
     def test_rejects_invalid_digest(self):
         for image in ("openjibo:latest", "registry.example/repo@sha256:" + "A" * 64, "repo@sha256:" + "a" * 64):

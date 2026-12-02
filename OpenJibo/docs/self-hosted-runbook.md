@@ -197,10 +197,15 @@ docker compose exec -T postgres pg_dump -U openjibo -d openjibo_memory > "backup
 
 Protect these files as production data. Do not commit them or leave them in a shared directory.
 
-For a migration review, the existing wrappers support a non-mutating preview. Run them from the repository root with the PostgreSQL connection environment set to the exposed Compose database (`localhost:5432`) and the same credentials as `.env`:
+For a migration review, the existing wrappers support a non-mutating preview.
+Run them from the repository root with the PostgreSQL connection set to the
+Compose host's loopback address (`127.0.0.1:5432`) and the credentials from
+`.env`. API and migration containers connect to PostgreSQL by its Compose
+service name. Compose waits for PostgreSQL to accept TCP connections before
+starting migrations.
 
 ```powershell
-$env:OPENJIBO_POSTGRES_HOST = "localhost"
+$env:OPENJIBO_POSTGRES_HOST = "127.0.0.1"
 $env:OPENJIBO_POSTGRES_PORT = "5432"
 $env:OPENJIBO_POSTGRES_USER = "openjibo"
 $env:OPENJIBO_POSTGRES_PASSWORD = "<the value from .env>"
@@ -209,7 +214,7 @@ $env:OPENJIBO_POSTGRES_PASSWORD = "<the value from .env>"
 ```
 
 ```bash
-export OPENJIBO_POSTGRES_HOST=localhost
+export OPENJIBO_POSTGRES_HOST=127.0.0.1
 export OPENJIBO_POSTGRES_PORT=5432
 export OPENJIBO_POSTGRES_USER=openjibo
 export OPENJIBO_POSTGRES_PASSWORD='<the value from .env>'

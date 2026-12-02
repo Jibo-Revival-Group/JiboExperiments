@@ -9772,6 +9772,39 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(showsRose, hasRose);
     }
 
+    [Theory]
+    [InlineData("2026-10-10T12:00:00-05:00", 0, "jiboji_tree_stage2_01")]
+    [InlineData("2026-10-31T12:00:00-05:00", 0, "emoji_candy_corn_01")]
+    [InlineData("2026-02-14T12:00:00-06:00", 0.525, "snowman")]
+    public async Task BuildDecisionAsync_PegasusCurrentActivity_PreservesSeasonalAnimation(
+        string localTime, double roll, string animation)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What are you up to?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+            }
+        });
+
+        Assert.Equal("robot_what_are_you_doing_now", decision.IntentName);
+        Assert.Equal("RN_WhatAreYouDoing", decision.SkillPayload?["mim_id"]);
+        Assert.Contains(animation, Assert.IsType<string>(decision.SkillPayload?["esml"]));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusHug_PreservesSilentHeartAnimation()
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(0.5)).BuildDecisionAsync(
+            new TurnContext { RawTranscript = "Give me a hug." });
+
+        Assert.Equal("robot_user_asks_for_hug", decision.IntentName);
+        Assert.Equal("RN_LetsHug", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("red-heart,blue-heart", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.True(string.IsNullOrWhiteSpace(decision.ReplyText));
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_PegasusNewYearsResolutionAndRiddle_AnswersBoth()
     {

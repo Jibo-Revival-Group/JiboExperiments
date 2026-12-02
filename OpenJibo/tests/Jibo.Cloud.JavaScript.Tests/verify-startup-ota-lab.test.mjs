@@ -282,11 +282,13 @@ test('commits only after the installed Startup passes the modeled SSM display ha
 
     function observeRenderer(expected, signal, reload = false) {
         const ipcMain = new EventEmitter();
+        const selectedUrl = pathToFileURL(join(expected.loadedDirectory, 'index.html')).href;
         const contents = Object.assign(new EventEmitter(), {
-            getURL: () => pathToFileURL(join(expected.loadedDirectory, 'index.html')).href,
+            getURL: () => contents.url,
+            url: '',
             isCrashed: () => false,
             isLoadingMainFrame: () => contents.loading,
-            loading: true
+            loading: false
         });
         const manager = systemManager([], {
             packageDirectories: () => [expected.loadedDirectory],
@@ -301,10 +303,15 @@ test('commits only after the installed Startup passes the modeled SSM display ha
         const skill = { webContents: contents, isVisible: () => manager.windows[0].visible };
         const receipt = new Promise((resolve) => {
             const cancel = healthObserver.observeStartupHealth({
-                expected, ipcMain, getWaitingWindow: () => waiting, getSkillWindow: () => skill, timeoutMs: 500
+                expected, ipcMain, getWaitingWindow: () => waiting, getSkillWindow: () => skill, timeoutMs: 500,
+                awaitNavigation: true
             }, resolve);
             signal.addEventListener('abort', cancel, { once: true });
         });
+        contents.loading = true;
+        contents.emit('did-start-loading');
+        contents.url = selectedUrl;
+        contents.emit('did-navigate', {}, selectedUrl);
         if (reload) contents.emit('did-start-loading');
         manager.acceptInitDone(manager.openSkillSocket());
         contents.loading = false;

@@ -135,7 +135,13 @@ temporary signing keys to exercise duplicate metadata, incomplete downloads,
 withdrawal, detached installation and recovery after a failed Startup display
 handshake. On Ubuntu the lab passes the modeled renderer IPC and window
 state through the [Startup health observer](../robot/startup-launcher/ssm-startup-health-observer.js).
-A renderer reload invalidates the observation and restores the baseline.
+The observer can attach to a fresh skill window before its first navigation.
+It accepts IPC only after the exact candidate document commits and reports
+success after loading, window visibility and the waiting-screen handoff agree.
+A later navigation or reload invalidates the observation and restores the
+baseline in the lab. The [Electron 1.0.1 API reference](https://github.com/electron/electron/blob/v1.0.1/docs/api/web-contents.md)
+documents the navigation and loading events used here. The study unit's exact
+SSM hook and event ordering still need verification against its retained files.
 Withdrawing an offer during an unconfirmed trial restores the detached
 baseline selection, prevents late confirmation, and retains the withdrawn
 sequence across restart.

@@ -1,10 +1,8 @@
 'use strict';
 
 var posix = require('path').posix;
-var invalidations = ['did-start-loading', 'did-navigate', 'did-fail-load', 'crashed', 'destroyed'];
-
-// Call from trusted SSM main-process code after the selected document commits,
-// before its init-done IPC arrives. It may still be loading when IPC arrives.
+// Call from trusted SSM main-process code before or just after the first
+// navigation commits. Pass awaitNavigation for a fresh, unnavigated window.
 function observeStartupHealth(options, callback) {
     var expected = options.expected;
     var directory = expected.loadedDirectory;
@@ -22,17 +20,26 @@ function observeStartupHealth(options, callback) {
     var stopped = false;
     var subscribed = false;
     var acknowledged = false;
+    var awaitingCommit = options.awaitNavigation === true;
+    var loadingStarted = false;
     var deadline;
     var poll;
+    var events = {
+        'did-start-loading': startedLoading,
+        'did-navigate': committed,
+        'did-navigate-in-page': invalidate,
+        'did-fail-load': invalidate,
+        crashed: invalidate,
+        destroyed: invalidate
+    };
 
-    function currentDocument() {
+    function currentWindows() {
         return waiting && candidate && candidate !== waiting && contents &&
             options.getWaitingWindow() === waiting && options.getSkillWindow() === candidate &&
             candidate.webContents === contents &&
             !(waiting.isDestroyed && waiting.isDestroyed()) &&
             !(candidate.isDestroyed && candidate.isDestroyed()) &&
-            !(contents.isDestroyed && contents.isDestroyed()) && !contents.isCrashed() &&
-            contents.getURL() === expectedUrl;
+            !(contents.isDestroyed && contents.isDestroyed()) && !contents.isCrashed();
     }
 
     function cancel() {
@@ -42,7 +49,7 @@ function observeStartupHealth(options, callback) {
         clearTimeout(poll);
         if (!subscribed) return;
         options.ipcMain.removeListener('init-done', acknowledge);
-        invalidations.forEach(function (event) { contents.removeListener(event, invalidate); });
+        Object.keys(events).forEach(function (event) { contents.removeListener(event, events[event]); });
     }
 
     function finish(value) {
@@ -53,8 +60,24 @@ function observeStartupHealth(options, callback) {
 
     function invalidate() { finish(null); }
 
+    function startedLoading() {
+        if (!awaitingCommit || loadingStarted) { invalidate(); return; }
+        loadingStarted = true;
+    }
+
+    function committed(_event, url) {
+        if (!awaitingCommit || !loadingStarted || url !== expectedUrl || !stillCurrent()) { invalidate(); return; }
+        awaitingCommit = false;
+    }
+
     function stillCurrent() {
-        try { return currentDocument(); }
+        try { return currentWindows() && contents.getURL() === expectedUrl; }
+        catch (_) { return false; }
+    }
+
+    function canSubscribe() {
+        if (!awaitingCommit) return stillCurrent();
+        try { return currentWindows() && ['', 'about:blank'].indexOf(contents.getURL()) !== -1; }
         catch (_) { return false; }
     }
 
@@ -82,18 +105,18 @@ function observeStartupHealth(options, callback) {
     }
 
     function acknowledge(event) {
-        if (!event || event.sender !== contents || acknowledged) return;
+        if (!event || event.sender !== contents || awaitingCommit || acknowledged) return;
         if (!stillCurrent()) { invalidate(); return; }
         acknowledged = true;
         // Give the stock init-done listener its turn before reading visibility.
         poll = setTimeout(sampleVisibility, 0);
     }
 
-    if (!stillCurrent()) {
+    if (!canSubscribe()) {
         invalidate();
         return cancel;
     }
-    invalidations.forEach(function (event) { contents.on(event, invalidate); });
+    Object.keys(events).forEach(function (event) { contents.on(event, events[event]); });
     options.ipcMain.on('init-done', acknowledge);
     subscribed = true;
     deadline = setTimeout(invalidate, options.timeoutMs);

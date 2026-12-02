@@ -22,11 +22,12 @@ function fixture() {
     });
     const skill = { webContents: contents, isVisible: () => skill.visible, visible: false };
     let current = skill;
-    function observe(timeoutMs = 500) {
+    function observe(timeoutMs = 500, awaitNavigation = false) {
         let cancel;
         const receipt = new Promise((resolve) => {
             cancel = observer.observeStartupHealth({
-                expected, ipcMain, getWaitingWindow: () => waiting, getSkillWindow: () => current, timeoutMs
+                expected, ipcMain, getWaitingWindow: () => waiting, getSkillWindow: () => current, timeoutMs,
+                awaitNavigation
             }, resolve);
         });
         return { receipt, cancel };
@@ -65,6 +66,51 @@ test('keeps acknowledgement from the committed document while its first load fin
         ...expected, initDone: true, rendererVisible: true, waitingScreenHidden: true
     });
     assert.equal(runtime.ipcMain.listenerCount('init-done'), 0);
+});
+
+test('arms a fresh window before its first navigation and observes the committed renderer', async () => {
+    const runtime = fixture();
+    const selectedUrl = runtime.contents.url;
+    runtime.contents.url = 'about:blank';
+    const { receipt } = runtime.observe(500, true);
+    runtime.contents.emit('did-start-loading');
+    runtime.contents.url = selectedUrl;
+    runtime.contents.emit('did-navigate', {}, selectedUrl);
+    runtime.ipcMain.emit('init-done', { sender: runtime.contents });
+    runtime.show();
+    assert.deepEqual(await receipt, {
+        ...expected, initDone: true, rendererVisible: true, waitingScreenHidden: true
+    });
+    assert.deepEqual(runtime.contents.eventNames(), []);
+});
+
+test('does not carry an acknowledgement from before the selected document committed', async () => {
+    const runtime = fixture();
+    const selectedUrl = runtime.contents.url;
+    runtime.contents.url = '';
+    const { receipt } = runtime.observe(25, true);
+    runtime.contents.emit('did-start-loading');
+    runtime.ipcMain.emit('init-done', { sender: runtime.contents });
+    runtime.contents.url = selectedUrl;
+    runtime.contents.emit('did-navigate', {}, selectedUrl);
+    runtime.show();
+    assert.equal(await receipt, null);
+    assert.equal(runtime.ipcMain.listenerCount('init-done'), 0);
+});
+
+test('refuses an unexpected first navigation and a restart of provisional loading', async () => {
+    for (const navigate of [
+        (contents) => contents.emit('did-navigate', {}, 'file:///unselected/index.html'),
+        (contents) => contents.emit('did-start-loading')
+    ]) {
+        const runtime = fixture();
+        runtime.contents.url = '';
+        const { receipt } = runtime.observe(500, true);
+        runtime.contents.emit('did-start-loading');
+        navigate(runtime.contents);
+        assert.equal(await receipt, null);
+        assert.deepEqual(runtime.contents.eventNames(), []);
+    }
 });
 
 test('requires both init-done from the selected renderer and the display handoff', async () => {

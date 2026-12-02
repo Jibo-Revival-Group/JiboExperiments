@@ -57,6 +57,26 @@ Welcome package under test. Close WELCOME-01 with the redacted Cancel receipt
 and rollback result. Track account setup, credential issuance and speech
 under OOBE-02.
 
+## Detached provisioning prerequisite
+
+On Ubuntu, use the [offline provisioning lab](../robot/startup-launcher/OFFLINE-PROVISIONING.md).
+The [ZIP builder](../robot/startup-launcher/build-offline-provisioning-lab.py)
+reproduces the v3 archive with SHA-256
+`e8cc6b0d20e55d78f43cc8197610230028f2678d462a38eab4b5d025cb2de76b`.
+The [backup rehearsal runner](../robot/startup-launcher/rehearse-study-backup.sh)
+takes the backup path, its verified SHA-256, the v3 ZIP path, and its SHA-256
+in that order. Keep the image, credential journal and receipts private.
+
+The [Ubuntu GPT rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46832780812)
+used a synthetic image with real read-only loop devices and the exact v3 ZIP.
+It restored the original routing and mode files byte-for-byte, removed the
+temporary credentials and Jetstream config, reverified the source image hash,
+and detached the loop device it opened.
+
+Record a separate receipt from the verified study backup before a live
+provisioning attempt. Actual firmware credential consumption, reconnect,
+speech, and the touchscreen dropdown check remain attended cases.
+
 ## Current implementation gaps
 
 The offline AutoMod v2 review requires a credential file containing a matching

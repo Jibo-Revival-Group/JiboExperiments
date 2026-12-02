@@ -88,6 +88,13 @@ class VerifyStarterBundleTests(unittest.TestCase):
         report = json.loads(result.stdout)
         self.assertEqual(report["declared_cpu_profile"], "portable")
         self.assertEqual(report["declared_runtime_platform"], "linux/arm64")
+        with zipfile.ZipFile(self.bundle) as archive:
+            readme = archive.read("README.md").decode()
+            self.assertIn("Linux ARM64 host and a Linux ARM64", readme)
+            self.assertIn("`bash scripts/cloud/initialize-openjibo-compose-env.sh`", readme)
+            self.assertIn("`bash start.sh`", readme)
+            self.assertNotIn("PowerShell", readme)
+            self.assertNotIn("AVX2", readme)
 
         for wrong_pin in (b"", b"    platform: linux/amd64\n"):
             with self.subTest(pin=wrong_pin):

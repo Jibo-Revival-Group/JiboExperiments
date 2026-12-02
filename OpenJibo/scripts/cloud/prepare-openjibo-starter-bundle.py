@@ -113,10 +113,26 @@ def transform_compose(compose: str, image: str, runtime_platform: Optional[str] 
     return rendered
 
 
-def _readme(image: str) -> str:
+def _readme(image: str, runtime_platform: Optional[str]) -> str:
+    platform = ""
+    prerequisites = """Docker with Compose v2; Bash plus OpenSSL for the Bash path, or
+PowerShell for the Windows path."""
+    initialize = """`./scripts/cloud/initialize-openjibo-compose-env.sh` (Bash) or
+   `.\\scripts\\cloud\\Initialize-OpenJiboComposeEnv.ps1` (PowerShell)"""
+    start = """Bash: `./start.sh`
+
+   PowerShell: `.\\Start.ps1`"""
+    if runtime_platform == "linux/arm64":
+        platform = """Runtime platform: `linux/arm64`. Use a Linux ARM64 host and a Linux ARM64
+Docker engine. Compose pins the OpenJibo runtime services to ARM64.
+
+"""
+        prerequisites = "Bash, OpenSSL, and Docker with Compose v2 on Linux ARM64."
+        initialize = "`bash scripts/cloud/initialize-openjibo-compose-env.sh`"
+        start = "`bash start.sh`"
     return f"""# OpenJibo self-hosted starter preview
 
-This is a fresh-install preview bundle. It is not an official signed release,
+{platform}This is a fresh-install preview bundle. It is not an official signed release,
 verified image, updater, or upgrade/restore procedure. The OpenJibo runtime
 image is pinned to `{image}`. A digest identifies bytes but does not prove
 provenance. Verify the image source, architecture, and included speech model
@@ -131,11 +147,9 @@ recovery packets with Python 3.9+. Follow `docs/self-hosted-recovery.md` before
 an upgrade; rehearse restore into a separate project. It does not perform
 automatic restoration or establish upgrade compatibility.
 
-Prerequisites: Docker with Compose v2; Bash plus OpenSSL for the Bash path, or
-PowerShell for the Windows path. Extract the archive to a new directory.
+Prerequisites: {prerequisites} Extract the archive to a new directory.
 
-1. Run `./scripts/cloud/initialize-openjibo-compose-env.sh` (Bash) or
-   `.\\scripts\\cloud\\Initialize-OpenJiboComposeEnv.ps1` (PowerShell) from the
+1. Run {initialize} from the
    extracted directory. This creates `.env` with fresh encryption keys. Do not
    hand-copy `.env.example` to `.env`: its encryption values are samples, and
    the initializer preserves an existing `.env` rather than replacing them.
@@ -145,9 +159,7 @@ PowerShell for the Windows path. Extract the archive to a new directory.
    runtime settings you select.
 3. Start with the reviewed image explicitly using the bundled entrypoint:
 
-   Bash: `./start.sh`
-
-   PowerShell: `.\\Start.ps1`
+   {start}
 
 The entrypoints call the included launchers with the reviewed image digest.
 The API binds only to 127.0.0.1:8080 on the host, and PostgreSQL has no host
@@ -178,15 +190,18 @@ def build_payload(root: Path, image: str, cpu_profile: str = "portable",
     entries = {target: _source_bytes(root, source) for source, target in SOURCES}
     entries = {name: _text(data).encode("utf-8") for name, data in entries.items()}
     entries["docker-compose.yml"] = transform_compose(_text(entries["docker-compose.yml"]), image, runtime_platform).encode("utf-8")
-    entries["README.md"] = _readme(image).encode("utf-8")
+    entries["README.md"] = _readme(image, runtime_platform).encode("utf-8")
     entries["CPU-PROFILE.json"] = (json.dumps({
         "schema": 1, "profile": cpu_profile,
         "required_x86_flags": ["avx", "avx2", "bmi2", "f16c", "fma", "sse4_2"] if cpu_profile == "avx2" else [],
         "scope": "Publisher-declared CPU profile; verify against image build evidence and the actual Docker runtime host.",
     }, sort_keys=True, indent=2) + "\n").encode("utf-8")
-    entries["README.md"] += (f"\nCPU profile: `{cpu_profile}`. See `CPU-PROFILE.json`.\n"
+    x86_requirements = "" if runtime_platform == "linux/arm64" else (
         "An AVX2 image requires x86_64 with AVX, AVX2, BMI2, F16C, FMA and SSE4.2\n"
         "on the Docker runtime host. Do not infer capabilities from a remote client.\n"
+    )
+    entries["README.md"] += (f"\nCPU profile: `{cpu_profile}`. See `CPU-PROFILE.json`.\n"
+        f"{x86_requirements}"
         "Profile metadata is a publisher declaration, not image verification.\n").encode("utf-8")
     entries["start.sh"] = (
         '#!/usr/bin/env bash\nset -euo pipefail\n'
@@ -199,11 +214,6 @@ def build_payload(root: Path, image: str, cpu_profile: str = "portable",
         'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n'
     ).encode("utf-8")
     if runtime_platform == "linux/arm64":
-        entries["README.md"] = entries["README.md"].replace(b"\n\n", (
-            "\n\nRuntime platform: `linux/arm64`. Use Bash on Linux ARM64 with a Linux ARM64 Docker engine.\n"
-            "Compose pins the runtime services to ARM64. Verify the exact image platform independently.\n"
-            "\n"
-        ).encode("utf-8"), 1)
         guard = (
             'if [[ $(uname -s) != Linux || ! $(uname -m) =~ ^(aarch64|arm64)$ ]] ||\n'
             "   [[ $(docker version --format '{{.Server.Os}}/{{.Server.Arch}}') != linux/arm64 ]]; then\n"

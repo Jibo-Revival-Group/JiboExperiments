@@ -53,22 +53,34 @@ internal static class JiboLegacyDateRange
 
     private static bool TryResolveBoundary(string value, int year, out int month, out int day)
     {
-        var thanksgivingOffset = value.Trim().Trim('\'', '"') switch
+        var token = value.Trim().Trim('\'', '"').AsSpan();
+        var offsetIndex = token.IndexOfAny('+', '-');
+        var holiday = offsetIndex >= 0 ? token[..offsetIndex] : token;
+        var holidayDate = holiday switch
         {
-            "usthanksgiving-6" => -6,
-            "usthanksgiving-3" => -3,
-            "usthanksgiving-1" => -1,
-            "usthanksgiving" => 0,
-            "usthanksgiving+1" => 1,
-            "usthanksgiving+2" => 2,
-            "usthanksgiving+3" => 3,
-            "usthanksgiving+4" => 4,
-            "usthanksgiving+5" => 5,
-            _ => (int?)null
+            "usthanksgiving" => HolidayDateCalculator.NthWeekdayOfMonth(year, 11, DayOfWeek.Thursday, 4),
+            "usmothersday" => HolidayDateCalculator.NthWeekdayOfMonth(year, 5, DayOfWeek.Sunday, 2),
+            "usfathersday" => HolidayDateCalculator.NthWeekdayOfMonth(year, 6, DayOfWeek.Sunday, 3),
+            _ => (DateOnly?)null
         };
-        if (thanksgivingOffset is not { } offset) return TryParseMonthDay(value, out month, out day);
+        if (holidayDate is not { } date) return TryParseMonthDay(value, out month, out day);
 
-        var boundary = HolidayDateCalculator.NthWeekdayOfMonth(year, 11, DayOfWeek.Thursday, 4).AddDays(offset);
+        var offset = 0;
+        if (offsetIndex >= 0 &&
+            !int.TryParse(token[offsetIndex..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out offset))
+        {
+            month = day = 0;
+            return false;
+        }
+
+        var dayNumber = (long)date.DayNumber + offset;
+        if (dayNumber < DateOnly.MinValue.DayNumber || dayNumber > DateOnly.MaxValue.DayNumber)
+        {
+            month = day = 0;
+            return false;
+        }
+
+        var boundary = DateOnly.FromDayNumber((int)dayNumber);
         month = boundary.Month;
         day = boundary.Day;
         return true;

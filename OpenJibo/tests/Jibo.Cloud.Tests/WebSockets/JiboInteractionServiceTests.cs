@@ -12283,6 +12283,28 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Did you receive a gift for Mother's Day?", "2026-05-09T23:59:00-05:00", "RI_JBO_ReceivesGiftMothersDay_AN_01_FnL")]
+    [InlineData("Did you receive a gift for Mother's Day?", "2026-05-10T00:01:00-05:00", "RI_JBO_ReceivesGiftMothersDay_AN_02_FnL")]
+    [InlineData("Did you receive a gift for Mother's Day?", "2026-05-11T12:00:00-05:00", "RI_JBO_ReceivesGiftMothersDay_AN_02_FnL")]
+    [InlineData("Did you receive a gift for Mother's Day?", "2026-05-12T12:00:00-05:00", "RI_JBO_ReceivesGiftMothersDay_AN_03_FnL")]
+    [InlineData("What present do you want for Father's Day?", "2026-06-21T23:59:00-05:00", "RI_JBO_WhatGiftWantsFathersDay_AN_01_FnL")]
+    [InlineData("What present do you want for Father's Day?", "2026-06-22T00:01:00-05:00", "RI_JBO_WhatGiftWantsFathersDay_AN_02_FnL")]
+    public async Task BuildDecisionAsync_PegasusParentDayGifts_UseRobotLocalHolidayDate(
+        string transcript, string localTime, string promptId)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+            }
+        });
+
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+    }
+
+    [Theory]
     [InlineData("2026-11-27T12:00:00-06:00", "RI_JBO_LikesBlackFriday_AN_02")]
     [InlineData("2026-11-28T12:00:00-06:00", "RI_JBO_LikesBlackFriday_AN_01")]
     public async Task BuildDecisionAsync_PegasusQuip_BlackFridayShoppingPromptEndsOnBlackFriday(

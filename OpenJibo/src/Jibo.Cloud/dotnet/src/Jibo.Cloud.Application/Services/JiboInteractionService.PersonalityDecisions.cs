@@ -1439,17 +1439,6 @@ public sealed partial class JiboInteractionService
             string.IsNullOrWhiteSpace(fallback) ? "I don't have a song ready right now." : fallback);
     }
 
-    private JiboInteractionDecision BuildScriptedHolidaySingDecision(
-        JiboExperienceCatalog catalog,
-        string intentName,
-        params string[] preferredSnippets)
-    {
-        return new JiboInteractionDecision(
-            intentName,
-            SelectLegacyReply(catalog.HolidaySingReplies, preferredSnippets),
-            ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
-    }
-
     private JiboInteractionDecision BuildScriptedHolidayDecision(
         IReadOnlyList<string> replies,
         string intentName,

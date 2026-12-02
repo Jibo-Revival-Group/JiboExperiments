@@ -5027,33 +5027,40 @@ public static class PegasusQuipRoutes
             ["play pong", "show me pong"],
             "requestPlayPong", PreserveAnimation: true),
         new("robot_knows_song_dreidel", "RI_JBO_KnowsDreidelSong",
-            ["do you know the dreidel song", "do you know the song dreidel"],
+            ["do you know the dreidel song", "do you know the song dreidel",
+             "sing dreidel", "sing the dreidel song", "play dreidel"],
             "doesJiboKnowPersonThing", "Song", "Dreidel", PreserveAnimation: true, PreservePitch: true,
-            AdditionalEntity: ("Holiday", "Hanukkah")),
+            AdditionalEntity: ("Holiday", "Hanukkah"), AlternateClientIntents: ["requestSingSong"]),
         new("robot_knows_song_feliz_navidad", "RI_JBO_KnowsFelizNavidadSong",
-            ["do you know the song feliz navidad", "do you know feliz navidad"],
+            ["do you know the song feliz navidad", "do you know feliz navidad",
+             "sing feliz navidad", "play feliz navidad"],
             "doesJiboKnowPersonThing", "Song", "FelizNavidad", PreservePitch: true,
-            AdditionalEntity: ("Holiday", "Christmas")),
+            AdditionalEntity: ("Holiday", "Christmas"), AlternateClientIntents: ["requestSingSong"]),
         new("robot_knows_song_frosty_the_snowman", "RI_JBO_KnowsFrostySnowmanSong",
-            ["do you know the song frosty the snowman", "do you know the frosty the snowman song"],
+            ["do you know the song frosty the snowman", "do you know the frosty the snowman song",
+             "sing frosty the snowman", "play frosty the snowman"],
             "doesJiboKnowPersonThing", "Song", "FrostySnowman", PreserveAnimation: true, PreservePitch: true,
-            AdditionalEntity: ("Holiday", "Christmas")),
+            AdditionalEntity: ("Holiday", "Christmas"), AlternateClientIntents: ["requestSingSong"]),
         new("robot_knows_song_jingle_bells", "RI_JBO_KnowsJingleBellsSong",
-            ["do you know the jingle bells song", "do you know the song jingle bells"],
+            ["do you know the jingle bells song", "do you know the song jingle bells",
+             "sing jingle bells", "play jingle bells"],
             "doesJiboKnowPersonThing", "Song", "JingleBells", PreservePitch: true,
-            AdditionalEntity: ("Holiday", "Christmas")),
+            AdditionalEntity: ("Holiday", "Christmas"), AlternateClientIntents: ["requestSingSong"]),
         new("robot_knows_song_rudolph", "RI_JBO_KnowsRudolphSong",
-            ["do you know the christmas song rudolph the red nosed reindeer", "do you know the rudolph song"],
+            ["do you know the christmas song rudolph the red nosed reindeer", "do you know the rudolph song",
+             "sing rudolph", "sing rudolph the red nosed reindeer", "play rudolph"],
             "doesJiboKnowPersonThing", "Song", "Rudolph", PreservePitch: true,
-            AdditionalEntity: ("Holiday", "Christmas")),
+            AdditionalEntity: ("Holiday", "Christmas"), AlternateClientIntents: ["requestSingSong"]),
         new("robot_knows_song_santa_claus_is_coming_to_town", "RI_JBO_KnowsSantaClausIsComingToTownSong",
-            ["do you know the santa claus is coming to town song", "do you know the song santa claus is coming to town"],
+            ["do you know the santa claus is coming to town song", "do you know the song santa claus is coming to town",
+             "sing santa claus is coming to town", "play santa claus is coming to town"],
             "doesJiboKnowPersonThing", "Song", "SantaClausIsComingToTown", PreservePitch: true,
-            AdditionalEntity: ("Holiday", "Christmas")),
+            AdditionalEntity: ("Holiday", "Christmas"), AlternateClientIntents: ["requestSingSong"]),
         new("robot_knows_song_winter_wonderland", "RI_JBO_KnowsWinterWonderlandSong",
-            ["do you know the winter wonderland song", "do you know the song winter wonderland"],
+            ["do you know the winter wonderland song", "do you know the song winter wonderland",
+             "sing winter wonderland", "play winter wonderland"],
             "doesJiboKnowPersonThing", "Song", "WinterWonderland", PreservePitch: true,
-            AdditionalEntity: ("Holiday", "Christmas")),
+            AdditionalEntity: ("Holiday", "Christmas"), AlternateClientIntents: ["requestSingSong"]),
         new("robot_prefers_day_or_night", "RI_JBO_HasPreferenceDaytimeNighttime",
             ["do you like daytime or nighttime more", "do you prefer day or night", "do you prefer night or day"],
             "doesJiboHavePreferenceBetweenThings", "Timeframe", "Night", AdditionalEntity: ("Timeframe1", "Day")),
@@ -14194,7 +14201,7 @@ public static class PegasusQuipRoutes
         mimId is "JBO_WhatIsNewYearsResolution" or "JBO_NewYearsResolutionsUpdate" or "JBO_WhatIsYourSign" or
             "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "SUP_LOOP_WhoIsYourOwner" or "JBO_WhatIsTheLoop" or
             "KU_HaveYouMetNotLM" or "CCHowDoYouWork" or "RI_JBO_WhatWantsToDo" or
-            "CCWhoAreYou" or "CCWhatsYourName" or "GoodbyeRespCM" ||
+            "CCWhoAreYou" or "CCWhatsYourName" or "GoodbyeRespCM" or "RA_JBO_SingChristmasSongUnknown" ||
         UsesLoopPersonReferent(mimId) || ByMimId.ContainsKey(mimId);
 
     public static bool PreservesAnimation(string? mimId) =>
@@ -14207,7 +14214,7 @@ public static class PegasusQuipRoutes
     public static bool PreservesPitch(string? mimId) =>
         mimId is "JBO_WhenIsJiboBirthday" or "RN_HappyHolidays" or "USR_HowOldAmI" or "JBO_NewYearsResolutionsUpdate" or
             "KU_HaveYouMetNotLM" or "RI_JBO_WhatWantsToDo" or "RA_JBO_Sing" or "RA_JBO_Rap" or
-            "RA_JBO_Shuffle" or "GoodbyeRespCM" ||
+            "RA_JBO_Shuffle" or "GoodbyeRespCM" or "RA_JBO_SingChristmasSongUnknown" ||
         (mimId is not null && (mimId.StartsWith("WeatherComment", StringComparison.Ordinal) ||
                                PegasusEmotionReplies.HasAuthoredReply(mimId) ||
                                ByMimId.GetValueOrDefault(mimId)?.PreservePitch == true));

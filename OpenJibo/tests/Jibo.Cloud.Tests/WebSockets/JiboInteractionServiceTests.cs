@@ -1526,6 +1526,30 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("2026-12-01T09:00:00-06:00", 0.5, "RA_JBO_SingChristmasSongUnknown_AN_02")]
+    [InlineData("2026-07-01T09:00:00-06:00", 0, "RA_JBO_SingChristmasSongUnknown_AN_03")]
+    [InlineData(null, 0, "RA_JBO_SingChristmasSongUnknown_AN_04")]
+    public async Task BuildDecisionAsync_PegasusGeneralCarolRequest_UsesTheLocalSeason(
+        string? iso, double roll, string promptId)
+    {
+        var runtime = new { location = new { iso } };
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "requestSingSong",
+                ["clientEntities"] = new Dictionary<string, string> { ["Song"] = "SomeChristmasSong", ["Holiday"] = "Christmas" },
+                ["context"] = JsonSerializer.Serialize(new { runtime })
+            }
+        });
+
+        Assert.Equal("robot_sing_christmas_song", decision.IntentName);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        if (promptId == "RA_JBO_SingChristmasSongUnknown_AN_02")
+            Assert.Contains("<pitch", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+    }
+
+    [Theory]
     [InlineData("2026-11-26T23:00:00-06:00", 0, "JF_GuessWhat_AN_01", null)]
     [InlineData("2026-11-26T23:00:00-06:00", 0.6, "JF_GuessWhat_AN_20", "thanksgiving")]
     [InlineData("2026-11-27T00:00:00-06:00", 0.6, "JF_GuessWhat_AN_16", null)]
@@ -9843,15 +9867,15 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
-    [InlineData("Do you know the Dreidel song?", "dreidel", "Dreidel", "Hanukkah", true)]
-    [InlineData("Do you know the song Feliz Navidad?", "feliz_navidad", "FelizNavidad", "Christmas", false)]
-    [InlineData("Do you know the song Frosty the Snowman?", "frosty_the_snowman", "FrostySnowman", "Christmas", true)]
-    [InlineData("Do you know the Jingle Bells song?", "jingle_bells", "JingleBells", "Christmas", false)]
-    [InlineData("Do you know the Christmas song Rudolph the Red-Nosed Reindeer?", "rudolph", "Rudolph", "Christmas", false)]
-    [InlineData("Do you know the Santa Claus Is Coming to Town song?", "santa_claus_is_coming_to_town", "SantaClausIsComingToTown", "Christmas", false)]
-    [InlineData("Do you know the Winter Wonderland song?", "winter_wonderland", "WinterWonderland", "Christmas", false)]
+    [InlineData("Do you know the Dreidel song?", "Sing the dreidel song.", "dreidel", "Dreidel", "Hanukkah", true)]
+    [InlineData("Do you know the song Feliz Navidad?", "Play Feliz Navidad.", "feliz_navidad", "FelizNavidad", "Christmas", false)]
+    [InlineData("Do you know the song Frosty the Snowman?", "Sing Frosty the Snowman.", "frosty_the_snowman", "FrostySnowman", "Christmas", true)]
+    [InlineData("Do you know the Jingle Bells song?", "Sing Jingle Bells.", "jingle_bells", "JingleBells", "Christmas", false)]
+    [InlineData("Do you know the Christmas song Rudolph the Red-Nosed Reindeer?", "Sing Rudolph the Red-Nosed Reindeer.", "rudolph", "Rudolph", "Christmas", false)]
+    [InlineData("Do you know the Santa Claus Is Coming to Town song?", "Sing Santa Claus Is Coming to Town.", "santa_claus_is_coming_to_town", "SantaClausIsComingToTown", "Christmas", false)]
+    [InlineData("Do you know the Winter Wonderland song?", "Play Winter Wonderland.", "winter_wonderland", "WinterWonderland", "Christmas", false)]
     public async Task BuildDecisionAsync_PegasusHolidaySong_PreservesSinging(
-        string transcript, string route, string song, string holiday, bool hasAnimation)
+        string transcript, string performanceRequest, string route, string song, string holiday, bool hasAnimation)
     {
         var service = CreateService();
         var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
@@ -9864,9 +9888,21 @@ public sealed class JiboInteractionServiceTests
             }
         });
 
+        var performance = await service.BuildDecisionAsync(new TurnContext { RawTranscript = performanceRequest });
+        var parsedPerformance = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "requestSingSong",
+                ["clientEntities"] = new Dictionary<string, string> { ["Song"] = song, ["Holiday"] = holiday }
+            }
+        });
+
         Assert.Equal($"robot_knows_song_{route}", spoken.IntentName);
         Assert.Equal(spoken.IntentName, parsed.IntentName);
-        foreach (var decision in new[] { spoken, parsed })
+        Assert.Equal(spoken.IntentName, performance.IntentName);
+        Assert.Equal(spoken.IntentName, parsedPerformance.IntentName);
+        foreach (var decision in new[] { spoken, parsed, performance, parsedPerformance })
         {
             Assert.Equal($"RI_JBO_Knows{song}Song", decision.SkillPayload?["mim_id"]);
             Assert.DoesNotMatch("<[^>]+>", decision.ReplyText);

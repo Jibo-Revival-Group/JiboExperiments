@@ -758,7 +758,8 @@ public sealed partial class JiboInteractionService
             return "robot_rap";
 
         if (string.Equals(clientIntent, "requestSingSong", StringComparison.OrdinalIgnoreCase))
-            return "robot_sing";
+            return string.Equals(clientEntities.GetValueOrDefault("Song"), "SomeChristmasSong",
+                StringComparison.OrdinalIgnoreCase) ? "robot_sing_christmas_song" : "robot_sing";
 
         if (MatchesAny(
                 loweredTranscript,

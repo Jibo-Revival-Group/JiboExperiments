@@ -135,12 +135,14 @@ def write(path,raw):
         stream.write(raw); stream.flush(); os.fsync(stream.fileno())
 
 
-def build(api_origin,hub_origin,output,allow_http=False,probe_origin=None,timeout=5,host=None,request=None):
-    require(type(timeout) is int and 1<=timeout<=30 and type(allow_http) is bool)
+def build(api_origin,hub_origin,output,allow_http=False,probe_origin=None,timeout=5,host=None,request=None,
+          *,native_arm64_source=False):
+    require(type(timeout) is int and 1<=timeout<=30 and type(allow_http) is bool and type(native_arm64_source) is bool)
     api=origin(api_origin,allow_http); hub=origin(hub_origin,allow_http)
     probe=origin(probe_origin or api,allow_http,loopback=True)
     output=Path(output).absolute(); ordinary(output.parent); require(not output.exists())
-    host_report=(host or H.inspect)(timeout=timeout)
+    host_options={'native_arm64_source': True} if native_arm64_source else {}
+    host_report=(host or H.inspect)(timeout=timeout,**host_options)
     observation=(request or query)(probe,timeout)
     if observation['status']=='ok': profile(observation['profile'])
     host_ok=host_report['prerequisitesPassed'] is True
@@ -196,9 +198,12 @@ def main():
     for name in ('api-origin','hub-origin','output'): parser.add_argument('--'+name,required=True,type=Path if name=='output' else str)
     parser.add_argument('--probe-origin')
     parser.add_argument('--allow-isolated-http',action='store_true')
+    parser.add_argument('--native-arm64-source',action='store_true',
+                        help='Check Linux ARM64 source-build host prerequisites.')
     parser.add_argument('--timeout',type=int,choices=range(1,31),default=5)
     args=parser.parse_args()
-    try: report=build(args.api_origin,args.hub_origin,args.output,args.allow_isolated_http,args.probe_origin,args.timeout)
+    try: report=build(args.api_origin,args.hub_origin,args.output,args.allow_isolated_http,args.probe_origin,args.timeout,
+                     native_arm64_source=args.native_arm64_source)
     except (ValueError,OSError,UnicodeError,KeyError,TypeError,RecursionError):
         parser.exit(2,'Readiness packet refused; check explicit origins, isolated HTTP acknowledgement and new output.\n')
     print(json.dumps(dict(reportExported=True,observationsPassed=report['observationsPassed'],targetExported=report['targetExported'],

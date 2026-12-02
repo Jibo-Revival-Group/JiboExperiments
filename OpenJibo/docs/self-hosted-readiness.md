@@ -42,6 +42,10 @@ python3 scripts/cloud/prepare-self-hosted-readiness.py \
   --allow-isolated-http --output /review/new-server-observations
 ```
 
+When observing a source-built runtime from a Linux ARM64 host with a Linux ARM64
+Docker engine, add `--native-arm64-source` to select the
+[ARM64 host prerequisite check](platform-setup-guide.md#check-prerequisites-first).
+
 Replace example origins with your selected server addresses. HTTP requires the
 explicit isolated acknowledgement and a private/LAN or `.local` address; HTTPS
 uses normal host certificate validation. URLs containing credentials, arbitrary

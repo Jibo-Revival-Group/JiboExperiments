@@ -61,6 +61,23 @@ class Readiness(unittest.TestCase):
         self.assertFalse((self.output/'target.json').exists())
         self.assertIn('Needs attention',(self.output/'readiness.html').read_text())
 
+    def test_arm64_source_mode_reaches_host_checker_and_keeps_observation_boundaries(self):
+        def arm_host(**options):
+            return Q.H.inspect(system='Linux',machine='aarch64',find=lambda _:'docker',
+                               run=lambda args,_:('ok','2.30.1' if args[1]=='compose' else '{"Os":"linux","Arch":"arm64"}'),
+                               **options)
+
+        for opted_in in (False,True):
+            with self.subTest(opted_in=opted_in):
+                output=self.root/f'arm64-{opted_in}'
+                value=Q.build('http://192.168.50.20:8080','http://hub.local:8080',output,True,
+                              host=arm_host,request=lambda *_:dict(status='ok',profile=profile()),
+                              native_arm64_source=opted_in)
+                self.assertEqual((output/'target.json').exists(),opted_in)
+                self.assertEqual(value['observationsPassed'],opted_in)
+                self.assertFalse(value['readyForApply'])
+                self.assertFalse(value['engineToRuntimeAssociationVerified'])
+
     def test_loopback_probe_does_not_certify_robot_facing_origin(self):
         value=self.build(probe_origin='http://127.0.0.1:8080')
         self.assertFalse(value['apiOriginMatchesProbe']); self.assertFalse(value['targetExported'])

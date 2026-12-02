@@ -7545,6 +7545,26 @@ public sealed class JiboInteractionServiceTests
         "unknownIsDescriptor", "JiboDescriptor", "JiboBodyDescription")]
     [InlineData("I feel alive.", "user_is_alive", "OI_USR_IsAlive",
         "userIsDescriptor", "GeneralDescriptor", "Alive")]
+    [InlineData("Am i attractive.", "user_asks_if_attractive", "RI_USR_IsAttractive",
+        "isUserDescriptor", "GeneralDescriptor", "Attractive")]
+    [InlineData("Am i big.", "user_asks_if_big", "RI_USR_IsBig",
+        "isUserDescriptor", "GeneralDescriptor", "Big")]
+    [InlineData("Am i small.", "user_asks_if_small", "RI_USR_IsSmall",
+        "isUserDescriptor", "GeneralDescriptor", "Small")]
+    [InlineData("I'm attractive.", "user_is_attractive", "OI_USR_IsAttractive",
+        "userIsDescriptor", "GeneralDescriptor", "Attractive")]
+    [InlineData("I'm big.", "user_is_big", "OI_USR_IsBig",
+        "userIsDescriptor", "GeneralDescriptor", "Big")]
+    [InlineData("I'm small.", "user_is_small", "OI_USR_IsSmall",
+        "userIsDescriptor", "GeneralDescriptor", "Small")]
+    [InlineData("I'm young.", "user_is_young", "OI_USR_IsYoung",
+        "userIsDescriptor", "GeneralDescriptor", "Young")]
+    [InlineData("I'm not attractive.", "user_is_not_attractive", "OI_USR_IsNotAttractive",
+        "userIsNotDescriptor", "GeneralDescriptor", "Attractive")]
+    [InlineData("I'm not big.", "user_is_not_big", "OI_USR_IsNotBig",
+        "userIsNotDescriptor", "GeneralDescriptor", "Big")]
+    [InlineData("I'm not small.", "user_is_not_small", "OI_USR_IsNotSmall",
+        "userIsNotDescriptor", "GeneralDescriptor", "Small")]
     [InlineData("I am genuine.", "user_is_authentic", "OI_USR_IsAuthentic",
         "userIsDescriptor", "GeneralDescriptor", "Authentic")]
     [InlineData("I'm bald.", "user_is_bald", "OI_USR_IsBald",

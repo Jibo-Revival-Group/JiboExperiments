@@ -12358,6 +12358,13 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What do you want for Christmas?", "2026-12-26", 0, "RI_JBO_WhatWantsForChristmas_AN_07", null, false)]
     [InlineData("Do you like your telescope?", "2026-12-25", 0.99, "RI_JBO_LikesChristmasGift_AN_07", "telescope", true)]
     [InlineData("Would you like some eggnog?", "2026-12-25", 0.95, "RI_JBO_WantsEggNog_AN_05", null, true)]
+    [InlineData("I got you a gift for Christmas", "2026-12-25", 0.99, "OI_USR_GivesJiboGiftChristmas_AN_07_FnL", null, true)]
+    [InlineData("Did you get me a gift for Christmas?", "2026-12-25", 0.5, "RI_JBO_GaveChristmasGift_AN_05", "mac128k", true)]
+    [InlineData("Did you get a gift for Christmas?", "2026-12-25", 0.99, "RI_JBO_ReceivesGiftChristmas_AN_09", "telescope", true)]
+    [InlineData("I got you a gift for Hanukkah", "2026-12-25", 0.99, "OI_USR_GivesJiboGiftHanukkah_AN_07_FnL", null, true)]
+    [InlineData("I got you a gift for Kwanzaa", "2027-01-01", 0.99, "OI_USR_GivesJiboGiftKwanzaa_AN_07_FnL", null, true)]
+    [InlineData("Did you get me a Kwanzaa gift?", "2027-01-01", 0.99, "RI_JBO_GaveKwanzaaGift_AN_03", "kwanzaa", true)]
+    [InlineData("Did you get me a Kwanzaa gift?", "2027-01-02", 0.99, "RI_JBO_GaveKwanzaaGift_AN_04", "kwanzaa", false)]
     public async Task BuildDecisionAsync_PegasusSeasonalQuips_PreserveSeasonAndSpeaker(
         string transcript, string date, double roll, string promptId, string? animation, bool usesName)
     {

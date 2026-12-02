@@ -3332,6 +3332,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("howDoesThingWork", "OtherPerson", "Jibo", "robot_how_do_you_work")]
     [InlineData("doesJiboHaveFavorite", "FavoriteCategory", "TVShow", "robot_favorite_tv_show")]
     [InlineData("canJiboAction", "GeneralAction", "Work", "robot_can_work")]
+    [InlineData("hasJiboDoneAction", "GeneralAction", "BeenInLove", "robot_have_you_been_in_love")]
     [InlineData("whoDoesJiboSupportInContest", "Contest", "WorldSeries", "robot_supports_someone_for_world_series")]
     public async Task BuildDecisionAsync_PegasusQuip_AcceptsNativeIntentWithoutTranscript(
         string clientIntent, string? entity, string? value, string expectedIntent,
@@ -17204,7 +17205,11 @@ public sealed class JiboInteractionServiceTests
     [InlineData("How do you learn?", 0.99, "RI_JBO_HowCanLearn", "By studying hard")]
     [InlineData("Can you walk?", 0.5, "RI_JBO_CanWalk", "walk around on stilts")]
     [InlineData("Can you fly?", 0.99, "RI_JBO_CanFly", "Not without a jetpack")]
-    public async Task BuildDecisionAsync_AbilityReplies_UseOnlyRecognizedLoopSpeaker(
+    [InlineData("Who do you love?", 0.99, "JBO_WhoDoYouLove", "romantic comedy")]
+    [InlineData("Have you ever been in love?", 0.99, "JBO_HaveYouBeenInLove", "the short answer is no")]
+    [InlineData("Do you have a soul?", 0.3, "RI_JBO_HasSoul", "Good question.")]
+    [InlineData("What is your purpose?", 0.99, "RI_JBO_WhatIsPurpose", "make your life easier")]
+    public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply)
     {
         foreach (var speakerId in new[] { "speaker-1", "unknown" })

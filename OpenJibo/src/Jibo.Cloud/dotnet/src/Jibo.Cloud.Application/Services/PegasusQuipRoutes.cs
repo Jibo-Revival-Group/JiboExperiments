@@ -13508,7 +13508,8 @@ public static class PegasusQuipRoutes
              "do jibos have to pay federal taxes", "does the government make you pay any taxes"],
             "doesJiboAction", "Action", "PayTaxes"),
         new("robot_have_you_been_in_love", "JBO_HaveYouBeenInLove",
-            ["have you ever been in love", "have you been in love"], "hasJiboDoneAction", "Action", "BeenInLove"),
+            ["have you ever been in love", "have you been in love"], "hasJiboDoneAction", "Action", "BeenInLove",
+            AlternateEntity: "GeneralAction"),
         new("robot_knock_knock_reply", "JF_KnockKnock",
             ["knock knock", "nock nock"], "jokeKnockKnock"),
         new("robot_shop_online", "RA_JBO_Shop",
@@ -14120,7 +14121,8 @@ public static class PegasusQuipRoutes
     public static bool UsesRecognizedSpeaker(string mimId) =>
         mimId.EndsWith("SpeakerBirthday", StringComparison.Ordinal) ||
         mimId is "OI_USR_GivesJiboGiftJiboBirthday" or "RI_JBO_DreamsFor2018" or "RI_JBO_Likes2017" or "RI_JBO_LikesMe" or
-            "RI_JBO_CanLearn" or "RI_JBO_HowCanLearn" or "RI_JBO_CanWalk" or "RI_JBO_CanFly";
+            "RI_JBO_CanLearn" or "RI_JBO_HowCanLearn" or "RI_JBO_CanWalk" or "RI_JBO_CanFly" or
+            "JBO_WhoDoYouLove" or "JBO_HaveYouBeenInLove" or "RI_JBO_HasSoul" or "RI_JBO_WhatIsPurpose";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

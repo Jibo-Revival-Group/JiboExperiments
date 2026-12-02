@@ -18071,6 +18071,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can you wash the dishes?", 0.99, "RI_JBO_CanDoHouseholdChore", "I can dance")]
     [InlineData("Do you like bubbles?", 0.99, "RI_JBO_LikesBubbles", "like them")]
     [InlineData("Have you ever been on TV?", 0.99, "RI_JBO_IsOnTV", "on television")]
+    [InlineData("Would you like some hot chocolate?", 0.99, "RI_JBO_WantsHotCocoa", "by the fire")]
+    [InlineData("What do you want for your birthday?", 0.99, "RI_JBO_WhatGiftWantsJiboBirthday", "Quality time")]
+    [InlineData("What should I put on my wish list?", 0.99, "RI_USR_WhatShouldGetForHoliday", "donate to charities")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply,
         string localTime = "2026-06-01T08:30:00-05:00")
@@ -18101,6 +18104,26 @@ public sealed class JiboInteractionServiceTests
                 Assert.Contains(unnamedReply, decision.ReplyText);
             }
         }
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusHotChocolateCompound_UsesRecognizedSpeakerAndKeepsRiddle()
+    {
+        var decision = await CreateService(randomizer: new LastItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Would you like some hot chocolate and tell me a riddle.",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"perception":{"speaker":"speaker-1"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]}}}"""
+            }
+        });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { "robot_wants_hot_cocoa", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.Contains("Casey", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute("filter") == "hot-chocolate");
     }
 
     [Theory]

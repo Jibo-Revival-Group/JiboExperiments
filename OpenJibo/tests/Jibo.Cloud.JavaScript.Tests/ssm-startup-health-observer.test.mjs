@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import test from 'node:test';
+import observer from '../../robot/startup-launcher/ssm-startup-health-observer.js';
+
+const expected = {
+    bootId: 'trial-boot',
+    skillName: 'openjibo-startup',
+    version: '0.3.1',
+    loadedDirectory: '/opt/jibo/lab releases/selected'
+};
+
+function fixture() {
+    const ipcMain = new EventEmitter();
+    const waiting = { isVisible: () => waiting.visible, visible: true };
+    const contents = Object.assign(new EventEmitter(), {
+        getURL: () => contents.url,
+        url: 'file:///opt/jibo/lab%20releases/selected/index.html',
+        isCrashed: () => false,
+        isLoadingMainFrame: () => false
+    });
+    const skill = { webContents: contents, isVisible: () => skill.visible, visible: false };
+    let current = skill;
+    function observe(timeoutMs = 500) {
+        let cancel;
+        const receipt = new Promise((resolve) => {
+            cancel = observer.observeStartupHealth({
+                expected, ipcMain, getWaitingWindow: () => waiting, getSkillWindow: () => current, timeoutMs
+            }, resolve);
+        });
+        return { receipt, cancel };
+    }
+    function show() {
+        waiting.visible = false;
+        skill.visible = true;
+    }
+    return { ipcMain, contents, observe, show, replace: () => { current = { ...skill }; } };
+}
+
+test('observes the exact sender and waits for the stock visibility changes', async () => {
+    const runtime = fixture();
+    const { receipt } = runtime.observe();
+    runtime.ipcMain.emit('init-done', { sender: runtime.contents });
+    runtime.show();
+    assert.deepEqual(await receipt, {
+        ...expected, initDone: true, rendererVisible: true, waitingScreenHidden: true
+    });
+    assert.equal(runtime.ipcMain.listenerCount('init-done'), 0);
+    assert.deepEqual(runtime.contents.eventNames(), []);
+});
+
+test('requires both init-done from the selected renderer and the display handoff', async () => {
+    const wrongSender = fixture();
+    const visible = wrongSender.observe(25);
+    wrongSender.show();
+    wrongSender.ipcMain.emit('init-done', { sender: new EventEmitter() });
+    assert.equal(await visible.receipt, null);
+
+    const hidden = fixture();
+    const notShown = hidden.observe(25);
+    hidden.ipcMain.emit('init-done', { sender: hidden.contents });
+    assert.equal(await notShown.receipt, null);
+    assert.equal(hidden.ipcMain.listenerCount('init-done'), 0);
+});
+
+test('rejects a replacement window and a reload, even if their document URL matches', async () => {
+    for (const mutate of [
+        (runtime) => runtime.replace(),
+        (runtime) => runtime.contents.emit('did-start-loading')
+    ]) {
+        const runtime = fixture();
+        const { receipt } = runtime.observe();
+        runtime.ipcMain.emit('init-done', { sender: runtime.contents });
+        mutate(runtime);
+        runtime.show();
+        assert.equal(await receipt, null);
+        assert.deepEqual(runtime.contents.eventNames(), []);
+    }
+});
+
+test('refuses the wrong document and stops observing when cancelled', async () => {
+    const wrong = fixture();
+    wrong.contents.url = 'file:///elsewhere/index.html';
+    assert.equal(await wrong.observe().receipt, null);
+
+    const runtime = fixture();
+    const { cancel } = runtime.observe();
+    cancel();
+    assert.equal(runtime.ipcMain.listenerCount('init-done'), 0);
+    assert.deepEqual(runtime.contents.eventNames(), []);
+});

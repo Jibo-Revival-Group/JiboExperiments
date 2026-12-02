@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { verifyStartupLabOffer } from '../../scripts/bootstrap/verify-startup-ota-lab.mjs';
+import healthObserver from '../../robot/startup-launcher/ssm-startup-health-observer.js';
 import { selectStartup, systemManager } from './openjibo-ssm.fixture.mjs';
 
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -270,6 +272,39 @@ test('commits only after the installed Startup passes the modeled SSM display ha
         return { bootId: expected.bootId, ...manager.observeSkill() };
     }
 
+    function observeRenderer(expected, signal, reload = false) {
+        const ipcMain = new EventEmitter();
+        const contents = Object.assign(new EventEmitter(), {
+            getURL: () => pathToFileURL(join(expected.loadedDirectory, 'index.html')).href,
+            isCrashed: () => false,
+            isLoadingMainFrame: () => false
+        });
+        const manager = systemManager([], {
+            packageDirectories: () => [expected.loadedDirectory],
+            onInitDone: (sender) => {
+                assert.equal(sender, manager.windows[0]);
+                ipcMain.emit('init-done', { sender: contents });
+            }
+        });
+        manager.request('POST', '/skill/refresh');
+        assert.equal(selectStartup(manager, { startSkill: 'openjibo-startup', singleSkill: true }), true);
+        const waiting = { isVisible: () => manager.display.waiting };
+        const skill = { webContents: contents, isVisible: () => manager.windows[0].visible };
+        const receipt = new Promise((resolve) => {
+            const cancel = healthObserver.observeStartupHealth({
+                expected, ipcMain, getWaitingWindow: () => waiting, getSkillWindow: () => skill, timeoutMs: 500
+            }, resolve);
+            signal.addEventListener('abort', cancel, { once: true });
+        });
+        if (reload) contents.emit('did-start-loading');
+        manager.acceptInitDone(manager.openSkillSocket());
+        return receipt.then((observation) => {
+            assert.equal(ipcMain.listenerCount('init-done'), 0);
+            assert.deepEqual(contents.eventNames(), []);
+            return observation;
+        });
+    }
+
     for (const observe of [
         (expected) => observeFromManager(expected, { acknowledge: false }),
         (expected) => observeFromManager(expected, { directory: join(root, baselineInstall.relativeDirectory) }),
@@ -296,9 +331,17 @@ test('commits only after the installed Startup passes the modeled SSM display ha
     assert.equal(aborted, true);
     assert.deepEqual(timedOut.installation, baselineInstall);
 
+    if (process.platform !== 'win32') {
+        assert.equal(store.stage(signed, conditions).accepted, true);
+        const reloaded = await runStartupLabBoot({ installer, root, conditions,
+            observe: (expected, signal) => observeRenderer(expected, signal, true) });
+        assert.equal(reloaded.reason, 'health-observation-mismatch');
+        assert.deepEqual(reloaded.installation, baselineInstall);
+    }
+
     assert.equal(store.stage(signed, conditions).accepted, true);
     const confirmed = await runStartupLabBoot({ installer, root, conditions,
-        observe: (expected) => observeFromManager(expected) });
+        observe: process.platform === 'win32' ? (expected) => observeFromManager(expected) : observeRenderer });
     assert.deepEqual(confirmed, { accepted: true, confirmedSequence: 3, bootVerified: true });
     assert.equal(store.selectedPackage().version, '0.3.1');
 });

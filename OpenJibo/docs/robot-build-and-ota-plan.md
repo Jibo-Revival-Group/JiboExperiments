@@ -133,8 +133,11 @@ Its inventory records source files, payload hashes and the Open Jibo artwork.
 The CI workflow checks the same bundle hash on Ubuntu and Windows and uses
 temporary signing keys to exercise duplicate metadata, incomplete downloads,
 withdrawal, detached installation and recovery after a failed Startup display
-handshake. Its SSM model supplies the boot observations. A study-robot trial
-still needs a pinned native observer and an attended recovery run.
+handshake. On Ubuntu the lab passes the modeled renderer IPC and window
+state through the [Startup health observer](../robot/startup-launcher/ssm-startup-health-observer.js).
+A renderer reload invalidates the observation and restores the baseline.
+The study trial still needs an exact SSM integration point and an attended
+install and recovery run.
 
 An official robot release requires build/provenance evidence AND real-device
 OTA/recovery results for its supported matrix. A metadata response, successful

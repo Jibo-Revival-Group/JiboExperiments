@@ -7,6 +7,7 @@ on:
       - '.github/workflows/openjibo-startup-ota-lab.yml'
       - 'LICENSE'
       - 'OpenJibo/robot/skills/openjibo-startup/**'
+      - 'OpenJibo/robot/startup-launcher/ssm-startup-health-observer.js'
       - 'OpenJibo/scripts/bootstrap/*startup-ota-lab*'
       - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/*startup*.mjs'
       - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/openjibo-ssm.fixture.mjs'
@@ -56,3 +57,4 @@ jobs:
           tests/Jibo.Cloud.JavaScript.Tests/openjibo-startup.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/openjibo-startup-ssm.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/verify-startup-ota-lab.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/ssm-startup-health-observer.test.mjs

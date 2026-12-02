@@ -7,7 +7,8 @@ import { startupRenderer } from './openjibo-startup-renderer.fixture.mjs';
 // This models the observed happy path and refuses ambiguous fixture input.
 export function systemManager(roots, {
     packageDirectories = () => roots.flatMap((root) => readdirSync(root, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory()).map((entry) => join(root, entry.name)))
+        .filter((entry) => entry.isDirectory()).map((entry) => join(root, entry.name))),
+    onInitDone = () => {}
 } = {}) {
     const records = new Map();
     const calls = [];
@@ -57,6 +58,7 @@ export function systemManager(roots, {
                     window.signals.push(signal);
                     window.visible = true;
                     display.transitions.push('show-skill');
+                    onInitDone(window);
                 });
                 return;
             }

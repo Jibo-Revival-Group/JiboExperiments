@@ -85,7 +85,7 @@ Speech-to-text options (see [section 4](#4-speech-to-text-local-whisper-vs-azure
 ./scripts/cloud/invoke-openjibo-self-hosted-stack.sh --run-migration
 ```
 
-This builds the `api`/`migrate` image (installing whisper.cpp and its model as part of the build, unless disabled), starts PostgreSQL, applies migrations, and starts the API on port `8080`.
+This builds the `api`/`migrate` image (installing whisper.cpp and its model as part of the build, unless disabled), starts PostgreSQL, applies migrations, and starts the API on port `8080`. On macOS, the Bash launcher uses Python 3 to install the first `.env` without replacing an existing destination.
 
 Before startup, both launchers initialize the local `.env` and run
 `docker compose config --quiet` from the checkout root. A configuration failure

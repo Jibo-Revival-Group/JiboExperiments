@@ -76,7 +76,20 @@ if [[ -n "${OPENJIBO_POSTGRES_PASSWORD:-}" ]]; then
   printf '\nOPENJIBO_POSTGRES_PASSWORD=%s\n' "$OPENJIBO_POSTGRES_PASSWORD" >> "$temp_path"
 fi
 
-if ! ln -T -- "$temp_path" "$target_path" 2>/dev/null; then
+install_env() {
+  if [[ "$OSTYPE" == darwin* ]]; then
+    # BSD ln cannot refuse an existing directory as the exact destination.
+    python3 -c 'import os, sys; os.link(sys.argv[1], sys.argv[2])' "$temp_path" "$target_path"
+  else
+    ln -T -- "$temp_path" "$target_path"
+  fi
+}
+
+if [[ "$OSTYPE" == darwin* ]] && ! command -v python3 >/dev/null 2>&1; then
+  echo "Python 3 is required to initialize the Compose environment on macOS." >&2
+  exit 1
+fi
+if ! install_env 2>/dev/null; then
   echo "Could not install compose env; an existing file was preserved." >&2
   exit 1
 fi

@@ -145,6 +145,9 @@ SSM hook and event ordering still need verification against its retained files.
 Withdrawing an offer during an unconfirmed trial restores the detached
 baseline selection, prevents late confirmation, and retains the withdrawn
 sequence across restart.
+A failed install, unhealthy boot, or interrupted boot also retires that offer
+locally. The detached lab restores the baseline and refuses the same signed
+sequence after restart. A newer signed offer can proceed through a fresh trial.
 The study trial still needs an exact SSM integration point and an attended
 install and recovery run.
 

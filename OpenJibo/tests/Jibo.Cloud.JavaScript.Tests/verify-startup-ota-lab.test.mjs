@@ -118,7 +118,7 @@ test('verifies the actual reproducible candidate and rejects the baseline and a 
     assert.equal(verifyStartupLabOffer(signed).accepted, true);
 });
 
-test('persists the actual Startup trial, restores after restart, and prevents confirmed offer replay', async (t) => {
+test('persists Startup recovery and rejects attempted or confirmed offers across reopen', async (t) => {
     const { openStartupLabStore } = await import('../../scripts/bootstrap/startup-ota-lab-store.mjs');
     const { candidate, baseline, offer } = buildFixture();
     const directory = mkdtempSync(join(tmpdir(), 'openjibo-startup-ota-'));
@@ -130,13 +130,13 @@ test('persists the actual Startup trial, restores after restart, and prevents co
         profile: 'ssm-3.8.3-int-developer'
     };
     const conditions = { optedIn: true, converted: true, nowMs };
-    const signed = request(offer, { packageBytes: candidate });
+    const signed = (sequence) => request({ ...offer, sequence }, { packageBytes: candidate });
     let store = openStartupLabStore(options);
     t.after(() => {
         store.close();
         rmSync(directory, { recursive: true, force: true });
     });
-    assert.equal(store.stage(signed, conditions).accepted, true);
+    assert.equal(store.stage(signed(3), conditions).accepted, true);
     assert.deepEqual(store.selectedPackage(), { bytes: baseline, version: '0.3.0' });
     const launched = store.beginBoot(conditions);
     assert.equal(launched.trialStarted, true);
@@ -147,20 +147,24 @@ test('persists the actual Startup trial, restores after restart, and prevents co
     assert.deepEqual(store.selectedPackage(), { bytes: baseline, version: '0.3.0' });
     assert.equal(store.finishBoot(launched.bootId, true).reason, 'boot-observation-mismatch');
 
-    assert.equal(store.stage(signed, conditions).accepted, true);
+    assert.equal(store.stage(signed(3), conditions).reason, 'expired-or-stale');
+    assert.equal(store.stage(signed(4), conditions).accepted, true);
     const unhealthy = store.beginBoot(conditions);
     assert.deepEqual(store.finishBoot(unhealthy.bootId, false), { accepted: true, baselineRestored: true });
-    assert.equal(store.stage(signed, conditions).accepted, true);
+    store.close();
+    store = openStartupLabStore(options);
+    assert.equal(store.stage(signed(4), conditions).reason, 'expired-or-stale');
+    assert.equal(store.stage(signed(5), conditions).accepted, true);
     const retry = store.beginBoot(conditions);
     assert.equal(store.finishBoot(unhealthy.bootId, true).reason, 'boot-observation-mismatch');
-    assert.deepEqual(store.finishBoot(retry.bootId, true), { accepted: true, confirmedSequence: 3 });
+    assert.deepEqual(store.finishBoot(retry.bootId, true), { accepted: true, confirmedSequence: 5 });
     store.close();
     store = openStartupLabStore(options);
     assert.deepEqual(store.selectedPackage(), { bytes: candidate, version: '0.3.1' });
-    assert.deepEqual(store.restoreBaseline(), { baselineRestored: true, confirmedSequence: 3 });
-    assert.equal(store.stage(signed, conditions).reason, 'expired-or-stale');
+    assert.deepEqual(store.restoreBaseline(), { baselineRestored: true, confirmedSequence: 5 });
+    assert.equal(store.stage(signed(5), conditions).reason, 'expired-or-stale');
 
-    const next = request({ ...offer, sequence: 4 }, { packageBytes: candidate });
+    const next = signed(6);
     assert.equal(store.stage(next, conditions).accepted, true);
     assert.equal(store.beginBoot({ ...conditions, nowMs: nowMs + 1000 }).reason, 'expired-or-stale');
     assert.equal(store.stage(next, conditions).accepted, true);
@@ -170,7 +174,7 @@ test('persists the actual Startup trial, restores after restart, and prevents co
     store.close();
     store = openStartupLabStore(options);
     assert.equal(store.stage(next, conditions).reason, 'expired-or-stale');
-    const later = request({ ...offer, sequence: 5 }, { packageBytes: candidate });
+    const later = signed(7);
     assert.equal(store.stage(later, conditions).accepted, true);
     const pending = store.beginBoot(conditions);
     assert.equal(pending.trialStarted, true);
@@ -180,6 +184,11 @@ test('persists the actual Startup trial, restores after restart, and prevents co
     store = openStartupLabStore(options);
     assert.deepEqual(store.selectedPackage(), { bytes: baseline, version: '0.3.0' });
     assert.equal(store.stage(later, conditions).reason, 'expired-or-stale');
+    assert.equal(store.stage(signed(8), conditions).accepted, true);
+    const abandoned = store.beginBoot(conditions);
+    assert.equal(abandoned.trialStarted, true);
+    assert.deepEqual(store.restoreBaseline(), { baselineRestored: true, confirmedSequence: 5 });
+    assert.equal(store.stage(signed(8), conditions).reason, 'expired-or-stale');
 });
 
 test('installs the verified Startup files and restores the active selection after failure', async (t) => {
@@ -222,8 +231,9 @@ test('installs the verified Startup files and restores the active selection afte
     assert.equal(store.stage(malformedOffer, conditions).accepted, true);
     assert.equal(installer.beginBoot(conditions).reason, 'candidate-install-failed');
     assert.deepEqual(active(), initial);
+    assert.equal(store.stage(malformedOffer, conditions).reason, 'expired-or-stale');
 
-    const signed = request(offer, { packageBytes: candidate });
+    const signed = request({ ...offer, sequence: 4 }, { packageBytes: candidate });
     assert.equal(store.stage(signed, conditions).accepted, true);
     const boot = installer.beginBoot(conditions);
     assert.equal(boot.trialStarted, true);
@@ -235,17 +245,20 @@ test('installs the verified Startup files and restores the active selection afte
     assert.deepEqual(active(), initial);
     assert.equal(html(), originalHtml);
 
-    assert.equal(store.stage(signed, conditions).accepted, true);
-    const retried = installer.beginBoot(conditions);
-    assert.deepEqual(installer.finishBoot(retried.bootId, true), { accepted: true, confirmedSequence: 3 });
-    assert.equal(active().version, '0.3.1');
-    assert.equal(installer.restoreBaseline().confirmedSequence, 3);
     assert.equal(store.stage(signed, conditions).reason, 'expired-or-stale');
-    assert.equal(store.stage(request({ ...offer, sequence: 4 }, { packageBytes: candidate }), conditions).accepted,
-        true);
+    const retryOffer = request({ ...offer, sequence: 5 }, { packageBytes: candidate });
+    assert.equal(store.stage(retryOffer, conditions).accepted, true);
+    const retried = installer.beginBoot(conditions);
+    assert.deepEqual(installer.finishBoot(retried.bootId, true), { accepted: true, confirmedSequence: 5 });
+    assert.equal(active().version, '0.3.1');
+    assert.equal(installer.restoreBaseline().confirmedSequence, 5);
+    assert.equal(store.stage(retryOffer, conditions).reason, 'expired-or-stale');
+    const driftOffer = request({ ...offer, sequence: 6 }, { packageBytes: candidate });
+    assert.equal(store.stage(driftOffer, conditions).accepted, true);
     const drifted = installer.beginBoot(conditions);
     writeFileSync(join(root, active().relativeDirectory, 'index.html'), 'modified fixture');
     assert.equal(installer.finishBoot(drifted.bootId, true).reason, 'installation-mismatch');
+    assert.equal(store.stage(driftOffer, conditions).reason, 'expired-or-stale');
     assert.deepEqual(active(), initial);
     assert.equal(html(), originalHtml);
     assert.equal(readFileSync(sentinel, 'utf8'), 'preserve this file');
@@ -268,7 +281,8 @@ test('commits only after the installed Startup passes the modeled SSM display ha
     });
     const installer = startupLabInstaller({ store, root, python: process.env.PYTHON });
     const conditions = { optedIn: true, converted: true, nowMs };
-    const signed = request(offer, { packageBytes: candidate });
+    let sequence = 3;
+    const nextOffer = () => request({ ...offer, sequence: sequence++ }, { packageBytes: candidate });
     const baselineInstall = installer.beginBoot(conditions).installation;
 
     function observeFromManager(expected, { acknowledge = true, directory = expected.loadedDirectory } = {}) {
@@ -332,13 +346,16 @@ test('commits only after the installed Startup passes the modeled SSM display ha
         },
         (expected) => ({ ...observeFromManager(expected), bootId: 'previous-boot' })
     ]) {
+        const signed = nextOffer();
         assert.equal(store.stage(signed, conditions).accepted, true);
         const result = await runStartupLabBoot({ installer, root, conditions, observe });
         assert.equal(result.reason, 'health-observation-mismatch');
         assert.equal(result.bootVerified, false);
         assert.deepEqual(result.installation, baselineInstall);
+        assert.equal(store.stage(signed, conditions).reason, 'expired-or-stale');
     }
-    assert.equal(store.stage(signed, conditions).accepted, true);
+    const timeoutOffer = nextOffer();
+    assert.equal(store.stage(timeoutOffer, conditions).accepted, true);
     let aborted = false;
     const timedOut = await runStartupLabBoot({ installer, root, conditions, timeoutMs: 15,
         observe: (_, signal) => new Promise(() => {
@@ -347,23 +364,24 @@ test('commits only after the installed Startup passes the modeled SSM display ha
     assert.equal(timedOut.reason, 'health-timeout');
     assert.equal(aborted, true);
     assert.deepEqual(timedOut.installation, baselineInstall);
+    assert.equal(store.stage(timeoutOffer, conditions).reason, 'expired-or-stale');
 
     if (process.platform !== 'win32') {
-        assert.equal(store.stage(signed, conditions).accepted, true);
+        assert.equal(store.stage(nextOffer(), conditions).accepted, true);
         const reloaded = await runStartupLabBoot({ installer, root, conditions,
             observe: (expected, signal) => observeRenderer(expected, signal, true) });
         assert.equal(reloaded.reason, 'health-observation-mismatch');
         assert.deepEqual(reloaded.installation, baselineInstall);
     }
 
-    assert.equal(store.stage(signed, conditions).accepted, true);
+    assert.equal(store.stage(nextOffer(), conditions).accepted, true);
     const confirmed = await runStartupLabBoot({ installer, root, conditions,
         observe: process.platform === 'win32' ? (expected) => observeFromManager(expected) : observeRenderer });
-    assert.deepEqual(confirmed, { accepted: true, confirmedSequence: 3, bootVerified: true });
+    assert.deepEqual(confirmed, { accepted: true, confirmedSequence: sequence - 1, bootVerified: true });
     assert.equal(store.selectedPackage().version, '0.3.1');
     assert.deepEqual(installer.withdrawStagedOffer(), { stagedOfferWithdrawn: false });
     installer.restoreBaseline();
-    const next = request({ ...offer, sequence: 4 }, { packageBytes: candidate });
+    const next = nextOffer();
     assert.equal(store.stage(next, conditions).accepted, true);
     let withdrawal;
     const withdrawn = await runStartupLabBoot({ installer, root, conditions, observe: (expected) => {

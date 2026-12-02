@@ -50,6 +50,17 @@ export function openStartupLabStore({ databasePath, baselinePackage, baselineSha
         UPDATE startup_lab SET phase = 'baseline', candidate = NULL, candidate_digest = NULL,
           metadata = NULL, signature = NULL, sequence = NULL, boot_id = NULL WHERE id = 1
     `);
+    const withdrawCandidate = db.prepare(`
+        UPDATE startup_lab SET withdrawn_sequence = MAX(withdrawn_sequence, sequence)
+        WHERE id = 1
+    `);
+
+    // A failed or abandoned boot locally withdraws the offer. Keep the
+    // replay floor and baseline selection in the same transaction.
+    function withdrawAndClear() {
+        withdrawCandidate.run();
+        clearCandidate.run();
+    }
 
     function transaction(action) {
         db.exec('BEGIN IMMEDIATE');
@@ -91,7 +102,7 @@ export function openStartupLabStore({ databasePath, baselinePackage, baselineSha
         beginBoot(conditions) {
             return transaction((state) => {
                 if (state.phase === 'booting') {
-                    clearCandidate.run();
+                    withdrawAndClear();
                     return { trialStarted: false, reason: 'unconfirmed-boot-restored' };
                 }
                 if (state.phase !== 'staged') return { trialStarted: false, reason: 'no-staged-trial' };
@@ -116,11 +127,11 @@ export function openStartupLabStore({ databasePath, baselinePackage, baselineSha
                     return { accepted: false, reason: 'boot-observation-mismatch' };
                 }
                 if (!healthy) {
-                    clearCandidate.run();
+                    withdrawAndClear();
                     return { accepted: true, baselineRestored: true };
                 }
                 if (sha256(state.candidate) !== state.candidate_digest) {
-                    clearCandidate.run();
+                    withdrawAndClear();
                     return { accepted: false, baselineRestored: true, reason: 'package-mismatch' };
                 }
                 db.prepare(`
@@ -146,7 +157,8 @@ export function openStartupLabStore({ databasePath, baselinePackage, baselineSha
                 if (sha256(state.baseline) !== baselineSha256) {
                     throw new Error('The stored Startup baseline differs from the trusted pin.');
                 }
-                clearCandidate.run();
+                if (state.phase === 'booting') withdrawAndClear();
+                else clearCandidate.run();
                 return { baselineRestored: true, confirmedSequence: state.confirmed_sequence };
             });
         },
@@ -158,8 +170,7 @@ export function openStartupLabStore({ databasePath, baselinePackage, baselineSha
                 if (booting && sha256(state.baseline) !== baselineSha256) {
                     throw new Error('The stored Startup baseline differs from the trusted pin.');
                 }
-                db.prepare('UPDATE startup_lab SET withdrawn_sequence = ? WHERE id = 1').run(state.sequence);
-                clearCandidate.run();
+                withdrawAndClear();
                 return booting ? { stagedOfferWithdrawn: true, baselineRestored: true } : { stagedOfferWithdrawn: true };
             });
         },

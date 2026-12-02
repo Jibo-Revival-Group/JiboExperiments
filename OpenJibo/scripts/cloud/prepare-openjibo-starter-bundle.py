@@ -10,6 +10,7 @@ import re
 import stat
 import sys
 import tempfile
+from typing import Optional
 import zipfile
 
 
@@ -67,7 +68,7 @@ def _text(data: bytes) -> str:
     return data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
-def transform_compose(compose: str, image: str) -> str:
+def transform_compose(compose: str, image: str, runtime_platform: Optional[str] = None) -> str:
     if not IMAGE_PATTERN.fullmatch(image):
         raise ValueError("--image must be a lowercase digest-pinned registry/repository reference")
     postgres_ports = POSTGRES_PORTS_BY_COMPOSE_SHA256.get(hashlib.sha256(compose.encode("utf-8")).hexdigest())
@@ -98,7 +99,12 @@ def transform_compose(compose: str, image: str) -> str:
         raise ValueError("Unexpected API port placement")
     if compose.count("${OPENJIBO_POSTGRES_PASSWORD}") != 3:
         raise ValueError("Unexpected PostgreSQL password structure")
-    rendered = compose.replace(BUILD_BLOCK, "").replace(IMAGE_LINE, f"    image: {image}\n")
+    image_declaration = f"    image: {image}\n"
+    if runtime_platform == "linux/arm64":
+        image_declaration += "    platform: linux/arm64\n"
+    elif runtime_platform is not None:
+        raise ValueError("Unsupported starter runtime platform")
+    rendered = compose.replace(BUILD_BLOCK, "").replace(IMAGE_LINE, image_declaration)
     rendered = rendered.replace(postgres_ports, "")
     rendered = rendered.replace(API_PORTS, '    ports:\n      - "127.0.0.1:8080:8080"\n')
     rendered = rendered.replace("${OPENJIBO_POSTGRES_PASSWORD}", "${OPENJIBO_POSTGRES_PASSWORD:?Set OPENJIBO_POSTGRES_PASSWORD in .env}")
@@ -159,16 +165,19 @@ check archive integrity; it is not a signature or proof of image authenticity.
 """
 
 
-def build_payload(root: Path, image: str, cpu_profile: str = "portable") -> dict[str, bytes]:
+def build_payload(root: Path, image: str, cpu_profile: str = "portable",
+                  *, runtime_platform: Optional[str] = None) -> dict[str, bytes]:
     if cpu_profile not in ("portable", "avx2"):
         raise ValueError("CPU profile must be portable or avx2")
+    if runtime_platform == "linux/arm64" and cpu_profile != "portable":
+        raise ValueError("Linux ARM64 requires the portable CPU profile")
     if not IMAGE_PATTERN.fullmatch(image):
         raise ValueError("--image must be a lowercase digest-pinned registry/repository reference")
     if root.is_symlink():
         raise ValueError("Source root may not be a symlink")
     entries = {target: _source_bytes(root, source) for source, target in SOURCES}
     entries = {name: _text(data).encode("utf-8") for name, data in entries.items()}
-    entries["docker-compose.yml"] = transform_compose(_text(entries["docker-compose.yml"]), image).encode("utf-8")
+    entries["docker-compose.yml"] = transform_compose(_text(entries["docker-compose.yml"]), image, runtime_platform).encode("utf-8")
     entries["README.md"] = _readme(image).encode("utf-8")
     entries["CPU-PROFILE.json"] = (json.dumps({
         "schema": 1, "profile": cpu_profile,
@@ -189,18 +198,37 @@ def build_payload(root: Path, image: str, cpu_profile: str = "portable") -> dict
         f'& (Join-Path $PSScriptRoot "scripts/cloud/Invoke-OpenJiboSelfHostedStack.ps1") -RunMigration -Image \'{image}\'\n'
         'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n'
     ).encode("utf-8")
+    if runtime_platform == "linux/arm64":
+        entries["README.md"] = entries["README.md"].replace(b"\n\n", (
+            "\n\nRuntime platform: `linux/arm64`. Use Bash on Linux ARM64 with a Linux ARM64 Docker engine.\n"
+            "Compose pins the runtime services to ARM64. Verify the exact image platform independently.\n"
+            "\n"
+        ).encode("utf-8"), 1)
+        guard = (
+            'if [[ $(uname -s) != Linux || ! $(uname -m) =~ ^(aarch64|arm64)$ ]] ||\n'
+            "   [[ $(docker version --format '{{.Server.Os}}/{{.Server.Arch}}') != linux/arm64 ]]; then\n"
+            '  echo "This starter requires Linux ARM64 and a Linux ARM64 Docker engine." >&2\n'
+            '  exit 2\n'
+            'fi\n'
+        ).encode("utf-8")
+        header = b'#!/usr/bin/env bash\nset -euo pipefail\n'
+        entries["start.sh"] = entries["start.sh"].replace(header, header + guard, 1)
+        entries["Start.ps1"] = b'throw "Use start.sh on Linux ARM64 for this starter."\n'
     checksums = {name: hashlib.sha256(data).hexdigest() for name, data in sorted(entries.items())}
     manifest = {"schema": 1, "runtime_image": image, "sha256": checksums}
+    if runtime_platform == "linux/arm64":
+        manifest.update(schema=2, runtime_platform=runtime_platform)
     entries["MANIFEST.json"] = (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode("utf-8")
     return entries
 
 
-def write_bundle(root: Path, image: str, output: Path, cpu_profile: str = "portable") -> None:
+def write_bundle(root: Path, image: str, output: Path, cpu_profile: str = "portable",
+                 *, runtime_platform: Optional[str] = None) -> None:
     if output.suffix.lower() != ".zip" or output.name.lower() in {".env", ".env.example"}:
         raise ValueError("--output must name a .zip file")
     if output.exists() or output.is_symlink():
         raise FileExistsError(f"Output already exists: {output}")
-    entries = build_payload(root, image, cpu_profile)
+    entries = build_payload(root, image, cpu_profile, runtime_platform=runtime_platform)
     output.parent.mkdir(parents=True, exist_ok=True)
     descriptor, staged = tempfile.mkstemp(prefix=".openjibo-starter-", suffix=".zip", dir=output.parent)
     try:
@@ -226,9 +254,12 @@ def main() -> int:
     parser.add_argument("--image", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--cpu-profile", choices=("portable", "avx2"), default="portable")
+    parser.add_argument("--runtime-platform", choices=("linux/arm64",),
+                        help="Build the platform-pinned ARM64 candidate format.")
     args = parser.parse_args()
     try:
-        write_bundle(Path(__file__).resolve().parents[3], args.image, args.output, args.cpu_profile)
+        write_bundle(Path(__file__).resolve().parents[3], args.image, args.output, args.cpu_profile,
+                     runtime_platform=args.runtime_platform)
     except (OSError, UnicodeError, ValueError) as error:
         print(f"starter bundle: {error}", file=sys.stderr)
         return 1

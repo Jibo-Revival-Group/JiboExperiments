@@ -36,14 +36,14 @@ class VerifyStarterBundleTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name)
-        source = self.base / "source"
-        source.mkdir()
+        self.source = self.base / "source"
+        self.source.mkdir()
         for relative, _ in builder.SOURCES:
-            target = source / relative
+            target = self.source / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(REPO / relative, target)
         self.bundle = self.base / "starter.zip"
-        builder.write_bundle(source, IMAGE, self.bundle)
+        builder.write_bundle(self.source, IMAGE, self.bundle)
 
     def check(self, path=None, expected=None):
         path = path or self.bundle
@@ -78,6 +78,37 @@ class VerifyStarterBundleTests(unittest.TestCase):
         self.assertEqual(report["archive_sha256"], hashlib.sha256(self.bundle.read_bytes()).hexdigest())
         self.assertTrue(report["verified_against_external_sha256"])
         self.assertEqual(report["declared_cpu_profile"], "portable")
+        self.assertNotIn("declared_runtime_platform", report)
+
+    def test_arm64_bundle_pins_both_runtime_services_and_refuses_drift(self):
+        self.bundle = self.base / "arm64.zip"
+        builder.write_bundle(self.source, IMAGE, self.bundle, runtime_platform="linux/arm64")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["declared_cpu_profile"], "portable")
+        self.assertEqual(report["declared_runtime_platform"], "linux/arm64")
+
+        for wrong_pin in (b"", b"    platform: linux/amd64\n"):
+            with self.subTest(pin=wrong_pin):
+                def invalid(entries):
+                    values = dict(entries)
+                    manifest = json.loads(values["MANIFEST.json"])
+                    compose = values["docker-compose.yml"].replace(b"    platform: linux/arm64\n", wrong_pin, 1)
+                    values["docker-compose.yml"] = compose
+                    manifest["sha256"]["docker-compose.yml"] = hashlib.sha256(compose).hexdigest()
+                    values["MANIFEST.json"] = json.dumps(manifest).encode()
+                    return list(values.items())
+
+                result = self.check(self.rewrite(invalid))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("platform differs", result.stderr)
+
+    def test_arm64_builder_rejects_avx2_and_unknown_platform(self):
+        with self.assertRaisesRegex(ValueError, "requires the portable"):
+            builder.build_payload(self.source, IMAGE, "avx2", runtime_platform="linux/arm64")
+        with self.assertRaisesRegex(ValueError, "Unsupported starter runtime platform"):
+            builder.build_payload(self.source, IMAGE, runtime_platform="linux/s390x")
 
     def test_legacy_bundle_has_no_cpu_claim(self):
         removed = {"CPU-PROFILE.json", "scripts/cloud/backup-self-hosted.py", "docs/self-hosted-recovery.md"}

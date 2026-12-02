@@ -109,10 +109,19 @@ def verify_bundle(path: Path, expected_sha256: str) -> dict:
                               parse_constant=_reject_constant)
     except (UnicodeError, json.JSONDecodeError) as error:
         raise ValueError(f"Invalid MANIFEST.json: {error}") from error
-    if not isinstance(manifest, dict) or set(manifest) != {"schema", "runtime_image", "sha256"}:
+    if not isinstance(manifest, dict) or type(manifest.get("schema")) is not int:
         raise ValueError("Invalid manifest schema keys")
-    if type(manifest["schema"]) is not int or manifest["schema"] != 1:
+    if manifest["schema"] not in (1, 2):
         raise ValueError("Unsupported manifest schema")
+    expected_keys = {"schema", "runtime_image", "sha256"}
+    runtime_platform = None
+    if manifest["schema"] == 2:
+        expected_keys.add("runtime_platform")
+        runtime_platform = manifest.get("runtime_platform")
+        if runtime_platform != "linux/arm64":
+            raise ValueError("Unsupported starter runtime platform")
+    if set(manifest) != expected_keys:
+        raise ValueError("Invalid manifest schema keys")
     image = manifest["runtime_image"]
     if not isinstance(image, str) or not IMAGE.fullmatch(image):
         raise ValueError("Invalid manifest runtime image")
@@ -135,6 +144,8 @@ def verify_bundle(path: Path, expected_sha256: str) -> dict:
         required = ["avx", "avx2", "bmi2", "f16c", "fma", "sse4_2"] if cpu_profile == "avx2" else []
         if type(profile["schema"]) is not int or profile["schema"] != 1 or cpu_profile not in ("portable", "avx2") or profile["required_x86_flags"] != required or not isinstance(profile["scope"], str):
             raise ValueError("Invalid CPU profile metadata")
+    if runtime_platform == "linux/arm64" and cpu_profile != "portable":
+        raise ValueError("Linux ARM64 requires the portable CPU profile")
 
     try:
         compose = payload["docker-compose.yml"].decode("utf-8")
@@ -148,10 +159,23 @@ def verify_bundle(path: Path, expected_sha256: str) -> dict:
             or '"127.0.0.1:8080:8080"' not in compose
             or '"5432:5432"' in compose):
         raise ValueError("Compose runtime image or starter configuration differs from manifest")
-    if (bash.count(f"--image '{image}'") != 1
-            or powershell.count(f"-Image '{image}'") != 1):
+    platform_lines = re.findall(r"^[ \t]+(?:platform|'platform'|\"platform\")[ \t]*:.*$", compose, re.MULTILINE)
+    if runtime_platform == "linux/arm64":
+        expected_platform = "    platform: linux/arm64"
+        for service in ("migrate", "api"):
+            pin = rf"^  {service}:\n    image: {re.escape(image)}\n{expected_platform}\n"
+            if not re.search(pin, compose, re.MULTILINE):
+                raise ValueError("Compose runtime platform differs from manifest")
+        if platform_lines != [expected_platform, expected_platform]:
+            raise ValueError("Unexpected Compose platform directives")
+        powershell_valid = powershell == 'throw "Use start.sh on Linux ARM64 for this starter."\n'
+    else:
+        if platform_lines:
+            raise ValueError("Compose runtime platform is missing from the manifest")
+        powershell_valid = powershell.count(f"-Image '{image}'") == 1
+    if bash.count(f"--image '{image}'") != 1 or not powershell_valid:
         raise ValueError("Entrypoint runtime image differs from manifest")
-    return {
+    report = {
         "archive_sha256": actual_sha256,
         "archive_bytes": len(snapshot),
         "members": len(infos),
@@ -159,6 +183,9 @@ def verify_bundle(path: Path, expected_sha256: str) -> dict:
         "declared_cpu_profile": cpu_profile,
         "verified_against_external_sha256": True,
     }
+    if runtime_platform is not None:
+        report["declared_runtime_platform"] = runtime_platform
+    return report
 
 
 def main() -> int:

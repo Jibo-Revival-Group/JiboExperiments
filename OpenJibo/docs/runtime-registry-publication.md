@@ -12,6 +12,17 @@ named preview tags. It records the registry digest, creates GitHub build-provena
 attestations for that digest, and packages/verifies starters against that reference.
 Neither stable nor latest is updated. It does not deploy or change robots.
 
+## ARM64 starter candidate format
+
+The archive builder accepts `--runtime-platform linux/arm64` with the portable
+CPU profile. The manifest records the selected platform, the Compose file pins
+both runtime services to it, and `start.sh` checks the Linux ARM64 host and
+Docker daemon before initializing the stack. The offline bundle verifier checks
+the platform declaration and both service pins. The release pipeline still
+needs to inspect and attest the exact registry image, then admit its reviewed
+archive and digest through the published installer. Existing x86-64 recipes
+continue to use the original archive format.
+
 ## Required setup
 
 In `transcendentsoftware-jd/JiboExperiments`, configure an Actions environment

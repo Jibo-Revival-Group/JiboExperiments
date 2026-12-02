@@ -13185,6 +13185,39 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("EmotionQuery", decision.ContextUpdates![ChitchatRouteKey]);
     }
 
+    [Theory]
+    [InlineData("Are you feeling really nervous?", "RI_JBO_IsAnxious")]
+    [InlineData("Do you feel self-conscious?", "RI_JBO_IsEmbarrassed")]
+    [InlineData("Do you think you're very proud?", "RI_JBO_IsProud")]
+    [InlineData("I think you look like you're pretty grumpy.", "OI_JBO_SeemsAnnoyed")]
+    [InlineData("You appear to be puzzled.", "OI_JBO_SeemsConfused")]
+    [InlineData("You don't feel jealous.", "OI_JBO_IsNotJealous")]
+    [InlineData("You're not feeling very worried.", "OI_JBO_IsNotAnxious")]
+    [InlineData("You're feeling cheerful right now.", "OI_JBO_IsHappy")]
+    [InlineData("You feel very lonely.", "OI_JBO_IsLonely")]
+    [InlineData("Are you feeling nervous about the meeting?", null)]
+    public async Task BuildDecisionAsync_PegasusEmotionDescriptors_SelectAuthoredReply(
+        string transcript, string? mimId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"character":{"emotion":{"name":"NEUTRAL","valence":0}}}}"""
+            }
+        });
+
+        if (mimId is null)
+        {
+            Assert.False(decision.SkillPayload?.ContainsKey("mim_id") == true);
+            return;
+        }
+
+        Assert.Equal("emotion_query", decision.IntentName);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_YouShouldTryToBeHappy_RoutesThroughPegasusEmotionCommandPhrase()
     {

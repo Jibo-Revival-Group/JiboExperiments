@@ -136,6 +136,9 @@ withdrawal, detached installation and recovery after a failed Startup display
 handshake. On Ubuntu the lab passes the modeled renderer IPC and window
 state through the [Startup health observer](../robot/startup-launcher/ssm-startup-health-observer.js).
 A renderer reload invalidates the observation and restores the baseline.
+Withdrawing an offer during an unconfirmed trial restores the detached
+baseline selection, prevents late confirmation, and retains the withdrawn
+sequence across restart.
 The study trial still needs an exact SSM integration point and an attended
 install and recovery run.
 

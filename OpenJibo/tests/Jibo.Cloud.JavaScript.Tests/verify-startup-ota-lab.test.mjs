@@ -172,6 +172,14 @@ test('persists the actual Startup trial, restores after restart, and prevents co
     assert.equal(store.stage(next, conditions).reason, 'expired-or-stale');
     const later = request({ ...offer, sequence: 5 }, { packageBytes: candidate });
     assert.equal(store.stage(later, conditions).accepted, true);
+    const pending = store.beginBoot(conditions);
+    assert.equal(pending.trialStarted, true);
+    assert.deepEqual(store.withdrawStagedOffer(), { stagedOfferWithdrawn: true, baselineRestored: true });
+    assert.equal(store.finishBoot(pending.bootId, true).reason, 'boot-observation-mismatch');
+    store.close();
+    store = openStartupLabStore(options);
+    assert.deepEqual(store.selectedPackage(), { bytes: baseline, version: '0.3.0' });
+    assert.equal(store.stage(later, conditions).reason, 'expired-or-stale');
 });
 
 test('installs the verified Startup files and restores the active selection after failure', async (t) => {
@@ -346,4 +354,18 @@ test('commits only after the installed Startup passes the modeled SSM display ha
         observe: process.platform === 'win32' ? (expected) => observeFromManager(expected) : observeRenderer });
     assert.deepEqual(confirmed, { accepted: true, confirmedSequence: 3, bootVerified: true });
     assert.equal(store.selectedPackage().version, '0.3.1');
+    assert.deepEqual(installer.withdrawStagedOffer(), { stagedOfferWithdrawn: false });
+    installer.restoreBaseline();
+    const next = request({ ...offer, sequence: 4 }, { packageBytes: candidate });
+    assert.equal(store.stage(next, conditions).accepted, true);
+    let withdrawal;
+    const withdrawn = await runStartupLabBoot({ installer, root, conditions, observe: (expected) => {
+        const observation = observeFromManager(expected);
+        withdrawal = installer.withdrawStagedOffer();
+        return observation;
+    } });
+    assert.deepEqual(withdrawal, { stagedOfferWithdrawn: true, baselineRestored: true, installation: baselineInstall });
+    assert.deepEqual(withdrawn, { accepted: false, bootVerified: false, reason: 'boot-observation-mismatch' });
+    assert.deepEqual(JSON.parse(readFileSync(join(root, 'selected.json'), 'utf8')), baselineInstall);
+    assert.equal(store.stage(next, conditions).reason, 'expired-or-stale');
 });

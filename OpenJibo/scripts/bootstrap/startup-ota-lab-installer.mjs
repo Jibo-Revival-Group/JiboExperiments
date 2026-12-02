@@ -45,6 +45,11 @@ export function startupLabInstaller({ store, root, python = process.platform ===
         restoreBaseline() {
             const result = store.restoreBaseline();
             return { ...result, installation: materialize('install') };
+        },
+
+        withdrawStagedOffer() {
+            const result = store.withdrawStagedOffer();
+            return result.baselineRestored ? { ...result, installation: materialize('install') } : result;
         }
     };
 }

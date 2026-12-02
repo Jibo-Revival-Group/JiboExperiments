@@ -153,10 +153,14 @@ export function openStartupLabStore({ databasePath, baselinePackage, baselineSha
 
         withdrawStagedOffer() {
             return transaction((state) => {
-                if (state.phase !== 'staged') return { stagedOfferWithdrawn: false };
+                const booting = state.phase === 'booting';
+                if (state.phase !== 'staged' && !booting) return { stagedOfferWithdrawn: false };
+                if (booting && sha256(state.baseline) !== baselineSha256) {
+                    throw new Error('The stored Startup baseline differs from the trusted pin.');
+                }
                 db.prepare('UPDATE startup_lab SET withdrawn_sequence = ? WHERE id = 1').run(state.sequence);
                 clearCandidate.run();
-                return { stagedOfferWithdrawn: true };
+                return booting ? { stagedOfferWithdrawn: true, baselineRestored: true } : { stagedOfferWithdrawn: true };
             });
         },
 

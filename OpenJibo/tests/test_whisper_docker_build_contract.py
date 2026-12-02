@@ -77,6 +77,22 @@ class WhisperDockerBuildContractTests(unittest.TestCase):
         self.assertIn('readelf -d "/usr/bin/whisper.cpp/build/bin/$binary"', stage)
         self.assertIn(r'\((RPATH|RUNPATH)\).*\[/usr/bin/whisper\.cpp/build/bin\]$', stage)
 
+    def test_default_model_download_binds_payload_and_notice(self):
+        stage = self.whisper_stage
+        self.assertIn('if [ "$WHISPER_MODEL" = base.en ]; then', stage)
+        self.assertIn(
+            "/resolve/fb5ed9369c26eaf08392504d8446da431e0fffb9/ggml-base.en.bin", stage
+        )
+        self.assertIn(
+            "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002  ggml-base.en.bin", stage
+        )
+        self.assertIn(
+            "b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d  OPENAI-WHISPER-LICENSE.txt",
+            stage,
+        )
+        self.assertIn("| sha256sum -c -", stage)
+        self.assertIn('bash /usr/bin/whisper.cpp/models/download-ggml-model.sh "$WHISPER_MODEL"', stage)
+
     def test_preview_workflows_preserve_and_check_source_evidence(self):
         root = DOCKERFILE.parent.parent
         for name in ("openjibo-runtime-preview-publish.yml", "openjibo-speech-build-preview.yml"):
@@ -86,6 +102,8 @@ class WhisperDockerBuildContractTests(unittest.TestCase):
                 self.assertIn("whisper-source-commit.txt", workflow)
                 self.assertIn("whisper-source.tar.gz", workflow)
                 self.assertIn("whisper-source-sha256.txt", workflow)
+                self.assertIn("models/OPENAI-WHISPER-LICENSE.txt", workflow)
+                self.assertIn("whisper-model-license.txt | sha256sum --check --strict -", workflow)
                 self.assertIn("grep -qx '371b5a7561823ab2bb32142d2751e35e7534727b'", workflow)
                 self.assertRegex(workflow, r'test "\$\(sha256sum .*whisper-source.tar.gz.*\)" = "\$\(cut .*whisper-source-sha256.txt\)"')
 

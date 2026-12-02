@@ -83,7 +83,22 @@ RUN case "${WHISPER_BUILD_JOBS}" in ''|*[!0-9]*) echo 'WHISPER_BUILD_JOBS must b
         readelf -d "/usr/bin/whisper.cpp/build/bin/$binary" | \
           grep -Eq '\((RPATH|RUNPATH)\).*\[/usr/bin/whisper\.cpp/build/bin\]$' || exit 1; \
        done \
-    && bash /usr/bin/whisper.cpp/models/download-ggml-model.sh "${WHISPER_MODEL}" /usr/bin/whisper.cpp/models
+    && if [ "$WHISPER_MODEL" = base.en ]; then \
+        model_dir=/usr/bin/whisper.cpp/models; \
+        curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+          --max-time 300 --max-filesize 147964211 \
+          --output "$model_dir/ggml-base.en.bin" \
+          https://huggingface.co/ggerganov/whisper.cpp/resolve/fb5ed9369c26eaf08392504d8446da431e0fffb9/ggml-base.en.bin \
+        && curl --fail --silent --show-error --proto '=https' --max-time 30 --max-filesize 4096 \
+          --output "$model_dir/OPENAI-WHISPER-LICENSE.txt" \
+          https://raw.githubusercontent.com/openai/whisper/v20250625/LICENSE \
+        && (cd "$model_dir" && printf '%s\n' \
+          'a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002  ggml-base.en.bin' \
+          'b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d  OPENAI-WHISPER-LICENSE.txt' \
+          | sha256sum -c -); \
+       else \
+        bash /usr/bin/whisper.cpp/models/download-ggml-model.sh "$WHISPER_MODEL" /usr/bin/whisper.cpp/models; \
+       fi
 
 # Placeholder stage so COPY --from below always has a source, even when local Whisper is disabled.
 FROM debian:bookworm-slim AS whisper-false

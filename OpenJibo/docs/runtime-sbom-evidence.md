@@ -161,14 +161,27 @@ image-binary linkage remain unverified.
 
 ### Upstream review inputs
 
-The [original Whisper project](https://github.com/openai/whisper#license) states
-that its code and model weights use MIT terms. The image uses the converted
-GGML `base.en` model fetched through
-[Whisper.cpp's model downloader](https://github.com/ggml-org/whisper.cpp/blob/v1.9.3/models/download-ggml-model.sh),
-which selects a Hugging Face `resolve/main` URL. The publisher checked model
-SHA-256 `a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002`.
-Upstream licensing information is useful but does not replace retaining the
-original model notice and the exact converted-file/source linkage.
+OpenAI identifies its Whisper weights as MIT-licensed. Its release code points
+to the original `base.en.pt` checkpoint with SHA-256
+`25a8566e1d0c1e2231d1c762132cd20e0f96a85d16145c3a00adf5d1ac670ead`.
+[Whisper license statement](https://github.com/openai/whisper/tree/v20250625#license)
+and [checkpoint map](https://github.com/openai/whisper/blob/v20250625/whisper/__init__.py).
+
+The converted model publisher identifies the files as OpenAI's Whisper models
+in GGML format and declares MIT at the pinned revision. Its `base.en` pointer
+specifies 147,964,211 bytes and SHA-256
+`a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002`,
+which matches both signed November preview images.
+[Pinned model card](https://huggingface.co/ggerganov/whisper.cpp/blob/fb5ed9369c26eaf08392504d8446da431e0fffb9/README.md)
+and [exact model file](https://huggingface.co/ggerganov/whisper.cpp/blob/fb5ed9369c26eaf08392504d8446da431e0fffb9/ggml-base.en.bin).
+
+Future default builds fetch that pinned revision and verify the model digest
+before packaging. They retain the exact [OpenAI MIT notice](https://raw.githubusercontent.com/openai/whisper/v20250625/LICENSE)
+as `models/OPENAI-WHISPER-LICENSE.txt`, with a SHA-256 check in both preview
+workflows. The build's Whisper.cpp source archive still contains its separate
+license. Alternate development model selections retain their existing download
+path. Independent reproduction of the publisher's format conversion and the
+image-wide notice review remain open.
 
 [FFmpeg's licensing guidance](https://ffmpeg.org/legal.html) distinguishes the
 default licensing from optional GPL/nonfree build configurations and discusses

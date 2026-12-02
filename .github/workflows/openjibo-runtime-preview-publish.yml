@@ -106,9 +106,11 @@ jobs:
           docker cp "$container:/usr/bin/whisper.cpp/openjibo-source-commit.txt" release-evidence/whisper-source-commit.txt
           docker cp "$container:/usr/bin/whisper.cpp/openjibo-source.tar.gz" release-evidence/whisper-source.tar.gz
           docker cp "$container:/usr/bin/whisper.cpp/openjibo-source-sha256.txt" release-evidence/whisper-source-sha256.txt
+          docker cp "$container:/usr/bin/whisper.cpp/models/OPENAI-WHISPER-LICENSE.txt" release-evidence/whisper-model-license.txt
           docker rm "$container"
           grep -qx '371b5a7561823ab2bb32142d2751e35e7534727b' release-evidence/whisper-source-commit.txt
           test "$(sha256sum release-evidence/whisper-source.tar.gz | cut -d ' ' -f1)" = "$(cut -d ' ' -f1 release-evidence/whisper-source-sha256.txt)"
+          printf '%s  %s\n' 'b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d' release-evidence/whisper-model-license.txt | sha256sum --check --strict -
           printf '%s\n' "$FFMPEG_PROFILE" > release-evidence/ffmpeg-profile.txt
           docker run --rm --pull never --network none --entrypoint ffmpeg "$tag" -buildconf \
             > release-evidence/ffmpeg-buildconf.txt 2>&1

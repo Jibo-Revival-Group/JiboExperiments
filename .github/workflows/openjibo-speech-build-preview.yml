@@ -61,9 +61,11 @@ jobs:
           docker cp "$container:/usr/bin/whisper.cpp/openjibo-source-commit.txt" build-evidence/whisper-source-commit.txt
           docker cp "$container:/usr/bin/whisper.cpp/openjibo-source.tar.gz" build-evidence/whisper-source.tar.gz
           docker cp "$container:/usr/bin/whisper.cpp/openjibo-source-sha256.txt" build-evidence/whisper-source-sha256.txt
+          docker cp "$container:/usr/bin/whisper.cpp/models/OPENAI-WHISPER-LICENSE.txt" build-evidence/whisper-model-license.txt
           docker rm "$container"
           grep -qx '371b5a7561823ab2bb32142d2751e35e7534727b' build-evidence/whisper-source-commit.txt
           test "$(sha256sum build-evidence/whisper-source.tar.gz | cut -d ' ' -f1)" = "$(cut -d ' ' -f1 build-evidence/whisper-source-sha256.txt)"
+          printf '%s  %s\n' 'b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d' build-evidence/whisper-model-license.txt | sha256sum --check --strict -
           docker image inspect "openjibo-speech-preview:$CPU_PROFILE" \
             --format 'ID={{.Id}} Platform={{.Os}}/{{.Architecture}}' \
             > build-evidence/image.txt
@@ -84,6 +86,7 @@ jobs:
             "openjibo-speech-preview:$CPU_PROFILE" \
             /usr/bin/whisper.cpp/models/ggml-base.en.bin \
             > build-evidence/model-sha256.txt
+          grep -q '^a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002 ' build-evidence/model-sha256.txt
           docker run --rm --pull never --network none --entrypoint /usr/bin/ffmpeg \
             "openjibo-speech-preview:$CPU_PROFILE" -buildconf \
             > build-evidence/ffmpeg-buildconf.txt 2>&1

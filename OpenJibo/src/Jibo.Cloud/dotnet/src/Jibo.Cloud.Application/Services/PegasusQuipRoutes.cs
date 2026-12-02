@@ -65,7 +65,8 @@ public static class PegasusQuipRoutes
         (string Entity, string Value)? AdditionalEntity = null, string[]? AlternateValues = null,
         string[]? AlternateClientIntents = null, string? AlternateEntity = null,
         string[]? SupportedEventNames = null, string[]? BirthdayPhrases = null,
-        (string Entity, string Value)? ThirdEntity = null, bool SearchFallbackOnly = false);
+        (string Entity, string Value)? ThirdEntity = null, bool SearchFallbackOnly = false,
+        bool ClientIntentRequiresEmptyPhrase = false);
 
     private static readonly Route[] Routes =
     [
@@ -13309,7 +13310,13 @@ public static class PegasusQuipRoutes
         new("robot_asked_why_pigs_do_not_have_wings", "KU_WhyDoYouThinkThing",
             ["why do you think pigs never grow wings"], ClientIntent: null, PreservePitch: true),
         new("robot_asked_if_remembers_meeting", "KU_DoYouRememberTheTime",
-            ["can you remember the day we met", "do you remember the day we met", "remember the time the dog barked at you"], ClientIntent: null, PreservePitch: true),
+            ["can you remember the day we met", "do you remember the day we met", "remember the time the dog barked at you",
+             "do you remember when we first met", "do you remember meeting me"],
+            "doesJiboRememberEvent", PreservePitch: true, ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_does_not_know", "OI_USR_DoesNotKnow",
+            ["i don't know", "i do not know", "i don t know", "i don't know what you mean",
+             "i do not know what you mean", "i don't know the answer", "i do not know the answer"],
+            "userDoesNotKnowThing", ClientIntentRequiresEmptyPhrase: true),
         new("robot_user_wishes_jibo_would_talk_less", "KU_IWishYouThing",
             ["i wish you would talk less"], ClientIntent: null, PreserveAnimation: true, PreservePitch: true),
         new("robot_asked_if_loves_tamaran", "KU_DoYouLove",
@@ -13585,7 +13592,7 @@ public static class PegasusQuipRoutes
         // The generic emoji route has an entity key but no value, so it only matches
         // a request that did not name a particular emoji.
         return Routes.FirstOrDefault(route =>
-            (!route.SearchFallbackOnly || phrase.Length == 0) &&
+            (!(route.SearchFallbackOnly || route.ClientIntentRequiresEmptyPhrase) || phrase.Length == 0) &&
             (string.Equals(route.ClientIntent, clientIntent, StringComparison.OrdinalIgnoreCase) ||
              route.AlternateClientIntents?.Contains(clientIntent, StringComparer.OrdinalIgnoreCase) == true) &&
             (route.Entity is null ||

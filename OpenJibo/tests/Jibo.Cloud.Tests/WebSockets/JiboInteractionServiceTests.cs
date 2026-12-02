@@ -16781,6 +16781,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What do you consider to be the preferred method for aparating?", "KU_WhatDoYouThinkIsTheBest")]
     [InlineData("Why do you think pigs never grow wings?", "KU_WhyDoYouThinkThing")]
     [InlineData("Can you remember the day we met?", "KU_DoYouRememberTheTime")]
+    [InlineData("Do you remember when we first met?", "KU_DoYouRememberTheTime")]
+    [InlineData("I don't know.", "OI_USR_DoesNotKnow")]
+    [InlineData("I don't know what you mean.", "OI_USR_DoesNotKnow")]
     [InlineData("I wish you would talk less.", "KU_IWishYouThing")]
     public async Task BuildDecisionAsync_PegasusOneOffQuestions_UseScriptedReply(string transcript, string mimId)
     {
@@ -16788,6 +16791,33 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
         Assert.False(string.IsNullOrWhiteSpace(decision.ReplyText));
+    }
+
+    [Theory]
+    [InlineData("userDoesNotKnowThing", "OI_USR_DoesNotKnow")]
+    [InlineData("doesJiboRememberEvent", "KU_DoYouRememberTheTime")]
+    public async Task BuildDecisionAsync_PegasusConversationFollowUp_AcceptsNativeIntent(string clientIntent, string mimId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
+        });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+    }
+
+    [Theory]
+    [InlineData("userDoesNotKnowThing")]
+    [InlineData("doesJiboRememberEvent")]
+    public async Task BuildDecisionAsync_PegasusConversationFollowUp_PrefersSpokenRequest(string clientIntent)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What time is it?",
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
+        });
+
+        Assert.Equal("time", decision.IntentName);
     }
 
     [Theory]
@@ -18556,15 +18586,17 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("I heard pastoral.", decision.ReplyText);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_WordOfDayGuess_UsesSpokenTranscriptDuringPuzzleTurn()
+    [Theory]
+    [InlineData("pastoral")]
+    [InlineData("I don't know")]
+    public async Task BuildDecisionAsync_WordOfDayGuess_UsesSpokenTranscriptDuringPuzzleTurn(string transcript)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "pastoral",
-            NormalizedTranscript = "pastoral",
+            RawTranscript = transcript,
+            NormalizedTranscript = transcript.ToLowerInvariant(),
             Attributes = new Dictionary<string, object?>
             {
                 ["listenRules"] = (string[])["word-of-the-day/puzzle"]
@@ -18572,7 +18604,7 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("word_of_the_day_guess", decision.IntentName);
-        Assert.Equal("I heard pastoral.", decision.ReplyText);
+        Assert.Equal($"I heard {transcript.ToLowerInvariant()}.", decision.ReplyText);
     }
 
     [Fact]

@@ -101,7 +101,8 @@ public sealed partial class JiboInteractionService
         if (quipPhrase.Length == 0 && TranscriptTextNormalizer.StripLeadingWakePhrase(loweredTranscript) == "please")
             quipPhrase = "please";
         var quip = PegasusQuipRoutes.Resolve(quipPhrase, clientIntent, clientEntities);
-        if (quip is not null)
+        if (quip is not null && (quip != "robot_user_does_not_know" ||
+            !(wordOfDayPuzzleTurn || isSkillOwnedListen || isYesNoTurn || isTimerValueTurn || isAlarmValueTurn)))
         {
             if (string.Equals(clientIntent, "userLikesThing", StringComparison.OrdinalIgnoreCase) &&
                 (IsPreferenceSetStatement(loweredTranscript) || IsPreferenceSetAttempt(loweredTranscript)))

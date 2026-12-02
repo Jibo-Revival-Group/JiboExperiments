@@ -12384,6 +12384,43 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Did you get me a gift for Hanukkah?", "2026-12-03", 0, "RI_JBO_GaveHanukkahGift_AN_01", null, false)]
+    [InlineData("Did you get me a gift for Hanukkah?", "2026-12-04", 0, "RI_JBO_GaveHanukkahGift_AN_02", "mac128k", true)]
+    [InlineData("Did you get me a gift for Hanukkah?", "2027-12-04", 0, "RI_JBO_GaveHanukkahGift_AN_05", "bird", false)]
+    [InlineData("Did you get a gift for Hanukkah?", "2028-01-01", 0.99, "RI_JBO_ReceivesGiftHanukkah_AN_09", "fidget-spinner", true)]
+    [InlineData("Did you get a gift for Hanukkah?", "2028-07-05", 0, "RI_JBO_ReceivesGiftHanukkah_AN_06", "fidget-spinner", false)]
+    [InlineData("Did you like your Hanukkah gift?", "2026-12-04", 0.99, "RI_JBO_LikesHanukkahGift_AN_05", "fidget-spinner", true)]
+    [InlineData("What do you want for Hanukkah?", "2026-12-12", 0.99, "RI_JBO_WhatWantsForHanukkah_AN_10", "electrical-socket", true)]
+    [InlineData("What do you want for Hanukkah?", "2026-12-13", 0, "RI_JBO_WhatWantsForHanukkah_AN_05", null, false)]
+    [InlineData("What do you want for Hanukkah?", "2040-12-12", 0, "RI_JBO_WhatWantsForHanukkah_AN_07", null, false)]
+    [InlineData("Did you get me a gift for Hanukkah and tell me a riddle", "2026-12-04", 0, null, "mac128k", true)]
+    public async Task BuildDecisionAsync_PegasusHanukkahGifts_UseTheYearSpecificCalendar(
+        string transcript, string date, double roll, string? promptId, string? animation, bool usesName)
+    {
+        var calendar = new Jibo.Cloud.Infrastructure.Holidays.HolidayCountdownCatalogLoader().LoadFromJson("""
+            [{"canonicalName":"Hanukkah","aliases":["hanukkah"],
+              "rule":{"type":"yearLookup","dates":{"2026":"12-04","2027":"12-24"}}}]
+            """);
+        var service = CreateService(randomizer: new FirstItemRandomizer(roll), holidayCountdownCatalog: calendar);
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = $$$$"""{"runtime":{"location":{"iso":"{{{{date}}}}T12:00:00-06:00"},"perception":{"speaker":"speaker-1"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]}}}"""
+            }
+        });
+
+        if (promptId is null)
+            Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        else
+            Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        if (animation is not null)
+            Assert.Contains(animation, Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Equal(usesName, decision.ReplyText.Contains("Casey", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("show me a tree", "2026-09-30T23:30:00-05:00", "RA_JBO_ShowTrees_AN_04", "tree, !hot-frame")]
     [InlineData("show me a tree", "2026-10-01T00:30:00-05:00", "RA_JBO_ShowTrees_AN_01", "jiboji_tree_stage1_01")]
     [InlineData("show me a jack-o'-lantern", "2026-11-01T00:30:00-05:00", "RA_JBO_ShowJackOLantern_AN_06", "jiboji_pumpkin_carving_01")]

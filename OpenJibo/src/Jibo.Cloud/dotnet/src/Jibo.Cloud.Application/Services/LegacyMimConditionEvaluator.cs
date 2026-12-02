@@ -21,7 +21,8 @@ internal static class LegacyMimConditionEvaluator
         double? EmotionValence = null,
         string? RobotColor = null,
         string? LocationCity = null,
-        bool? SpeakerIsLoopOwner = null);
+        bool? SpeakerIsLoopOwner = null,
+        int? DaysFromHanukkahStart = null);
 
     internal static bool Matches(string? condition, Context context)
     {
@@ -61,6 +62,13 @@ internal static class LegacyMimConditionEvaluator
 
         if (atom == "!!loop.owner") return context.SpeakerIsLoopOwner.HasValue;
         if (atom == "loop.owner === speaker") return context.HasSpeaker && context.SpeakerIsLoopOwner == true;
+
+        const string hanukkahRange = "hanukkah.daysFromStart(";
+        if (atom.StartsWith(hanukkahRange, StringComparison.Ordinal) && atom.EndsWith(')'))
+            return context.DaysFromHanukkahStart is { } day &&
+                   atom[hanukkahRange.Length..^1].Split(',') is [var first, var last] &&
+                   int.TryParse(first, out var start) && int.TryParse(last, out var end) &&
+                   day >= start && day <= end;
 
         if (atom == "!!location.city")
             return !string.IsNullOrWhiteSpace(context.LocationCity);

@@ -1282,6 +1282,7 @@ public sealed partial class JiboInteractionService
             {
                 HasSpeaker = !string.IsNullOrWhiteSpace(speakerName),
                 SpeakerIsLoopOwner = speakerIsLoopOwner,
+                DaysFromHanukkahStart = GetHanukkahDayOffset(mimId, context.CurrentDate),
                 RobotBirthdate = intent == "robot_user_wishes_jibo_happy_birthday" ? ResolveRobotBirthdate(turn) : null
             };
             return LegacyMimScriptedReplyBuilder.TrySelectMimReply(
@@ -1314,6 +1315,22 @@ public sealed partial class JiboInteractionService
             : (name, false);
     }
 
+    private int? GetHanukkahDayOffset(string? mimId, DateOnly date)
+    {
+        if (mimId is not ("RI_JBO_GivesUserGiftHanukkah" or "RI_JBO_ReceivesGiftHanukkah" or
+                          "RI_JBO_LikesHanukkahGift" or "RI_JBO_WhatGiftWantsHanukkah") ||
+            holidayCountdownCatalog?.TryResolve("hanukkah", out var holiday) != true)
+            return null;
+
+        // The longest gift follow-up lasts 200 days, which can reach July after a late Hanukkah.
+        var holidayYear = date.Month <= 7 ? date.Year - 1 : date.Year;
+        return holiday.Rule.Dates?.TryGetValue(holidayYear.ToString(CultureInfo.InvariantCulture), out var monthDay) == true &&
+               DateOnly.TryParseExact(FormattableString.Invariant($"{holidayYear:D4}-{monthDay}"), "yyyy-MM-dd",
+                   CultureInfo.InvariantCulture, DateTimeStyles.None, out var start)
+            ? date.DayNumber - start.DayNumber
+            : null;
+    }
+
     private JiboInteractionDecision BuildPerformanceDecision(
         JiboExperienceCatalog catalog,
         string intentName,
@@ -1327,15 +1344,17 @@ public sealed partial class JiboInteractionService
         bool? speakerIsLoopOwner = null)
     {
         var contextUpdates = ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates();
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
         if (LegacyMimScriptedReplyBuilder.TrySelectMimReply(
                 catalog, randomizer, intentName,
-                LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime) with
+                context with
                 {
                     RobotBirthdate = robotBirthdate,
                     HomeCountryCode = homeCountryCode,
                     HasSpeaker = !string.IsNullOrWhiteSpace(speakerName),
                     SpeakerBirthdate = speakerBirthdate,
-                    SpeakerIsLoopOwner = speakerIsLoopOwner
+                    SpeakerIsLoopOwner = speakerIsLoopOwner,
+                    DaysFromHanukkahStart = GetHanukkahDayOffset(mimId, context.CurrentDate)
                 },
                 displayName: speakerName, explicitMimId: mimId, [], out var selection) &&
             selection is not null &&

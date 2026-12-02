@@ -75,9 +75,22 @@ for this version. On December 2 the following assets were checked independently.
 | [Whisper source](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/whisper-source.tar.gz) and [commit record](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/whisper-source-commit.txt) | The 1,881 archived files matched the paths, contents and executable bits in the upstream `371b5a7561823ab2bb32142d2751e35e7534727b` tree. The archive includes `LICENSE`. |
 | [Portable SPDX](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/runtime-portable.spdx.json) and [AVX2 SPDX](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/runtime-avx2.spdx.json) | The two SPDX 2.3 files matched their release checksums and their copies in their respective runtime evidence ZIPs. Each listed 211 packages. |
 
-The checks establish source and inventory byte identity. The SPDX comparison
-checks the released bytes. Binary linkage, completeness of third-party
-notices, and speech model redistribution terms still require review.
+A subsequent check used the two exact OCI digests listed above. In each
+unstarted container, the FFmpeg source, signature, and key matched the
+release downloads. All 12 files in the FFmpeg evidence directory, including
+the build script, notices, and config header, matched the profile's evidence
+ZIP. The Whisper source archive and commit record matched the release assets.
+
+Both images shipped the same `libavutil.so.58.29.100` (SHA-256
+`e3a5fba2f5398d16e8f2aca1649659dd3f27d5fb7397da80379e633ce558fd1a`).
+Its embedded configuration matched the shipped header, including the
+disabled GPL, version3, nonfree, and network options. The speech model in
+both images was 147,964,211 bytes with the previously reviewed SHA-256
+`a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002`.
+
+These checks cover the listed raw bytes and one FFmpeg library's configuration.
+Image-wide binary linkage, complete notices, and speech model redistribution
+terms still require review.
 
 ## Recorded acceptance
 

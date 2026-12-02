@@ -21,6 +21,21 @@ public static class PegasusQuipRoutes
         "you said you were going to share something fun"
     ];
 
+    private static readonly string[] SpecificDanceNames =
+    [
+        "breakdance", "break dance", "hula", "tango", "cha cha", "foxtrot",
+        "irish jig", "jitterbug", "fast dance", "slow dance", "belly dance"
+    ];
+
+    private static readonly string[] SpecificDanceActions = ["", "do ", "do a ", "do the ", "dance ", "dance a ", "dance the "];
+    private static readonly string[] SpecificDanceRequestLeads = ["", "can you ", "could you ", "would you ", "will you "];
+
+    private static readonly string[] SpecificDancePhrases =
+        (from lead in SpecificDanceRequestLeads
+         from action in SpecificDanceActions
+         from name in SpecificDanceNames
+         select lead + action + name).ToArray();
+
     private static readonly Regex UserResolutionStatement = new(
         @"^(?:my|our) new year[' ]?s resolutions? (?:is|are) \S",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -5021,8 +5036,7 @@ public static class PegasusQuipRoutes
             ["do you know the ski conditions", "do you know the skiing conditions", "what are the conditions for skiing"],
             "requestGiveSkiReport", PreserveAnimation: true),
         new("robot_specific_dance", "RA_JBO_SpecificDance",
-            ["dance irish jig", "do a fast dance", "do tango", "do the tango"],
-            "requestSpecificDance", PreserveAnimation: true),
+            SpecificDancePhrases, "requestSpecificDance", PreserveAnimation: true),
         new("robot_play_pong", "RA_JBO_PlayPong",
             ["play pong", "show me pong"],
             "requestPlayPong", PreserveAnimation: true),

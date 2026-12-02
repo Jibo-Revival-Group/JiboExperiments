@@ -1526,6 +1526,41 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Breakdance.")]
+    [InlineData("Do the hula.")]
+    [InlineData("Can you do the cha-cha?")]
+    [InlineData("Do do the foxtrot.")]
+    [InlineData("Could you dance the jitterbug?")]
+    [InlineData("Do a slow dance.")]
+    [InlineData("Would you do a belly dance?")]
+    public async Task BuildDecisionAsync_PegasusSpecificDance_UsesTheAuthoredDanceFallback(string transcript)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(0.45))
+            .BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("robot_specific_dance", decision.IntentName);
+        Assert.Equal("RA_JBO_SpecificDance", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("one of my favorites", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"),
+            node => (string?)node.Attribute("cat") == "dance" &&
+                    (string?)node.Attribute("filter") == "&(music, short),!(robotic)");
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusSpecificDance_KeepsASecondRequest()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Do the cha-cha and tell me a riddle."
+        });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { "robot_specific_dance", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+    }
+
+    [Theory]
     [InlineData("2026-12-01T09:00:00-06:00", 0.5, "RA_JBO_SingChristmasSongUnknown_AN_02")]
     [InlineData("2026-07-01T09:00:00-06:00", 0, "RA_JBO_SingChristmasSongUnknown_AN_03")]
     [InlineData(null, 0, "RA_JBO_SingChristmasSongUnknown_AN_04")]

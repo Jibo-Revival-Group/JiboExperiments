@@ -1,0 +1,165 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { verifyStartupLabOffer } from './verify-startup-ota-lab.mjs';
+
+const baselineVersion = '0.3.0';
+const candidateVersion = '0.3.1';
+const sha256 = (value) => createHash('sha256').update(value).digest('hex');
+
+// This is a host-only store for the Startup package trial. The caller provides
+// the trusted release pin, public key and boot observations.
+export function openStartupLabStore({ databasePath, baselinePackage, baselineSha256, publicKey, profile }) {
+    if (!Buffer.isBuffer(baselinePackage) || !baselinePackage.length || baselinePackage.length > 4 * 1024 * 1024 ||
+        sha256(baselinePackage) !== baselineSha256) {
+        throw new Error('Startup baseline does not match its trusted pin.');
+    }
+
+    const db = new DatabaseSync(databasePath);
+    try {
+        db.exec(`
+            PRAGMA busy_timeout = 5000;
+            PRAGMA synchronous = FULL;
+            CREATE TABLE IF NOT EXISTS startup_lab (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                baseline BLOB NOT NULL,
+                phase TEXT NOT NULL CHECK (phase IN ('baseline', 'staged', 'booting', 'confirmed')),
+                confirmed_sequence INTEGER NOT NULL,
+                withdrawn_sequence INTEGER NOT NULL DEFAULT 0,
+                candidate BLOB,
+                candidate_digest TEXT,
+                metadata BLOB,
+                signature BLOB,
+                sequence INTEGER,
+                boot_id TEXT
+            );
+        `);
+        db.prepare(`
+            INSERT INTO startup_lab (id, baseline, phase, confirmed_sequence)
+            VALUES (1, ?, 'baseline', 0) ON CONFLICT(id) DO NOTHING
+        `).run(baselinePackage);
+        if (sha256(db.prepare('SELECT baseline FROM startup_lab WHERE id = 1').get().baseline) !== baselineSha256) {
+            throw new Error('The stored Startup baseline differs from the trusted pin.');
+        }
+    } catch (error) {
+        db.close();
+        throw error;
+    }
+
+    const read = db.prepare('SELECT * FROM startup_lab WHERE id = 1');
+    const clearCandidate = db.prepare(`
+        UPDATE startup_lab SET phase = 'baseline', candidate = NULL, candidate_digest = NULL,
+          metadata = NULL, signature = NULL, sequence = NULL, boot_id = NULL WHERE id = 1
+    `);
+
+    function transaction(action) {
+        db.exec('BEGIN IMMEDIATE');
+        try {
+            const result = action(read.get());
+            db.exec('COMMIT');
+            return result;
+        } catch (error) {
+            db.exec('ROLLBACK');
+            throw error;
+        }
+    }
+
+    function check(offer, state, conditions) {
+        return verifyStartupLabOffer({
+            ...offer, publicKey, profile,
+            optedIn: conditions.optedIn, converted: conditions.converted, nowMs: conditions.nowMs,
+            installedVersion: state.phase === 'confirmed' ? candidateVersion : baselineVersion,
+            confirmedSequence: Math.max(state.confirmed_sequence, state.withdrawn_sequence)
+        });
+    }
+
+    return {
+        stage(offer, conditions) {
+            return transaction((state) => {
+                if (state.phase === 'staged' || state.phase === 'booting') {
+                    return { accepted: false, reason: 'trial-pending' };
+                }
+                const decision = check(offer, state, conditions);
+                if (!decision.accepted) return decision;
+                db.prepare(`
+                    UPDATE startup_lab SET phase = 'staged', candidate = ?, candidate_digest = ?,
+                      metadata = ?, signature = ?, sequence = ?, boot_id = NULL WHERE id = 1
+                `).run(offer.packageBytes, sha256(offer.packageBytes), offer.metadata, offer.signature, decision.sequence);
+                return decision;
+            });
+        },
+
+        beginBoot(conditions) {
+            return transaction((state) => {
+                if (state.phase === 'booting') {
+                    clearCandidate.run();
+                    return { trialStarted: false, reason: 'unconfirmed-boot-restored' };
+                }
+                if (state.phase !== 'staged') return { trialStarted: false, reason: 'no-staged-trial' };
+                const decision = check({
+                    metadata: Buffer.from(state.metadata),
+                    signature: Buffer.from(state.signature),
+                    packageBytes: Buffer.from(state.candidate)
+                }, state, conditions);
+                if (!decision.accepted || decision.sequence !== state.sequence) {
+                    clearCandidate.run();
+                    return { trialStarted: false, reason: decision.reason ?? 'staged-sequence-mismatch' };
+                }
+                const bootId = randomUUID();
+                db.prepare("UPDATE startup_lab SET phase = 'booting', boot_id = ? WHERE id = 1").run(bootId);
+                return { trialStarted: true, bootId, version: decision.version };
+            });
+        },
+
+        finishBoot(bootId, healthy) {
+            return transaction((state) => {
+                if (state.phase !== 'booting' || state.boot_id !== bootId || typeof healthy !== 'boolean') {
+                    return { accepted: false, reason: 'boot-observation-mismatch' };
+                }
+                if (!healthy) {
+                    clearCandidate.run();
+                    return { accepted: true, baselineRestored: true };
+                }
+                if (sha256(state.candidate) !== state.candidate_digest) {
+                    clearCandidate.run();
+                    return { accepted: false, baselineRestored: true, reason: 'package-mismatch' };
+                }
+                db.prepare(`
+                    UPDATE startup_lab SET phase = 'confirmed', confirmed_sequence = sequence,
+                      metadata = NULL, signature = NULL, boot_id = NULL WHERE id = 1
+                `).run();
+                return { accepted: true, confirmedSequence: state.sequence };
+            });
+        },
+
+        selectedPackage() {
+            const state = read.get();
+            const active = state.phase === 'booting' || state.phase === 'confirmed';
+            const bytes = Buffer.from(active ? state.candidate : state.baseline);
+            if (sha256(bytes) !== (active ? state.candidate_digest : baselineSha256)) {
+                throw new Error('The selected Startup package failed its integrity check.');
+            }
+            return { version: active ? candidateVersion : baselineVersion, bytes };
+        },
+
+        restoreBaseline() {
+            return transaction((state) => {
+                if (sha256(state.baseline) !== baselineSha256) {
+                    throw new Error('The stored Startup baseline differs from the trusted pin.');
+                }
+                clearCandidate.run();
+                return { baselineRestored: true, confirmedSequence: state.confirmed_sequence };
+            });
+        },
+
+        withdrawStagedOffer() {
+            return transaction((state) => {
+                if (state.phase !== 'staged') return { stagedOfferWithdrawn: false };
+                db.prepare('UPDATE startup_lab SET withdrawn_sequence = ? WHERE id = 1').run(state.sequence);
+                clearCandidate.run();
+                return { stagedOfferWithdrawn: true };
+            });
+        },
+
+        close() { db.close(); }
+    };
+}

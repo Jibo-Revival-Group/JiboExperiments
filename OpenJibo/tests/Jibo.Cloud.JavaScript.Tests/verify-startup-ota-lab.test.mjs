@@ -1,0 +1,304 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { verifyStartupLabOffer } from '../../scripts/bootstrap/verify-startup-ota-lab.mjs';
+import { selectStartup, systemManager } from './openjibo-ssm.fixture.mjs';
+
+const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+const otherKey = generateKeyPairSync('ed25519').publicKey;
+const packageBytes = Buffer.from('offline candidate package fixture');
+const nowMs = 1_800_000_000_000;
+
+function request(offerChanges, requestChanges) {
+    const metadata = Buffer.from(JSON.stringify({
+        schema: 'openjibo.startup-ota-lab-offer.v1',
+        channel: 'lab',
+        profile: 'ssm-3.8.3-int-developer',
+        component: 'openjibo-startup',
+        fromVersion: '0.3.0',
+        toVersion: '0.3.1',
+        sequence: 3,
+        expiresAtMs: nowMs + 1000,
+        sizeBytes: packageBytes.length,
+        sha256: createHash('sha256').update(packageBytes).digest('hex'),
+        ...offerChanges,
+    }));
+    return {
+        metadata, signature: sign(null, metadata, privateKey), packageBytes, publicKey,
+        optedIn: true, converted: true, profile: 'ssm-3.8.3-int-developer',
+        installedVersion: '0.3.0', confirmedSequence: 2, nowMs, ...requestChanges,
+    };
+}
+
+test('accepts the exact signed lab offer and package for the expected baseline', () => {
+    assert.deepEqual(verifyStartupLabOffer(request()), { accepted: true, sequence: 3, version: '0.3.1' });
+});
+
+test('requires opt-in, conversion, profile, and installed version', () => {
+    for (const device of [{ optedIn: false }, { converted: false },
+        { profile: 'unknown' }, { installedVersion: '0.3.1' }]) {
+        assert.equal(verifyStartupLabOffer(request({}, device)).reason, 'ineligible');
+    }
+});
+
+test('rejects offer tampering and signatures from an untrusted key', () => {
+    const input = request();
+    input.metadata = Buffer.concat([input.metadata, Buffer.from(' ')]);
+    assert.equal(verifyStartupLabOffer(input).reason, 'unverified-metadata');
+    assert.equal(verifyStartupLabOffer(request({}, { publicKey: otherKey })).reason, 'unverified-metadata');
+    assert.equal(verifyStartupLabOffer(request({}, { publicKey: privateKey })).reason, 'invalid-trust-input');
+});
+
+test('rejects signed metadata with the wrong target or freshness', () => {
+    for (const offer of [{ channel: 'stable' }, { fromVersion: '0.2.0' },
+        { toVersion: '0.3.0' }, { profile: 'another-profile' }]) {
+        assert.equal(verifyStartupLabOffer(request(offer)).reason, 'wrong-target');
+    }
+    assert.equal(verifyStartupLabOffer(request({ expiresAtMs: nowMs })).reason, 'expired-or-stale');
+    assert.equal(verifyStartupLabOffer(request({}, { confirmedSequence: 3 })).reason, 'expired-or-stale');
+});
+
+test('rejects malformed metadata and both missing and modified package bytes', () => {
+    assert.equal(verifyStartupLabOffer(request({ sequence: '3' })).reason, 'invalid-metadata');
+    assert.equal(verifyStartupLabOffer(request({ extra: true })).reason, 'invalid-metadata');
+    const modified = Buffer.from(packageBytes);
+    modified[0] ^= 1;
+    for (const bytes of [undefined, packageBytes.subarray(0, 4), modified]) {
+        assert.equal(verifyStartupLabOffer(request({}, { packageBytes: bytes })).reason, 'package-mismatch');
+    }
+});
+
+test('refuses signed duplicate fields including escaped aliases', () => {
+    for (const member of ['"sequence":1', '"sequenc\\u0065":1', '"channel":{"ignored":"lab"}']) {
+        const input = request();
+        input.metadata = Buffer.from('{' + member + ',' + input.metadata.toString().slice(1));
+        input.signature = sign(null, input.metadata, privateKey);
+        assert.equal(verifyStartupLabOffer(input).reason, 'invalid-metadata');
+    }
+});
+
+function buildFixture() {
+    const builder = fileURLToPath(new URL('../../scripts/bootstrap/build-startup-ota-lab.py', import.meta.url));
+    const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+    const generated = JSON.parse(execFileSync(python, ['-B', '-c', `
+import base64, io, json, runpy, sys, zipfile
+builder = runpy.run_path(sys.argv[1])
+bundle = builder["build"](builder["ROOT"])
+assert bundle == builder["build"](builder["ROOT"]), "OTA bundle is not reproducible"
+with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+    inventory = json.loads(archive.read("lab-inventory.json"))
+    baseline, candidate = inventory["releases"]
+    print(json.dumps({
+        "baseline": base64.b64encode(archive.read(baseline["file"])).decode(),
+        "candidate": base64.b64encode(archive.read(candidate["file"])).decode(),
+        "sha256": candidate["sha256"],
+        "sizeBytes": candidate["sizeBytes"],
+    }))
+`, builder], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }));
+    const candidate = Buffer.from(generated.candidate, 'base64');
+    const baseline = Buffer.from(generated.baseline, 'base64');
+    const offer = { sha256: generated.sha256, sizeBytes: generated.sizeBytes };
+    return { candidate, baseline, offer };
+}
+
+test('verifies the actual reproducible candidate and rejects the baseline and a partial download', () => {
+    const { candidate, baseline, offer } = buildFixture();
+    const signed = request(offer, { packageBytes: candidate });
+    assert.deepEqual(verifyStartupLabOffer(signed), { accepted: true, sequence: 3, version: '0.3.1' });
+    assert.equal(verifyStartupLabOffer({ ...signed, packageBytes: baseline }).reason, 'package-mismatch');
+    assert.equal(verifyStartupLabOffer({ ...signed, packageBytes: candidate.subarray(0, -1) }).reason,
+        'package-mismatch');
+    assert.equal(verifyStartupLabOffer(signed).accepted, true);
+});
+
+test('persists the actual Startup trial, restores after restart, and prevents confirmed offer replay', async (t) => {
+    const { openStartupLabStore } = await import('../../scripts/bootstrap/startup-ota-lab-store.mjs');
+    const { candidate, baseline, offer } = buildFixture();
+    const directory = mkdtempSync(join(tmpdir(), 'openjibo-startup-ota-'));
+    const options = {
+        databasePath: join(directory, 'trial.sqlite'),
+        baselinePackage: baseline,
+        baselineSha256: createHash('sha256').update(baseline).digest('hex'),
+        publicKey,
+        profile: 'ssm-3.8.3-int-developer'
+    };
+    const conditions = { optedIn: true, converted: true, nowMs };
+    const signed = request(offer, { packageBytes: candidate });
+    let store = openStartupLabStore(options);
+    t.after(() => {
+        store.close();
+        rmSync(directory, { recursive: true, force: true });
+    });
+    assert.equal(store.stage(signed, conditions).accepted, true);
+    assert.deepEqual(store.selectedPackage(), { bytes: baseline, version: '0.3.0' });
+    const launched = store.beginBoot(conditions);
+    assert.equal(launched.trialStarted, true);
+    assert.deepEqual(store.selectedPackage(), { bytes: candidate, version: '0.3.1' });
+    store.close();
+    store = openStartupLabStore(options);
+    assert.equal(store.beginBoot(conditions).reason, 'unconfirmed-boot-restored');
+    assert.deepEqual(store.selectedPackage(), { bytes: baseline, version: '0.3.0' });
+    assert.equal(store.finishBoot(launched.bootId, true).reason, 'boot-observation-mismatch');
+
+    assert.equal(store.stage(signed, conditions).accepted, true);
+    const unhealthy = store.beginBoot(conditions);
+    assert.deepEqual(store.finishBoot(unhealthy.bootId, false), { accepted: true, baselineRestored: true });
+    assert.equal(store.stage(signed, conditions).accepted, true);
+    const retry = store.beginBoot(conditions);
+    assert.equal(store.finishBoot(unhealthy.bootId, true).reason, 'boot-observation-mismatch');
+    assert.deepEqual(store.finishBoot(retry.bootId, true), { accepted: true, confirmedSequence: 3 });
+    store.close();
+    store = openStartupLabStore(options);
+    assert.deepEqual(store.selectedPackage(), { bytes: candidate, version: '0.3.1' });
+    assert.deepEqual(store.restoreBaseline(), { baselineRestored: true, confirmedSequence: 3 });
+    assert.equal(store.stage(signed, conditions).reason, 'expired-or-stale');
+
+    const next = request({ ...offer, sequence: 4 }, { packageBytes: candidate });
+    assert.equal(store.stage(next, conditions).accepted, true);
+    assert.equal(store.beginBoot({ ...conditions, nowMs: nowMs + 1000 }).reason, 'expired-or-stale');
+    assert.equal(store.stage(next, conditions).accepted, true);
+    assert.deepEqual(store.withdrawStagedOffer(), { stagedOfferWithdrawn: true });
+    assert.equal(store.beginBoot(conditions).reason, 'no-staged-trial');
+    assert.deepEqual(store.selectedPackage(), { bytes: baseline, version: '0.3.0' });
+    store.close();
+    store = openStartupLabStore(options);
+    assert.equal(store.stage(next, conditions).reason, 'expired-or-stale');
+    const later = request({ ...offer, sequence: 5 }, { packageBytes: candidate });
+    assert.equal(store.stage(later, conditions).accepted, true);
+});
+
+test('installs the verified Startup files and restores the active selection after failure', async (t) => {
+    const { openStartupLabStore } = await import('../../scripts/bootstrap/startup-ota-lab-store.mjs');
+    const { startupLabInstaller } = await import('../../scripts/bootstrap/startup-ota-lab-installer.mjs');
+    const { candidate, baseline, offer } = buildFixture();
+    const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'openjibo-startup-install-'));
+    const options = {
+        databasePath: join(root, 'trial.sqlite'), baselinePackage: baseline,
+        baselineSha256: createHash('sha256').update(baseline).digest('hex'),
+        publicKey, profile: 'ssm-3.8.3-int-developer'
+    };
+    const sentinel = join(root, 'unrelated.txt');
+    writeFileSync(sentinel, 'preserve this file');
+    const conditions = { optedIn: true, converted: true, nowMs };
+    let store = openStartupLabStore(options);
+    let installer = startupLabInstaller({ store, root, python: process.env.PYTHON });
+    t.after(() => {
+        store.close();
+        rmSync(root, { recursive: true, force: true });
+    });
+
+    function active() {
+        return JSON.parse(readFileSync(join(root, 'selected.json'), 'utf8'));
+    }
+    function html() {
+        return readFileSync(join(root, active().relativeDirectory, 'index.html'), 'utf8');
+    }
+
+    const initial = installer.beginBoot(conditions).installation;
+    const originalHtml = html();
+    assert.equal(initial.version, '0.3.0');
+    assert.doesNotMatch(originalHtml, /OTA lab candidate/u);
+
+    const incomplete = candidate.subarray(0, -30);
+    const malformedOffer = request({
+        sha256: createHash('sha256').update(incomplete).digest('hex'),
+        sizeBytes: incomplete.length
+    }, { packageBytes: incomplete });
+    assert.equal(store.stage(malformedOffer, conditions).accepted, true);
+    assert.equal(installer.beginBoot(conditions).reason, 'candidate-install-failed');
+    assert.deepEqual(active(), initial);
+
+    const signed = request(offer, { packageBytes: candidate });
+    assert.equal(store.stage(signed, conditions).accepted, true);
+    const boot = installer.beginBoot(conditions);
+    assert.equal(boot.trialStarted, true);
+    assert.match(html(), /OTA lab candidate 0\.3\.1/u);
+    store.close();
+    store = openStartupLabStore(options);
+    installer = startupLabInstaller({ store, root, python: process.env.PYTHON });
+    assert.equal(installer.beginBoot(conditions).reason, 'unconfirmed-boot-restored');
+    assert.deepEqual(active(), initial);
+    assert.equal(html(), originalHtml);
+
+    assert.equal(store.stage(signed, conditions).accepted, true);
+    const retried = installer.beginBoot(conditions);
+    assert.deepEqual(installer.finishBoot(retried.bootId, true), { accepted: true, confirmedSequence: 3 });
+    assert.equal(active().version, '0.3.1');
+    assert.equal(installer.restoreBaseline().confirmedSequence, 3);
+    assert.equal(store.stage(signed, conditions).reason, 'expired-or-stale');
+    assert.equal(store.stage(request({ ...offer, sequence: 4 }, { packageBytes: candidate }), conditions).accepted,
+        true);
+    const drifted = installer.beginBoot(conditions);
+    writeFileSync(join(root, active().relativeDirectory, 'index.html'), 'modified fixture');
+    assert.equal(installer.finishBoot(drifted.bootId, true).reason, 'installation-mismatch');
+    assert.deepEqual(active(), initial);
+    assert.equal(html(), originalHtml);
+    assert.equal(readFileSync(sentinel, 'utf8'), 'preserve this file');
+});
+
+test('commits only after the installed Startup passes the modeled SSM display handshake', async (t) => {
+    const { openStartupLabStore } = await import('../../scripts/bootstrap/startup-ota-lab-store.mjs');
+    const { runStartupLabBoot, startupLabInstaller } =
+        await import('../../scripts/bootstrap/startup-ota-lab-installer.mjs');
+    const { candidate, baseline, offer } = buildFixture();
+    const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'openjibo-startup-ssm-ota-'));
+    const store = openStartupLabStore({
+        databasePath: join(root, 'trial.sqlite'), baselinePackage: baseline,
+        baselineSha256: createHash('sha256').update(baseline).digest('hex'),
+        publicKey, profile: 'ssm-3.8.3-int-developer'
+    });
+    t.after(() => {
+        store.close();
+        rmSync(root, { recursive: true, force: true });
+    });
+    const installer = startupLabInstaller({ store, root, python: process.env.PYTHON });
+    const conditions = { optedIn: true, converted: true, nowMs };
+    const signed = request(offer, { packageBytes: candidate });
+    const baselineInstall = installer.beginBoot(conditions).installation;
+
+    function observeFromManager(expected, { acknowledge = true, directory = expected.loadedDirectory } = {}) {
+        const manager = systemManager([], { packageDirectories: () => [directory] });
+        manager.request('POST', '/skill/refresh');
+        assert.equal(selectStartup(manager, { startSkill: 'openjibo-startup', singleSkill: true }), true);
+        const socket = manager.openSkillSocket();
+        if (acknowledge) manager.acceptInitDone(socket);
+        return { bootId: expected.bootId, ...manager.observeSkill() };
+    }
+
+    for (const observe of [
+        (expected) => observeFromManager(expected, { acknowledge: false }),
+        (expected) => observeFromManager(expected, { directory: join(root, baselineInstall.relativeDirectory) }),
+        (expected) => {
+            const copy = join(root, 'unselected-copy');
+            cpSync(expected.loadedDirectory, copy, { recursive: true });
+            return observeFromManager(expected, { directory: copy });
+        },
+        (expected) => ({ ...observeFromManager(expected), bootId: 'previous-boot' })
+    ]) {
+        assert.equal(store.stage(signed, conditions).accepted, true);
+        const result = await runStartupLabBoot({ installer, root, conditions, observe });
+        assert.equal(result.reason, 'health-observation-mismatch');
+        assert.equal(result.bootVerified, false);
+        assert.deepEqual(result.installation, baselineInstall);
+    }
+    assert.equal(store.stage(signed, conditions).accepted, true);
+    let aborted = false;
+    const timedOut = await runStartupLabBoot({ installer, root, conditions, timeoutMs: 15,
+        observe: (_, signal) => new Promise(() => {
+            signal.addEventListener('abort', () => { aborted = true; });
+        }) });
+    assert.equal(timedOut.reason, 'health-timeout');
+    assert.equal(aborted, true);
+    assert.deepEqual(timedOut.installation, baselineInstall);
+
+    assert.equal(store.stage(signed, conditions).accepted, true);
+    const confirmed = await runStartupLabBoot({ installer, root, conditions,
+        observe: (expected) => observeFromManager(expected) });
+    assert.deepEqual(confirmed, { accepted: true, confirmedSequence: 3, bootVerified: true });
+    assert.equal(store.selectedPackage().version, '0.3.1');
+});

@@ -1,0 +1,93 @@
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const materializer = fileURLToPath(new URL('./materialize-startup-ota-lab.py', import.meta.url));
+
+// Run one boot coordinator per detached lab directory. The SQLite store
+// records the attempt before the coordinator publishes the skill files.
+export function startupLabInstaller({ store, root, python = process.platform === 'win32' ? 'python' : 'python3' }) {
+    function materialize(action) {
+        const { bytes, version } = store.selectedPackage();
+        return JSON.parse(execFileSync(python, ['-B', materializer, action, root, version], {
+            input: bytes, encoding: 'utf8', timeout: 15_000, maxBuffer: 64_000,
+            stdio: ['pipe', 'pipe', 'pipe']
+        }));
+    }
+
+    return {
+        beginBoot(conditions) {
+            const boot = store.beginBoot(conditions);
+            try {
+                return { ...boot, installation: materialize('install') };
+            } catch (error) {
+                if (!boot.trialStarted) throw error;
+                store.finishBoot(boot.bootId, false);
+                return { trialStarted: false, reason: 'candidate-install-failed', installation: materialize('install') };
+            }
+        },
+
+        finishBoot(bootId, healthy) {
+            if (healthy === true) {
+                try {
+                    materialize('verify');
+                } catch {
+                    const restored = store.finishBoot(bootId, false);
+                    if (!restored.baselineRestored) return restored;
+                    return { accepted: false, reason: 'installation-mismatch', baselineRestored: true,
+                        installation: materialize('install') };
+                }
+            }
+            const result = store.finishBoot(bootId, healthy);
+            return result.baselineRestored ? { ...result, installation: materialize('install') } : result;
+        },
+
+        restoreBaseline() {
+            const result = store.restoreBaseline();
+            return { ...result, installation: materialize('install') };
+        }
+    };
+}
+
+// observe is a trusted host adapter, not data from the installed renderer.
+export async function runStartupLabBoot({ installer, root, conditions, observe, timeoutMs = 5000 }) {
+    if (typeof observe !== 'function' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000) {
+        throw new TypeError('A bounded Startup health observer is required.');
+    }
+    const boot = installer.beginBoot(conditions);
+    if (!boot.trialStarted) return boot;
+
+    const expected = Object.freeze({
+        bootId: boot.bootId,
+        skillName: 'openjibo-startup',
+        version: boot.installation.version,
+        loadedDirectory: join(root, boot.installation.relativeDirectory)
+    });
+    const controller = new AbortController();
+    const timeout = Symbol('timeout');
+    let observation;
+    let timer;
+    try {
+        observation = await Promise.race([
+            Promise.resolve().then(() => observe(expected, controller.signal)),
+            new Promise((resolve) => { timer = setTimeout(() => resolve(timeout), timeoutMs); })
+        ]);
+    } catch {
+        observation = null;
+    } finally {
+        clearTimeout(timer);
+    }
+    const healthy = observation?.bootId === expected.bootId &&
+        observation.skillName === expected.skillName && observation.version === expected.version &&
+        observation.loadedDirectory === expected.loadedDirectory && observation.initDone === true &&
+        observation.rendererVisible === true && observation.waitingScreenHidden === true;
+    if (!healthy) {
+        controller.abort();
+        const result = installer.finishBoot(boot.bootId, false);
+        return { ...result, bootVerified: false,
+            reason: observation === timeout ? 'health-timeout' : 'health-observation-mismatch' };
+    }
+    const result = installer.finishBoot(boot.bootId, true);
+    if (!result.accepted) controller.abort();
+    return { ...result, bootVerified: result.accepted };
+}

@@ -1,0 +1,10 @@
+{
+  "name": "openjibo-startup",
+  "version": "0.3.0",
+  "description": "Offline startup probe for the Open Jibo skill renderer",
+  "license": "MIT",
+  "main": "startup.js",
+  "jibo": {
+    "main": "index.html"
+  }
+}

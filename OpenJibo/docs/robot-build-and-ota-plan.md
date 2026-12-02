@@ -117,6 +117,25 @@ provider. Do not duplicate the robot protocol in the commercial application.
 
 ## Exit gate and delivery order
 
+### Reproducible Startup OTA lab
+
+From `OpenJibo`, build the offline Startup 0.3.0 baseline and 0.3.1
+candidate from the [Startup skill sources](../robot/skills/openjibo-startup/README.md).
+
+```sh
+python3 -B scripts/bootstrap/build-startup-ota-lab.py startup-ota-lab.zip
+node --test tests/Jibo.Cloud.JavaScript.Tests/verify-startup-ota-lab.test.mjs
+```
+
+The unsigned lab ZIP has SHA-256
+`7ea1a48c39f6405a6439bdf36bf65e932267e22ba228cac526545cd3a316c64f`.
+Its inventory records source files, payload hashes and the Open Jibo artwork.
+The CI workflow checks the same bundle hash on Ubuntu and Windows and uses
+temporary signing keys to exercise duplicate metadata, incomplete downloads,
+withdrawal, detached installation and recovery after a failed Startup display
+handshake. Its SSM model supplies the boot observations. A study-robot trial
+still needs a pinned native observer and an attended recovery run.
+
 An official robot release requires build/provenance evidence AND real-device
 OTA/recovery results for its supported matrix. A metadata response, successful
 download, synthetic version change or one successful boot is insufficient.

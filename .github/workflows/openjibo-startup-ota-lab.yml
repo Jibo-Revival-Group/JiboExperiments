@@ -1,0 +1,58 @@
+name: Open Jibo Startup OTA lab
+
+on:
+  push:
+    branches: [main]
+    paths: &lab-paths
+      - '.github/workflows/openjibo-startup-ota-lab.yml'
+      - 'LICENSE'
+      - 'OpenJibo/robot/skills/openjibo-startup/**'
+      - 'OpenJibo/scripts/bootstrap/*startup-ota-lab*'
+      - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/*startup*.mjs'
+      - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/openjibo-ssm.fixture.mjs'
+  pull_request:
+    branches: [main]
+    paths: *lab-paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  detached-startup-trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: OpenJibo
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Build and verify the pinned unsigned lab bundle
+        shell: pwsh
+        run: |
+          $bundle = Join-Path $env:RUNNER_TEMP 'startup-ota-lab.zip'
+          python -B scripts/bootstrap/build-startup-ota-lab.py $bundle
+          if ($LASTEXITCODE -ne 0) { throw 'Startup lab build failed.' }
+          $hash = (Get-FileHash -LiteralPath $bundle -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -cne '7ea1a48c39f6405a6439bdf36bf65e932267e22ba228cac526545cd3a316c64f') {
+            throw "Unexpected Startup lab bundle SHA-256 $hash"
+          }
+      - name: Exercise signature verification, detached install, and recovery
+        run: >-
+          node --test
+          tests/Jibo.Cloud.JavaScript.Tests/openjibo-startup.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/openjibo-startup-ssm.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/verify-startup-ota-lab.test.mjs

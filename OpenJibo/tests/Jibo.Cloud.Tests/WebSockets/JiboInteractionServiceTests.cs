@@ -7584,6 +7584,16 @@ public sealed class JiboInteractionServiceTests
         "userIsNotDescriptor", "GeneralDescriptor", "Small")]
     [InlineData("I am genuine.", "user_is_authentic", "OI_USR_IsAuthentic",
         "userIsDescriptor", "GeneralDescriptor", "Authentic")]
+    [InlineData("Am I religious?", "user_asks_if_religious", "RI_USR_IsReligious",
+        "isUserDescriptor", "GeneralDescriptor", "Religious")]
+    [InlineData("I'm religious.", "user_is_religious", "OI_USR_IsReligious",
+        "userIsDescriptor", "GeneralDescriptor", "Religious")]
+    [InlineData("I'm not religious.", "user_is_not_religious", "OI_USR_IsNotReligious",
+        "userIsNotDescriptor", "GeneralDescriptor", "Religious")]
+    [InlineData("I'm not wealthy.", "user_is_not_rich", "OI_USR_IsNotRich",
+        "userIsNotDescriptor", "GeneralDescriptor", "Rich")]
+    [InlineData("I'm not poor.", "user_is_not_poor", "OI_USR_IsNotPoor",
+        "userIsNotDescriptor", "GeneralDescriptor", "Poor")]
     [InlineData("I'm bald.", "user_is_bald", "OI_USR_IsBald",
         "userIsDescriptor", "GeneralDescriptor", "Bald")]
     [InlineData("I am sanitary.", "user_is_clean", "OI_USR_IsClean",

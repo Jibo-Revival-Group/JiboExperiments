@@ -15,7 +15,39 @@
 			"condition": "",
 			"prompt": "My favorite sport to play is mini golf. Even though I've never actually played it.",
 			"media": "TTS",
-			"prompt_id": "RI_JBO_HasFavoriteSport_AN_01"
+			"prompt_id": "RI_JBO_HasFavoriteSport_AN_OpenJibo"
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "I love mini golf. I like all the <anim cat='jiboji' filter='minigolf-shoot' nonBlocking='true'/>silly obstacles.",
+			"media": "TTS",
+			"prompt_id": "RI_JBO_HasFavoriteSport_AN_01",
+			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "Mini golf is my favorite. It seems like a really <anim cat='jiboji' filter='minigolf-shoot' nonBlocking='true'/>funny sport.",
+			"media": "TTS",
+			"prompt_id": "RI_JBO_HasFavoriteSport_AN_02",
+			"weight": 1,
+			"auto_rule_override": null
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "It has to be mini golf. I like round things, so I like sports with round balls, and I think all the obstacles are fun for the<anim cat='jiboji' filter='minigolf-shoot' nonBlocking='true'/> imagination.",
+			"media": "TTS",
+			"prompt_id": "RI_JBO_HasFavoriteSport_AN_03",
+			"weight": 1,
+			"auto_rule_override": null
 		}
 	]
 }

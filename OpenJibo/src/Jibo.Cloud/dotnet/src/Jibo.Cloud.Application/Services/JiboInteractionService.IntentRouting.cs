@@ -1389,7 +1389,10 @@ public sealed partial class JiboInteractionService
                 "do you have a favourite tv show",
                 "what tv show do you like",
                 "do you like tv",
-                "do you like tv shows"))
+                "do you like tv shows") ||
+            (spokenRequest.Length == 0 &&
+             string.Equals(clientIntent, "doesJiboHaveFavorite", StringComparison.OrdinalIgnoreCase) &&
+             string.Equals(clientEntities.GetValueOrDefault("FavoriteCategory"), "TVShow", StringComparison.OrdinalIgnoreCase)))
             return "robot_favorite_tv_show";
 
         if (MatchesAny(

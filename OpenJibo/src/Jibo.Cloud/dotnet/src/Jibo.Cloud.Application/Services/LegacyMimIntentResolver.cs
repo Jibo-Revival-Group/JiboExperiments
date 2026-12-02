@@ -117,6 +117,7 @@ internal static class LegacyMimIntentResolver
             ["robot_your_eye_is_nice"] = "JBO_YourEyeIsNice",
             ["request_sneeze"] = "RA_JBO_Sneeze",
             ["robot_favorite_tv_show"] = "RI_JBO_HasFavoriteTVShow",
+            ["robot_favorite_sport"] = "RI_JBO_HasFavoriteSport",
             ["robot_favorite_color"] = "RI_JBO_HasFavoriteColor",
             ["robot_favorite_animal"] = "RI_JBO_HasFavoriteAnimal",
             ["robot_favorite_bird"] = "RI_JBO_HasFavoriteBird",

@@ -3330,6 +3330,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("doesJiboBelieveInThing", "OtherSubject", "ClimateChange", "robot_believes_in_climate_change")]
     [InlineData("whatActionDoesJiboWant", "Activities", "Conversation", "robot_want_to_talk_about")]
     [InlineData("howDoesThingWork", "OtherPerson", "Jibo", "robot_how_do_you_work")]
+    [InlineData("doesJiboHaveFavorite", "FavoriteCategory", "TVShow", "robot_favorite_tv_show")]
     [InlineData("whoDoesJiboSupportInContest", "Contest", "WorldSeries", "robot_supports_someone_for_world_series")]
     public async Task BuildDecisionAsync_PegasusQuip_AcceptsNativeIntentWithoutTranscript(
         string clientIntent, string? entity, string? value, string expectedIntent,
@@ -17015,6 +17016,24 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(intent, decision.IntentName);
         Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
         Assert.Contains(expectedReply, decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("What's your favorite sport?", "robot_favorite_sport")]
+    [InlineData("Do you have a favorite sport?", "robot_favorite_sport_quip")]
+    public async Task BuildDecisionAsync_FavoriteSport_PreservesPegasusAnimation(string transcript, string intent)
+    {
+        var service = CreateService(randomizer: new LastItemRandomizer());
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            NormalizedTranscript = transcript
+        });
+
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal("RI_JBO_HasFavoriteSport_AN_03", decision.SkillPayload?["prompt_id"]);
+        Assert.Contains("mini golf", decision.ReplyText);
+        Assert.Contains("minigolf-shoot", Assert.IsType<string>(decision.SkillPayload?["esml"]));
     }
 
     [Theory]

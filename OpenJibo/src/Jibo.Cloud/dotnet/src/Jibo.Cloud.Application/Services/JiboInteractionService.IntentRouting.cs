@@ -751,22 +751,13 @@ public sealed partial class JiboInteractionService
             if (string.Equals(jiboContent, "Dream", StringComparison.OrdinalIgnoreCase)) return "robot_tell_dream";
         }
 
-        if (spokenRequest is "read a poem" or "tell me a poem" or "recite a poem" or
-            "can you tell me a poem" or "can you read a poem" or "can you recite a poem")
-            return "robot_tell_poem";
+        if (PegasusQuipRoutes.ResolveSpokenPerformance(spokenRequest) is { } performance)
+            return performance;
 
-        if (spokenRequest is "did you dream" or "did you have a dream" or "did you have dream" or
-            "tell me a dream" or "tell me about a dream" or "tell me about one of your dreams")
-            return "robot_tell_dream";
-
-        if (string.Equals(clientIntent, "requestRap", StringComparison.OrdinalIgnoreCase) ||
-            spokenRequest is "rap" or "rap for me" or "can you rap" or "be a rapper")
+        if (string.Equals(clientIntent, "requestRap", StringComparison.OrdinalIgnoreCase))
             return "robot_rap";
 
-        if (string.Equals(clientIntent, "requestSingSong", StringComparison.OrdinalIgnoreCase) ||
-            spokenRequest is "sing" or "sing a song" or "sing me a song" or "can you sing a song" or
-                "could you sing me a song" or "will you sing me a song" or
-                "sing for me" or "sing for us" or "sing something")
+        if (string.Equals(clientIntent, "requestSingSong", StringComparison.OrdinalIgnoreCase))
             return "robot_sing";
 
         if (MatchesAny(

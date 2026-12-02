@@ -13964,6 +13964,19 @@ public static class PegasusQuipRoutes
         text.StartsWith("and ", StringComparison.Ordinal) ? 4 :
         text.StartsWith("then ", StringComparison.Ordinal) ? 5 : 0;
 
+    internal static string? ResolveSpokenPerformance(string phrase) => phrase switch
+    {
+        "read a poem" or "tell me a poem" or "recite a poem" or "can you tell me a poem" or
+            "can you read a poem" or "can you recite a poem" => "robot_tell_poem",
+        "did you dream" or "did you have a dream" or "did you have dream" or "tell me a dream" or
+            "tell me about a dream" or "tell me about one of your dreams" => "robot_tell_dream",
+        "rap" or "rap for me" or "can you rap" or "be a rapper" => "robot_rap",
+        "sing" or "sing a song" or "sing me a song" or "can you sing a song" or
+            "could you sing me a song" or "will you sing me a song" or "sing for me" or
+            "sing for us" or "sing something" => "robot_sing",
+        _ => null
+    };
+
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
@@ -13985,7 +13998,8 @@ public static class PegasusQuipRoutes
         "what is your cloud version" or "what's your cloud version" or "what s your cloud version" or
             "tell me your cloud version" => "cloud_version",
         "do you know me" => "memory_get_name",
-        _ => ResolveSpokenCountRequest(clause) ??
+        _ => ResolveSpokenPerformance(clause) ??
+             ResolveSpokenCountRequest(clause) ??
              ResolveNamedPetIntroduction(clause) ??
              ResolveGuestIntroduction(clause) ??
              (NamedHello.IsMatch(clause) ? SayHelloIntent : null) ??

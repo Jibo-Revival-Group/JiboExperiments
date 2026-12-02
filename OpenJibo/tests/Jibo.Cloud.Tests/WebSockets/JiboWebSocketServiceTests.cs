@@ -6520,6 +6520,46 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal("compound_pegasus_quips", _store.FindSessionByToken(token)?.LastIntent);
     }
 
+    [Theory]
+    [InlineData("sing me a song and then tell me a poem", 0)]
+    [InlineData("tell me a poem and then sing sing me a song", 1)]
+    public async Task ClientAsr_CompoundPerformances_PlaySongAndPoemInRequestOrder(string text, int songIndex)
+    {
+        const string token = "hub-compound-performances";
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = token,
+            Text = JsonSerializer.Serialize(new
+            {
+                type = "CLIENT_ASR", transID = "compound-performances", data = new { text, rules = new[] { "launch" } }
+            })
+        });
+
+        Assert.Single(replies, reply => ReadReplyType(reply) == "EOS");
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var sequence = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp");
+        Assert.Equal("SEQUENCE", sequence.GetProperty("type").GetString());
+        var children = sequence.GetProperty("children");
+        Assert.Equal(2, children.GetArrayLength());
+
+        var song = ReadEsml(children[songIndex]);
+        Assert.False(string.IsNullOrWhiteSpace(song.Value));
+        Assert.NotEmpty(song.Descendants("pitch"));
+        var poem = ReadEsml(children[1 - songIndex]);
+        Assert.False(string.IsNullOrWhiteSpace(poem.Value));
+        Assert.Empty(poem.Descendants("pitch"));
+        Assert.NotEmpty(poem.Descendants("break"));
+        Assert.Equal("compound_pegasus_quips", _store.FindSessionByToken(token)?.LastIntent);
+
+        static System.Xml.Linq.XElement ReadEsml(JsonElement child) => System.Xml.Linq.XElement.Parse(
+            child.GetProperty("config").GetProperty("play").GetProperty("esml").GetString()!);
+    }
+
     [Fact]
     public async Task ClientAsr_CompoundWinterQuips_PlaysMittensInItsOwnSection()
     {

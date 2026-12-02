@@ -1234,7 +1234,8 @@ public sealed partial class JiboInteractionService
             segments.Add((selection.ReplyText, playback, selection.WeatherPayload));
         }
 
-        var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null);
+        var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
+            intent is "robot_sing" or "robot_rap" or "robot_tell_poem" or "robot_tell_dream");
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1242,8 +1243,8 @@ public sealed partial class JiboInteractionService
             ["mim_id"] = onlyQuips ? "runtime-compound-quip" : "runtime-compound-conversation",
             ["component_intents"] = intents
         };
-        // Give the full-length mittens clip its own playback section.
-        if (intents.Contains("robot_wants_gloves_or_mittens") || intents.Contains("robot_show_mittens") ||
+        // Give songs and the full-length mittens clip their own playback sections.
+        if (intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or "robot_sing") ||
             segments.Any(segment =>
                 segment.Weather?.TryGetValue("weather_view_enabled", out var enabled) == true && enabled is true))
         {
@@ -1283,6 +1284,12 @@ public sealed partial class JiboInteractionService
             if (intent == "joke") return (BuildJokeDecision(catalog).ReplyText, null, null);
             if (intent == "memory_get_name") return (BuildRecallNameDecision(turn, greetingPresence).ReplyText, null, null);
             if (intent == "cloud_version") return (BuildCloudVersionDecision().ReplyText, null, null);
+
+            if (intent == "robot_sing")
+            {
+                var song = BuildSongPerformanceDecision(catalog);
+                return (song.ReplyText, song.SkillPayload?["esml"] as string, null);
+            }
 
             if (intent is "weather" or "weather_tomorrow")
             {

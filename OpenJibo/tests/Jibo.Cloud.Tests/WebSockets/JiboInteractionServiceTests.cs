@@ -1519,6 +1519,30 @@ public sealed class JiboInteractionServiceTests
         Assert.NotEmpty(esml.Descendants("break"));
     }
 
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundPerformances_PlaysDreamAndRapInOrder()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me a dream and then rap for me."
+        });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { "robot_tell_dream", "robot_rap" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundPerformances_RecognizesAnUnfinishedSecondRequest()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Sing me a song and tell me."
+        });
+
+        Assert.Equal("compound_request_incomplete", decision.IntentName);
+    }
+
     [Theory]
     [InlineData("Can you turn off your eyes?", "robot_turn_off_eye", "RA_JBO_TurnOffEye")]
     [InlineData("Hey Jibo, turn off your eye please.", "robot_turn_off_eye", "RA_JBO_TurnOffEye")]

@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 from pathlib import Path
 import stat
@@ -15,6 +16,24 @@ SPEC.loader.exec_module(rehearsal)
 
 
 class RestoreTests(unittest.TestCase):
+    def test_target_probe_matches_the_dedicated_bridge_address(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+
+            def checker(script, operation, *args):
+                self.assertEqual(script.name, "check_self_hosted_readiness.py")
+                for flag in ("--live-origin", "--target-origin"):
+                    self.assertEqual(args[args.index(flag) + 1], "http://172.20.0.4:8080")
+                output = args[args.index("--output") + 1]
+                output.mkdir()
+                (output / "proof.json").write_text(json.dumps({
+                    "autoModPlanChecked": True, "targetContractChecked": True,
+                    "robotAcceptanceVerified": False, "readyForApply": False}))
+
+            with patch.object(rehearsal, "run", side_effect=[b"fixture-container", b"172.20.0.4"]), \
+                    patch.object(rehearsal, "python", side_effect=checker):
+                rehearsal.verify_conversion_target([], root, root / "conversion_plan.py", "f" * 40)
+
     def test_attested_backup_error_receipt_keeps_private_stderr_out(self):
         failure = subprocess.CompletedProcess([], 2, b'{"ok":false,"error":"Backup refused"}', b"private stderr")
         with patch.object(rehearsal.subprocess, "run", return_value=failure), \

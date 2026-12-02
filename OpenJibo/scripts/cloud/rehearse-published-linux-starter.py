@@ -2,6 +2,7 @@
 """Exercise the exact signed Linux portable preview with synthetic data."""
 
 import argparse
+from ipaddress import IPv4Address
 import json
 import os
 from pathlib import Path
@@ -95,6 +96,25 @@ def verify_markers(stack):
         raise ValueError("Synthetic database or volume marker differs")
 
 
+def verify_conversion_target(stack, work, planner, revision):
+    container = run(stack + ["ps", "-q", "api"], "Read the fixture API identity").decode()
+    if not container:
+        raise ValueError("No dedicated fixture API container")
+    bridge = run(["docker", "inspect", "--format",
+                  "{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}", container],
+                 "Read the fixture bridge address").decode()
+    origin = f"http://{IPv4Address(bridge)}:8080"
+    evidence = work / "conversion-target"
+    checker = SCRIPTS.parents[1] / "tests/check_self_hosted_readiness.py"
+    python(checker, "Verify the published runtime target with AutoMod", "--live-origin", origin,
+           "--target-origin", origin, "--automod-planner", planner, "--output", evidence,
+           "--source-revision", revision)
+    result = json.loads((evidence / "proof.json").read_bytes())
+    if (result.get("autoModPlanChecked") is not True or result.get("targetContractChecked") is not True or
+        result.get("robotAcceptanceVerified") is not False or result.get("readyForApply") is not False):
+        raise ValueError("The published runtime did not produce the expected handoff receipt")
+
+
 def restore(source, target, backup, stack, port, env):
     target.mkdir(mode=0o700)
     retained = (backup / "configuration.env").read_bytes()
@@ -133,7 +153,7 @@ def restore(source, target, backup, stack, port, env):
     verify_markers(stack)
 
 
-def rehearse(work):
+def rehearse(work, planner=None, revision=None):
     original, recovery, backup = (work / name for name in ("install", "restore", "backup"))
     base_name, restore_name = "openjibo-linux-preview-check", "openjibo-linux-preview-restore"
     for project in (base_name, restore_name):
@@ -151,6 +171,9 @@ def rehearse(work):
     try:
         python(launch, "Launch the portable preview", *launch_args, "--start", timeout=1000)
         health(source_stack, 19987)
+        if planner:
+            verify_conversion_target(source_stack, work, planner, revision)
+            print("Signed preview target passed AutoMod planning with recovery blockers intact.", flush=True)
         write_markers(source_stack)
         env = (original / ".env").read_bytes()
         container = run(source_stack + ["ps", "-q", "api"], "Read original API identity")
@@ -197,6 +220,7 @@ def rehearse(work):
                                                 "Read Docker version").decode(),
                      "composeVersion": run(["docker", "compose", "version", "--short"], "Read Compose version").decode()},
             "signedProvenanceVerified": True, "freshLoopbackHealthPassed": True,
+            "conversionTargetHandoffVerified": planner is not None,
             "replacementPersistedSyntheticMarkers": True, "backupBytesVerified": True,
             "separateRestoreAndReplacementVerified": True, "projectsStopped": True}
 
@@ -205,7 +229,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work", required=True, type=Path, help="New private fixture directory")
     parser.add_argument("--receipt", required=True, type=Path, help="New redacted JSON output")
+    parser.add_argument("--automod-planner", type=Path, help="Reviewed AutoMod planner for the fixture handoff")
+    parser.add_argument("--source-revision")
     args = parser.parse_args()
+    if bool(args.automod_planner) != bool(args.source_revision):
+        parser.error("--automod-planner and --source-revision must be supplied together")
     try:
         if platform.system() != "Linux" or platform.machine() != "x86_64":
             raise ValueError("Requires Linux x86_64")
@@ -221,7 +249,8 @@ def main():
                 listener.bind(("127.0.0.1", port))
         args.work.mkdir(mode=0o700)
         os.umask(0o077)
-        report = rehearse(args.work.resolve())
+        planner = args.automod_planner.resolve(strict=True) if args.automod_planner else None
+        report = rehearse(args.work.resolve(), planner, args.source_revision)
         with args.receipt.open("x", encoding="utf-8") as output:
             json.dump(report, output, indent=2)
             output.write("\n")

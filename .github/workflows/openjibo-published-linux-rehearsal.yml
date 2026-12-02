@@ -14,6 +14,12 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: Jibo-Revival-Group/JiboAutoMod
+          ref: e0053aa8977bb27001f38045be47ce37749a8e01
+          path: .automod-compat
+          persist-credentials: false
       - name: Check the recovery fixture contracts offline
         run: python3 -B -m unittest discover -s OpenJibo/tests -p test_published_linux_rehearsal.py
       - name: Install, replace, and restore the signed portable release
@@ -21,7 +27,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 -I -B OpenJibo/scripts/cloud/rehearse-published-linux-starter.py \
-            --work "$RUNNER_TEMP/openjibo-fixture" --receipt "$RUNNER_TEMP/linux-portable-receipt.json"
+            --work "$RUNNER_TEMP/openjibo-fixture" --receipt "$RUNNER_TEMP/linux-portable-receipt.json" \
+            --automod-planner "$GITHUB_WORKSPACE/.automod-compat/conversion_plan.py" --source-revision "$GITHUB_SHA"
       - name: Retain the redacted receipt
         uses: actions/upload-artifact@v5.0.0
         with:

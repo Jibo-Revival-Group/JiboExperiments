@@ -9810,6 +9810,25 @@ public sealed class JiboInteractionServiceTests
             element => (string?)element.Attribute("filter") == animation);
     }
 
+    [Theory]
+    [InlineData("Do a ski jump.", 0.5, "RA_JBO_SkiJump", "favorite", "1.2", "ski-jumping")]
+    [InlineData("Show me the Macintosh.", 0.75, "RA_JBO_ShowOldMacintosh", "One", "1.1", "mac128k, !hot-frame")]
+    [InlineData("Go bobsledding.", 0, "RA_JBO_Bobsled", "ski", "1.3", "ski-jumping")]
+    public async Task BuildDecisionAsync_PegasusQuip_PreservesPitchAlongsideAnimation(
+        string transcript, double roll, string mimId, string emphasis, string multiplier, string animation)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll))
+            .BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Contains(emphasis, decision.ReplyText);
+        Assert.DoesNotContain("<pitch", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("pitch"), pitch =>
+            pitch.Value.Trim() == emphasis && (string?)pitch.Attribute("mult") == multiplier);
+        Assert.Contains(esml.Descendants("anim"), element => (string?)element.Attribute("filter") == animation);
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_PegasusHug_PreservesSilentHeartAnimation()
     {

@@ -9793,6 +9793,23 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains(animation, Assert.IsType<string>(decision.SkillPayload?["esml"]));
     }
 
+    [Theory]
+    [InlineData("Do you like snowy weather?", 0.55, "RI_JBO_LikesSnowyWeather", "snowflake, !hot-frame")]
+    [InlineData("Do you like snowy weather?", 0.8, "RI_JBO_LikesSnowyWeather", "snowglobe")]
+    [InlineData("Have you ever jumped over the moon?", 0.95, "KU_HaveYouEver", "flower, !hot-frame")]
+    [InlineData("How do you learn new things?", 0.99, "RI_JBO_HowCanLearn", "chalkboard, !hf")]
+    public async Task BuildDecisionAsync_PegasusQuip_PreservesAuthoredVisualVariant(
+        string transcript, double roll, string mimId, string animation)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll))
+            .BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
+            element => (string?)element.Attribute("filter") == animation);
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_PegasusHug_PreservesSilentHeartAnimation()
     {

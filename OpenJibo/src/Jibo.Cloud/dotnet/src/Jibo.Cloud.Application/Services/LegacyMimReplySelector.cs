@@ -55,7 +55,8 @@ internal static class LegacyMimReplySelector
                                      "CCMeaningOfLife" or "CCWhatDoYouDreamAbout" or "JF_WhatIsLove" or
                                      "JBO_WhatAreYouAfraidOf" or "RA_JBO_Beatbox" or "RA_JBO_DrawPicture" or
                                      "RA_JBO_ShootMinigolfBall" or "RA_JBO_ShootSoccerBall" or
-                                     "RA_JBO_ShowFootball" or "RA_JBO_ShowNecktie" or "RA_JBO_ShowPretzel") &&
+                                     "RA_JBO_ShowFootball" or "RA_JBO_ShowNecktie" or "RA_JBO_ShowPretzel" or
+                                     "RI_JBO_WhatSeesThroughTelescope") &&
                                  pool[0].MimId?.StartsWith("WeatherComment", StringComparison.Ordinal) != true);
         var isSantaTracker = string.Equals(chosen.MimId, "RA_JBO_ShowSantaTracker", StringComparison.OrdinalIgnoreCase);
         var isMittens = string.Equals(chosen.MimId, "RA_JBO_ShowMittens", StringComparison.OrdinalIgnoreCase) ||

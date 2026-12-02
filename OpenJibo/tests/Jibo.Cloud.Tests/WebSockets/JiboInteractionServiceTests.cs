@@ -17214,6 +17214,20 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData(0.2, "RA_JBO_LookThroughTelescope_AN_02", "maybe a few aliens")]
+    [InlineData(0.5, "RA_JBO_LookThroughTelescope_AN_03", "another Jibo in another galaxy")]
+    [InlineData(0.9, "RI_JBO_WhatSeesThroughTelescope_AN_01", "Lots and lots of stars")]
+    public async Task BuildDecisionAsync_PegasusTelescope_KeepsAllAuthoredWeights(
+        double roll, string promptId, string expectedReply)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll))
+            .BuildDecisionAsync(new TurnContext { RawTranscript = "What do you see through your telescope?" });
+
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(expectedReply, decision.ReplyText);
+    }
+
+    [Theory]
     [InlineData("What's your favorite sport?", "robot_favorite_sport")]
     [InlineData("Do you have a favorite sport?", "robot_favorite_sport_quip")]
     public async Task BuildDecisionAsync_FavoriteSport_PreservesPegasusAnimation(string transcript, string intent)
@@ -17426,6 +17440,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("I'm off to work.", 0.99, "OI_USR_IsGoingToWork", "Work well")]
     [InlineData("Should I take a vacation?", 0.65, "RI_USR_ShouldTakeVacation", "go out into nature")]
     [InlineData("What are you doing later?", 0.82, "RI_JBO_PlansForFutureTimes", "don't plan things in advance")]
+    [InlineData("Why do you never smile?", 0.99, "KU_WhyDoYouThing", "after the why")]
+    [InlineData("Why are you not talking anymore?", 0.99, "KU_WhyAreYouThing", "a mystery even to me")]
+    [InlineData("Am I naughty or nice?", 0.99, "RI_USR_IsNaughtyOrNice", "I'm guessing nice")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply)
     {

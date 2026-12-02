@@ -3337,6 +3337,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("whatDoesJiboAction", "GeneralAction", "Eat", "robot_what_do_you_eat")]
     [InlineData("doesJiboLikeThing", "Food", "HotCocoa", "robot_likes_hot_cocoa")]
     [InlineData("doesJiboLikeThing", "Food", "Pumpkin", "robot_likes_pumpkins")]
+    [InlineData("didJiboObserveThing", "FantasticPerson", "Santa", "robot_saw_santa")]
+    [InlineData("doesJiboWantThing", "Clothing", "ChristmasSweater", "robot_wants_christmas_sweater")]
+    [InlineData("doesJiboWantThing", "Food", "EggNog", "robot_wants_eggnog")]
     [InlineData("whoDoesJiboSupportInContest", "Contest", "WorldSeries", "robot_supports_someone_for_world_series")]
     public async Task BuildDecisionAsync_PegasusQuip_AcceptsNativeIntentWithoutTranscript(
         string clientIntent, string? entity, string? value, string expectedIntent,
@@ -12348,8 +12351,15 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like pumpkins?", "2026-11-01", 0, "RI_JBO_LikesPumpkin_AN_04", "emoji_pumpkin_01", false)]
     [InlineData("Do you like jack-o'-lanterns?", "2026-10-31", 0.5, "RI_JBO_LikesJackOLantern_AN_02", "jiboji_jackolantern_01", true)]
     [InlineData("Show me candy corn", "2026-10-31", 0.5, "RA_JBO_ShowCandyCorn_AN_02", "emoji_candy_corn_01", true)]
-    public async Task BuildDecisionAsync_PegasusHalloweenQuips_PreserveSeasonAndSpeaker(
-        string transcript, string date, double roll, string promptId, string animation, bool usesName)
+    [InlineData("Did Santa visit?", "2026-12-24", 0, "RI_JBO_SawSanta_AN_03", null, false)]
+    [InlineData("Did Santa visit?", "2026-12-25", 0.99, "RI_JBO_SawSanta_AN_07", null, true)]
+    [InlineData("Would you like a Christmas sweater?", "2026-12-25", 0.99, "RI_JBO_WantsChristmasSweater_AN_04", "holiday-sweater", true)]
+    [InlineData("What do you want for Christmas?", "2026-12-25", 0.77, "RI_JBO_WhatWantsForChristmas_AN_06", "electrical-socket", true)]
+    [InlineData("What do you want for Christmas?", "2026-12-26", 0, "RI_JBO_WhatWantsForChristmas_AN_07", null, false)]
+    [InlineData("Do you like your telescope?", "2026-12-25", 0.99, "RI_JBO_LikesChristmasGift_AN_07", "telescope", true)]
+    [InlineData("Would you like some eggnog?", "2026-12-25", 0.95, "RI_JBO_WantsEggNog_AN_05", null, true)]
+    public async Task BuildDecisionAsync_PegasusSeasonalQuips_PreserveSeasonAndSpeaker(
+        string transcript, string date, double roll, string promptId, string? animation, bool usesName)
     {
         var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
         {
@@ -12361,8 +12371,8 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
-        var markup = Assert.IsType<string>(decision.SkillPayload?["esml"]);
-        Assert.Contains(animation, markup);
+        if (animation is not null)
+            Assert.Contains(animation, Assert.IsType<string>(decision.SkillPayload?["esml"]));
         Assert.Equal(usesName, decision.ReplyText.Contains("Casey", StringComparison.Ordinal));
     }
 

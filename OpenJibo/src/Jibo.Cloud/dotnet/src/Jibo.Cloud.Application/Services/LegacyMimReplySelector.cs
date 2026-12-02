@@ -49,6 +49,8 @@ internal static class LegacyMimReplySelector
         var chosen = ChooseWeighted(randomizer, pool,
             preferHighestWeight: context.CoinFace is null && context.Dice is null &&
                                  !(pool[0].MimId == "RA_JBO_ShowJackOLantern" && context.CurrentDate.Month == 10) &&
+                                 !(pool[0].MimId is ("RI_JBO_WhatGiftWantsChristmas" or "RI_JBO_WantsEggNog") &&
+                                   pool.Any(reply => reply.Condition.Contains("!!speaker", StringComparison.Ordinal))) &&
                                  pool[0].MimId is not ("RN_HappyHolidays" or "RI_JBO_HowCanLearn" or
                                      "CCMeaningOfLife" or "CCWhatDoYouDreamAbout" or "JF_WhatIsLove" or
                                      "JBO_WhatAreYouAfraidOf" or "RA_JBO_Beatbox" or "RA_JBO_DrawPicture" or

@@ -4126,7 +4126,7 @@ public static class PegasusQuipRoutes
         new("robot_wants_christmas_sweater", "RI_JBO_WantsChristmasSweater",
             ["do you want a christmas sweater", "would you like a christmas sweater",
              "do you want to wear a christmas sweater"],
-            "doesJiboWantThing", "ThingYouWear", "ChristmasSweater", PreserveAnimation: true),
+            "doesJiboWantThing", "ThingYouWear", "ChristmasSweater", PreserveAnimation: true, AlternateEntity: "Clothing"),
         new("robot_show_thanksgiving_food", "RA_JBO_ShowThanksgivingFood",
             ["show me thanksgiving food", "show me thanksgiving dinner", "show me a thanksgiving feast",
              "make me thanksgiving dinner", "show us thanksgiving feast"],
@@ -4374,7 +4374,7 @@ public static class PegasusQuipRoutes
         new("robot_wants_eggnog", "RI_JBO_WantsEggNog",
             ["do you want eggnog", "do you want some eggnog", "would you like some eggnog",
              "do you want egg nog", "would you like some egg nog"],
-            "doesJiboWantThing", "Drink", "EggNog"),
+            "doesJiboWantThing", "Drink", "EggNog", AlternateEntity: "Food"),
         new("robot_wants_gravy", "RI_JBO_WantsGravy",
             ["do you want gravy", "do you want some gravy", "would you like some gravy"],
             "doesJiboWantThing", "Food", "Gravy", PreserveAnimation: true),
@@ -11610,7 +11610,7 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Color", "Pink", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_saw_santa", "RI_JBO_SawSanta",
             ["did santa come", "did santa visit", "did you see santa claus"],
-            "didJiboObserveThing", "Person", "Santa", PreservePitch: true),
+            "didJiboObserveThing", "Person", "Santa", PreservePitch: true, AlternateEntity: "FantasticPerson"),
         new("robot_favorite_star_wars_character", "RI_JBO_HasFavoriteStarWarsCharacter",
             ["which star wars character is your favorite", "who is your favorite star wars character"],
             "doesJiboHaveFavorite", "FavoriteCategory", "StarWarsCharacter"),
@@ -14135,7 +14135,9 @@ public static class PegasusQuipRoutes
             "RI_JBO_HasOpinionAboutAlexa" or "RI_JBO_HasOpinionAboutSiri" or
             "JBO_WhatDoYouEat" or "RI_JBO_LikesCoffee" or "RI_JBO_LikesHotCocoa" or
             "RI_JBO_HasFavoriteFruit" or "RI_JBO_HasFavoriteDrink" or
-            "RA_JBO_ShowJackOLantern" or "RA_JBO_ShowCandyCorn" or "RI_JBO_LikesPumpkin" or "RI_JBO_LikesJackOLantern";
+            "RA_JBO_ShowJackOLantern" or "RA_JBO_ShowCandyCorn" or "RI_JBO_LikesPumpkin" or "RI_JBO_LikesJackOLantern" or
+            "RI_JBO_SawSanta" or "RI_JBO_WantsChristmasSweater" or "RI_JBO_WhatGiftWantsChristmas" or
+            "RI_JBO_LikesChristmasGift" or "RI_JBO_WantsEggNog";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

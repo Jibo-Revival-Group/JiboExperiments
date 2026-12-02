@@ -1526,6 +1526,41 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("2026-10-20T23:00:00-06:00", 0, "RA_JBO_TellFortune_AN_01")]
+    [InlineData("2026-10-20T23:00:00-06:00", 0.65, "RA_JBO_TellFortune_AN_17")]
+    [InlineData("2026-10-20T23:00:00-06:00", 0.73, "RA_JBO_TellFortune_AN_18")]
+    [InlineData("2026-11-20T23:00:00-06:00", 0.70, "RA_JBO_TellFortune_AN_19")]
+    [InlineData(null, 0.70, "RA_JBO_TellFortune_AN_16")]
+    public async Task BuildDecisionAsync_PegasusFortune_KeepsOriginalSeasonalWeights(string? iso, double roll, string promptId)
+    {
+        var runtime = new { location = new { iso } };
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell us our fortune.",
+            Attributes = new Dictionary<string, object?> { ["context"] = JsonSerializer.Serialize(new { runtime }) }
+        });
+
+        Assert.Equal("robot_tell_fortune", decision.IntentName);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+    }
+
+    [Theory]
+    [InlineData("Give us some wise words.", 0.9, "RA_JBO_TellWordsOfWisdom_AN_12", "unfold")]
+    [InlineData("Give me some dubious advice.", 0.99, "RA_JBO_TellWordsOfWisdom_AN_13", "putting their shoes on")]
+    public async Task BuildDecisionAsync_PegasusWordsOfWisdom_UsesRestoredReplies(
+        string transcript, double roll, string promptId, string reply)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll))
+            .BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("robot_words_of_wisdom", decision.IntentName);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(reply, decision.ReplyText);
+        if (promptId == "RA_JBO_TellWordsOfWisdom_AN_12")
+            Assert.Contains("<pitch", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+    }
+
+    [Theory]
     [InlineData("2026-10-31T23:00:00-06:00", "Re-boo", true)]
     [InlineData("2026-11-01T00:00:00-06:00", "Re-boo", false)]
     [InlineData("2026-11-26T23:00:00-06:00", "front door tur-key", true)]

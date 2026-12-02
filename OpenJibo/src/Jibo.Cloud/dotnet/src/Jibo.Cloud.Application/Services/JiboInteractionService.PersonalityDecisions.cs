@@ -960,7 +960,10 @@ public sealed partial class JiboInteractionService
             name is null ? "" : "!!loop.owner", "${loop.owner}", name ?? "", "Hi, it's nice to meet you.");
     }
 
-    private string? ResolveRegisteredLoopOwnerName(TurnContext turn)
+    private string? ResolveRegisteredLoopOwnerName(TurnContext turn) =>
+        ResolveRegisteredLoopOwner(turn)?.FirstName?.Trim() is { Length: > 0 } name ? name : null;
+
+    private LoopMemberRecord? ResolveRegisteredLoopOwner(TurnContext turn)
     {
         var loop = JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore);
         var owners = loop is null || string.IsNullOrWhiteSpace(loop.OwnerAccountId)
@@ -970,8 +973,7 @@ public sealed partial class JiboInteractionService
                 .Where(member => member.Type.Equals("owner", StringComparison.OrdinalIgnoreCase) &&
                                  string.Equals(member.AccountId, loop.OwnerAccountId, StringComparison.OrdinalIgnoreCase))
                 .Take(2).ToArray();
-        var name = owners.Length == 1 ? owners[0].FirstName?.Trim() : null;
-        return string.IsNullOrWhiteSpace(name) ? null : name;
+        return owners.Length == 1 ? owners[0] : null;
     }
 
     private JiboInteractionDecision BuildLoopRosterReply(JiboExperienceCatalog catalog, string intent, string mimId,
@@ -1245,10 +1247,11 @@ public sealed partial class JiboInteractionService
                 return (decision.ReplyText, esml, null);
             }
 
-            var speakerName = ResolvePegasusReplySpeaker(mimId, greetingPresence);
+            var (speakerName, speakerIsLoopOwner) = ResolvePegasusReplySpeaker(turn, mimId, greetingPresence);
             var replyContext = context with
             {
                 HasSpeaker = !string.IsNullOrWhiteSpace(speakerName),
+                SpeakerIsLoopOwner = speakerIsLoopOwner,
                 RobotBirthdate = intent == "robot_user_wishes_jibo_happy_birthday" ? ResolveRobotBirthdate(turn) : null
             };
             return LegacyMimScriptedReplyBuilder.TrySelectMimReply(
@@ -1266,10 +1269,20 @@ public sealed partial class JiboInteractionService
             selection.Esml is { } esml ? XElement.Parse(esml).Nodes() : [new XText(selection.ReplyText)];
     }
 
-    private static string? ResolvePegasusReplySpeaker(string? mimId, GreetingPresenceProfile presence) =>
-        mimId is not null && PegasusQuipRoutes.UsesRecognizedSpeaker(mimId) && presence.SpeakerId is { } speakerId
-            ? presence.LoopUserFirstNames.GetValueOrDefault(speakerId)
-            : null;
+    private (string? Name, bool? IsLoopOwner) ResolvePegasusReplySpeaker(
+        TurnContext turn, string? mimId, GreetingPresenceProfile presence)
+    {
+        if (mimId is null || !PegasusQuipRoutes.UsesRecognizedSpeaker(mimId) || presence.SpeakerId is not { } speakerId)
+            return (null, null);
+
+        var name = presence.LoopUserFirstNames.GetValueOrDefault(speakerId);
+        if (mimId != "OI_USR_IsThankfulForJibo" || ResolveRegisteredLoopOwner(turn) is not { } owner)
+            return (name, null);
+
+        return string.Equals(owner.Id, speakerId, StringComparison.OrdinalIgnoreCase)
+            ? (owner.FirstName?.Trim(), true)
+            : (name, false);
+    }
 
     private JiboInteractionDecision BuildPerformanceDecision(
         JiboExperienceCatalog catalog,
@@ -1280,7 +1293,8 @@ public sealed partial class JiboInteractionService
         DateOnly? robotBirthdate = null,
         string? homeCountryCode = null,
         string? speakerName = null,
-        DateOnly? speakerBirthdate = null)
+        DateOnly? speakerBirthdate = null,
+        bool? speakerIsLoopOwner = null)
     {
         var contextUpdates = ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates();
         if (LegacyMimScriptedReplyBuilder.TrySelectMimReply(
@@ -1290,7 +1304,8 @@ public sealed partial class JiboInteractionService
                     RobotBirthdate = robotBirthdate,
                     HomeCountryCode = homeCountryCode,
                     HasSpeaker = !string.IsNullOrWhiteSpace(speakerName),
-                    SpeakerBirthdate = speakerBirthdate
+                    SpeakerBirthdate = speakerBirthdate,
+                    SpeakerIsLoopOwner = speakerIsLoopOwner
                 },
                 displayName: speakerName, explicitMimId: mimId, [], out var selection) &&
             selection is not null &&

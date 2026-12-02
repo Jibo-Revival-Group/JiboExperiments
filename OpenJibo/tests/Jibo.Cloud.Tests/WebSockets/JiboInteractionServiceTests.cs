@@ -17285,6 +17285,44 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task BuildDecisionAsync_PegasusThankYou_UsesOwnerJokeOnlyForTheRegisteredOwner(
+        bool speakerOwnsRobot, bool compound)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        var owner = store.AddLoopMember(ownLoop.LoopId, "own-account", null, "Casey", null, null, null, false, "owner");
+        var other = store.AddLoopMember(otherLoop.LoopId, "other-account", null, "Casey", null, null, null, false, "owner");
+        var speakerId = speakerOwnsRobot ? owner.Id : other.Id;
+        var decision = await CreateService(randomizer: new LastItemRandomizer(), cloudStateStore: store)
+            .BuildDecisionAsync(new TurnContext
+            {
+                RawTranscript = compound ? "I'm thankful for you and tell me a riddle" : "I'm thankful for you.",
+                Attributes = new Dictionary<string, object?>
+                {
+                    ["registeredRobotId"] = "own-robot",
+                    ["loopId"] = otherLoop.LoopId,
+                    ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speakerId}}}}"}}}"""
+                }
+            });
+
+        Assert.Equal(compound ? "compound_pegasus_quips" : "robot_user_thankful_for_jibo", decision.IntentName);
+        if (speakerOwnsRobot)
+        {
+            Assert.Contains("Casey", decision.ReplyText);
+            Assert.Contains("pays the electric bill", decision.ReplyText);
+        }
+        else
+        {
+            Assert.DoesNotContain("Casey", decision.ReplyText);
+            Assert.DoesNotContain("electric bill", decision.ReplyText);
+        }
+    }
+
+    [Theory]
     [InlineData("speaker-1", "Casey")]
     [InlineData("unknown", "my friend")]
     public async Task BuildDecisionAsync_HappyBirthdaySong_PreservesCakeAndUsesRecognizedSpeaker(

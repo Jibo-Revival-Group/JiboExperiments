@@ -197,7 +197,7 @@ public sealed partial class JiboInteractionService
                 return BuildLoopBirthdayDecision(turn, catalog, semanticIntent, quipMimId,
                     lowered, clientEntities, greetingPresence, referenceLocalTime);
 
-            var speakerName = ResolvePegasusReplySpeaker(quipMimId, greetingPresence);
+            var (speakerName, speakerIsLoopOwner) = ResolvePegasusReplySpeaker(turn, quipMimId, greetingPresence);
             return BuildPerformanceDecision(catalog, semanticIntent,
                 GetSupportFallbackReply(semanticIntent) is { Length: > 0 } supportReply ? supportReply :
                 semanticIntent == "robot_turn_off_eye" ? "I need my eye to see." : "I don't have that one ready right now.",
@@ -205,7 +205,8 @@ public sealed partial class JiboInteractionService
                 quipMimId is "RN_HappyBirthdayToJibo" or "OI_USR_Is_SS_Zodiac" or "RI_JBO_Is_SS_Zodiac"
                     ? ResolveRobotBirthdate(turn)
                     : null,
-                speakerName: speakerName);
+                speakerName: speakerName,
+                speakerIsLoopOwner: speakerIsLoopOwner);
         }
 
         var chitchatDecision = ChitchatStateMachine.TryBuildDecision(

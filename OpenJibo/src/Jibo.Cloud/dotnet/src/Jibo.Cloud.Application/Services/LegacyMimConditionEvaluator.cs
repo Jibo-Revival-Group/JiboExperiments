@@ -20,7 +20,8 @@ internal static class LegacyMimConditionEvaluator
         DateOnly? ReferentBirthdate = null,
         double? EmotionValence = null,
         string? RobotColor = null,
-        string? LocationCity = null);
+        string? LocationCity = null,
+        bool? SpeakerIsLoopOwner = null);
 
     internal static bool Matches(string? condition, Context context)
     {
@@ -57,6 +58,9 @@ internal static class LegacyMimConditionEvaluator
 
         if (string.Equals(atom, "!!speaker", StringComparison.OrdinalIgnoreCase))
             return context.HasSpeaker;
+
+        if (atom == "!!loop.owner") return context.SpeakerIsLoopOwner.HasValue;
+        if (atom == "loop.owner === speaker") return context.HasSpeaker && context.SpeakerIsLoopOwner == true;
 
         if (atom == "!!location.city")
             return !string.IsNullOrWhiteSpace(context.LocationCity);

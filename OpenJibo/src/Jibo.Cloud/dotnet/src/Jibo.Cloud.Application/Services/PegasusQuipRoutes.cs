@@ -109,7 +109,8 @@ public static class PegasusQuipRoutes
         string[]? AlternateClientIntents = null, string? AlternateEntity = null,
         string[]? SupportedEventNames = null, string[]? BirthdayPhrases = null,
         (string Entity, string Value)? ThirdEntity = null, bool SearchFallbackOnly = false,
-        bool ClientIntentRequiresEmptyPhrase = false);
+        bool ClientIntentRequiresEmptyPhrase = false, string? AlternateEntityValue = null,
+        (string Intent, string Entity, string Value)? LegacyClientBinding = null);
 
     private static readonly Route[] Routes =
     [
@@ -11228,7 +11229,8 @@ public static class PegasusQuipRoutes
         new("robot_want_to_talk_about", "JBO_WhatDoYouWantTalkAbout",
             ["what do you want to talk about", "what would you like to talk about", "what do you want to chat about"],
             "whatDoesJiboAction", "Action", "Want",
-            AdditionalEntity: ("Activity", "Conversation")),
+            AdditionalEntity: ("Activity", "Conversation"),
+            LegacyClientBinding: ("whatActionDoesJiboWant", "Activities", "Conversation")),
         new("robot_who_do_you_love", "JBO_WhoDoYouLove",
             ["who do you love", "who are the people you love", "who do you care about",
              "what person do you love", "what robot are you in love with", "who are you in love with"],
@@ -11272,7 +11274,8 @@ public static class PegasusQuipRoutes
             "whatIsExperienceLike", "Experience", "BeingLegless"),
         new("robot_what_does_jibo_mean", "CCWhatDoesJiboMean",
             ["what does jibo mean", "what does jeebo mean", "what does the name jibo mean", "what is the meaning of jibo"],
-            "whatDoesThingMean", "Word", "Jibo", PreserveAnimation: true),
+            "whatDoesThingMean", "Word", "Jibo", PreserveAnimation: true,
+            AlternateEntity: "JiboDescriptor", AlternateEntityValue: "NamedJibo"),
         new("robot_what_if_i_unplug_you", "JBO_WhatIfIUnplugYou",
             ["what happens if i unplug you", "what if i unplug you", "what happens when i unplug you"],
             "describeActionConsequences", "Action", "UnplugJibo", PreserveAnimation: true),
@@ -13518,7 +13521,7 @@ public static class PegasusQuipRoutes
         new("robot_hates_anything", "CCWhatDoYouHate",
             ["is there anything you hate", "is there anything that you hate",
              "what do you hate", "what else do you hate"],
-            "whatDoesJiboAction", "Action", "Hate", PreserveAnimation: true),
+            "whatDoesJiboAction", "Action", "Hate", PreserveAnimation: true, AlternateEntity: "GeneralAction"),
         new("robot_why_asks_about_day", "JBO_WhyAskAboutDay",
             ["why did you ask about our day", "why did you ask about my day",
              "why did you ask if we had a better day", "why do you ask how my day was", "why would you ask about my day"],
@@ -13720,6 +13723,17 @@ public static class PegasusQuipRoutes
         // a request that did not name a particular emoji.
         return Routes.FirstOrDefault(route =>
             (!(route.SearchFallbackOnly || route.ClientIntentRequiresEmptyPhrase) || phrase.Length == 0) &&
+            MatchesClientBinding(route, clientIntent, entities))
+            ?.Intent;
+    }
+
+    private static bool MatchesClientBinding(Route route, string clientIntent, IReadOnlyDictionary<string, string> entities)
+    {
+        if (route.LegacyClientBinding is { } legacy &&
+            string.Equals(legacy.Intent, clientIntent, StringComparison.OrdinalIgnoreCase))
+            return string.Equals(entities.GetValueOrDefault(legacy.Entity), legacy.Value, StringComparison.OrdinalIgnoreCase);
+
+        return
             (string.Equals(route.ClientIntent, clientIntent, StringComparison.OrdinalIgnoreCase) ||
              route.AlternateClientIntents?.Contains(clientIntent, StringComparer.OrdinalIgnoreCase) == true) &&
             (route.Entity is null ||
@@ -13727,14 +13741,14 @@ public static class PegasusQuipRoutes
              string.Equals(entities.GetValueOrDefault(route.Entity), route.Value, StringComparison.OrdinalIgnoreCase) ||
              route.AlternateValues?.Contains(entities.GetValueOrDefault(route.Entity), StringComparer.OrdinalIgnoreCase) == true ||
              route.AlternateEntity is { } alternate && !entities.ContainsKey(route.Entity) &&
-             string.Equals(entities.GetValueOrDefault(alternate), route.Value, StringComparison.OrdinalIgnoreCase)) &&
+             string.Equals(entities.GetValueOrDefault(alternate), route.AlternateEntityValue ?? route.Value,
+                 StringComparison.OrdinalIgnoreCase)) &&
             (route.AdditionalEntity is not { } required ||
              (required.Value == "*"
                  ? !string.IsNullOrWhiteSpace(entities.GetValueOrDefault(required.Entity))
                  : string.Equals(entities.GetValueOrDefault(required.Entity), required.Value, StringComparison.OrdinalIgnoreCase))) &&
             (route.ThirdEntity is not { } third ||
-             string.Equals(entities.GetValueOrDefault(third.Entity), third.Value, StringComparison.OrdinalIgnoreCase)))
-            ?.Intent;
+             string.Equals(entities.GetValueOrDefault(third.Entity), third.Value, StringComparison.OrdinalIgnoreCase));
     }
 
     internal static string? TryRecoverFromDisfluentSpeech(string phrase, string sourceTranscript)

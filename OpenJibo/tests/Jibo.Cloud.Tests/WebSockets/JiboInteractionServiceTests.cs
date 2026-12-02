@@ -3321,6 +3321,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("isJiboDescriptor", "GeneralDescriptor", "Competitive", "robot_is_competitive")]
     [InlineData("isJiboDescriptor", "GeneralDescriptor", "Lucky", "robot_is_lucky")]
     [InlineData("isJiboDescriptor", "GeneralDescriptor", "Hardworking", "robot_is_hardworking")]
+    [InlineData("whatDoesThingMean", "JiboDescriptor", "NamedJibo", "robot_what_does_jibo_mean")]
+    [InlineData("whatDoesJiboAction", "GeneralAction", "Hate", "robot_hates_anything")]
+    [InlineData("whatActionDoesJiboWant", "Activities", "Conversation", "robot_want_to_talk_about")]
+    [InlineData("whoDoesJiboSupportInContest", "Contest", "WorldSeries", "robot_supports_someone_for_world_series")]
     public async Task BuildDecisionAsync_PegasusQuip_AcceptsNativeIntentWithoutTranscript(
         string clientIntent, string? entity, string? value, string expectedIntent,
         string? secondEntity = null, string? secondValue = null)
@@ -3365,6 +3369,18 @@ public sealed class JiboInteractionServiceTests
 
         var body = new Dictionary<string, string> { ["Emotion"] = "Happy", ["JiboDescriptor"] = "Armless" };
         Assert.Null(PegasusQuipRoutes.Resolve("", "doesJiboFeelEmotionAboutThing", body));
+    }
+
+    [Fact]
+    public void PegasusQuip_ArchivedBindingsStillRequireTheRightTopic()
+    {
+        var meaning = new Dictionary<string, string> { ["JiboDescriptor"] = "NamedJibo", ["Word"] = "Robot" };
+        Assert.Null(PegasusQuipRoutes.Resolve("", "whatDoesThingMean", meaning));
+
+        var conversation = new Dictionary<string, string> { ["Activities"] = "Dance" };
+        Assert.Null(PegasusQuipRoutes.Resolve("", "whatActionDoesJiboWant", conversation));
+        conversation["Activities"] = "Conversation";
+        Assert.Null(PegasusQuipRoutes.Resolve("", "whatDoesJiboAction", conversation));
     }
 
     [Theory]

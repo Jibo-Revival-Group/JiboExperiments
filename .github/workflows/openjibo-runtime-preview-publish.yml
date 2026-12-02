@@ -3,12 +3,23 @@ name: openjibo-runtime-preview-publish
 on:
   workflow_dispatch:
     inputs:
+      architecture:
+        description: Native platform for this preview publication
+        type: choice
+        options: [amd64, arm64]
+        default: amd64
       ffmpeg_profile:
         description: Experimental audio-only FFmpeg or existing distro profile
         type: choice
         options: [distro, audio]
         default: distro
         required: true
+      arm64_source_run_id:
+        description: Successful ARM64 source startup and restore run for this exact revision
+        type: string
+      arm64_speech_run_id:
+        description: Successful ARM64 speech run for this exact revision and FFmpeg profile
+        type: string
 
 permissions:
   contents: read
@@ -21,7 +32,7 @@ jobs:
   publish:
     if: github.repository == 'transcendentsoftware-jd/JiboExperiments' && github.ref == 'refs/heads/main'
     environment: openjibo-runtime-release
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -31,11 +42,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cpu_profile: [portable, avx2]
+        cpu_profile: ${{ fromJSON(inputs.architecture == 'arm64' && '["portable"]' || '["portable","avx2"]') }}
     env:
       IMAGE: ghcr.io/transcendent-software-llc/openjibo-runtime
       CPU_PROFILE: ${{ matrix.cpu_profile }}
       FFMPEG_PROFILE: ${{ inputs.ffmpeg_profile }}
+      TARGET_ARCH: ${{ inputs.architecture || 'amd64' }}
+      PREVIEW_VARIANT: ${{ inputs.architecture == 'arm64' && 'arm64-portable' || matrix.cpu_profile }}
     steps:
       - uses: actions/checkout@v7
 
@@ -48,6 +61,11 @@ jobs:
           test -n "$PUBLISH_TOKEN" || { echo 'Missing release-environment package token'; exit 1; }
           test -n "$PUBLISH_USER" || { echo 'Missing release-environment publishing username'; exit 1; }
           case "$FFMPEG_PROFILE" in distro|audio) ;; *) exit 1 ;; esac
+          case "$TARGET_ARCH:$CPU_PROFILE:$(uname -m)" in
+            amd64:portable:x86_64|amd64:avx2:x86_64|arm64:portable:aarch64) ;;
+            *) echo 'The runner does not match the requested native platform.' >&2; exit 1 ;;
+          esac
+          test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = "linux/$TARGET_ARCH"
           ci_result=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow openjibo-cloud-ci.yml \
             --commit "$GITHUB_SHA" --limit 1 --json conclusion --jq '.[0].conclusion')
           test "$ci_result" = success || { echo 'Source commit must have passing runtime CI'; exit 1; }
@@ -55,6 +73,47 @@ jobs:
           if [ "$CPU_PROFILE" = avx2 ]; then
             python3 -B OpenJibo/scripts/cloud/preflight-whisper-avx2.py
           fi
+
+      - name: Verify exact-source native ARM64 acceptance evidence
+        if: inputs.architecture == 'arm64'
+        env:
+          ARM64_SOURCE_RUN: ${{ inputs.arm64_source_run_id }}
+          ARM64_SPEECH_RUN: ${{ inputs.arm64_speech_run_id }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          test "$FFMPEG_PROFILE" = audio
+          require_run() {
+            local run_id="$1" workflow="$2"
+            [[ "$run_id" =~ ^[1-9][0-9]{0,19}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" \
+              | jq -e --arg sha "$GITHUB_SHA" --arg path ".github/workflows/$workflow" \
+                  '.path == $path and .head_sha == $sha and .head_branch == "main" and
+                   .event == "workflow_dispatch" and .conclusion == "success"'
+          }
+          require_run "$ARM64_SOURCE_RUN" openjibo-arm64-source-rehearsal.yml
+          require_run "$ARM64_SPEECH_RUN" openjibo-speech-build-preview.yml
+          gh run download "$ARM64_SOURCE_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name "arm64-source-rehearsal-$GITHUB_SHA" --dir "$RUNNER_TEMP/arm64-source-evidence"
+          gh run download "$ARM64_SPEECH_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name "speech-build-evidence-audio-arm64-portable-$GITHUB_SHA" --dir "$RUNNER_TEMP/arm64-speech-evidence"
+          jq -e --arg sha "$GITHUB_SHA" '.sourceRevision == $sha and .platform == "linux/arm64" and
+            .firstStartPassed == true and .repeatStartPassed == true and .bothDatabasesPreserved == true' \
+            "$RUNNER_TEMP/arm64-source-evidence/result.json"
+          jq -e --arg sha "$GITHUB_SHA" '.sourceRevision == $sha and .platform == "linux/arm64" and
+            .backupBytesVerified == true and .restoredStackRestartPassed == true and .isolationProvedBySeparateWrites == true' \
+            "$RUNNER_TEMP/arm64-source-evidence/restore-result.json"
+          grep -Fxq "$GITHUB_SHA" "$RUNNER_TEMP/arm64-speech-evidence/source-commit.txt"
+          grep -Fxq 'linux/arm64' "$RUNNER_TEMP/arm64-speech-evidence/native-docker-platform.txt"
+          jq -e '(.authenticated | length) == 2 and all(.authenticated[];
+            .notificationConnected == true and .listenConnected == true and .proactiveConnected == true)' \
+            "$RUNNER_TEMP/arm64-speech-evidence/socket-probe.txt"
+          jq -e '(.turns | length) == 3 and all(.turns[]; .phraseMatched == true and .cloudInstruction == true)' \
+            "$RUNNER_TEMP/arm64-speech-evidence/acoustic-probe.json"
+          mkdir -p release-evidence
+          jq -n --arg sha "$GITHUB_SHA" --arg source "$ARM64_SOURCE_RUN" --arg speech "$ARM64_SPEECH_RUN" \
+            '{sourceRevision:$sha, sourceRehearsalRunId:$source, speechRehearsalRunId:$speech}' \
+            > release-evidence/arm64-acceptance-runs.json
 
       - uses: docker/login-action@v4.6.0
         with:
@@ -65,7 +124,7 @@ jobs:
       - name: Build preview candidate
         working-directory: OpenJibo
         run: |
-          docker build --progress plain \
+          docker build --progress plain --platform "linux/$TARGET_ARCH" \
             --build-arg ENABLE_LOCAL_WHISPER=true \
             --build-arg WHISPER_CPU_PROFILE="$CPU_PROFILE" \
             --build-arg WHISPER_MODEL=base.en \
@@ -75,12 +134,13 @@ jobs:
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.openjibo.cpu-profile=$CPU_PROFILE" \
             --label "org.openjibo.ffmpeg-profile=$FFMPEG_PROFILE" \
-            -t "$IMAGE:preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$CPU_PROFILE" .
+            -t "$IMAGE:preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$PREVIEW_VARIANT" .
 
       - name: Verify compiled profile and executable
         run: |
-          tag="$IMAGE:preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$CPU_PROFILE"
+          tag="$IMAGE:preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$PREVIEW_VARIANT"
           mkdir -p release-evidence
+          test "$(docker image inspect "$tag" --format '{{.Os}}/{{.Architecture}}')" = "linux/$TARGET_ARCH"
           docker run --rm --pull never --network none --entrypoint sh "$tag" \
             -c 'grep -E "^GGML_(NATIVE|SSE42|AVX|AVX2|FMA|F16C|BMI2):BOOL=" /usr/bin/whisper.cpp/build/CMakeCache.txt' \
             > release-evidence/cmake-profile.txt
@@ -126,12 +186,19 @@ jobs:
 
       - name: Push preview and record registry digest
         id: image
+        shell: bash
         run: |
-          tag="$IMAGE:preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$CPU_PROFILE"
-          docker push "$tag"
-          reference=$(docker image inspect "$tag" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$IMAGE@sha256:")
-          digest=${reference#*@}
+          tag="$IMAGE:preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$PREVIEW_VARIANT"
+          built_id=$(docker image inspect "$tag" --format '{{.Id}}')
+          docker push "$tag" | tee "$RUNNER_TEMP/openjibo-preview-push.txt"
+          digest=$(awk '$2 == "digest:" && $4 == "size:" && NF == 5 {print $3}' "$RUNNER_TEMP/openjibo-preview-push.txt")
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          reference="$IMAGE@$digest"
+          docker pull --platform "linux/$TARGET_ARCH" "$reference"
+          test "$(docker image inspect "$reference" --format '{{.Id}}')" = "$built_id"
+          platform=$(docker image inspect "$reference" --format '{{.Os}}/{{.Architecture}}')
+          test "$platform" = "linux/$TARGET_ARCH"
+          printf '%s\n' "$platform" > release-evidence/runtime-platform.txt
           printf '%s\n' "$reference" > release-evidence/runtime-image.txt
           printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
 
@@ -168,15 +235,22 @@ jobs:
           push-to-registry: false
 
       - name: Prepare and verify digest-pinned starter
+        shell: bash
         run: |
           reference=$(cat release-evidence/runtime-image.txt)
+          platform_args=()
+          if [ "$TARGET_ARCH" = arm64 ]; then platform_args=(--runtime-platform linux/arm64); fi
           python3 -B OpenJibo/scripts/cloud/prepare-openjibo-starter-bundle.py \
-            --image "$reference" --cpu-profile "$CPU_PROFILE" \
+            --image "$reference" --cpu-profile "$CPU_PROFILE" "${platform_args[@]}" \
             --output "release-evidence/starter-$CPU_PROFILE-preview.zip"
           archive_sha=$(sha256sum "release-evidence/starter-$CPU_PROFILE-preview.zip" | cut -d ' ' -f1)
           python3 -B OpenJibo/scripts/cloud/verify-openjibo-starter-bundle.py \
             --bundle "release-evidence/starter-$CPU_PROFILE-preview.zip" \
             --expected-sha256 "$archive_sha" > release-evidence/package-verification.json
+          if [ "$TARGET_ARCH" = arm64 ]; then
+            jq -e --arg image "$reference" '.declared_runtime_platform == "linux/arm64" and
+              .runtime_image == $image and .declared_cpu_profile == "portable"' release-evidence/package-verification.json
+          fi
           sha256sum "release-evidence/starter-$CPU_PROFILE-preview.zip" > release-evidence/SHA256SUMS
 
       - name: Attest verified starter ZIP provenance
@@ -201,7 +275,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: runtime-preview-${{ matrix.cpu_profile }}-${{ github.sha }}
+          name: runtime-preview-${{ env.PREVIEW_VARIANT }}-${{ github.sha }}
           path: release-evidence/
           if-no-files-found: error
           retention-days: 14

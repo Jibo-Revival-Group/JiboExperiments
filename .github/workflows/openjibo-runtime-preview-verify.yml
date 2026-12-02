@@ -3,6 +3,11 @@ name: openjibo-runtime-preview-verify
 on:
   workflow_dispatch:
     inputs:
+      architecture:
+        description: Native platform to verify
+        type: choice
+        options: [amd64, arm64]
+        default: amd64
       source_commit:
         description: Published source commit (40 lowercase hex characters)
         required: true
@@ -12,11 +17,11 @@ on:
         required: true
         type: string
       avx2_digest:
-        description: AVX2 sha256 registry digest
-        required: true
+        description: AVX2 sha256 registry digest (required for AMD64 only)
+        required: false
         type: string
       publication_run_id:
-        description: Optional successful publisher run to independently verify both starter ZIPs
+        description: Successful publisher run (required for ARM64)
         required: false
         type: string
       ffmpeg_profile:
@@ -32,7 +37,7 @@ jobs:
   verify:
     if: github.repository == 'transcendentsoftware-jd/JiboExperiments' && github.ref == 'refs/heads/main'
     environment: openjibo-runtime-release
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -45,6 +50,8 @@ jobs:
       AVX2_DIGEST: ${{ inputs.avx2_digest }}
       PUBLICATION_RUN_ID: ${{ inputs.publication_run_id }}
       FFMPEG_PROFILE: ${{ inputs.ffmpeg_profile }}
+      TARGET_ARCH: ${{ inputs.architecture || 'amd64' }}
+      PROFILE_SET: ${{ inputs.architecture == 'arm64' && 'portable' || 'portable avx2' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -52,8 +59,19 @@ jobs:
         run: |
           [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           [[ "$PORTABLE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          [[ "$AVX2_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          test "$PORTABLE_DIGEST" != "$AVX2_DIGEST"
+          case "$TARGET_ARCH:$(uname -m)" in
+            amd64:x86_64)
+              [[ "$AVX2_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+              test "$PORTABLE_DIGEST" != "$AVX2_DIGEST"
+              ;;
+            arm64:aarch64)
+              test -z "$AVX2_DIGEST"
+              test -n "$PUBLICATION_RUN_ID"
+              test "$FFMPEG_PROFILE" = audio
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = "linux/$TARGET_ARCH"
           case "$FFMPEG_PROFILE" in legacy|distro|audio) ;; *) exit 1 ;; esac
           if [ -n "$PUBLICATION_RUN_ID" ]; then
             [[ "$PUBLICATION_RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]]
@@ -74,14 +92,19 @@ jobs:
             --jq '{name,visibility,owner:.owner.login,html_url}' > verification/package.json
           jq -e '.owner == "Transcendent-Software-LLC" and .name == "openjibo-runtime"' verification/package.json
 
-      - name: Pull and verify both published image attestations
+      - name: Pull and verify the selected published image attestations
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          for profile in portable avx2; do
+          read -ra profiles <<< "$PROFILE_SET"
+          for profile in "${profiles[@]}"; do
             digest="$PORTABLE_DIGEST"
             if [ "$profile" = avx2 ]; then digest="$AVX2_DIGEST"; fi
-            docker pull "$IMAGE@$digest"
+            docker pull --platform "linux/$TARGET_ARCH" "$IMAGE@$digest"
+            platform=$(docker image inspect "$IMAGE@$digest" --format '{{.Os}}/{{.Architecture}}')
+            test "$platform" = "linux/$TARGET_ARCH"
+            printf '%s\n' "$platform" > "verification/$profile-platform.txt"
             gh attestation verify "oci://$IMAGE@$digest" \
               --repo transcendentsoftware-jd/JiboExperiments \
               --signer-workflow transcendentsoftware-jd/JiboExperiments/.github/workflows/openjibo-runtime-preview-publish.yml \
@@ -115,6 +138,7 @@ jobs:
         if: inputs.publication_run_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           gh run view "$PUBLICATION_RUN_ID" --repo "$GITHUB_REPOSITORY" \
             --json conclusion,headSha,headBranch,event,workflowName > verification/publisher-run.json
@@ -128,10 +152,13 @@ jobs:
           if any(run.get(key) != value for key, value in expected.items()):
               raise SystemExit('Publisher run identity or completion does not match')
           PY
-          for profile in portable avx2; do
+          read -ra profiles <<< "$PROFILE_SET"
+          for profile in "${profiles[@]}"; do
             directory="downloaded-$profile"
+            variant="$profile"
+            if [ "$TARGET_ARCH" = arm64 ]; then variant="arm64-$profile"; fi
             gh run download "$PUBLICATION_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-              --name "runtime-preview-$profile-$SOURCE_COMMIT" --dir "$directory"
+              --name "runtime-preview-$variant-$SOURCE_COMMIT" --dir "$directory"
             CPU_PROFILE="$profile" python3 - <<'PY'
           import json, os, re
           from pathlib import Path
@@ -150,6 +177,8 @@ jobs:
           expected_image = os.environ['IMAGE'] + '@' + digest
           if (root / 'runtime-image.txt').read_text().strip() != expected_image:
               raise SystemExit('Artifact image mismatch')
+          if os.environ['TARGET_ARCH'] == 'arm64' and (root / 'runtime-platform.txt').read_text().strip() != 'linux/arm64':
+              raise SystemExit('Artifact platform mismatch')
           (Path('verification') / (profile + '-zip-sha256.txt')).write_text(fields[0])
           PY
             archive_sha=$(cat "verification/$profile-zip-sha256.txt")
@@ -163,8 +192,10 @@ jobs:
           profile = os.environ['CPU_PROFILE']
           report = json.loads((Path('verification') / (profile + '-starter-provenance.json')).read_text())
           digest = os.environ['PORTABLE_DIGEST' if profile == 'portable' else 'AVX2_DIGEST']
+          declared_platform = 'linux/arm64' if os.environ['TARGET_ARCH'] == 'arm64' else None
           if (report.get('provenance_verified') is not True or
               report.get('declared_cpu_profile') != profile or
+              report.get('declared_runtime_platform') != declared_platform or
               report.get('runtime_image') != os.environ['IMAGE'] + '@' + digest):
               raise SystemExit('Verified ZIP identity mismatch')
           PY

@@ -98,11 +98,21 @@ class StarterProvenanceTests(unittest.TestCase):
         self.assertIn("'conclusion': 'success'", workflow)
         self.assertIn("'workflowName': 'openjibo-runtime-preview-publish'", workflow)
         self.assertIn("'headSha': os.environ['SOURCE_COMMIT']", workflow)
-        self.assertIn("runtime-preview-$profile-$SOURCE_COMMIT", workflow)
+        self.assertIn("runtime-preview-$variant-$SOURCE_COMMIT", workflow)
         self.assertIn("Artifact image mismatch", workflow)
         self.assertIn("verify-starter-provenance.py", workflow)
         self.assertNotIn('--attestation "$directory', workflow)
         self.assertIn("Verified ZIP identity mismatch", workflow)
+
+    def test_independent_verifier_binds_the_arm64_image_and_archive_platforms(self):
+        workflow = (ROOT / ".github/workflows/openjibo-runtime-preview-verify.yml").read_text()
+        self.assertIn("arm64:aarch64)", workflow)
+        self.assertIn('test -z "$AVX2_DIGEST"', workflow)
+        self.assertIn('test -n "$PUBLICATION_RUN_ID"', workflow)
+        self.assertIn('test "$platform" = "linux/$TARGET_ARCH"', workflow)
+        self.assertIn('variant="arm64-$profile"', workflow)
+        self.assertIn("Artifact platform mismatch", workflow)
+        self.assertIn("report.get('declared_runtime_platform') != declared_platform", workflow)
 
     def test_independent_workflow_embedded_python_compiles(self):
         workflow = (ROOT / ".github/workflows/openjibo-runtime-preview-verify.yml").read_text()

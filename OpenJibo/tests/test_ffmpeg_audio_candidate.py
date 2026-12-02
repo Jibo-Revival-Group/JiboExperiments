@@ -96,6 +96,22 @@ class AudioCandidateTests(unittest.TestCase):
         self.assertIn('--platform "linux/$TARGET_ARCH"', workflow)
         self.assertIn('grep -q " Platform=linux/$TARGET_ARCH$"', workflow)
 
+    def test_arm64_publisher_binds_native_evidence_and_the_pushed_digest(self):
+        workflow = (ROOT / ".github/workflows/openjibo-runtime-preview-publish.yml").read_text()
+        self.assertIn("default: amd64", workflow)
+        self.assertIn("arm64:portable:aarch64", workflow)
+        self.assertIn("test \"$FFMPEG_PROFILE\" = audio", workflow)
+        self.assertIn(".path == $path and .head_sha == $sha", workflow)
+        self.assertIn("restoredStackRestartPassed == true", workflow)
+        self.assertIn(".phraseMatched == true and .cloudInstruction == true", workflow)
+        self.assertLess(workflow.index('require_run "$ARM64_SOURCE_RUN"'), workflow.index("docker/login-action@"))
+        self.assertEqual(workflow.count('docker push "$tag"'), 1)
+        self.assertIn('docker pull --platform "linux/$TARGET_ARCH" "$reference"', workflow)
+        self.assertIn('test "$(docker image inspect "$reference" --format \'{{.Id}}\')" = "$built_id"', workflow)
+        self.assertIn('test "$platform" = "linux/$TARGET_ARCH"', workflow)
+        self.assertIn('platform_args=(--runtime-platform linux/arm64)', workflow)
+        self.assertIn('.declared_runtime_platform == "linux/arm64"', workflow)
+
     def test_comparison_detects_duration_or_content_regressions(self):
         pcm = [1000, -1000] * 8000
         self.assertEqual(probe.compare(pcm, pcm)["normalized_rmse"], 0)

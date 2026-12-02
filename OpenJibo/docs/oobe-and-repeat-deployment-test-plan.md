@@ -78,7 +78,7 @@ and a 60-pixel closed control at 640 × 288 and 800 × 480. Selecting a long
 name cleared and masked the previous passphrase without starting a join.
 The native Jibo popup row height and fingertip accuracy remain open.
 
-## Detached provisioning prerequisite
+## Rehearse provisioning against a verified backup
 
 On Ubuntu, use the [offline provisioning lab](../robot/startup-launcher/OFFLINE-PROVISIONING.md).
 The [ZIP builder](../robot/startup-launcher/build-offline-provisioning-lab.py)
@@ -91,16 +91,50 @@ version and file hashes from the retained services partition in
 `ssm-baseline.json`. That receipt identifies the saved software before any
 live trial. Keep the image, credential journal and receipts private.
 
-The [offline provisioning workflow](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/workflows/openjibo-offline-provisioning-lab.yml)
-retains the tested `openjibo-provisioning-rehearsal-kit` from each successful
-run. Extract it into a new directory on Ubuntu and run:
+This fresh OOBE profile expects `/etc/jibo-server-service.json` on the
+`services` partition and `/jibo/mode.json` on `var`, with Jetstream config
+and credentials absent from their expected locations. The runner reads from
+a read-only loop without mounting the image. It prepares `issued.json` with
+synthetic credentials, applies it to a detached copy, then rolls back on exit.
+
+Use Ubuntu with Bash, Python 3, GitHub CLI and the `sudo`, `losetup`,
+`lsblk`, `udevadm` and `debugfs` tools. If you previously mounted the backup,
+leave the mount directory in all terminals and unmount it normally before
+proceeding. For a busy mount, inspect the exact mountpoint with
+`findmnt --mountpoint` and `sudo fuser -vmM`. Both robots can stay disconnected.
+
+Sign in to GitHub CLI to download the kit from the
+[verified Ubuntu run](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46839684651).
+When prompted, enter the actual backup path on Ubuntu and the SHA-256 from
+its verification receipt.
 
 ```bash
-bash ./run-provisioning-rehearsal.sh "$image" "$verified_image_sha256"
+(
+  set -euo pipefail
+  umask 077
+  read -r -e -p 'Path to the verified raw backup: ' image
+  read -r -p 'Backup SHA-256 from the verification receipt: ' image_sha
+  test -f "$image"
+  [[ "$image_sha" =~ ^[0-9a-f]{64}$ ]]
+
+  kit=$(mktemp -d "$HOME/openjibo-rehearsal-kit.XXXXXX")
+  gh run download 46839684651 \
+    --repo transcendentsoftware-jd/JiboExperiments \
+    --name openjibo-provisioning-rehearsal-kit --dir "$kit"
+  (
+    cd "$kit"
+    printf '%s  %s\n' \
+      '42779984845cf4bc82e44231fe24edfcf19179cab5e01a903544c601b1daacb7' \
+      SHA256SUMS | sha256sum --strict -c -
+    sha256sum --strict -c SHA256SUMS
+  )
+  bash "$kit/run-provisioning-rehearsal.sh" "$image" "$image_sha"
+)
 ```
 
-Use the path and verified SHA-256 of the retained image. The kit checks its
-own files and runs the v3 rehearsal with SSM inventory enabled.
+If the artifact has expired, use the ZIP builder and backup rehearsal
+runner linked above from the workflow run's source revision. The wrapper
+enables SSM inventory by default.
 
 The [Ubuntu GPT rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46832780812)
 used a synthetic image with real read-only loop devices and the exact v3 ZIP.
@@ -108,9 +142,12 @@ It restored the original routing and mode files byte-for-byte, removed the
 temporary credentials and Jetstream config, reverified the source image hash,
 and detached the loop device it opened.
 
-Record a separate receipt from the verified study backup before a live
-provisioning attempt. Actual firmware credential consumption, reconnect,
-speech, and the touchscreen dropdown check remain attended cases.
+Record `baselineRestored: true`, `rollbackStarted: true`,
+`unexpectedChanges: false` and `pendingStagedFiles: 0` from the
+`final-status.json` in the private directory the runner prints. Keep
+`issued.json`, the journal and extracted files private. Firmware credential
+consumption, reconnect, speech, and the touchscreen dropdown check remain
+attended cases.
 
 ## Current implementation gaps
 

@@ -35,6 +35,7 @@ layouts/features stop that profile's admission; do not guess GPT labels or mount
 | HOST-01 | Fresh isolated server | Source/image/config pins, explicit Linux engine/CPU, secrets initialized once, database migration/health and selected endpoint observations |
 | HOST-02 | Same server, repeat startup | Same encryption keys, data volumes and selected image; migration ledger and existing ownership/state survive; no duplicate records |
 | HOST-03 | Separate restore rehearsal | Database and matching encryption material restored into a new isolated project; verify state and keep the original intact |
+| HOST-ARM64-01 | Physical Raspberry Pi running 64-bit Linux | Record board, RAM, OS, native Docker engine and exact source revision. Run HOST-01 through HOST-03 and the synthetic socket and local speech probes on the same board. |
 | OOBE-01 | A initial baseline | Observed installed release, mode, partition/filesystem mapping and device-specific recovery checks; no invented credential region |
 | WELCOME-01 | A local welcome and Wi-Fi | Welcome once per boot across two boots; input at the actual touchscreen size; Cancel after address assignment and before the DHCP handoff; verify return to the Wi-Fi and boot baselines |
 | OOBE-02 | A first provisioning | Owner/loop/robot association, issued credentials/tokens, selected API/Hub/DNS/TLS route, normal-mode transition and speech; exact logs/readback hashes |
@@ -77,6 +78,20 @@ The offline 0.2.6 preview showed 24-pixel computed option and control text
 and a 60-pixel closed control at 640 × 288 and 800 × 480. Selecting a long
 name cleared and masked the previous passphrase without starting a join.
 The native Jibo popup row height and fingertip accuracy remain open.
+
+### HOST-ARM64-01 · Physical hardware
+
+From `OpenJibo` in the trusted source checkout, run
+`python3 -B scripts/cloud/inspect-openjibo-host.py --native-arm64-source --json`.
+Retain that receipt with the board model, RAM, OS version and storage type.
+Use the [source startup instructions](self-hosted-runbook.md#3-build-and-start-the-stack)
+and [separate-volume restore procedure](self-hosted-recovery.md#rehearse-recovery-into-a-separate-installation).
+Record initial build time, available disk space, PostgreSQL and API health,
+and whether the repeat launch reused the image. Use the synthetic socket and
+speech commands from the [native workflow](../../.github/workflows/openjibo-speech-build-preview.yml)
+with the test server's loopback port. Verify that the transcript came from
+local Whisper and record the FFmpeg profile. Keep the test server isolated
+from both robots. Hosted ARM64 runner results are a separate record.
 
 ## Rehearse provisioning against a verified backup
 

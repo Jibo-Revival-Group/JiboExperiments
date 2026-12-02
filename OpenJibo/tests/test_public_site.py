@@ -96,9 +96,9 @@ class PublicSiteTests(unittest.TestCase):
         page = (ROOT / "downloads.html").read_text(encoding="utf-8")
         self.assertLess(page.index('id="signed-preview"'), page.index('id="legacy-preview"'))
         for profile in ("portable", "avx2"):
-            self.assertIn(f"runtime-preview-38165346370/starter-{profile}-preview.zip", page)
-            self.assertIn(f"runtime-preview-38165346370/starter-{profile}-attestation.json", page)
-        for digest in ("e8a63cc2ebe27be0499dc6ec5e235382b0063fcd26fc8caeb9e536adc5414cb8", "660b599a89ac71056699cbf66a1ac76f492c3b3d662702e8f5a3a1ab31daa569"):
+            self.assertIn(f"runtime-preview-41768412801/starter-{profile}-preview.zip", page)
+            self.assertIn(f"runtime-preview-41768412801/starter-{profile}-attestation.json", page)
+        for digest in ("376fc6636319a7819125edb44ba4e0bc3813d483ad127f2ae9e44743d0feb857", "6124c5876c6f3fb4230ddea4c7a3129c16ede5d63bfb8fb87d255959006f9e50"):
             self.assertIn(digest, page)
         self.assertIn("gh attestation verify --help", page)
         self.assertIn("set -euo pipefail", page)
@@ -110,7 +110,7 @@ class PublicSiteTests(unittest.TestCase):
         self.assertIn("--plan", page)
         self.assertIn("--start", page)
         self.assertIn("checksum-only ZIPs", page)
-        self.assertIn("encrypted-data decryption", page)
+        self.assertIn("resumed restore", page)
 
     def test_primary_downloads_match_reviewed_preparer_pins(self):
         script = ROOT.parents[1] / "scripts/cloud/prepare-published-starter.py"
@@ -120,21 +120,22 @@ class PublicSiteTests(unittest.TestCase):
         page = (ROOT / "downloads.html").read_text(encoding="utf-8")
         primary = page.split('id="signed-preview"', 1)[1].split('</section>', 1)[0]
         for profile in ('portable', 'avx2'):
-            record = preparer.release_identity(preparer.GUARDED_VERSION, profile)
+            record = preparer.release_identity(preparer.PRIVACY_VERSION, profile)
             self.assertIn(record["url"], primary)
             self.assertIn(record["archive_sha256"], primary)
             self.assertIn("--version " + record["version"], page)
             self.assertTrue(record["release_zip_attested"])
-        for old in (preparer.VERSION, preparer.SIGNED_VERSION, preparer.AUDIO_VERSION):
+        for old in (preparer.VERSION, preparer.SIGNED_VERSION, preparer.AUDIO_VERSION, preparer.GUARDED_VERSION):
             self.assertNotIn(old, primary)
 
     def test_promotion_keeps_experimental_limits_and_prior_releases(self):
         page = (ROOT / 'downloads.html').read_text(encoding='utf-8')
         for phrase in ('not clearance or stable readiness', 'License/notice review',
-                       'physical-robot acceptance remain open', 'existing-token survival',
+                       'physical-robot acceptance remain open', 'Windows AVX2',
+                       'self-hosted-recovery.md', 'self-hosted-readiness.md',
                        'No latest/stable selector', 'operator-reviewed'):
             self.assertIn(phrase, page)
-        for version in ('runtime-preview-37540893708', 'runtime-preview-38139481435'):
+        for version in ('runtime-preview-37540893708', 'runtime-preview-38139481435', 'runtime-preview-38165346370'):
             self.assertIn('/releases/tag/' + version, page)
 
     def test_closed_cloud_preview_is_not_presented_as_open_signup(self):

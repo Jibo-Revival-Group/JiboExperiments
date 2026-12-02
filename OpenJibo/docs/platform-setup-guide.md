@@ -75,7 +75,8 @@ for a redacted report that can accompany a support request.
 
 ## Start self-hosting
 
-After starting a source build containing the self-hosted profile endpoint, use
+After starting the signed integration-transfer preview or a source build
+containing the self-hosted profile endpoint, use
 the [setup observation and target export flow](self-hosted-readiness.md). It
 connects host checks and a redacted runtime configuration snapshot to an AutoMod
 target, while retaining the unverified installation/robot gates. The

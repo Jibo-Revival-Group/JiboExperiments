@@ -50,7 +50,9 @@ internal static class LegacyMimReplySelector
             preferHighestWeight: context.CoinFace is null && context.Dice is null &&
                                  pool[0].MimId is not ("RN_HappyHolidays" or "RI_JBO_HowCanLearn" or
                                      "CCMeaningOfLife" or "CCWhatDoYouDreamAbout" or "JF_WhatIsLove" or
-                                     "JBO_WhatAreYouAfraidOf" or "RA_JBO_Beatbox" or "RA_JBO_DrawPicture") &&
+                                     "JBO_WhatAreYouAfraidOf" or "RA_JBO_Beatbox" or "RA_JBO_DrawPicture" or
+                                     "RA_JBO_ShootMinigolfBall" or "RA_JBO_ShootSoccerBall" or
+                                     "RA_JBO_ShowFootball" or "RA_JBO_ShowNecktie" or "RA_JBO_ShowPretzel") &&
                                  pool[0].MimId?.StartsWith("WeatherComment", StringComparison.Ordinal) != true);
         var isSantaTracker = string.Equals(chosen.MimId, "RA_JBO_ShowSantaTracker", StringComparison.OrdinalIgnoreCase);
         var isMittens = string.Equals(chosen.MimId, "RA_JBO_ShowMittens", StringComparison.OrdinalIgnoreCase) ||

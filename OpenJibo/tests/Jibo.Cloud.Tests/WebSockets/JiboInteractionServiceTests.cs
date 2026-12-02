@@ -9836,14 +9836,24 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What is love?", 0.99, "JF_WhatIsLove_AN_05", "Love")]
     [InlineData("Can you beatbox?", 0, "RA_JBO_Beatbox_AN_01", "boots and pants")]
     [InlineData("Draw me a picture.", 0.7, "RA_JBO_DrawPicture_AN_04", "refrigerator")]
+    [InlineData("Show me minigolf ball.", 0.63, "RA_JBO_ShootMinigolfBall_AN_02", "My favorite", "minigolf-shoot")]
+    [InlineData("Take a soccer shot.", 0.75, "RA_JBO_ShootSoccerBall_AN_02", "score this", "soccer-shoot")]
+    [InlineData("Go for a field goal.", 0.9, "RA_JBO_ShowFootball_AN_03", "hit the post", "football-miss")]
+    [InlineData("Tie your necktie.", 0.75, "RA_JBO_ShowNecktie_AN_02", "a neck", "necktie")]
+    [InlineData("Show me a pretzel.", 0.1, "RA_JBO_ShowPretzel_AN_01", "A pretzel, sure", "pretzel, !hf")]
     public async Task BuildDecisionAsync_PegasusQuip_SelectsLowerWeightedAuthoredReply(
-        string transcript, double roll, string promptId, string expectedReply)
+        string transcript, double roll, string promptId, string expectedReply, string? animation = null)
     {
         var decision = await CreateService(randomizer: new FirstItemRandomizer(roll))
             .BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
 
         Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
         Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        if (animation is not null)
+        {
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+            Assert.Contains(esml.Descendants("anim"), element => (string?)element.Attribute("filter") == animation);
+        }
     }
 
     [Fact]

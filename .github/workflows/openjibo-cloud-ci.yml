@@ -110,6 +110,13 @@ jobs:
           }
           python -I -B tests/check_self_hosted_readiness.py --output "$env:RUNNER_TEMP/self-hosted-readiness" --source-revision '${{ github.sha }}'
           if ($LASTEXITCODE -ne 0) { throw 'Readiness packet export failed.' }
+      - name: Validate the published Windows preparer and launcher
+        if: runner.os == 'Windows'
+        working-directory: OpenJibo
+        shell: pwsh
+        run: |
+          python -B -m unittest discover -s tests -p 'test_*published_starter.py'
+          if ($LASTEXITCODE -ne 0) { throw 'Published Windows starter fixture failed.' }
       - name: Retain synthetic self-hosted setup evidence
         uses: actions/upload-artifact@v4
         with:

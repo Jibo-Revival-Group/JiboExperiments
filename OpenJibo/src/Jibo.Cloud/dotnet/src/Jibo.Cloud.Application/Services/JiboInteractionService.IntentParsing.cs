@@ -1178,7 +1178,7 @@ public sealed partial class JiboInteractionService
                normalized.StartsWith("do you know how to dance ", StringComparison.Ordinal);
     }
 
-    private static bool IsDanceCommand(string loweredTranscript)
+    internal static bool IsDanceCommand(string loweredTranscript, bool allowTrailingWords = true)
     {
         var normalized = NormalizeCommandPhrase(loweredTranscript);
         return normalized is
@@ -1211,11 +1211,11 @@ public sealed partial class JiboInteractionService
                    "start dancing" or
                    "lets dance" or
                    "let s dance" ||
-               normalized.StartsWith("dance ", StringComparison.Ordinal) ||
-               normalized.StartsWith("boogie ", StringComparison.Ordinal);
+               allowTrailingWords && (normalized.StartsWith("dance ", StringComparison.Ordinal) ||
+                                      normalized.StartsWith("boogie ", StringComparison.Ordinal));
     }
 
-    private static bool IsTwerkCommand(string loweredTranscript)
+    internal static bool IsTwerkCommand(string loweredTranscript, bool allowTrailingWords = true)
     {
         var normalized = NormalizeCommandPhrase(loweredTranscript);
         return normalized is
@@ -1232,7 +1232,7 @@ public sealed partial class JiboInteractionService
                    "would you please twerk" or
                    "could you twerk" or
                    "could you please twerk" ||
-               normalized.StartsWith("twerk ", StringComparison.Ordinal);
+               allowTrailingWords && normalized.StartsWith("twerk ", StringComparison.Ordinal);
     }
 
     private static bool IsRobotBirthdayQuestion(string loweredTranscript)

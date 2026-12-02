@@ -1693,6 +1693,28 @@ public sealed class JiboInteractionServiceTests
                     (string?)node.Attribute("filter") == "&(music, short),!(robotic)");
     }
 
+    [Theory]
+    [InlineData("Dance for me and tell me a riddle.", "dance", "&(music),!(beat-box,house,short)", true)]
+    [InlineData("Tell me a riddle and can you twerk?", "twerk", "&(music, twerk), !(short)", false)]
+    [InlineData("Do a dance and then tell me a riddle.", "dance", "&(music),!(beat-box,house,short)", true)]
+    public async Task BuildDecisionAsync_PegasusDanceCompound_PreservesBothCommandsInSeparateSections(
+        string transcript, string danceIntent, string filter, bool danceFirst)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        var parts = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal(2, parts.Length);
+        var dance = parts[danceFirst ? 0 : 1];
+        var riddle = parts[danceFirst ? 1 : 0];
+        Assert.Equal(danceIntent, dance["kind"]);
+        Assert.Equal("robot_tell_riddle", riddle["kind"]);
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<string>(riddle["text"])));
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(dance["esml"]));
+        var animation = Assert.Single(esml.Descendants("anim"));
+        Assert.Equal(filter, (string?)animation.Attribute("filter"));
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_PegasusSpecificDance_KeepsASecondRequest()
     {

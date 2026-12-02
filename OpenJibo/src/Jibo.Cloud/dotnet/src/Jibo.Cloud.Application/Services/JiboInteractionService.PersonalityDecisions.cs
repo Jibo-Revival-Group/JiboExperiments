@@ -1240,7 +1240,7 @@ public sealed partial class JiboInteractionService
         }
 
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
-            intent is "robot_sing" or "robot_rap" or "robot_tell_poem" or "robot_tell_dream");
+            intent is "robot_sing" or "robot_rap" or "robot_tell_poem" or "robot_tell_dream" or "dance" or "twerk");
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1248,8 +1248,8 @@ public sealed partial class JiboInteractionService
             ["mim_id"] = onlyQuips ? "runtime-compound-quip" : "runtime-compound-conversation",
             ["component_intents"] = intents
         };
-        // Give songs and the full-length mittens clip their own playback sections.
-        if (intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or "robot_sing") ||
+        // Give full-length performances their own playback sections.
+        if (intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or "robot_sing" or "dance" or "twerk") ||
             segments.Any(segment =>
                 segment.Weather?.TryGetValue("weather_view_enabled", out var enabled) == true && enabled is true))
         {
@@ -1299,6 +1299,12 @@ public sealed partial class JiboInteractionService
             {
                 var song = BuildSongPerformanceDecision(catalog);
                 return (song.ReplyText, song.SkillPayload?["esml"] as string, null);
+            }
+
+            if (intent is "dance" or "twerk")
+            {
+                var dance = BuildRequestedDanceDecision(catalog, intent);
+                return (dance.ReplyText, dance.SkillPayload?["esml"] as string, null);
             }
 
             if (intent is "weather" or "weather_tomorrow")

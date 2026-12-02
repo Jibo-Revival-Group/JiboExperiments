@@ -14041,6 +14041,8 @@ public static class PegasusQuipRoutes
             "tell me your cloud version" => "cloud_version",
         "do you know me" => "memory_get_name",
         _ when IsSpokenJokeRequest(clause) => "joke",
+        _ when JiboInteractionService.IsDanceCommand(clause, allowTrailingWords: false) => "dance",
+        _ when JiboInteractionService.IsTwerkCommand(clause, allowTrailingWords: false) => "twerk",
         _ => ResolveSpokenPerformance(clause) ??
              ResolveSpokenCountRequest(clause) ??
              ResolveNamedPetIntroduction(clause) ??

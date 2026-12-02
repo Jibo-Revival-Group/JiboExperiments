@@ -36,11 +36,16 @@ jobs:
           umask 077
           lab=OpenJibo/robot/startup-launcher
           work=$(mktemp -d "$RUNNER_TEMP/openjibo-offline-provisioning.XXXXXX")
-          bundle="$work/openjibo-provisioning-offline-v3.zip"
+          kit="$RUNNER_TEMP/openjibo-provisioning-rehearsal-kit"
+          mkdir "$kit"
+          bundle="$kit/openjibo-provisioning-offline-v3.zip"
           image="$work/synthetic-emmc.img"
           bundle_sha=e8cc6b0d20e55d78f43cc8197610230028f2678d462a38eab4b5d025cb2de76b
           python3 -B "$lab/build-offline-provisioning-lab.py" "$bundle"
           printf '%s  %s\n' "$bundle_sha" "$bundle" | sha256sum --strict -c -
+          cp "$lab/run-provisioning-rehearsal.sh" "$lab/rehearse-study-backup.sh" "$kit/"
+          (cd "$kit" && sha256sum run-provisioning-rehearsal.sh rehearse-study-backup.sh \
+            openjibo-provisioning-offline-v3.zip > SHA256SUMS)
 
           mkdir -p "$work/services/etc" "$work/services/bin/jibo-ssm/lib" "$work/var/jibo"
           printf '%s\n' '{"NotificationSubsystem":{"serverURLSuffix":"-stock.example.test"}}' \
@@ -61,7 +66,7 @@ jobs:
           dd if="$work/var.ext4" of="$image" bs=512 seek=34816 conv=notrunc status=none
           image_sha=$(sha256sum < "$image" | cut -d ' ' -f1)
           test -z "$(sudo -n losetup -j "$image")"
-          bash "$lab/rehearse-study-backup.sh" --inspect-ssm "$image" "$image_sha" "$bundle" "$bundle_sha" |
+          bash "$kit/run-provisioning-rehearsal.sh" "$image" "$image_sha" |
             tee "$work/transcript.txt"
           sudo -n udevadm settle
           test -z "$(sudo -n losetup -j "$image")"
@@ -100,3 +105,8 @@ jobs:
           print('SSM inventory matched the synthetic version and file hashes without copying source.')
           print('Synthetic GPT image unchanged, read-only loop detached, and baseline files restored.')
           PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openjibo-provisioning-rehearsal-kit
+          path: ${{ runner.temp }}/openjibo-provisioning-rehearsal-kit
+          if-no-files-found: error

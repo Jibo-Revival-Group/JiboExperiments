@@ -91,6 +91,17 @@ version and file hashes from the retained services partition in
 `ssm-baseline.json`. That receipt identifies the saved software before any
 live trial. Keep the image, credential journal and receipts private.
 
+The [offline provisioning workflow](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/workflows/openjibo-offline-provisioning-lab.yml)
+retains the tested `openjibo-provisioning-rehearsal-kit` from each successful
+run. Extract it into a new directory on Ubuntu and run:
+
+```bash
+bash ./run-provisioning-rehearsal.sh "$image" "$verified_image_sha256"
+```
+
+Use the path and verified SHA-256 of the retained image. The kit checks its
+own files and runs the v3 rehearsal with SSM inventory enabled.
+
 The [Ubuntu GPT rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46832780812)
 used a synthetic image with real read-only loop devices and the exact v3 ZIP.
 It restored the original routing and mode files byte-for-byte, removed the

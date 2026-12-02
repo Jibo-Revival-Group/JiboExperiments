@@ -63,6 +63,22 @@ instance name alone receives a fresh pairing code. Transfers revoke inactive
 local connections; other instances recheck ownership on use. The encrypted file
 store remains single-writer, and already dispatched external work is not cancelled.
 
+## Source and inventory downloads
+
+Use the [preview release files](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-41768412801)
+and [SHA256SUMS](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/SHA256SUMS)
+for this version. On December 2 the following assets were checked independently.
+
+| Published files | Verified result |
+| --- | --- |
+| [FFmpeg 6.1.6 source](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/ffmpeg-6.1.6.tar.xz), [signature](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/ffmpeg-6.1.6.tar.xz.asc), and [release key](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/ffmpeg-devel.asc) | All three hashes matched the build pins and release checksums. GnuPG verified the archive against fingerprint `FCF986EA15E6E293A5644F10B4322F04D67658D8`. |
+| [Whisper source](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/whisper-source.tar.gz) and [commit record](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/whisper-source-commit.txt) | The 1,881 archived files matched the paths, contents and executable bits in the upstream `371b5a7561823ab2bb32142d2751e35e7534727b` tree. The archive includes `LICENSE`. |
+| [Portable SPDX](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/runtime-portable.spdx.json) and [AVX2 SPDX](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/runtime-avx2.spdx.json) | The two SPDX 2.3 files matched their release checksums and their copies in their respective runtime evidence ZIPs. Each listed 211 packages. |
+
+The checks establish source and inventory byte identity. The SPDX comparison
+checks the released bytes. Binary linkage, completeness of third-party
+notices, and speech model redistribution terms still require review.
+
 ## Recorded acceptance
 
 Source PR and merged-source CI each passed all five jobs and 2,780 backend tests

@@ -133,6 +133,7 @@ class PublicSiteTests(unittest.TestCase):
         for phrase in ('not clearance or stable readiness', 'License/notice review',
                        'physical-robot acceptance remain open', 'Windows AVX2',
                        'self-hosted-recovery.md', 'self-hosted-readiness.md',
+                       'integration-transfer-runtime-preview-20261103.md#source-and-inventory-downloads',
                        'No latest/stable selector', 'operator-reviewed'):
             self.assertIn(phrase, page)
         for version in ('runtime-preview-37540893708', 'runtime-preview-38139481435', 'runtime-preview-38165346370'):

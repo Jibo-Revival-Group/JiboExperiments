@@ -981,7 +981,10 @@ public sealed partial class JiboInteractionService
                 loweredTranscript,
                 "what do you want",
                 "what is it you want",
-                "what do you really want"))
+                "what do you really want") ||
+            (spokenRequest.Length == 0 &&
+             string.Equals(clientIntent, "whatDoesJiboAction", StringComparison.OrdinalIgnoreCase) &&
+             string.Equals(clientEntities.GetValueOrDefault("GeneralAction"), "Want", StringComparison.OrdinalIgnoreCase)))
             return "robot_desire";
 
         if (MatchesAny(
@@ -3710,7 +3713,7 @@ public sealed partial class JiboInteractionService
             return true;
         }
 
-        if (MatchesAny(loweredTranscript, "is climate change real", "do you believe in climate change"))
+        if (MatchesAny(loweredTranscript, "is climate change real"))
         {
             semanticIntent = "robot_is_climate_change_real";
             return true;

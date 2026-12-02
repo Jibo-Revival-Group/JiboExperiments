@@ -1608,6 +1608,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can I introduce you to Sally?", "robot_meets_guest", "RA_JBO_MeetNonLM")]
     [InlineData("This is my son Peter.", "robot_meets_guest", "RA_JBO_MeetNonLM")]
     [InlineData("Are you a good robot?", "robot_is_a_good_robot", "CCAreYouGood")]
+    [InlineData("You're a good robot.", "robot_comment_good_robot", "OI_JBO_IsGoodRobot")]
+    [InlineData("You're cute.", "robot_comment_cute", "OI_JBO_IsCute")]
+    [InlineData("Do you believe in climate change?", "robot_believes_in_climate_change", "RI_JBO_BelievesInClimateChange")]
     [InlineData("Meow, meow.", "robot_replies_to_meowing", "PR_Meow")]
     [InlineData("Say something.", "robot_say_something", "RA_JBO_SaySomething")]
     [InlineData("Can you see my face?", "robot_can_see_user", "RI_JBO_CanSeeUser")]
@@ -3323,6 +3326,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("isJiboDescriptor", "GeneralDescriptor", "Hardworking", "robot_is_hardworking")]
     [InlineData("whatDoesThingMean", "JiboDescriptor", "NamedJibo", "robot_what_does_jibo_mean")]
     [InlineData("whatDoesJiboAction", "GeneralAction", "Hate", "robot_hates_anything")]
+    [InlineData("whatDoesJiboAction", "GeneralAction", "Want", "robot_desire")]
+    [InlineData("doesJiboBelieveInThing", "OtherSubject", "ClimateChange", "robot_believes_in_climate_change")]
     [InlineData("whatActionDoesJiboWant", "Activities", "Conversation", "robot_want_to_talk_about")]
     [InlineData("whoDoesJiboSupportInContest", "Contest", "WorldSeries", "robot_supports_someone_for_world_series")]
     public async Task BuildDecisionAsync_PegasusQuip_AcceptsNativeIntentWithoutTranscript(

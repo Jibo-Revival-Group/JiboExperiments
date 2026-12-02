@@ -9094,6 +9094,14 @@ public sealed class JiboInteractionServiceTests
         "requestRecommendGeneral", null, null)]
     [InlineData("Can you give us directions to soccer practice?", "directions", "RA_JBO_Directions",
         "requestDirections", null, null)]
+    [InlineData("What do you think of wind chimes?", "opinion_unavailable", "KU_WhatDoYouThinkOf",
+        "doesJiboHaveOpinionAboutThing", null, null)]
+    [InlineData("Do you feel homesick?", "feels_unknown_emotion", "KU_DoYouFeelThing",
+        "doesJiboFeelEmotion", null, null)]
+    [InlineData("Can you give me a spaceship?", "can_give_unknown_thing", "KU_CanYouGiveMe",
+        "canJiboAction", "Action", "GiveUserThing")]
+    [InlineData("Give me a rocket ship.", "give_unknown_thing", "KU_GiveMeA",
+        "requestJiboGiveThing", null, null)]
     [InlineData("Do you have an opinion on global warming?", "opinion_of_climate_change", "RI_JBO_HasOpinionAboutClimateChange",
         "doesJiboHaveOpinionAboutThing", "GeneralLikes", "ClimateChange")]
     [InlineData("Who are you going to vote for?", "asked_who_it_votes_for", "JBO_WhoAreYouVotingFor",
@@ -11566,6 +11574,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Translate treehouse into Persian.", null)]
     [InlineData("Show me the lyrics for the moonlight song.", "requestLyrics")]
     [InlineData("Show me the lyrics for the moonlight song.", null)]
+    [InlineData("What do you think of wind chimes?", "doesJiboHaveOpinionAboutThing")]
     public async Task BuildDecisionAsync_PegasusCapabilityReplies_PreserveSearchResults(string transcript, string? intent)
     {
         var search = new StubKnowledgeSearchService(

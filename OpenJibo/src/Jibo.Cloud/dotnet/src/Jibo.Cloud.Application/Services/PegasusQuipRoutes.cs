@@ -59,6 +59,11 @@ public static class PegasusQuipRoutes
         @"\A(?:what are|(?:(?:can|could) you )?(?:show|tell|give) me) (?:the )?lyrics (?:to|for|of) \S",
         RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
 
+    private const string OpinionFallbackIntent = "robot_opinion_unavailable";
+    private static readonly Regex OpinionRequest = new(
+        @"\Awhat do you think (?:of|about) \S",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+
     private sealed record Route(
         string Intent, string MimId, string[] Phrases, string? ClientIntent,
         string? Entity = null, string? Value = null, bool PreserveAnimation = false, bool PreservePitch = false,
@@ -13456,7 +13461,17 @@ public static class PegasusQuipRoutes
             "whyDoesJiboLikeThing", "Food", "Macaroni"),
         new("robot_why_likes_ground_rule_doubles", "RI_JBO_WhyLikesGroundRuleDoubles",
             ["why do you like ground rule doubles", "why do you like a ground rule double"],
-            "whyDoesJiboLikeThing", "GeneralLikes", "GroundRuleDoubles")
+            "whyDoesJiboLikeThing", "GeneralLikes", "GroundRuleDoubles"),
+        new(OpinionFallbackIntent, "KU_WhatDoYouThinkOf", [],
+            "doesJiboHaveOpinionAboutThing", PreserveAnimation: true, PreservePitch: true, SearchFallbackOnly: true),
+        new("robot_feels_unknown_emotion", "KU_DoYouFeelThing",
+            ["do you feel homesick", "do you feel nostalgic"], "doesJiboFeelEmotion", "Emotion",
+            SearchFallbackOnly: true),
+        new("robot_can_give_unknown_thing", "KU_CanYouGiveMe",
+            ["can you give me a rocket ship", "can you give me a spaceship"], "canJiboAction", "Action", "GiveUserThing",
+            PreserveAnimation: true, PreservePitch: true, SearchFallbackOnly: true),
+        new("robot_give_unknown_thing", "KU_GiveMeA", ["give me a rocket ship", "give me a spaceship"],
+            "requestJiboGiveThing", PreserveAnimation: true, PreservePitch: true, SearchFallbackOnly: true)
     ];
 
     private static readonly IReadOnlyDictionary<string, Route> ByIntent =
@@ -13478,7 +13493,8 @@ public static class PegasusQuipRoutes
     internal static string? ResolveSearchFallback(string phrase) =>
         SearchFallbackIntents.GetValueOrDefault(phrase) ??
         (TranslationRequest.IsMatch(phrase) ? TranslationFallbackIntent : null) ??
-        (LyricsRequest.IsMatch(phrase) ? LyricsFallbackIntent : null);
+        (LyricsRequest.IsMatch(phrase) ? LyricsFallbackIntent : null) ??
+        (OpinionRequest.IsMatch(phrase) ? OpinionFallbackIntent : null);
 
     private static readonly (string Intent, Regex Pattern)[] LoopBirthdayPatterns = Routes
         .Where(route => route.BirthdayPhrases is not null)

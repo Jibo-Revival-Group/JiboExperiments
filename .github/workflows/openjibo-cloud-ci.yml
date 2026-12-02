@@ -110,6 +110,9 @@ jobs:
           }
           python -I -B tests/check_self_hosted_readiness.py --output "$env:RUNNER_TEMP/self-hosted-readiness" --source-revision '${{ github.sha }}'
           if ($LASTEXITCODE -ne 0) { throw 'Readiness packet export failed.' }
+      - name: Check source stack launchers with a Docker stub
+        working-directory: OpenJibo
+        run: python -B -m unittest discover -s tests -p test_self_hosted_stack_launchers.py
       - name: Validate the published Windows preparer and launcher
         if: runner.os == 'Windows'
         working-directory: OpenJibo

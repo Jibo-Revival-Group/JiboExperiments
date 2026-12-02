@@ -56,11 +56,9 @@ repo_root="$(cd "${script_dir}/../.." && pwd)"
 
 bash "${script_dir}/initialize-openjibo-compose-env.sh"
 
-compose_args=(compose up -d)
+compose_args=(compose up -d --no-build)
 if [[ "$image_specified" == true ]]; then
-  compose_args+=(--no-build --pull missing)
-elif [[ "$skip_build" != true ]]; then
-  compose_args+=(--build)
+  compose_args+=(--pull missing)
 fi
 
 compose_args+=(postgres)
@@ -73,5 +71,16 @@ cd "$repo_root"
 if ! docker compose config --quiet >/dev/null 2>&1; then
   echo "Docker Compose configuration check failed; no services were started." >&2
   exit 1
+fi
+if [[ "$image_specified" != true ]]; then
+  if [[ "$skip_build" == true ]]; then
+    if ! docker image inspect "$OPENJIBO_RUNTIME_IMAGE" >/dev/null 2>&1; then
+      echo "The local source image is unavailable. Run once without --skip-build." >&2
+      exit 1
+    fi
+  else
+    # The API and migration services use the same source image.
+    docker compose build api
+  fi
 fi
 exec docker "${compose_args[@]}"

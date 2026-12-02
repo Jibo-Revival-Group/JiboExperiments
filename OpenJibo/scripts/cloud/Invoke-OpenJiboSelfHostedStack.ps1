@@ -29,12 +29,9 @@ else {
 try {
     & (Join-Path $PSScriptRoot "Initialize-OpenJiboComposeEnv.ps1") -RepoRoot $repoRoot
 
-    $composeArgs = @("compose", "up", "-d")
+    $composeArgs = @("compose", "up", "-d", "--no-build")
     if ($PSBoundParameters.ContainsKey('Image')) {
-        $composeArgs += @('--no-build', '--pull', 'missing')
-    }
-    elseif (-not $SkipBuild) {
-        $composeArgs += "--build"
+        $composeArgs += @('--pull', 'missing')
     }
 
     $composeArgs += "postgres"
@@ -48,6 +45,21 @@ try {
         & docker compose config --quiet *> $null
         if ($LASTEXITCODE -ne 0) {
             throw 'Docker Compose configuration check failed; no services were started.'
+        }
+        if (-not $PSBoundParameters.ContainsKey('Image')) {
+            if ($SkipBuild) {
+                & docker image inspect $env:OPENJIBO_RUNTIME_IMAGE *> $null
+                if ($LASTEXITCODE -ne 0) {
+                    throw 'The local source image is unavailable. Run once without -SkipBuild.'
+                }
+            }
+            else {
+                # The API and migration services use the same source image.
+                & docker compose build api
+                if ($LASTEXITCODE -ne 0) {
+                    throw 'Docker Compose could not build the source image; no services were started.'
+                }
+            }
         }
         & docker @composeArgs
         if ($LASTEXITCODE -ne 0) {

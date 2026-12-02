@@ -114,7 +114,7 @@ the service containers while retaining volumes. Without an active profile,
 Compose can leave these services running. The launchers start named services
 explicitly; merely rerunning a launcher does not prove the API was replaced.
 - Migrations are a required, idempotent startup dependency: Compose runs `migrate` before `api` on every stack startup, and already-applied migration scripts are skipped by the migration ledger.
-- `-RunMigration` / `--run-migration` explicitly targets the migration service for visibility and compatibility with the initial bring-up/retry procedure; it is not a switch that disables migrations. Use `-SkipBuild` / `--skip-build` for repeat starts when the image does not need rebuilding.
+- `-RunMigration` / `--run-migration` explicitly targets the migration service for visibility. Source startup builds one image for the API and migrator. For repeat starts, `-SkipBuild` / `--skip-build` uses the existing local source image and stops if the image is missing.
 
 The Windows x86-64 PowerShell source path was rehearsed with Docker Desktop's
 Linux engine at commit `7fea3e3d`, with loopback ports and local Whisper

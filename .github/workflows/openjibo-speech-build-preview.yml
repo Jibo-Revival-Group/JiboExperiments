@@ -46,6 +46,10 @@ jobs:
           test "$daemon_platform" = "linux/$TARGET_ARCH"
           mkdir -p build-evidence
           printf '%s\n' "$daemon_platform" > build-evidence/native-docker-platform.txt
+          if [ "$TARGET_ARCH" = arm64 ]; then
+            python3 -B OpenJibo/scripts/cloud/inspect-openjibo-host.py --native-arm64-source --json \
+              > build-evidence/arm64-source-host-prerequisites.json
+          fi
           if [ "$CPU_PROFILE" = avx2 ]; then
             python3 -B OpenJibo/scripts/cloud/preflight-whisper-avx2.py
           fi

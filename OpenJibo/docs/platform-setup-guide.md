@@ -60,6 +60,17 @@ Compose 2.24.4 or newer. Use the default check for source-build prerequisites,
 including the macOS source-build path. The preview launcher performs additional
 checks on the chosen release, daemon memory, disk space and project name.
 
+For the portable Linux ARM64 source candidate, run this explicit check from
+`OpenJibo`:
+
+```bash
+python3 scripts/cloud/inspect-openjibo-host.py --native-arm64-source
+```
+
+This checks the Linux ARM64 host, the selected Linux ARM64 Docker engine and
+Compose v2. For the tested build and speech configuration, follow the
+[native ARM64 rehearsal](ffmpeg-audio-candidate.md#native-linux-arm64-source-rehearsal).
+
 The checker queries `docker compose version --short` and `docker version` on
 the selected Docker context, with a five-second deadline for each query. It
 does not initialize `.env`, download images, build, start containers, migrate a

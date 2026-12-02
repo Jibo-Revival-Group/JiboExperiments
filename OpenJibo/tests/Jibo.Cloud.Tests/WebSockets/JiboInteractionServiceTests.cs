@@ -17248,6 +17248,11 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Have you ever been in love?", 0.99, "JBO_HaveYouBeenInLove", "the short answer is no")]
     [InlineData("Do you have a soul?", 0.3, "RI_JBO_HasSoul", "Good question.")]
     [InlineData("What is your purpose?", 0.99, "RI_JBO_WhatIsPurpose", "make your life easier")]
+    [InlineData("Nice to meet you.", 0.99, "RN_NiceToMeetJibo", "very very nice to meet you")]
+    [InlineData("I like you.", 0.3, "OI_USR_LikesJibo", "That warms my heart")]
+    [InlineData("I'm proud of you.", 0.99, "OI_USR_ProudOfJibo", "I'm proud to be talking to you")]
+    [InlineData("I'm thankful for you.", 0.99, "OI_USR_IsThankfulForJibo", "And I'm not just saying that")]
+    [InlineData("Welcome to the family.", 0.99, "JBO_WelcomeToFamily", "nowhere I'd rather be")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply)
     {

@@ -14122,7 +14122,9 @@ public static class PegasusQuipRoutes
         mimId.EndsWith("SpeakerBirthday", StringComparison.Ordinal) ||
         mimId is "OI_USR_GivesJiboGiftJiboBirthday" or "RI_JBO_DreamsFor2018" or "RI_JBO_Likes2017" or "RI_JBO_LikesMe" or
             "RI_JBO_CanLearn" or "RI_JBO_HowCanLearn" or "RI_JBO_CanWalk" or "RI_JBO_CanFly" or
-            "JBO_WhoDoYouLove" or "JBO_HaveYouBeenInLove" or "RI_JBO_HasSoul" or "RI_JBO_WhatIsPurpose";
+            "JBO_WhoDoYouLove" or "JBO_HaveYouBeenInLove" or "RI_JBO_HasSoul" or "RI_JBO_WhatIsPurpose" or
+            "RN_NiceToMeetJibo" or "OI_USR_LikesJibo" or "OI_USR_ProudOfJibo" or "OI_USR_IsThankfulForJibo" or
+            "JBO_WelcomeToFamily";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

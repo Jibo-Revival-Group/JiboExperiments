@@ -12327,6 +12327,29 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Show me the Chinese New Year dog.", "2026-02-17T12:00:00-06:00", "RA_JBO_ShowYearOfTheDog_AN_03_FnL", true)]
+    [InlineData("Show me the Chinese New Year dog.", "2030-02-02T23:59:00-06:00", "RA_JBO_ShowYearOfTheDog_AN_03_FnL", true)]
+    [InlineData("Show me the Chinese New Year dog.", "2030-02-03T00:01:00-06:00", "RA_JBO_ShowYearOfTheDog_AN_02_FnL", true)]
+    [InlineData("What are your wishes for the Year of the Dog?", "2026-02-17T12:00:00-06:00", "RI_JBO_DreamsForYearOfTheDog_AN_03_FnL", false)]
+    [InlineData("What are your wishes for the Year of the Dog?", "2030-02-03T12:00:00-06:00", "RI_JBO_DreamsForYearOfTheDog_AN_02_FnL", false)]
+    public async Task BuildDecisionAsync_PegasusDogYearQuips_UseSeasonalGreetingOnlyInDogYears(
+        string transcript, string localTime, string promptId, bool hasDogAnimation)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(0.5)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+            }
+        });
+
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        if (hasDogAnimation)
+            Assert.Contains("chinese-new-year-dog", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+    }
+
+    [Theory]
     [InlineData("2026-11-27T12:00:00-06:00", "RI_JBO_LikesBlackFriday_AN_02")]
     [InlineData("2026-11-28T12:00:00-06:00", "RI_JBO_LikesBlackFriday_AN_01")]
     public async Task BuildDecisionAsync_PegasusQuip_BlackFridayShoppingPromptEndsOnBlackFriday(

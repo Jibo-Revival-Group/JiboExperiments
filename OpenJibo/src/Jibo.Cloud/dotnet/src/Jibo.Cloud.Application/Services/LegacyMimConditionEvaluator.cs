@@ -61,6 +61,10 @@ internal static class LegacyMimConditionEvaluator
         if (atom == "!!location.city")
             return !string.IsNullOrWhiteSpace(context.LocationCity);
 
+        // The original Dog-year scripts were authored for 2018. The zodiac repeats every 12 years.
+        if (string.Equals(atom, "lunarNewYearOfDog", StringComparison.OrdinalIgnoreCase))
+            return (context.CurrentDate.Year - 2018) % 12 == 0;
+
         if (context.HasReferent is { } hasReferent)
         {
             if (atom == "!!referent") return hasReferent;

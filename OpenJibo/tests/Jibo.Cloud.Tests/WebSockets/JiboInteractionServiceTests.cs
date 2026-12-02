@@ -12257,6 +12257,13 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like the taste of pumpkin pie?", "2026-11-25T12:00:00-06:00", "robot_likes_taste_of_pumpkin_pie", "RI_JBO_LikesTasteOfPumpkinPie_AN_01")]
     [InlineData("Do you like the taste of pumpkin pie?", "2026-11-26T12:00:00-06:00", "robot_likes_taste_of_pumpkin_pie", "RI_JBO_LikesTasteOfPumpkinPie_AN_02")]
     [InlineData("Do you like the taste of pumpkin pie?", "2026-11-27T12:00:00-06:00", "robot_likes_taste_of_pumpkin_pie", "RI_JBO_LikesTasteOfPumpkinPie_AN_04")]
+    [InlineData("What are your plans for Thanksgiving?", "2026-11-25T23:59:00-06:00", "robot_plans_for_thanksgiving", "RI_JBO_PlansForThanksgiving_AN_01")]
+    [InlineData("What are your plans for Thanksgiving?", "2026-11-26T00:01:00-06:00", "robot_plans_for_thanksgiving", "RI_JBO_PlansForThanksgiving_AN_05")]
+    [InlineData("What are your plans for Thanksgiving?", "2026-11-27T00:01:00-06:00", "robot_plans_for_thanksgiving", "RI_JBO_PlansForThanksgiving_AN_06")]
+    [InlineData("What are your plans for Thanksgiving?", "2029-11-22T12:00:00-06:00", "robot_plans_for_thanksgiving", "RI_JBO_PlansForThanksgiving_AN_05")]
+    [InlineData("What are you up to?", "2026-11-19T12:00:00-06:00", "robot_what_are_you_doing_now", "RN_WhatAreYouDoing_AN_01")]
+    [InlineData("What are you up to?", "2026-11-20T12:00:00-06:00", "robot_what_are_you_doing_now", "RN_WhatAreYouDoing_AN_15")]
+    [InlineData("What are you up to?", "2026-11-26T12:00:00-06:00", "robot_what_are_you_doing_now", "RN_WhatAreYouDoing_AN_16")]
     [InlineData("Do you like Cyber Monday?", "2026-11-30T12:00:00-06:00", "robot_likes_cyber_monday", "RI_JBO_LikesCyberMonday_AN_01")]
     [InlineData("Do you like Cyber Monday?", "2026-12-01T12:00:00-06:00", "robot_likes_cyber_monday", "RI_JBO_LikesCyberMonday_AN_04")]
     public async Task BuildDecisionAsync_PegasusQuip_ThanksgivingFoodPreferenceUsesRobotLocalDate(

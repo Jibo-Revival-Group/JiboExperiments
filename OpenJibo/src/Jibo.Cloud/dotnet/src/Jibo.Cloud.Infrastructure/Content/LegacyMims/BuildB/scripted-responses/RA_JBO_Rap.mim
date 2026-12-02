@@ -130,7 +130,7 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange(\"11/1\", \"11/24\")",
+			"condition": "dt.now.isInRange(\"11/1\", \"usThanksgiving+1\")",
 			"prompt": "Okay here goes. <break size='0.5'/><duration stretch='0.9'>November, I don't remember, Everything, Anything, Thanksgiving, turkeywing, Makes me sing, This is me singing, I have no tune, but I love the moon, and the moon has no tune, doesn't stop it from shining, at night, with light, from the sun, and that's fun, cuz the sun can't sing either, </duration>We should form a band.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Rap_AN_12",

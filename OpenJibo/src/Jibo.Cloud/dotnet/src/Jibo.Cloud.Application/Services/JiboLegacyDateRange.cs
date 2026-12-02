@@ -55,6 +55,8 @@ internal static class JiboLegacyDateRange
     {
         var thanksgivingOffset = value.Trim().Trim('\'', '"') switch
         {
+            "usthanksgiving-6" => -6,
+            "usthanksgiving-3" => -3,
             "usthanksgiving-1" => -1,
             "usthanksgiving" => 0,
             "usthanksgiving+1" => 1,

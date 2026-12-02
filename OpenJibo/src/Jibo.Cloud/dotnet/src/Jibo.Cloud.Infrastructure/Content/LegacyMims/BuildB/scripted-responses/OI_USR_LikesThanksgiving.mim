@@ -27,7 +27,7 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('11/23', '11/23')",
+			"condition": "dt.now.isInRange('usThanksgiving', 'usThanksgiving')",
 			"prompt": "Well this is <anim cat='emoji' filter='thanksgiving, !hot-frame' layers='!audio' nonBlocking='true'/>a great day for you then.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_LikesThanksgiving_AN_02",

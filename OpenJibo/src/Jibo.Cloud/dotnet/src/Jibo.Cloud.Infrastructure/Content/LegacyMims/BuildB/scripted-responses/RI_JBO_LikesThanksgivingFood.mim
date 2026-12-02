@@ -38,7 +38,7 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('11/24', '12/31')",
+			"condition": "dt.now.isInRange('usThanksgiving+1', '12/31')",
 			"prompt": "<anim cat='emoji' filter='thanksgiving, !hot-frame' layers='!audio' nonBlocking='true'/>I like the idea of it. But I'll have to wait till next year.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LikesThanksgivingFood_AN_03",

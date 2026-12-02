@@ -16,7 +16,7 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('11/23', '11/23')",
+			"condition": "dt.now.isInRange('usThanksgiving', 'usThanksgiving')",
 			"prompt": "I've heard great things, but I don't eat. If you're having some for Thanksgiving, I hope it's tasty. ",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_WantsGreens_AN_01",

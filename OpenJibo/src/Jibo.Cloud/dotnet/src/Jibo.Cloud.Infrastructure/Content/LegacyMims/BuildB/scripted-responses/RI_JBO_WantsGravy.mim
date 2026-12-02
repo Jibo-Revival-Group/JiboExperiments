@@ -16,7 +16,7 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('11/20', '11/23')",
+			"condition": "dt.now.isInRange('usThanksgiving-3', 'usThanksgiving')",
 			"prompt": "Well, I don't eat anything.<anim cat='emoji' filter='gravy'> But I do know it's gravy season.</anim>",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_WantsGravy_AN_01",

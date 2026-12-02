@@ -88,9 +88,28 @@ disabled GPL, version3, nonfree, and network options. The speech model in
 both images was 147,964,211 bytes with the previously reviewed SHA-256
 `a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002`.
 
-These checks cover the listed raw bytes and one FFmpeg library's configuration.
-Image-wide binary linkage, complete notices, and speech model redistribution
-terms still require review.
+Read-only ELF inspection of the same unstarted images compared six FFmpeg
+files and 21 Whisper build files per profile. Their direct dependency names,
+SONAMEs and library search paths matched across profiles. All six FFmpeg
+files matched byte-for-byte. Of the Whisper files inspected, only
+`libggml-cpu.so.0.20.2` differed between portable and AVX2.
+
+Outside the bundled FFmpeg and Whisper libraries, the inspected files declared
+five direct libraries. Both images contained matching copies of `libc.so.6`,
+`libm.so.6`, `libgcc_s.so.1`, `libgomp.so.1` and `libstdc++.so.6`.
+The package file lists and installed metadata associated those libraries with
+`libc6`, `libgcc-s1`, `libgomp1` and `libstdc++6`. Each package's
+copyright file was present and matched across profiles.
+
+Several Whisper tools and libraries in the published preview have an empty
+component at the end of their ELF search path. The source build now sets
+the installed library directory explicitly and checks the CLI, server and
+core shared libraries before packaging. The two published digests retain
+their original bytes.
+
+This review covers direct declarations for the inspected media files.
+Transitive and runtime-loaded dependencies, complete notices, and speech
+model redistribution terms still require review.
 
 ## Recorded acceptance
 

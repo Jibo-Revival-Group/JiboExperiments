@@ -63,7 +63,7 @@ RUN case "${WHISPER_BUILD_JOBS}" in ''|*[!0-9]*) echo 'WHISPER_BUILD_JOBS must b
         *) echo 'WHISPER_CPU_PROFILE must be portable, avx or avx2' >&2; exit 1 ;; \
        esac \
     && apt-get update \
-    && apt-get install -y --no-install-recommends build-essential cmake git curl gzip \
+    && apt-get install -y --no-install-recommends build-essential binutils cmake git curl gzip \
     && rm -rf /var/lib/apt/lists/* \
     && git clone --branch "${WHISPER_CPP_REF}" --depth 1 https://github.com/ggml-org/whisper.cpp.git /usr/bin/whisper.cpp \
     && test "${#WHISPER_CPP_COMMIT}" -eq 40 \
@@ -75,9 +75,14 @@ RUN case "${WHISPER_BUILD_JOBS}" in ''|*[!0-9]*) echo 'WHISPER_BUILD_JOBS must b
     && gzip -n /usr/bin/whisper.cpp/openjibo-source.tar \
     && sha256sum /usr/bin/whisper.cpp/openjibo-source.tar.gz > /usr/bin/whisper.cpp/openjibo-source-sha256.txt \
     && cmake -S /usr/bin/whisper.cpp -B /usr/bin/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH=/usr/bin/whisper.cpp/build/bin \
         -DGGML_NATIVE=OFF -DGGML_SSE42="$w_sse42" -DGGML_AVX="$w_avx" -DGGML_AVX2="$w_avx2" \
         -DGGML_FMA="$w_avx2" -DGGML_F16C="$w_avx2" -DGGML_BMI2="$w_avx2" \
     && cmake --build /usr/bin/whisper.cpp/build --config Release -j"${WHISPER_BUILD_JOBS}" \
+    && for binary in whisper-cli whisper-server libwhisper.so libggml.so libggml-base.so libggml-cpu.so; do \
+        readelf -d "/usr/bin/whisper.cpp/build/bin/$binary" | \
+          grep -Eq '\((RPATH|RUNPATH)\).*\[/usr/bin/whisper\.cpp/build/bin\]$' || exit 1; \
+       done \
     && bash /usr/bin/whisper.cpp/models/download-ggml-model.sh "${WHISPER_MODEL}" /usr/bin/whisper.cpp/models
 
 # Placeholder stage so COPY --from below always has a source, even when local Whisper is disabled.

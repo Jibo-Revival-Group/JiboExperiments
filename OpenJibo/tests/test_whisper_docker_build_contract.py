@@ -70,6 +70,13 @@ class WhisperDockerBuildContractTests(unittest.TestCase):
         self.assertIn("*) echo 'WHISPER_CPU_PROFILE must be portable, avx or avx2' >&2; exit 1 ;;", stage)
         self.assertNotIn("-DGGML_NATIVE=ON", stage)
 
+    def test_runtime_library_path_is_explicit_and_checked_in_the_build(self):
+        stage = self.whisper_stage
+        self.assertIn("-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", stage)
+        self.assertIn("-DCMAKE_INSTALL_RPATH=/usr/bin/whisper.cpp/build/bin", stage)
+        self.assertIn('readelf -d "/usr/bin/whisper.cpp/build/bin/$binary"', stage)
+        self.assertIn(r'\((RPATH|RUNPATH)\).*\[/usr/bin/whisper\.cpp/build/bin\]$', stage)
+
     def test_preview_workflows_preserve_and_check_source_evidence(self):
         root = DOCKERFILE.parent.parent
         for name in ("openjibo-runtime-preview-publish.yml", "openjibo-speech-build-preview.yml"):

@@ -3,8 +3,13 @@
 set -euo pipefail
 umask 077
 
+inspect_ssm=false
+if [[ ${1:-} == --inspect-ssm ]]; then
+  inspect_ssm=true
+  shift
+fi
 if [[ $# != 4 || ! $2 =~ ^[0-9a-f]{64}$ || ! $4 =~ ^[0-9a-f]{64}$ ]]; then
-  echo "Usage: bash $0 IMAGE IMAGE_SHA256 V3_ZIP ZIP_SHA256" >&2
+  echo "Usage: bash $0 [--inspect-ssm] IMAGE IMAGE_SHA256 V3_ZIP ZIP_SHA256" >&2
   exit 2
 fi
 image=$(realpath -e -- "$1")
@@ -73,6 +78,58 @@ services="${loop}p4"
 var="${loop}p5"
 [[ $(lsblk -dnro PARTLABEL "$services") == services && $(lsblk -dnro RO "$services") == 1 ]]
 [[ $(lsblk -dnro PARTLABEL "$var") == var && $(lsblk -dnro RO "$var") == 1 ]]
+
+if [[ $inspect_ssm == true ]]; then
+  python3 -B - "$services" "$work/ssm-baseline.json" "$2" <<'PY'
+import hashlib
+import json
+import re
+import subprocess
+import sys
+
+device, output, image_sha = sys.argv[1:]
+paths = {
+    "packageManifest": ("/bin/jibo-ssm/package.json", 65536),
+    "mainProcess": ("/bin/jibo-ssm/lib/main-process.js", 1048576),
+    "skillsMainProcess": ("/bin/jibo-ssm/lib/skills-main-process.js", 1048576),
+}
+
+
+def debugfs(command):
+    return subprocess.run(["sudo", "-n", "debugfs", "-R", command, device],
+                          check=True, timeout=10, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL).stdout
+
+
+files = {}
+version = None
+for name, (path, limit) in paths.items():
+    stat = debugfs("stat " + path)
+    file_type = re.search(rb"\bType:\s+regular\b", stat)
+    size = re.search(rb"\bSize:\s+(\d+)\b", stat)
+    if not file_type or not size or not 0 < int(size[1]) <= limit:
+        files[name] = None
+        continue
+    data = debugfs("cat " + path)
+    if len(data) != int(size[1]):
+        raise SystemExit("Could not read the retained SSM file exactly.")
+    files[name] = {"sizeBytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    if name == "packageManifest":
+        try:
+            document = json.loads(data)
+        except (ValueError, UnicodeError):
+            continue
+        candidate = document.get("version") if isinstance(document, dict) else None
+        if isinstance(candidate, str) and re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}", candidate):
+            version = candidate
+
+with open(output, "x", encoding="utf-8") as receipt:
+    json.dump({"source": "retained-services-partition", "backupSha256": image_sha,
+               "ssmVersion": version, "files": files}, receipt, indent=2)
+    receipt.write("\n")
+PY
+  echo "SSM inventory saved in the private rehearsal directory."
+fi
 
 service_entries=$(sudo -n debugfs -R 'ls -p /etc' "$services")
 var_entries=$(sudo -n debugfs -R 'ls -p /jibo' "$var")

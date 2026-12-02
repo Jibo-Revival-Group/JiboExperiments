@@ -42,10 +42,13 @@ jobs:
           python3 -B "$lab/build-offline-provisioning-lab.py" "$bundle"
           printf '%s  %s\n' "$bundle_sha" "$bundle" | sha256sum --strict -c -
 
-          mkdir -p "$work/services/etc" "$work/var/jibo"
+          mkdir -p "$work/services/etc" "$work/services/bin/jibo-ssm/lib" "$work/var/jibo"
           printf '%s\n' '{"NotificationSubsystem":{"serverURLSuffix":"-stock.example.test"}}' \
             > "$work/services/etc/jibo-server-service.json"
           printf '%s\n' '{"mode":"oobe"}' > "$work/var/jibo/mode.json"
+          printf '%s\n' '{"name":"synthetic-jibo-ssm","version":"3.8.3"}' > "$work/services/bin/jibo-ssm/package.json"
+          printf '%s\n' '// synthetic SSM fixture' > "$work/services/bin/jibo-ssm/lib/main-process.js"
+          printf '%s\n' '// synthetic skill window fixture' > "$work/services/bin/jibo-ssm/lib/skills-main-process.js"
           for partition in services var; do
             truncate -s 16M "$work/$partition.ext4"
             mkfs.ext4 -q -F -d "$work/$partition" "$work/$partition.ext4"
@@ -58,7 +61,7 @@ jobs:
           dd if="$work/var.ext4" of="$image" bs=512 seek=34816 conv=notrunc status=none
           image_sha=$(sha256sum < "$image" | cut -d ' ' -f1)
           test -z "$(sudo -n losetup -j "$image")"
-          bash "$lab/rehearse-study-backup.sh" "$image" "$image_sha" "$bundle" "$bundle_sha" |
+          bash "$lab/rehearse-study-backup.sh" --inspect-ssm "$image" "$image_sha" "$bundle" "$bundle_sha" |
             tee "$work/transcript.txt"
           sudo -n udevadm settle
           test -z "$(sudo -n losetup -j "$image")"
@@ -70,7 +73,8 @@ jobs:
           sudo -n cmp "$copy/copy/var/jibo/mode.json" "$work/var/jibo/mode.json"
           sudo -n test ! -e "$copy/copy/usr/local/etc/jibo-jetstream-service.json"
           sudo -n test ! -e "$copy/copy/var/jibo/credentials.json"
-          python3 - "$copy" <<'PY'
+          python3 - "$copy" "$work/services/bin/jibo-ssm" "$image_sha" <<'PY'
+          import hashlib
           import json
           from pathlib import Path
           import sys
@@ -82,5 +86,17 @@ jobs:
           final = read('final-status.json')
           assert final['baselineRestored'] is True and final['unexpectedChanges'] is False
           assert final['pendingStagedFiles'] == 0
+          ssm = read('ssm-baseline.json')
+          assert set(ssm) == {'source', 'backupSha256', 'ssmVersion', 'files'}
+          assert ssm['source'] == 'retained-services-partition' and ssm['backupSha256'] == sys.argv[3]
+          assert ssm['ssmVersion'] == '3.8.3'
+          sources = {'packageManifest': 'package.json', 'mainProcess': 'lib/main-process.js',
+                     'skillsMainProcess': 'lib/skills-main-process.js'}
+          expected = {}
+          for name, path in sources.items():
+              data = (Path(sys.argv[2]) / path).read_bytes()
+              expected[name] = {'sizeBytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+          assert ssm['files'] == expected
+          print('SSM inventory matched the synthetic version and file hashes without copying source.')
           print('Synthetic GPT image unchanged, read-only loop detached, and baseline files restored.')
           PY

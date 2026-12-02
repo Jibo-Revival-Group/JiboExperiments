@@ -86,7 +86,10 @@ reproduces the v3 archive with SHA-256
 `e8cc6b0d20e55d78f43cc8197610230028f2678d462a38eab4b5d025cb2de76b`.
 The [backup rehearsal runner](../robot/startup-launcher/rehearse-study-backup.sh)
 takes the backup path, its verified SHA-256, the v3 ZIP path, and its SHA-256
-in that order. Keep the image, credential journal and receipts private.
+in that order. Add `--inspect-ssm` before the image path to record the SSM
+version and file hashes from the retained services partition in
+`ssm-baseline.json`. That receipt identifies the saved software before any
+live trial. Keep the image, credential journal and receipts private.
 
 The [Ubuntu GPT rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46832780812)
 used a synthetic image with real read-only loop devices and the exact v3 ZIP.

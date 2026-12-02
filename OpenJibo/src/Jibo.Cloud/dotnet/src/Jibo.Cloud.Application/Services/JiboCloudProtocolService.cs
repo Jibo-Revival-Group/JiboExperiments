@@ -512,6 +512,19 @@ public sealed class JiboCloudProtocolService(
         if (state.Complete && !string.Equals(state.DeviceId, robotId, StringComparison.OrdinalIgnoreCase))
             return ProtocolDispatchResult.Raw(409, "{\"error\":\"completed OOBE token belongs to another robot\"}", "application/json");
         var setupState = BuildTentativeSetupState(state, body, envelope, robotId);
+        if (hasPreparedToken && !string.IsNullOrWhiteSpace(state.TargetHost))
+        {
+            if (setupState.TargetMode != state.TargetMode ||
+                !string.Equals(setupState.TargetHost?.Trim(), state.TargetHost.Trim(), StringComparison.OrdinalIgnoreCase))
+                return ProtocolDispatchResult.Raw(409,
+                    "{\"error\":\"setup target differs from the prepared OOBE target\"}", "application/json");
+            setupState.TargetHost = state.TargetHost;
+        }
+        if (hasPreparedToken && !string.IsNullOrWhiteSpace(state.RollbackSnapshotId) &&
+            !string.Equals(setupState.RollbackSnapshotId, state.RollbackSnapshotId, StringComparison.Ordinal))
+            return ProtocolDispatchResult.Raw(409,
+                "{\"error\":\"setup recovery reference differs from the prepared OOBE recovery reference\"}", "application/json");
+
         var setupReadiness =
             EvaluateConversionReadiness(hasPreparedToken ? setupState : null, false, envelope.HostName);
         if (hasPreparedToken && !setupReadiness.CanWriteRobot)

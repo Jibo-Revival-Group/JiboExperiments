@@ -12289,7 +12289,14 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you receive a gift for Mother's Day?", "2026-05-12T12:00:00-05:00", "RI_JBO_ReceivesGiftMothersDay_AN_03_FnL")]
     [InlineData("What present do you want for Father's Day?", "2026-06-21T23:59:00-05:00", "RI_JBO_WhatGiftWantsFathersDay_AN_01_FnL")]
     [InlineData("What present do you want for Father's Day?", "2026-06-22T00:01:00-05:00", "RI_JBO_WhatGiftWantsFathersDay_AN_02_FnL")]
-    public async Task BuildDecisionAsync_PegasusParentDayGifts_UseRobotLocalHolidayDate(
+    [InlineData("What did you do for Easter?", "2026-04-04T23:59:00-05:00", "RI_JBO_PlansForEaster_AN_01_FnL")]
+    [InlineData("What did you do for Easter?", "2026-04-05T00:01:00-05:00", "RI_JBO_PlansForEaster_AN_02_FnL")]
+    [InlineData("What did you do for Easter?", "2026-04-06T00:01:00-05:00", "RI_JBO_PlansForEaster_AN_03_FnL")]
+    [InlineData("How was your Good Friday?", "2026-04-03T12:00:00-05:00", "RI_JBO_HowIsGoodFriday_AN_02_FnL")]
+    [InlineData("What are your plans for Palm Sunday?", "2026-03-29T12:00:00-05:00", "RI_JBO_PlansForPalmSunday_AN_02_FnL")]
+    [InlineData("What are your plans for Orthodox Easter?", "2026-04-05T12:00:00-05:00", "RI_JBO_PlansForOrthodoxEaster_AN_01_FnL")]
+    [InlineData("What are your plans for Orthodox Easter?", "2026-04-12T12:00:00-05:00", "RI_JBO_PlansForOrthodoxEaster_AN_02_FnL")]
+    public async Task BuildDecisionAsync_PegasusMovableHolidays_UseRobotLocalHolidayDate(
         string transcript, string localTime, string promptId)
     {
         var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext

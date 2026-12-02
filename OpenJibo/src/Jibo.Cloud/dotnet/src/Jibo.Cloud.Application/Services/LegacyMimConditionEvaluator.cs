@@ -27,7 +27,8 @@ internal static class LegacyMimConditionEvaluator
         string? LoopMemberList = null,
         bool IsSongPerformance = false,
         int? LocalHour = null,
-        IReadOnlyList<string>? ActiveHolidays = null);
+        IReadOnlyList<string>? ActiveHolidays = null,
+        int? LoopMemberCount = null);
 
     internal static bool Matches(string? condition, Context context)
     {
@@ -69,6 +70,15 @@ internal static class LegacyMimConditionEvaluator
         if (atom == "!songPerformance") return !context.IsSongPerformance;
 
         if (atom == "!!loop.list") return !string.IsNullOrWhiteSpace(context.LoopMemberList);
+        if (atom.StartsWith("loop.count", StringComparison.Ordinal))
+            return atom["loop.count".Length..].Replace(" ", "", StringComparison.Ordinal) switch
+            {
+                "==1" => context.LoopMemberCount == 1,
+                "==2" => context.LoopMemberCount == 2,
+                ">1" => context.LoopMemberCount is > 1,
+                ">2" => context.LoopMemberCount is > 2,
+                _ => false
+            };
         if (atom == "!!loop.owner") return context.SpeakerIsLoopOwner.HasValue;
         if (atom == "loop.owner === speaker") return context.HasSpeaker && context.SpeakerIsLoopOwner == true;
 

@@ -190,7 +190,7 @@ public sealed partial class JiboInteractionService
             if (quipMimId == "RI_JBO_HasFamily")
                 return BuildHasFamilyDecision(turn, catalog, greetingPresence);
 
-            if (quipMimId is "RI_JBO_HasFavoriteHuman" or "RI_JBO_HasFavoriteSuperhero")
+            if (quipMimId is "RI_JBO_HasFavoriteHuman" or "RI_JBO_HasFavoriteSuperhero" or "RI_JBO_IsBestFriendsWithUser")
                 return BuildLoopFavoriteDecision(turn, catalog, greetingPresence, semanticIntent, quipMimId);
 
             if (quipMimId is "RI_JBO_IsBlack" or "RI_JBO_IsWhite" or "RI_JBO_IsWhiteOrBlack")

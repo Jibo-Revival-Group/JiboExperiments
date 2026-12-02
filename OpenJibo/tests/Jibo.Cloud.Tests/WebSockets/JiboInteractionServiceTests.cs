@@ -18100,6 +18100,43 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData(1, "member", false, "RI_JBO_IsBestFriendsWithUser_AN_02", "Casey")]
+    [InlineData(2, "member", false, "RI_JBO_IsBestFriendsWithUser_AN_06", "both my favorites")]
+    [InlineData(3, "member", true, null, "all my favorites")]
+    [InlineData(1, "unknown", false, "RI_JBO_IsBestFriendsWithUser_AN_09", "anyone in my Loop")]
+    [InlineData(3, "foreign", false, "RI_JBO_IsBestFriendsWithUser_AN_09", "anyone in my Loop")]
+    public async Task BuildDecisionAsync_PegasusBestFriends_UsesTheRobotsLoopForRecognizedSpeaker(
+        int memberCount, string speaker, bool compound, string? promptId, string expected)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var foreignLoop = store.AddLoop("Foreign Loop", "foreign-account", "foreign-robot", "foreign-robot");
+        var ownMember = store.AddLoopMember(ownLoop.LoopId, "own-account", null, "Casey", null, null, null, false, "owner");
+        var foreignMember = store.AddLoopMember(foreignLoop.LoopId, "foreign-account", null, "Morgan", null, null, null, false, "owner");
+        for (var index = 1; index < memberCount; index++)
+            store.AddLoopMember(ownLoop.LoopId, null, null, $"Friend{index}", null, null, null, false, "member");
+        var speakerId = speaker == "member" ? ownMember.Id : speaker == "foreign" ? foreignMember.Id : "unknown";
+
+        var decision = await CreateService(randomizer: new LastItemRandomizer(), cloudStateStore: store)
+            .BuildDecisionAsync(new TurnContext
+            {
+                RawTranscript = compound ? "Am I your best friend and tell me a riddle." : "Am I your best friend?",
+                Attributes = new Dictionary<string, object?>
+                {
+                    ["registeredRobotId"] = "own-robot",
+                    ["loopId"] = foreignLoop.LoopId,
+                    ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speakerId}}}}"},"loop":{"users":[{"id":"{{{{foreignMember.Id}}}}","firstName":"Morgan"}]}}}"""
+                }
+            });
+
+        Assert.Equal(compound ? "compound_pegasus_quips" : "robot_user_is_jibos_best_friend", decision.IntentName);
+        if (promptId is not null) Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(expected, decision.ReplyText);
+        Assert.DoesNotContain("Morgan", decision.ReplyText);
+        Assert.DoesNotContain("${", decision.ReplyText);
+    }
+
+    [Theory]
     [InlineData("Welcome home!", "CCThisIsYourHome", "JBO_ThisIsYourHome_AN_05", "JBO_ThisIsYourHome_AN_04", "Affection_01")]
     [InlineData("Do you like your home?", "RI_JBO_LikesThisHome", "RI_JBO_LikesThisHome_AN_06", "RI_JBO_LikesThisHome_AN_05", "Affection_01")]
     [InlineData("Where do you live?", "JBO_WhereDoYouLive", "JBO_WhereDoYouLive_AN_03", "JBO_WhereDoYouLive_AN_02", null)]

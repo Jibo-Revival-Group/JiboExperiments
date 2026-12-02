@@ -966,6 +966,10 @@ public sealed partial class JiboInteractionService
             string.Equals(member.Id, presence.SpeakerId, StringComparison.OrdinalIgnoreCase))?.FirstName?.Trim();
         var recognizesSpeaker = !string.IsNullOrWhiteSpace(speaker);
 
+        if (mimId == "RI_JBO_IsBestFriendsWithUser")
+            return BuildPerformanceDecision(catalog, intent, "I'd have to say I'm best friends with anyone in my Loop.",
+                mimId, speakerName: speaker, loopMemberCount: recognizesSpeaker ? members.Length : null);
+
         if (mimId == "RI_JBO_HasFavoriteHuman")
         {
             var condition = recognizesSpeaker
@@ -1317,7 +1321,8 @@ public sealed partial class JiboInteractionService
             }
 
             var mimId = PegasusQuipRoutes.GetMimId(intent);
-            if (mimId is "RA_JBO_MeetNonLM" or "RI_JBO_HasFamily" or "RI_JBO_HasFavoriteHuman" or "RI_JBO_HasFavoriteSuperhero")
+            if (mimId is "RA_JBO_MeetNonLM" or "RI_JBO_HasFamily" or "RI_JBO_HasFavoriteHuman" or
+                "RI_JBO_HasFavoriteSuperhero" or "RI_JBO_IsBestFriendsWithUser")
             {
                 var decision = mimId switch
                 {
@@ -1406,7 +1411,8 @@ public sealed partial class JiboInteractionService
         string? speakerName = null,
         DateOnly? speakerBirthdate = null,
         bool? speakerIsLoopOwner = null,
-        string? locationCity = null)
+        string? locationCity = null,
+        int? loopMemberCount = null)
     {
         var contextUpdates = ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates();
         var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
@@ -1420,6 +1426,7 @@ public sealed partial class JiboInteractionService
                     SpeakerBirthdate = speakerBirthdate,
                     SpeakerIsLoopOwner = speakerIsLoopOwner,
                     LocationCity = locationCity,
+                    LoopMemberCount = loopMemberCount,
                     DaysFromHanukkahStart = GetHanukkahDayOffset(mimId, context.CurrentDate)
                 },
                 displayName: speakerName, explicitMimId: mimId, [], out var selection) &&

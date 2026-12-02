@@ -1526,6 +1526,37 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Tell us another joke.", "joke")]
+    [InlineData("Could you give us a groan-worthy joke?", "joke")]
+    [InlineData("Make us laugh.", "joke")]
+    [InlineData("Give me another riddle.", "robot_tell_riddle")]
+    [InlineData("Can you tell me a knock-knock joke?", "robot_knock_knock_reply")]
+    [InlineData("Could you give us a silly joke and tell me a riddle?", "compound_conversation")]
+    [InlineData("Tell me a dirty joke.", "robot_declines_dirty_joke")]
+    public async Task BuildDecisionAsync_PegasusJokeAndRiddleAliases_RouteToTheirOriginalResponse(string transcript, string intent)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        Assert.Equal(intent, decision.IntentName);
+        Assert.False(string.IsNullOrWhiteSpace(decision.ReplyText));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_ParsedPegasusJoke_RoutesToTheJokeSkill()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "requestTellJiboContent",
+                ["clientEntities"] = new Dictionary<string, string> { ["JiboContent"] = "Joke" }
+            }
+        });
+
+        Assert.Equal("joke", decision.IntentName);
+        Assert.Equal("@be/joke", decision.SkillName);
+    }
+
+    [Theory]
     [InlineData("Breakdance.")]
     [InlineData("Do the hula.")]
     [InlineData("Can you do the cha-cha?")]

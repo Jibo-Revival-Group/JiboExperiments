@@ -74,6 +74,14 @@ public static class PegasusQuipRoutes
         @"\A(?:what are|(?:(?:can|could) you )?(?:show|tell|give) me) (?:the )?lyrics (?:to|for|of) \S",
         RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
 
+    private static readonly Regex JokeRequest = new(
+        @"\A(?:(?:can you|could you|would you|will you) )?(?:(?:tell|say|perform|give) (?:(?:me|us) )?|we want to hear )?" +
+        @"(?:(?:a|an|some|another|the|that) )?(?:(?:clean|funny|silly|good|great|awesome|hilarious|bad|groan worthy|punny) )?jokes?\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+
+    internal static bool IsSpokenJokeRequest(string phrase) =>
+        phrase is "make me laugh" or "make us laugh" || JokeRequest.IsMatch(phrase);
+
     private const string OpinionFallbackIntent = "robot_opinion_unavailable";
     private const string HowToFallbackIntent = "robot_how_to_unavailable";
     private const string BestMethodFallbackIntent = "robot_best_method_unavailable";
@@ -140,7 +148,9 @@ public static class PegasusQuipRoutes
             ["tell me a fortune", "tell me my fortune", "can you tell my fortune", "can you tell me my fortune"],
             "requestTellJiboContent", "JiboContent", "Fortune"),
         new("robot_tell_riddle", "RA_JBO_TellRiddle",
-            ["give me a riddle", "tell a riddle", "tell me a riddle", "tell us a riddle", "can you tell me a riddle"],
+            ["riddle", "give me a riddle", "give us a riddle", "tell a riddle", "tell me a riddle", "tell us a riddle",
+             "can you tell me a riddle", "could you tell me a riddle", "give me another riddle",
+             "tell me another riddle", "tell us another riddle", "tell another riddle", "tell us some riddles"],
             "requestTellJiboContent", "JiboContent", "Riddle"),
         new("robot_declines_dirty_joke", "RA_JBO_TellADirtyJoke",
             ["tell me a dirty joke", "tell us a dirty joke", "give us some dirty jokes", "give me a dirty joke",
@@ -13553,7 +13563,8 @@ public static class PegasusQuipRoutes
             ["have you ever been in love", "have you been in love"], "hasJiboDoneAction", "Action", "BeenInLove",
             AlternateEntity: "GeneralAction"),
         new("robot_knock_knock_reply", "JF_KnockKnock",
-            ["knock knock", "nock nock"], "jokeKnockKnock"),
+            ["knock knock", "nock nock", "knock knock joke", "tell me a knock knock joke",
+             "tell us a knock knock joke", "can you tell me a knock knock joke", "say knock knock"], "jokeKnockKnock"),
         new("robot_shop_online", "RA_JBO_Shop",
             ["can you help me shop online", "can you buy something online for me"], "requestShop"),
         new("robot_place_order", "RA_JBO_OrderGeneral",
@@ -14012,13 +14023,10 @@ public static class PegasusQuipRoutes
         "what is the date" or "what's the date" or "what s the date" or "what date is it" or
             "tell me the date" or "what is today's date" or "what is today s date" => "date",
         "what day is it" or "what day is today" or "what day of the week is it" => "day",
-        "tell me a joke" or "tell us a joke" or "make me laugh" or "tell me a clean joke" or "give me a clean joke" or
-            "can you tell a good joke" or "can you tell jokes" or "can you tell me a joke" or "give me a joke" or
-            "tell a bad joke" or "tell a joke" or "tell another joke" or "tell me another joke" or
-            "tell some silly jokes" or "tell us another joke" or "we want to hear a funny joke" => "joke",
         "what is your cloud version" or "what's your cloud version" or "what s your cloud version" or
             "tell me your cloud version" => "cloud_version",
         "do you know me" => "memory_get_name",
+        _ when IsSpokenJokeRequest(clause) => "joke",
         _ => ResolveSpokenPerformance(clause) ??
              ResolveSpokenCountRequest(clause) ??
              ResolveNamedPetIntroduction(clause) ??

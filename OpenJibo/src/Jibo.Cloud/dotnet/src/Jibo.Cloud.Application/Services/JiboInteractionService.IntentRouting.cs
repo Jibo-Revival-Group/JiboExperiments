@@ -461,13 +461,10 @@ public sealed partial class JiboInteractionService
                 "useless fact"))
             return "fun_fact";
 
-        if (MatchesAny(
-                loweredTranscript,
-                "joke",
-                "funny",
-                "tell me a clean joke",
-                "give me a clean joke",
-                "make me laugh")) return "joke";
+        if (PegasusQuipRoutes.IsSpokenJokeRequest(spokenRequest) || spokenRequest == "funny" ||
+            (string.Equals(clientIntent, "requestTellJiboContent", StringComparison.OrdinalIgnoreCase) &&
+             string.Equals(clientEntities.GetValueOrDefault("JiboContent"), "Joke", StringComparison.OrdinalIgnoreCase)))
+            return "joke";
 
         if (MatchesAny(
                 loweredTranscript,

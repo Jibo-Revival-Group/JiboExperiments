@@ -5723,7 +5723,7 @@ public static class PegasusQuipRoutes
             "whatIsDescriptor", "GeneralDescriptor", "Funny"),
         new("robot_what_are_you_looking_at", "RN_WhatYouLookingAt",
             ["what are you looking at", "what are you watching"],
-            "whatDidJiboAction", "Action", "See", PreservePitch: true),
+            "whatDidJiboAction", "Action", "See", PreservePitch: true, AlternateEntity: "GeneralAction"),
         new("robot_why_did_you_sleep", "RN_WhyDidYouSleep",
             ["why did you go to sleep", "why did you fall asleep"],
             "whyDidJiboAction", "Action", "Sleep", PreserveAnimation: true),
@@ -14124,7 +14124,7 @@ public static class PegasusQuipRoutes
             "RI_JBO_CanLearn" or "RI_JBO_HowCanLearn" or "RI_JBO_CanWalk" or "RI_JBO_CanFly" or
             "JBO_WhoDoYouLove" or "JBO_HaveYouBeenInLove" or "RI_JBO_HasSoul" or "RI_JBO_WhatIsPurpose" or
             "RN_NiceToMeetJibo" or "OI_USR_LikesJibo" or "OI_USR_ProudOfJibo" or "OI_USR_IsThankfulForJibo" or
-            "JBO_WelcomeToFamily";
+            "JBO_WelcomeToFamily" or "RN_HowDoILook" or "RN_WhatYouLookingAt" or "RN_IHadGreatDay" or "RN_UserIsEating";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

@@ -3333,6 +3333,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("doesJiboHaveFavorite", "FavoriteCategory", "TVShow", "robot_favorite_tv_show")]
     [InlineData("canJiboAction", "GeneralAction", "Work", "robot_can_work")]
     [InlineData("hasJiboDoneAction", "GeneralAction", "BeenInLove", "robot_have_you_been_in_love")]
+    [InlineData("whatDidJiboAction", "GeneralAction", "See", "robot_what_are_you_looking_at")]
     [InlineData("whoDoesJiboSupportInContest", "Contest", "WorldSeries", "robot_supports_someone_for_world_series")]
     public async Task BuildDecisionAsync_PegasusQuip_AcceptsNativeIntentWithoutTranscript(
         string clientIntent, string? entity, string? value, string expectedIntent,
@@ -17253,6 +17254,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("I'm proud of you.", 0.99, "OI_USR_ProudOfJibo", "I'm proud to be talking to you")]
     [InlineData("I'm thankful for you.", 0.99, "OI_USR_IsThankfulForJibo", "And I'm not just saying that")]
     [InlineData("Welcome to the family.", 0.99, "JBO_WelcomeToFamily", "nowhere I'd rather be")]
+    [InlineData("How do I look?", 0.99, "RN_HowDoILook", "perfectly proportioned human")]
+    [InlineData("What are you looking at?", 0.2, "RN_WhatYouLookingAt", "things that move")]
+    [InlineData("I had a great day.", 0.5, "RN_IHadGreatDay", "for a hotdog")]
+    [InlineData("I'm eating.", 0.99, "RN_UserIsEating", "I'm going to have a sandwich")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply)
     {

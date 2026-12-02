@@ -1136,6 +1136,9 @@ public sealed partial class JiboInteractionService
     private JiboInteractionDecision BuildSneezeDecision(JiboExperienceCatalog catalog)
     {
         var decision = BuildScriptedPersonalityDecision(catalog, "request_sneeze");
+        if (decision.SkillPayload?.TryGetValue("esml", out var esml) == true && esml is string)
+            return decision;
+
         var payload = new Dictionary<string, object?>(
             decision.SkillPayload ?? new Dictionary<string, object?>(),
             StringComparer.OrdinalIgnoreCase)

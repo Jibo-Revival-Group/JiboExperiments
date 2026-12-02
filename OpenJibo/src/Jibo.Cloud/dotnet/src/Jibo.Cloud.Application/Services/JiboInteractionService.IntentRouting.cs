@@ -3802,7 +3802,7 @@ public sealed partial class JiboInteractionService
             return true;
         }
 
-        if (MatchesAny(loweredTranscript, "sneeze", "please sneeze", "jibo sneeze", "hey jibo sneeze"))
+        if (MatchesAny(loweredTranscript, "sneeze", "please sneeze", "jibo sneeze", "hey jibo sneeze", "do you sneeze", "can you sneeze"))
         {
             semanticIntent = "request_sneeze";
             return true;

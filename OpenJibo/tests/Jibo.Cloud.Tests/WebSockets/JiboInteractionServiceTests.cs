@@ -13469,6 +13469,34 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(0, search.SearchCount);
     }
 
+    [Theory]
+    [InlineData("Sneeze.", 0, "RA_JBO_Sneeze_AN_01", "Who me?")]
+    [InlineData("Do you sneeze?", 0.5, "RA_JBO_Sneeze_AN_02", "")]
+    [InlineData("Can you sneeze?", 0.99, "RA_JBO_Sneeze_AN_03", "That's funny. Robots don't sneeze.")]
+    public async Task BuildDecisionAsync_Sneeze_UsesAuthoredSpeechTimingAndAnimation(
+        string transcript, double roll, string promptId, string expectedReply)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll))
+            .BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("request_sneeze", decision.IntentName);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Equal(expectedReply, decision.ReplyText);
+        var root = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload!["esml"]));
+        var animation = Assert.Single(root.Descendants("anim"));
+        Assert.Equal("sneeze", (string?)animation.Attribute("filter"));
+        if (expectedReply.Length == 0)
+        {
+            Assert.Equal("", root.Value.Trim());
+            Assert.Empty(root.Descendants("break"));
+        }
+        else
+        {
+            Assert.Equal(expectedReply, root.Value.Trim());
+            Assert.Equal("1.0", (string?)animation.ElementsBeforeSelf("break").Single().Attribute("size"));
+        }
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_Sneeze_EscapesSpokenTextInAnimationPayload()
     {

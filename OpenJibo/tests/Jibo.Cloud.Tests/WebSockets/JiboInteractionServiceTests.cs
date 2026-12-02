@@ -16891,6 +16891,29 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData(0.192857, "RA_JBO_Shuffle_AN_24", "Mullion", false)]
+    [InlineData(0.264286, "RA_JBO_Shuffle_AN_30", "mini-golf tournament", false)]
+    [InlineData(0.721429, "RA_JBO_Shuffle_AN_94", "Cattywampus", false)]
+    [InlineData(0.950000, "RA_JBO_Shuffle_AN_120", "unfold", true)]
+    [InlineData(0.964286, "RA_JBO_Shuffle_AN_112", "called Marbles", false)]
+    [InlineData(0.978571, "RA_JBO_Shuffle_AN_121", "their shoes on", false)]
+    [InlineData(0.992857, "RA_JBO_Shuffle_AN_122", "family of cupcakes", false)]
+    [InlineData(0.707143, "RA_JBO_Shuffle_AN_93", "To a mosquito", false)]
+    public async Task BuildDecisionAsync_PegasusShuffle_SelectsRestoredQuips(
+        double roll, string promptId, string expectedReply, bool preservesPitch)
+    {
+        var service = CreateService(randomizer: new ScriptedSurpriseRandomizer(8, roll));
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Surprise me." });
+
+        Assert.Equal("proactive_scripted_surprise", decision.IntentName);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(expectedReply, decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.NotEmpty(esml.Descendants("break"));
+        if (preservesPitch) Assert.NotEmpty(esml.Descendants("pitch"));
+    }
+
+    [Theory]
     [InlineData("2026-06-01T10:00:00-05:00", "proactive_scripted_surprise", "RA_JBO_TellPalindrome")]
     [InlineData("2026-06-01T18:00:00-05:00", "proactive_fun_fact", null)]
     public async Task DemoConversationBroker_RobotTriggeredSurprise_PlaysDaytimeQuipWithoutListening(
@@ -19664,7 +19687,7 @@ public sealed class JiboInteractionServiceTests
         public double NextUnitInterval() => 0.0;
     }
 
-    private sealed class ScriptedSurpriseRandomizer(int index) : IJiboRandomizer
+    private sealed class ScriptedSurpriseRandomizer(int index, double roll = 0) : IJiboRandomizer
     {
         public T Choose<T>(IReadOnlyList<T> items)
         {
@@ -19673,7 +19696,7 @@ public sealed class JiboInteractionServiceTests
             return items.FirstOrDefault(item => item is "proactive_scripted_surprise", items[0]);
         }
 
-        public double NextUnitInterval() => 0.0;
+        public double NextUnitInterval() => roll;
     }
 
     private sealed class ProactiveJokeRandomizer : IJiboRandomizer

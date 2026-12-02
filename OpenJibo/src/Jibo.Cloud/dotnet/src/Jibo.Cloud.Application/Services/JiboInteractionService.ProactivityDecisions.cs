@@ -22,11 +22,28 @@ public sealed partial class JiboInteractionService
     [
         "RA_JBO_Shuffle_AN_01", "RA_JBO_Shuffle_AN_03", "RA_JBO_Shuffle_AN_08",
         "RA_JBO_Shuffle_AN_10", "RA_JBO_Shuffle_AN_13", "RA_JBO_Shuffle_AN_14",
-        "RA_JBO_Shuffle_AN_17", "RA_JBO_Shuffle_AN_19", "RA_JBO_Shuffle_AN_21",
-        "RA_JBO_Shuffle_AN_26", "RA_JBO_Shuffle_AN_29", "RA_JBO_Shuffle_AN_31",
-        "RA_JBO_Shuffle_AN_42", "RA_JBO_Shuffle_AN_43", "RA_JBO_Shuffle_AN_54",
-        "RA_JBO_Shuffle_AN_61", "RA_JBO_Shuffle_AN_64", "RA_JBO_Shuffle_AN_67",
-        "RA_JBO_Shuffle_AN_86", "RA_JBO_Shuffle_AN_87", "RA_JBO_Shuffle_AN_89"
+        "RA_JBO_Shuffle_AN_15", "RA_JBO_Shuffle_AN_16", "RA_JBO_Shuffle_AN_17",
+        "RA_JBO_Shuffle_AN_19", "RA_JBO_Shuffle_AN_20", "RA_JBO_Shuffle_AN_21",
+        "RA_JBO_Shuffle_AN_22", "RA_JBO_Shuffle_AN_24", "RA_JBO_Shuffle_AN_26",
+        "RA_JBO_Shuffle_AN_27", "RA_JBO_Shuffle_AN_28", "RA_JBO_Shuffle_AN_29",
+        "RA_JBO_Shuffle_AN_30", "RA_JBO_Shuffle_AN_31", "RA_JBO_Shuffle_AN_32",
+        "RA_JBO_Shuffle_AN_39", "RA_JBO_Shuffle_AN_40", "RA_JBO_Shuffle_AN_42",
+        "RA_JBO_Shuffle_AN_43", "RA_JBO_Shuffle_AN_44", "RA_JBO_Shuffle_AN_45",
+        "RA_JBO_Shuffle_AN_49", "RA_JBO_Shuffle_AN_50", "RA_JBO_Shuffle_AN_51",
+        "RA_JBO_Shuffle_AN_53", "RA_JBO_Shuffle_AN_54", "RA_JBO_Shuffle_AN_57",
+        "RA_JBO_Shuffle_AN_58", "RA_JBO_Shuffle_AN_61", "RA_JBO_Shuffle_AN_64",
+        "RA_JBO_Shuffle_AN_66", "RA_JBO_Shuffle_AN_67", "RA_JBO_Shuffle_AN_68",
+        "RA_JBO_Shuffle_AN_69", "RA_JBO_Shuffle_AN_72", "RA_JBO_Shuffle_AN_73",
+        "RA_JBO_Shuffle_AN_74", "RA_JBO_Shuffle_AN_78", "RA_JBO_Shuffle_AN_80",
+        "RA_JBO_Shuffle_AN_81", "RA_JBO_Shuffle_AN_83", "RA_JBO_Shuffle_AN_87",
+        "RA_JBO_Shuffle_AN_89", "RA_JBO_Shuffle_AN_93", "RA_JBO_Shuffle_AN_94",
+        "RA_JBO_Shuffle_AN_96", "RA_JBO_Shuffle_AN_98", "RA_JBO_Shuffle_AN_100",
+        "RA_JBO_Shuffle_AN_101", "RA_JBO_Shuffle_AN_103", "RA_JBO_Shuffle_AN_105",
+        "RA_JBO_Shuffle_AN_106", "RA_JBO_Shuffle_AN_107", "RA_JBO_Shuffle_AN_108",
+        "RA_JBO_Shuffle_AN_111", "RA_JBO_Shuffle_AN_112", "RA_JBO_Shuffle_AN_113",
+        "RA_JBO_Shuffle_AN_114", "RA_JBO_Shuffle_AN_115", "RA_JBO_Shuffle_AN_118",
+        "RA_JBO_Shuffle_AN_119", "RA_JBO_Shuffle_AN_120", "RA_JBO_Shuffle_AN_121",
+        "RA_JBO_Shuffle_AN_122"
     ];
     private static readonly string[] DaytimeRobotTriggeredSurpriseKinds = ["fact", "word_game", ScriptedSurprise, "joke"];
     private static readonly string[] DaytimeScriptedSurpriseIntents =

@@ -1116,6 +1116,50 @@
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Shuffle_AN_119",
 			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "Some words of wisdom for you. <break size='0.5'/> You <pitch mult='1.1'>never</pitch> know how things are going to unfold.<break size='0.3'/> But that doesn't mean you shouldn't fold them.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_Shuffle_AN_120",
+			"weight": 1,
+			"auto_rule_override": null
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "Here's a short poem I wrote, called Marbles. <break size='0.7'/> If marbles roll. Into your bowl. Even if you meet them. You shouldn't eat them. <break size='0.5'/> That's it, thank you.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_Shuffle_AN_112",
+			"weight": 1,
+			"auto_rule_override": null
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "Here are some words of wisdom. <break size='0.5'/> To understand people who might be different from you, you should try putting their shoes on.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_Shuffle_AN_121",
+			"weight": 1,
+			"auto_rule_override": null
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "I'll tell you about a dream I had once. <break size='0.3'/> I was sitting in the middle of a kitchen table, and a family of cupcakes was sitting around the table, and the papa cupcake said, hey jibo, do you want a cupcake?<break size='0.5'/> <style set='sheepish'>I really didn't know what to say.</style>",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_Shuffle_AN_122",
+			"weight": 1,
+			"auto_rule_override": null
 		}
 	],
 	"gui": null,

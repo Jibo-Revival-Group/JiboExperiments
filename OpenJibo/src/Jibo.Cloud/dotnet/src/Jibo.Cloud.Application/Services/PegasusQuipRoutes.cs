@@ -14192,7 +14192,7 @@ public static class PegasusQuipRoutes
 
     public static bool PreservesPitch(string? mimId) =>
         mimId is "JBO_WhenIsJiboBirthday" or "RN_HappyHolidays" or "USR_HowOldAmI" or "JBO_NewYearsResolutionsUpdate" or
-            "KU_HaveYouMetNotLM" or "RI_JBO_WhatWantsToDo" or "RA_JBO_Sing" ||
+            "KU_HaveYouMetNotLM" or "RI_JBO_WhatWantsToDo" or "RA_JBO_Sing" or "RA_JBO_Shuffle" ||
         (mimId is not null && (mimId.StartsWith("WeatherComment", StringComparison.Ordinal) ||
                                PegasusEmotionReplies.HasAuthoredReply(mimId) ||
                                ByMimId.GetValueOrDefault(mimId)?.PreservePitch == true));

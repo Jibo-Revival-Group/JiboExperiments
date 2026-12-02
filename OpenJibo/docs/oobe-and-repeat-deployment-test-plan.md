@@ -95,7 +95,9 @@ This fresh OOBE profile expects `/etc/jibo-server-service.json` on the
 `services` partition and `/jibo/mode.json` on `var`, with Jetstream config
 and credentials absent from their expected locations. The runner reads from
 a read-only loop without mounting the image. It prepares `issued.json` with
-synthetic credentials, applies it to a detached copy, then rolls back on exit.
+synthetic credentials, applies it to a detached copy, rolls back on exit, and
+checks the raw backup SHA-256 again after cleanup. The second hash requires
+another full read of the backup.
 
 Use Ubuntu with Bash, Python 3, GitHub CLI and the `sudo`, `losetup`,
 `lsblk`, `udevadm` and `debugfs` tools. If you previously mounted the backup,
@@ -104,7 +106,7 @@ proceeding. For a busy mount, inspect the exact mountpoint with
 `findmnt --mountpoint` and `sudo fuser -vmM`. Both robots can stay disconnected.
 
 Sign in to GitHub CLI to download the kit from the
-[verified Ubuntu run](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46839684651).
+[verified Ubuntu run](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46852794228).
 When prompted, enter the actual backup path on Ubuntu and the SHA-256 from
 its verification receipt.
 
@@ -118,13 +120,13 @@ its verification receipt.
   [[ "$image_sha" =~ ^[0-9a-f]{64}$ ]]
 
   kit=$(mktemp -d "$HOME/openjibo-rehearsal-kit.XXXXXX")
-  gh run download 46839684651 \
+  gh run download 46852794228 \
     --repo transcendentsoftware-jd/JiboExperiments \
     --name openjibo-provisioning-rehearsal-kit --dir "$kit"
   (
     cd "$kit"
     printf '%s  %s\n' \
-      '42779984845cf4bc82e44231fe24edfcf19179cab5e01a903544c601b1daacb7' \
+      'e31d8ee3586d3d2ff1453dd2dfa9069b5c0bcc7954cf7099e229abb716623d1f' \
       SHA256SUMS | sha256sum --strict -c -
     sha256sum --strict -c SHA256SUMS
   )
@@ -144,7 +146,8 @@ and detached the loop device it opened.
 
 Record `baselineRestored: true`, `rollbackStarted: true`,
 `unexpectedChanges: false` and `pendingStagedFiles: 0` from the
-`final-status.json` in the private directory the runner prints. Keep
+`final-status.json` in the private directory the runner prints. Also record
+`sourceBackupHashVerified: true` from `source-backup-status.json`. Keep
 `issued.json`, the journal and extracted files private. Firmware credential
 consumption, reconnect, speech, and the touchscreen dropdown check remain
 attended cases.

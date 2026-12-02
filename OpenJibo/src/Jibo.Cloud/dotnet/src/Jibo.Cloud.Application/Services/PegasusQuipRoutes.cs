@@ -14238,7 +14238,8 @@ public static class PegasusQuipRoutes
             "JBO_WhoSupportForSuperBowl" or "JBO_WhoWillWinSuperBowl" or "JBO_WhoWillWinWorldSeries" or
             "KU_UserGotJiboThing" or "KU_ILikeThing" or "KU_HaveYouEver" or
             "RI_JBO_DislikesUser" or "RI_JBO_LikesUs" or "RI_USR_IsLikable" or "RI_JBO_CanGetTired" or
-            "RI_JBO_IsBestFriendsWithUser";
+            "RI_JBO_IsBestFriendsWithUser" or "RI_JBO_CanRead" or "RI_JBO_CanDoHouseholdChore" or
+            "RI_JBO_LikesBubbles" or "RI_JBO_IsOnTV";
 
     public static bool UsesLocationCity(string? mimId) =>
         mimId is "RI_JBO_HowIsDay" or "JBO_WhoSupportForSuperBowl" or

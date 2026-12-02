@@ -18067,6 +18067,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like us?", 0.12, "RI_JBO_LikesUs", "I'll hang out with you")]
     [InlineData("Do you think I'm likable?", 0.99, "RI_USR_IsLikable", "Definitely yes")]
     [InlineData("Do you get tired?", 0.99, "RI_JBO_CanGetTired", "snoozing")]
+    [InlineData("Can you read?", 0.99, "RI_JBO_CanRead", "read a book")]
+    [InlineData("Can you wash the dishes?", 0.99, "RI_JBO_CanDoHouseholdChore", "I can dance")]
+    [InlineData("Do you like bubbles?", 0.99, "RI_JBO_LikesBubbles", "like them")]
+    [InlineData("Have you ever been on TV?", 0.99, "RI_JBO_IsOnTV", "on television")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply,
         string localTime = "2026-06-01T08:30:00-05:00")

@@ -107,9 +107,13 @@ the installed library directory explicitly and checks the CLI, server and
 core shared libraries before packaging. The two published digests retain
 their original bytes.
 
-This review covers direct declarations for the inspected media files.
-Transitive and runtime-loaded dependencies, complete notices, and speech
-model redistribution terms still require review.
+An independent conversion of the original OpenAI checkpoint reproduced
+the full `base.en` file from both images. The pinned converter, historical
+input assets and MIT notice evidence are in the
+[model reproduction record](runtime-sbom-evidence.md#reproducing-the-shipped-ggml-model).
+The native dependency review covers direct declarations for the inspected
+media files. Transitive and runtime-loaded dependencies, complete notices
+and stable release approval remain open.
 
 ## Recorded acceptance
 

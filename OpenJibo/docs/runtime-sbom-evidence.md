@@ -180,8 +180,44 @@ before packaging. They retain the exact [OpenAI MIT notice](https://raw.githubus
 as `models/OPENAI-WHISPER-LICENSE.txt`, with a SHA-256 check in both preview
 workflows. The build's Whisper.cpp source archive still contains its separate
 license. Alternate development model selections retain their existing download
-path. Independent reproduction of the publisher's format conversion and the
-image-wide notice review remain open.
+path. Both hosted audio builds retained the checked notice and model hash and
+passed three synthetic speech turns per CPU profile.
+[Hosted audio build](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46845177029).
+
+#### Reproducing the shipped GGML model
+
+An independent conversion reproduced all 147,964,211 bytes from the original
+OpenAI checkpoint. The output SHA-256 is
+`a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002`.
+Direct byte comparison passed for both the portable and AVX2 copies retained
+from the signed November images. The replay used Linux x86-64, Python 3.12,
+PyTorch 2.7.1 CPU and NumPy 2.2.6, with networking disabled and weights-only
+checkpoint loading.
+
+| Input | SHA-256 |
+| --- | --- |
+| OpenAI `base.en.pt` from the checkpoint map above | `25a8566e1d0c1e2231d1c762132cd20e0f96a85d16145c3a00adf5d1ac670ead` |
+| [Unmodified November 2022 Whisper.cpp converter](https://github.com/ggml-org/whisper.cpp/blob/00f46dbc1db35e98007bdfb4fc69f7777fe78a50/models/convert-pt-to-ggml.py) | `7f0f3d3594ac155300f461a1b28947e3a908fcb423b8a1d1a68047d99bd012ae` |
+| [Historical OpenAI mel filters](https://github.com/openai/whisper/blob/8cf36f3508c9acd341a45eb2364239a3d81458b9/whisper/assets/mel_filters.npz) | `dd2cc75e70e36fcbdd8ffbc2499062f30094093e6bf2cbafa9859f59972b420b` |
+| [Historical OpenAI GPT-2 vocabulary](https://github.com/openai/whisper/blob/8cf36f3508c9acd341a45eb2364239a3d81458b9/whisper/assets/gpt2/vocab.json) | `3ba3c3109ff33976c4bd966589c11ee14fcaa1f4c9e5e154c2ed7f99d80709e7` |
+
+Keep the two historical data files under `whisper/assets/` in a clean
+directory and preserve the `gpt2/` subdirectory. After checking all four
+inputs, run the converter in the isolated Linux environment with an empty
+output directory.
+
+```sh
+TORCH_FORCE_WEIGHTS_ONLY_LOAD=1 python -B convert-pt-to-ggml.py \
+  /inputs/base.en.pt /inputs/historical-whisper /output
+sha256sum /output/ggml-model.bin
+```
+
+The current Whisper.cpp converter paired with OpenAI's `v20250625` assets
+reproduced the header and all 245 tensor names, shapes, storage types, order
+and data bytes. Its mel filters and tokenizer differed, so that combination
+does not reproduce the complete shipped file. The historical replay closes
+the format-conversion check for this exact `base.en` model. Image-wide notice
+review and stable release approval remain open.
 
 [FFmpeg's licensing guidance](https://ffmpeg.org/legal.html) distinguishes the
 default licensing from optional GPL/nonfree build configurations and discusses

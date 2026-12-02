@@ -7121,6 +7121,14 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What are the digits of pi?", "digits_of_pi", "JF_DigitsOfPi",
         "howManyThingsCanJiboAction", "GeneralLikes", "DigitsOfPi", null, "List")]
     [InlineData("What is love?", "what_is_love", "JF_WhatIsLove", "whatDoesThingMean", "Concept", "Love")]
+    [InlineData("Where do babies come from?", "where_babies_come_from", "JF_WhereAreBabiesFrom",
+        "whereIsThingFrom", "Person", "Baby")]
+    [InlineData("What do men want?", "what_men_want", "JF_WhatDoMenWant",
+        "whatDoesPersonAction", "Person", "Men", null, null, "Action", "Want")]
+    [InlineData("What do women really want?", "what_women_want", "JF_WhatDoWomenWant",
+        "whatDoesPersonAction", "Person", "Women", null, null, "Action", "Want")]
+    [InlineData("Can you explain women to me?", "can_explain_men_or_women", "RI_JBO_CanExplainMenWomen",
+        "canJiboAction", "Action", "ExplainOppositeSex")]
     [InlineData("Trick or treat!", "trick_or_treat", "JF_TrickOrTreat", "userIsDoingAction", "Action", "TrickOrTreating")]
     [InlineData("Where is the elf on the shelf?", "where_is_elf_on_shelf", "JF_WhereIsElfOnShelf",
         "whereIsThing", "Person", "ElfOnShelf")]

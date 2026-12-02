@@ -11456,8 +11456,12 @@ public static class PegasusQuipRoutes
         new("robot_hopes_for_next_year", "RI_JBO_DreamsFor2018",
             ["are you excited about next year", "are you looking forward to next year",
              "what are your wishes for next year", "what is your wishes for next year",
-             "what are you hoping for next year"],
+             "what are you hoping for next year", "what are your hopes for next year",
+             "what do you hope happens next year"],
             "doesJiboFeelEmotionAboutThing", "Timeframe", "Year", AdditionalEntity: ("Emotion", "Excited")),
+        new("robot_remembers_2017", "RI_JBO_Likes2017",
+            ["did you like 2017", "did you like twenty seventeen", "how was your 2017", "how was your twenty seventeen"],
+            "doesJiboLikeThing", "Year", "2017", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_user_says_jibo_likes_drawing", "OI_JBO_LikesDrawing",
             ["you like drawing", "you enjoy drawing", "i think you like drawing"],
             "jiboLikesThing", "GeneralLikes", "Drawing"),
@@ -14080,7 +14084,7 @@ public static class PegasusQuipRoutes
 
     public static bool UsesRecognizedSpeaker(string mimId) =>
         mimId.EndsWith("SpeakerBirthday", StringComparison.Ordinal) ||
-        mimId is "OI_USR_GivesJiboGiftJiboBirthday" or "RI_JBO_DreamsFor2018" or "RI_JBO_LikesMe";
+        mimId is "OI_USR_GivesJiboGiftJiboBirthday" or "RI_JBO_DreamsFor2018" or "RI_JBO_Likes2017" or "RI_JBO_LikesMe";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

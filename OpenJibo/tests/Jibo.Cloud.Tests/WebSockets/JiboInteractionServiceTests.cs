@@ -11311,6 +11311,7 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("Are you excited about next year?", "2026-12-15", "AN_01")]
+    [InlineData("What are your hopes for next year?", "2026-12-15", "AN_01")]
     [InlineData(null, "2027-06-01", "AN_04")]
     public async Task BuildDecisionAsync_PegasusNextYearWishes_UseCurrentWording(
         string? transcript, string date, string promptId)
@@ -11332,6 +11333,28 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal($"RI_JBO_DreamsFor2018_{promptId}", decision.SkillPayload?["prompt_id"]);
         Assert.Contains("next year", decision.ReplyText);
         Assert.DoesNotContain("2018", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("How was your twenty seventeen?")]
+    [InlineData("Did you like 2017?")]
+    [InlineData(null)]
+    public async Task BuildDecisionAsync_PegasusFirstYearQuip_Recalls2017YearRound(string? transcript)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = transcript is null ? "doesJiboLikeThing" : null,
+                ["clientEntities"] = transcript is null ? new Dictionary<string, string> { ["Year"] = "2017" } : null,
+                ["context"] = """{"runtime":{"location":{"iso":"2026-07-04T12:00:00-05:00"}}}"""
+            }
+        });
+
+        Assert.Equal("robot_remembers_2017", decision.IntentName);
+        Assert.Equal("RI_JBO_Likes2017_AN_01", decision.SkillPayload?["prompt_id"]);
+        Assert.Contains("powered up for the first time", decision.ReplyText);
     }
 
     [Theory]

@@ -112,6 +112,12 @@ internal static class LegacyMimReplySelector
                 preserveAnimation: isSantaTracker || PegasusQuipRoutes.PreservesAnimation(chosen.MimId),
                 preservePitch: isSantaTracker || PegasusQuipRoutes.PreservesPitch(chosen.MimId),
                 wrapInExpressiveSpeech: !isSantaTracker);
+        if (context.LoopMemberList is { } loopMemberList)
+        {
+            replyText = replyText.Replace("${loop.list}", loopMemberList, StringComparison.Ordinal);
+            esml = esml?.Replace("${loop.list}", SecurityElement.Escape(loopMemberList), StringComparison.Ordinal);
+        }
+
         if (context.LocationCity is { } city)
         {
             replyText = replyText.Replace("${location.city}", city, StringComparison.Ordinal);

@@ -872,6 +872,23 @@ public sealed partial class JiboInteractionService
             $"Well if we're talking about people in my Loop, I know {count} {person}.", speaker);
     }
 
+    private JiboInteractionDecision BuildRobotIdentityDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, GreetingPresenceProfile presence)
+    {
+        var loop = JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore);
+        var members = loop is null || presence.SpeakerId is null ? [] : GetActiveLoopMembers(loop).ToArray();
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext();
+        if (members.Any(member => string.Equals(member.Id, presence.SpeakerId, StringComparison.OrdinalIgnoreCase)))
+        {
+            var names = members.Select(member => member.FirstName?.Trim())
+                .OfType<string>().Where(name => name.Length > 0).ToArray();
+            context = context with { LoopMemberList = JoinWithAnd(names) };
+        }
+
+        return LegacyMimScriptedReplyBuilder.BuildScriptedDecision(
+            catalog, randomizer, "robot_identity", context, displayName: null, explicitMimId: "CCWhoAreYou");
+    }
+
     private JiboInteractionDecision BuildWhatIsTheLoopDecision(TurnContext turn, JiboExperienceCatalog catalog)
     {
         var robotId = ReadTenantAttribute(turn, "registeredRobotId");

@@ -23,7 +23,8 @@ internal static class LegacyMimConditionEvaluator
         string? LocationCity = null,
         bool? SpeakerIsLoopOwner = null,
         int? DaysFromHanukkahStart = null,
-        bool HasLocalDate = false);
+        bool HasLocalDate = false,
+        string? LoopMemberList = null);
 
     internal static bool Matches(string? condition, Context context)
     {
@@ -61,6 +62,7 @@ internal static class LegacyMimConditionEvaluator
         if (string.Equals(atom, "!!speaker", StringComparison.OrdinalIgnoreCase))
             return context.HasSpeaker;
 
+        if (atom == "!!loop.list") return !string.IsNullOrWhiteSpace(context.LoopMemberList);
         if (atom == "!!loop.owner") return context.SpeakerIsLoopOwner.HasValue;
         if (atom == "loop.owner === speaker") return context.HasSpeaker && context.SpeakerIsLoopOwner == true;
 

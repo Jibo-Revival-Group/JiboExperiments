@@ -213,6 +213,12 @@ public sealed partial class JiboInteractionService
                 locationCity: ResolvePegasusReplyCity(turn, quipMimId));
         }
 
+        if (semanticIntent == "robot_identity")
+            return BuildRobotIdentityDecision(turn, catalog, greetingPresence);
+
+        if (semanticIntent == "robot_name")
+            return BuildPerformanceDecision(catalog, semanticIntent, "My name is Jibo.", "CCWhatsYourName");
+
         var chitchatDecision = ChitchatStateMachine.TryBuildDecision(
             semanticIntent,
             lowered,

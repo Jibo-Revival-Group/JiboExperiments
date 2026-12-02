@@ -14179,12 +14179,14 @@ public static class PegasusQuipRoutes
         mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or "RN_HappyHolidays" or "USR_HowOldAmI" ||
         mimId is "JBO_WhatIsNewYearsResolution" or "JBO_NewYearsResolutionsUpdate" or "JBO_WhatIsYourSign" or
             "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "SUP_LOOP_WhoIsYourOwner" or "JBO_WhatIsTheLoop" or
-            "KU_HaveYouMetNotLM" or "CCHowDoYouWork" or "RI_JBO_WhatWantsToDo" ||
+            "KU_HaveYouMetNotLM" or "CCHowDoYouWork" or "RI_JBO_WhatWantsToDo" or
+            "CCWhoAreYou" or "CCWhatsYourName" ||
         UsesLoopPersonReferent(mimId) || ByMimId.ContainsKey(mimId);
 
     public static bool PreservesAnimation(string? mimId) =>
         mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or "RN_HappyHolidays" or "USR_HowOldAmI" or "RI_JBO_IsHappy" ||
         mimId is "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "JBO_WhatIsTheLoop" or "CCHowDoYouWork" ||
+        mimId is "CCWhoAreYou" or "CCWhatsYourName" ||
         UsesLoopPersonReferent(mimId) || PegasusEmotionReplies.HasAuthoredAnimation(mimId) ||
         (mimId is not null && ByMimId.GetValueOrDefault(mimId)?.PreserveAnimation == true);
 

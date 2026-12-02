@@ -1970,10 +1970,10 @@ public sealed partial class JiboInteractionService
                 "current location"))
             return "current_location";
 
-        if (MatchesAny(
-                loweredTranscript,
-                "what's your name",
-                "what is your name"))
+        if ((loweredTranscript.Length == 0 &&
+             string.Equals(clientIntent, "whatIsJiboDescriptor", StringComparison.OrdinalIgnoreCase) &&
+             string.Equals(clientEntities.GetValueOrDefault("DescriptorCategory"), "Name", StringComparison.OrdinalIgnoreCase)) ||
+            MatchesAny(loweredTranscript, "what's your name", "what is your name", "what are you called"))
             return "robot_name";
 
         if (MatchesAny(

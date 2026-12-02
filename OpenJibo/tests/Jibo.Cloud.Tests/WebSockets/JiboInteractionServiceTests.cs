@@ -11151,7 +11151,80 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
-    [InlineData("what's your name", "robot_name", "Just Jibo, no last name")]
+    [InlineData("recognized", true)]
+    [InlineData("guest", false)]
+    [InlineData("other-loop", false)]
+    [InlineData("removed", false)]
+    [InlineData("unlinked", false)]
+    public async Task BuildDecisionAsync_PegasusIdentity_UsesOnlyTheRecognizedRobotsRoster(string scenario, bool expectsNames)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        var owner = store.AddLoopMember(ownLoop.LoopId, "own-account", null, "Casey", null, null, null, false, "owner");
+        store.AddLoopMember(ownLoop.LoopId, null, null, "Lin & Lee", null, null, null, false, "member");
+        var former = store.AddLoopMember(ownLoop.LoopId, null, null, "Former", null, null, null, false, "member");
+        var other = store.AddLoopMember(otherLoop.LoopId, "other-account", null, "Other", null, null, null, false, "owner");
+        Assert.True(store.RemoveLoopMember(ownLoop.LoopId, former.Id));
+        var speaker = scenario switch
+        {
+            "guest" => "guest",
+            "other-loop" => other.Id,
+            "removed" => former.Id,
+            _ => owner.Id
+        };
+        var decision = await CreateService(randomizer: new LastItemRandomizer(), cloudStateStore: store)
+            .BuildDecisionAsync(new TurnContext
+            {
+                RawTranscript = "Who are you?",
+                Attributes = new Dictionary<string, object?>
+                {
+                    ["registeredRobotId"] = scenario == "unlinked" ? null : "own-robot",
+                    ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speaker}}}}"},"loop":{"users":[{"id":"{{{{speaker}}}}","firstName":"Casey"}]}}}"""
+                }
+            });
+
+        Assert.Equal("robot_identity", decision.IntentName);
+        Assert.Equal(expectsNames ? "JBO_WhoAreYou_AN_05" : "JBO_WhoAreYou_AN_04", decision.SkillPayload?["prompt_id"]);
+        Assert.DoesNotContain("Other", decision.ReplyText);
+        Assert.DoesNotContain("Former", decision.ReplyText);
+        var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
+        Assert.DoesNotContain("${loop.list}", esml);
+        if (expectsNames)
+        {
+            Assert.Contains("Casey and Lin & Lee", decision.ReplyText);
+            Assert.Contains("Casey and Lin &amp; Lee", esml);
+        }
+        else
+        {
+            Assert.DoesNotContain("Casey", decision.ReplyText);
+            Assert.DoesNotContain("Lin", decision.ReplyText);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, "JBO_WhatsYourName_AN_01", "Glance_Right_01", "Jibo?")]
+    [InlineData(0.25, "JBO_WhatsYourName_AN_02", "phoneme", "Like Bono")]
+    [InlineData(0.45, "JBO_WhatsYourName_AN_03", "Glance_Right_03", "Rhymes with bleebo")]
+    public async Task BuildDecisionAsync_PegasusRobotName_UsesAuthoredDelivery(
+        double roll, string promptId, string markup, string reply)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "whatIsJiboDescriptor",
+                ["clientEntities"] = new Dictionary<string, string> { ["DescriptorCategory"] = "Name" }
+            }
+        });
+
+        Assert.Equal("robot_name", decision.IntentName);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(reply, decision.ReplyText);
+        Assert.Contains(markup, Assert.IsType<string>(decision.SkillPayload?["esml"]));
+    }
+
+    [Theory]
     [InlineData("do you have a nickname", "robot_nickname", "just Jibo. For now at least")]
     [InlineData("do you like being Jibo", "robot_likes_being_jibo", "nothing I'd rather be")]
     [InlineData("what is it like being a robot", "robot_what_it_is_like_being_a_robot", "turn my head around 360 degrees")]

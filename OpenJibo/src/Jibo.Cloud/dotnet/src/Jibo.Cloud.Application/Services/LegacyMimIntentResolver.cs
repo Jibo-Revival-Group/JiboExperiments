@@ -7,7 +7,7 @@ internal static class LegacyMimIntentResolver
     private static readonly Dictionary<string, string> ExplicitMimIds =
         new(StringComparer.OrdinalIgnoreCase)
         {
-            ["robot_identity"] = "JBO_WhoAreYou",
+            ["robot_identity"] = "CCWhoAreYou",
             ["robot_likes_being_jibo"] = "JBO_DoYouLikeBeingJibo",
             ["robot_what_do_you_like_to_do"] = "JBO_WhatDoYouLikeToDo",
             ["robot_what_are_you_made_of"] = "JBO_WhatYouMadeOf",
@@ -15,7 +15,7 @@ internal static class LegacyMimIntentResolver
             ["robot_age"] = "JBO_HowOldAreYou",
             ["robot_how_old_are_you"] = "JBO_HowOldAreYou",
             ["robot_birthday"] = "JBO_WhenWereYouBorn",
-            ["robot_name"] = "JBO_WhatsYourName",
+            ["robot_name"] = "CCWhatsYourName",
             ["robot_taxes"] = "JBO_DoYouPayTaxes",
             ["robot_job"] = "JBO_WhatIsYourJob",
             ["robot_origin_created"] = "JBO_WhoMadeYou",

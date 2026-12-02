@@ -14149,7 +14149,8 @@ public static class PegasusQuipRoutes
             "RI_JBO_GivesUserGiftChristmas" or "RI_JBO_ReceivesGiftChristmas" or "RI_JBO_GivesUserGiftKwanzaa" or
             "RI_JBO_GivesUserGiftHanukkah" or "RI_JBO_ReceivesGiftHanukkah" or "RI_JBO_LikesHanukkahGift" or
             "RI_JBO_WhatGiftWantsHanukkah" or "RI_JBO_LikesCountdownBall" or "RI_JBO_PlansForNewYears" or
-            "RI_JBO_LikesNewYears" or "RI_JBO_WantsChampagne" or "OI_USR_IsGoingToNewYearsParty" or "OI_USR_LikesNewYears";
+            "RI_JBO_LikesNewYears" or "RI_JBO_WantsChampagne" or "OI_USR_IsGoingToNewYearsParty" or "OI_USR_LikesNewYears" or
+            "RA_JBO_Beatbox" or "RA_JBO_CountTo10" or "RA_JBO_Cry" or "RA_JBO_DivideByZero";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

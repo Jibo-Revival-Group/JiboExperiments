@@ -17396,6 +17396,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like hot cocoa?", 0.99, "RI_JBO_LikesHotCocoa", "if you want to have some near me")]
     [InlineData("What is your favorite fruit?", 0.99, "RI_JBO_HasFavoriteFruit", "My favorite fruit is blueberries")]
     [InlineData("Do you have a favorite drink?", 0.3, "RI_JBO_HasFavoriteDrink", "hot cocoa")]
+    [InlineData("Can you beatbox?", 0.99, "RA_JBO_Beatbox", "Boots and pants")]
+    [InlineData("Count to ten.", 0.99, "RA_JBO_CountTo10", "I can do that")]
+    [InlineData("Cry for me.", 0.99, "RA_JBO_Cry", "I don't cry")]
+    [InlineData("Divide by zero.", 0.45, "RA_JBO_DivideByZero", "trying to make me cry")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply)
     {

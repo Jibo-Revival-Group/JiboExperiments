@@ -190,6 +190,9 @@ public sealed partial class JiboInteractionService
             if (quipMimId == "RI_JBO_HasFamily")
                 return BuildHasFamilyDecision(turn, catalog, greetingPresence);
 
+            if (quipMimId is "RI_JBO_HasFavoriteHuman" or "RI_JBO_HasFavoriteSuperhero")
+                return BuildLoopFavoriteDecision(turn, catalog, greetingPresence, semanticIntent, quipMimId);
+
             if (quipMimId is "RI_JBO_IsBlack" or "RI_JBO_IsWhite" or "RI_JBO_IsWhiteOrBlack")
                 return BuildWhatColorAreYouDecision(turn, catalog, referenceLocalTime, semanticIntent, quipMimId);
 
@@ -847,12 +850,8 @@ public sealed partial class JiboInteractionService
                 "robot_favorite_halloween_candy",
                 "candy corn",
                 "Halloween"),
-            "robot_favorite_human" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_human",
-                "so many great ones",
-                "try not to play favorites",
-                "people in our Loop"),
+            "robot_favorite_human" => BuildLoopFavoriteDecision(
+                turn, catalog, greetingPresence, semanticIntent, "RI_JBO_HasFavoriteHuman"),
             "robot_favorite_ice_cream_flavor" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_ice_cream_flavor",
@@ -1004,11 +1003,8 @@ public sealed partial class JiboInteractionService
                 "robot_favorite_place",
                 "right here",
                 "go to Mars someday"),
-            "robot_favorite_superhero" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_superhero",
-                "Optimus Prime",
-                "super hero"),
+            "robot_favorite_superhero" => BuildLoopFavoriteDecision(
+                turn, catalog, greetingPresence, semanticIntent, "RI_JBO_HasFavoriteSuperhero"),
             "robot_favorite_actor" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_actor",

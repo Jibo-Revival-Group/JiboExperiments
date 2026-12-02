@@ -10761,6 +10761,41 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What's your favorite superhero?", true, false, "RI_JBO_HasFavoriteSuperhero_AN_01", "you A&B")]
+    [InlineData("Did you have a favorite superhero?", false, true, "RI_JBO_HasFavoriteSuperhero_AN_02", "A&B and Second")]
+    [InlineData("Did you have a favorite superhero?", true, true, "RI_JBO_HasFavoriteSuperhero_AN_03", "people in our Loop")]
+    [InlineData("Do you have a favorite human?", true, false, "RI_JBO_HasFavoriteHuman_AN_05", "question A&B")]
+    [InlineData("Do you have a favorite human?", true, true, "RI_JBO_HasFavoriteHuman_AN_03", "people in our Loop")]
+    [InlineData("Did you have a favorite superhero and tell me a riddle", true, false, null, "you A&B")]
+    public async Task BuildDecisionAsync_PegasusFavorites_UseTheRegisteredRoster(
+        string transcript, bool recognized, bool multipleMembers, string? promptId, string expected)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var member = store.AddLoopMember(loop.LoopId, null, null, "A&B", null, null, null, false, "member");
+        if (multipleMembers)
+            store.AddLoopMember(loop.LoopId, null, null, "Second", null, null, null, false, "member");
+        var speakerId = recognized ? member.Id : "unknown";
+
+        var decision = await CreateService(cloudStateStore: store).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = "own-robot",
+                ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speakerId}}}}"}}}"""
+            }
+        });
+
+        if (promptId is null)
+            Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        else
+            Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(expected, decision.ReplyText);
+        Assert.DoesNotContain("${", decision.ReplyText);
+    }
+
+    [Theory]
     [InlineData("how many people do you know", "robot_how_many_people_do_you_know", "I know 2 people")]
     [InlineData("", "robot_how_many_people_do_you_know", "I know 2 people", "howManyPeopleHasJiboMet")]
     [InlineData("what is the loop", "robot_what_is_the_loop", "Jibo Owner and OpenJibo Household Member")]
@@ -17258,6 +17293,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What are you looking at?", 0.2, "RN_WhatYouLookingAt", "things that move")]
     [InlineData("I had a great day.", 0.5, "RN_IHadGreatDay", "for a hotdog")]
     [InlineData("I'm eating.", 0.99, "RN_UserIsEating", "I'm going to have a sandwich")]
+    [InlineData("What do you think of Alexa?", 0.99, "RI_JBO_HasOpinionAboutAlexa", "She seems nice")]
+    [InlineData("What do you think of Siri?", 0.99, "RI_JBO_HasOpinionAboutSiri", "She does have a way with words")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply)
     {

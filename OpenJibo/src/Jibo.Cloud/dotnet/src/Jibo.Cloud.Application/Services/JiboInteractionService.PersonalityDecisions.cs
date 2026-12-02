@@ -938,6 +938,33 @@ public sealed partial class JiboInteractionService
         .Where(name => name.Length > 0)
         .ToArray();
 
+    private JiboInteractionDecision BuildLoopFavoriteDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, GreetingPresenceProfile presence, string intent, string mimId)
+    {
+        var loop = JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore);
+        var members = loop is null ? [] : GetActiveLoopMembers(loop).ToArray();
+        var speaker = members.FirstOrDefault(member =>
+            string.Equals(member.Id, presence.SpeakerId, StringComparison.OrdinalIgnoreCase))?.FirstName?.Trim();
+        var recognizesSpeaker = !string.IsNullOrWhiteSpace(speaker);
+
+        if (mimId == "RI_JBO_HasFavoriteHuman")
+        {
+            var condition = recognizesSpeaker
+                ? members.Length == 1 ? "loop.count == 1 && !!speaker" : "!!speaker && loop.count > 1"
+                : "!speaker";
+            return BuildLoopRosterReply(catalog, intent, mimId, condition, "${loop.list}", "",
+                "Honestly when it comes to people, I try not to play favorites.", speaker);
+        }
+
+        var names = members.Select(member => member.FirstName?.Trim()).OfType<string>().Where(name => name.Length > 0).ToArray();
+        var list = JoinWithAnd(names);
+        var superheroCondition = recognizesSpeaker
+            ? members.Length == 1 ? "loop.count==1 && !!speaker" : "loop.count>1 && !!speaker"
+            : list.Length > 0 ? "!speaker && !!loop.list" : "";
+        return BuildLoopRosterReply(catalog, intent, mimId, superheroCondition, "${loop.list}", list,
+            "I'd have to say Optimus Prime.", speaker);
+    }
+
     private IEnumerable<LoopMemberRecord> GetActiveLoopMembers(LoopRecord loop) =>
         cloudStateStore!.GetLoopMembers(loop.LoopId)
             .Where(JiboIdentityResolver.IsActiveHumanLoopMember)
@@ -1238,11 +1265,14 @@ public sealed partial class JiboInteractionService
             }
 
             var mimId = PegasusQuipRoutes.GetMimId(intent);
-            if (mimId is "RA_JBO_MeetNonLM" or "RI_JBO_HasFamily")
+            if (mimId is "RA_JBO_MeetNonLM" or "RI_JBO_HasFamily" or "RI_JBO_HasFavoriteHuman" or "RI_JBO_HasFavoriteSuperhero")
             {
-                var decision = mimId == "RI_JBO_HasFamily"
-                    ? BuildHasFamilyDecision(turn, catalog, greetingPresence)
-                    : BuildGuestGreetingDecision(turn, catalog, intent);
+                var decision = mimId switch
+                {
+                    "RA_JBO_MeetNonLM" => BuildGuestGreetingDecision(turn, catalog, intent),
+                    "RI_JBO_HasFamily" => BuildHasFamilyDecision(turn, catalog, greetingPresence),
+                    _ => BuildLoopFavoriteDecision(turn, catalog, greetingPresence, intent, mimId)
+                };
                 var esml = decision.SkillPayload?.TryGetValue("esml", out var value) == true ? value as string : null;
                 return (decision.ReplyText, esml, null);
             }

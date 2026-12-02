@@ -1526,6 +1526,47 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Trick or treat!", "2026-10-31T23:30:00-06:00", 0.45, "JF_TrickOrTreat_AN_03", "jiboji_ghost_boo_01", null)]
+    [InlineData("Be my valentine.", "2027-02-14T23:30:00-06:00", 0.3, "JF_BeMyValentine_AN_02_FnL", null, "valentines, arrow, !hf")]
+    public async Task BuildDecisionAsync_PegasusHolidayWordplay_AllowsAnimationWithoutSpeech(
+        string transcript, string iso, double roll, string promptId, string? animation, string? filter)
+    {
+        var runtime = new { location = new { iso } };
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["context"] = JsonSerializer.Serialize(new { runtime }) }
+        });
+
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.True(string.IsNullOrWhiteSpace(decision.ReplyText));
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        var clip = Assert.Single(esml.Descendants("anim"));
+        Assert.Equal(animation, (string?)clip.Attribute("name"));
+        Assert.Equal(filter, (string?)clip.Attribute("filter"));
+    }
+
+    [Theory]
+    [InlineData("recognized", true)]
+    [InlineData("unknown", false)]
+    public async Task BuildDecisionAsync_PegasusWhatIsLove_OnlyNamesTheRecognizedSpeaker(string speaker, bool recognized)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(0.55)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What is love?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speaker}}}}"},"loop":{"users":[{"id":"recognized","firstName":"Casey"}]}}}"""
+            }
+        });
+
+        Assert.Equal(recognized ? "JF_WhatIsLove_AN_03" : "JF_WhatIsLove_AN_02", decision.SkillPayload?["prompt_id"]);
+        Assert.DoesNotContain("${speaker}", decision.ReplyText);
+        if (recognized) Assert.Contains("Casey", decision.ReplyText);
+        else Assert.DoesNotContain("Casey", decision.ReplyText);
+    }
+
+    [Theory]
     [InlineData("2026-10-20T23:00:00-06:00", 0, "RA_JBO_TellFortune_AN_01")]
     [InlineData("2026-10-20T23:00:00-06:00", 0.65, "RA_JBO_TellFortune_AN_17")]
     [InlineData("2026-10-20T23:00:00-06:00", 0.73, "RA_JBO_TellFortune_AN_18")]

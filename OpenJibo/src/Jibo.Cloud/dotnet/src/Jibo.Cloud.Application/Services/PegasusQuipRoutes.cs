@@ -12013,7 +12013,9 @@ public static class PegasusQuipRoutes
         new("robot_how_much_woodchuck", "JF_HowMuchWoodchuck",
             ["how much wood could a woodchuck chuck if a woodchuck could chuck wood",
              "how much wood could a wood chuck chuck if a wood chuck could chuck wood",
-             "how much wood would a woodchuck chuck if a woodchuck could chuck wood"],
+             "how much wood would a woodchuck chuck if a woodchuck could chuck wood",
+             "how much wood could a woodchuck chuck", "how much wood would a woodchuck chuck",
+             "how much wood could a wood chuck chuck"],
             "referenceWoodchuck"),
         new("robot_what_would_you_do_for_klondike_bar", "JF_WhatWouldYouDoKlondikeBar",
             ["what would you do for a klondike bar"], "referenceKlondikeBar"),
@@ -12036,7 +12038,9 @@ public static class PegasusQuipRoutes
         new("robot_april_fools_reaction", "JF_AprilFools",
             ["april fools", "april fool's", "april fool s"], "aprilFools"),
         new("robot_digits_of_pi", "JF_DigitsOfPi",
-            ["how many digits of pi can you recite", "what are the digits of pi", "recite the digits of pi"],
+            ["how many digits of pi can you recite", "what are the digits of pi", "recite the digits of pi",
+             "tell me the digits of pi", "list the digits of pi", "how many digits of pi can you remember",
+             "how many digits of pi can you say", "how many digits of pi can you repeat"],
             "howManyThingsCanJiboAction", "GeneralLikes", "DigitsOfPi", AdditionalEntity: ("Action", "List")),
         new("robot_what_is_love", "JF_WhatIsLove",
             ["what is love", "what's love", "what s love"], "whatDoesThingMean", "Concept", "Love"),
@@ -14217,7 +14221,7 @@ public static class PegasusQuipRoutes
             "RA_JBO_Beatbox" or "RA_JBO_CountTo10" or "RA_JBO_Cry" or "RA_JBO_DivideByZero" or
             "OI_USR_IsGoingToSchool" or "OI_USR_IsGoingToWork" or "RI_USR_ShouldTakeVacation" or "RI_JBO_PlansForFutureTimes" or
             "KU_WhyDoYouThing" or "KU_WhyAreYouThing" or "RI_USR_IsNaughtyOrNice" or
-            "RI_JBO_HowIsDay" or "RI_JBO_IsReadyForDay";
+            "RI_JBO_HowIsDay" or "RI_JBO_IsReadyForDay" or "JF_WhatIsLove";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

@@ -26,15 +26,25 @@ class NoRedirect(HTTPRedirectHandler):
         raise ValueError("A local preview health check cannot redirect")
 
 
-def run(args, operation, *, stdin=None, timeout=120):
+def run(args, operation, *, stdin=None, timeout=120, backup_diagnostic=False):
     result = subprocess.run(args, stdin=stdin, capture_output=True, timeout=timeout, check=False)
     if result.returncode:
-        raise ValueError(f"{operation} failed (exit {result.returncode})")
+        message = f"{operation} failed (exit {result.returncode})"
+        if backup_diagnostic and len(result.stdout) <= 1024:
+            try:
+                receipt = json.loads(result.stdout)
+            except ValueError:
+                receipt = {}
+            # The attested backup tool emits fixed, redacted error receipts.
+            if isinstance(receipt, dict) and receipt.get("ok") is False and isinstance(receipt.get("error"), str):
+                message += f": {receipt['error']}"
+        raise ValueError(message)
     return result.stdout.strip()
 
 
-def python(script, operation, *args, timeout=120):
-    return run([sys.executable, "-I", "-B", str(script), *map(str, args)], operation, timeout=timeout)
+def python(script, operation, *args, timeout=120, backup_diagnostic=False):
+    return run([sys.executable, "-I", "-B", str(script), *map(str, args)], operation,
+               timeout=timeout, backup_diagnostic=backup_diagnostic)
 
 
 def compose(directory, name):
@@ -149,16 +159,17 @@ def rehearse(work):
         if run(source_stack + ["ps", "-q", "api"], "Read replaced API identity") == container:
             raise ValueError("The API container was not replaced")
         verify_markers(source_stack)
+        print("Fresh startup and API replacement passed with all synthetic markers.", flush=True)
         run(source_stack + ["stop", "--timeout", "45", "api", "migrate"], "Quiesce original writers")
         backup_tool = original / "scripts/cloud/backup-self-hosted.py"
         captured = json.loads(python(
             backup_tool, "Capture both databases and API volume", "capture", "--directory", original,
             "--project-name", base_name, "--env-file", original / ".env", "--compose-file",
             original / "docker-compose.yml", "--compose-file", original / "preview-launch.compose.yaml",
-            "--writers-stopped", "--output", backup, timeout=240,
+            "--writers-stopped", "--output", backup, timeout=240, backup_diagnostic=True,
         ))
         python(backup_tool, "Verify backup bytes", "verify", "--backup", backup,
-               "--expected-manifest-sha256", captured["manifestSha256"])
+               "--expected-manifest-sha256", captured["manifestSha256"], backup_diagnostic=True)
         restore(original, recovery, backup, target_stack, 19988, env)
         source_volumes = resources(base_name, "volumes")
         recovery_volumes = resources(restore_name, "volumes")

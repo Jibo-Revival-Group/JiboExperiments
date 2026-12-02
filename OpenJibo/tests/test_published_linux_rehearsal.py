@@ -2,6 +2,7 @@ import importlib.util
 import os
 from pathlib import Path
 import stat
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -14,6 +15,12 @@ SPEC.loader.exec_module(rehearsal)
 
 
 class RestoreTests(unittest.TestCase):
+    def test_attested_backup_error_receipt_keeps_private_stderr_out(self):
+        failure = subprocess.CompletedProcess([], 2, b'{"ok":false,"error":"Backup refused"}', b"private stderr")
+        with patch.object(rehearsal.subprocess, "run", return_value=failure), \
+                self.assertRaisesRegex(ValueError, "^Capture failed .exit 2.: Backup refused$"):
+            rehearsal.run(["backup"], "Capture", backup_diagnostic=True)
+
     def test_inventory_uses_the_docker_resource_commands(self):
         with patch.object(rehearsal, "run", return_value=b"") as run:
             for resource, command in (("containers", ["ps", "-aq"]), ("volumes", ["volume", "ls", "-q"]),

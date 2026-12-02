@@ -314,6 +314,27 @@ jobs:
       - name: Check readiness against the running disposable stack
         run: python3 -I -B tests/check_self_hosted_readiness.py --live-origin http://127.0.0.1:8080 --output "${{ runner.temp }}/readiness-before-restart" --source-revision '${{ github.sha }}'
 
+      - name: Check out the reviewed AutoMod planner
+        uses: actions/checkout@v7
+        with:
+          repository: Jibo-Revival-Group/JiboAutoMod
+          ref: e0053aa8977bb27001f38045be47ce37749a8e01
+          path: .automod-compat
+          persist-credentials: false
+
+      - name: Verify the live self-hosted target in AutoMod
+        shell: bash
+        run: |
+          set -euo pipefail
+          api=$(docker compose ps --quiet api)
+          test -n "$api"
+          bridge_ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' "$api")
+          origin="http://$bridge_ip:8080"
+          python3 -I -B tests/check_self_hosted_readiness.py \
+            --live-origin "$origin" --target-origin "$origin" \
+            --automod-planner "$GITHUB_WORKSPACE/.automod-compat/conversion_plan.py" \
+            --output "$RUNNER_TEMP/live-conversion-target" --source-revision "$GITHUB_SHA"
+
       - name: Run smoke checks
         shell: bash
         run: bash ./scripts/cloud/invoke-cloud-smoke.sh
@@ -394,6 +415,7 @@ jobs:
           path: |
             ${{ runner.temp }}/readiness-before-restart
             ${{ runner.temp }}/readiness-after-restart
+            ${{ runner.temp }}/live-conversion-target
             ${{ runner.temp }}/runtime-restart.json
           if-no-files-found: error
 

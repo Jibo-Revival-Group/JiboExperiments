@@ -6937,6 +6937,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Who made you?", "origin_created", "CCWhoMadeYou", "whoIsJiboRelation", "Relation", "Maker")]
     [InlineData("Where are you from?", "origin_from", "CCWhereAreYouFrom", "whereIsJiboFrom", null, null)]
     [InlineData("Why are you named Jibo?", "why_name_jibo", "CCWhyNameJibo", "whyIsJiboDescriptor", "JiboDescriptor", "NamedJibo")]
+    [InlineData("Why are you called Jibo?", "why_name_jibo", "CCWhyNameJibo", "whyIsJiboDescriptor", "Name", "NamedJibo")]
+    [InlineData("Can you sleep?", "can_sleep", "CCDoYouSleep", "canJiboAction", "GeneralAction", "Sleep")]
+    [InlineData("Why aren't you facing me?", "why_is_not_facing_user", "RN_WhyArentYouLookingAtMe",
+        "whyDoesJiboNotAction", "JiboAction", "LookAtUser")]
     [InlineData("Did you have a favorite color?", "favorite_color", "RI_JBO_HasFavoriteColor",
         "didJiboHaveFavorite", "FavoriteCategory", "Color")]
     [InlineData("What was your favorite animal?", "favorite_animal", "RI_JBO_HasFavoriteAnimal",

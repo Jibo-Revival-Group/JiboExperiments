@@ -9463,15 +9463,18 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal("@be/joke",
             skillPayload.RootElement.GetProperty("data").GetProperty("skill").GetProperty("id").GetString());
 
-        var meta = skillPayload.RootElement
+        var play = skillPayload.RootElement
             .GetProperty("data")
             .GetProperty("action")
             .GetProperty("config")
             .GetProperty("jcp")
             .GetProperty("config")
-            .GetProperty("play")
-            .GetProperty("meta");
+            .GetProperty("play");
+        var esml = System.Xml.Linq.XElement.Parse(play.GetProperty("esml").GetString()!);
+        Assert.NotEmpty(esml.Descendants("break"));
+        Assert.NotEmpty(esml.Descendants("anim"));
 
+        var meta = play.GetProperty("meta");
         Assert.Equal("RUNTIME_PROMPT", meta.GetProperty("prompt_id").GetString());
         Assert.Equal("AN", meta.GetProperty("prompt_sub_category").GetString());
         Assert.Equal("runtime-joke", meta.GetProperty("mim_id").GetString());

@@ -297,7 +297,7 @@ public sealed partial class JiboInteractionService
                 "I don't remember what I just said.", "PR_SayWhat"),
             "robot_partial_nevermind" => BuildPerformanceDecision(catalog, semanticIntent, "Okay.", "PR_Nevermind"),
             "robot_idle_done" => BuildPerformanceDecision(catalog, semanticIntent, "All right.", "RN_IAmDone"),
-            "joke" => BuildJokeDecision(catalog),
+            "joke" => BuildJokeDecision(catalog, referenceLocalTime),
             "fun_fact" => await BuildFunFactDecisionAsync(catalog, cancellationToken),
             "math_query" => BuildMathDecision(transcript),
             "spell_word" => BuildSpellDecision(transcript),

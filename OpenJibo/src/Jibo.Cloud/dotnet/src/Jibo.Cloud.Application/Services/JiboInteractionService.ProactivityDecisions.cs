@@ -72,7 +72,8 @@ public sealed partial class JiboInteractionService
             "word_game" => new JiboInteractionDecision("proactive_word_game_suggestion",
                 "For a quick word game, ask me to play Word of the Day."),
             ScriptedSurprise => BuildScriptedSurpriseDecision(catalog, DaytimeScriptedSurpriseIntents, referenceLocalTime),
-            "joke" when catalog.Jokes.Count > 0 => BuildProactiveJokeDecision(catalog) with { SkillName = "chitchat-skill" },
+            "joke" when catalog.Jokes.Count > 0 => BuildProactiveJokeDecision(catalog, referenceLocalTime)
+                with { SkillName = "chitchat-skill" },
             _ => BuildProactiveFunFactDecision(catalog)
         };
     }
@@ -101,7 +102,7 @@ public sealed partial class JiboInteractionService
             "proactive_pizza_preference" => BuildProactivePizzaPreferenceDecision(),
             "proactive_offer_pizza_fact" => BuildProactivePizzaFactOfferDecision(),
             "proactive_fun_fact" => BuildProactiveFunFactDecision(catalog),
-            "proactive_joke" => BuildProactiveJokeDecision(catalog),
+            "proactive_joke" => BuildProactiveJokeDecision(catalog, referenceLocalTime),
             ScriptedSurprise => BuildScriptedSurpriseDecision(catalog, ScriptedSurpriseIntents, referenceLocalTime),
             _ => new JiboInteractionDecision("surprise", randomizer.Choose(catalog.SurpriseReplies))
         };

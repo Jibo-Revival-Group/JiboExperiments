@@ -1526,6 +1526,36 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("2026-10-31T23:00:00-06:00", "Re-boo", true)]
+    [InlineData("2026-11-01T00:00:00-06:00", "Re-boo", false)]
+    [InlineData("2026-11-26T23:00:00-06:00", "front door tur-key", true)]
+    [InlineData(null, "front door tur-key", false)]
+    [InlineData(null, "floorboards", true)]
+    public async Task BuildDecisionAsync_PegasusJokeDelivery_UsesAuthoredMarkupInSeason(
+        string? iso, string snippet, bool available)
+    {
+        var runtime = new { location = new { iso } };
+        var decision = await CreateService(randomizer: new JokeByTextRandomizer(snippet)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me a joke.",
+            Attributes = new Dictionary<string, object?> { ["context"] = JsonSerializer.Serialize(new { runtime }) }
+        });
+
+        Assert.Equal("joke", decision.IntentName);
+        if (!available)
+        {
+            Assert.DoesNotContain(snippet, decision.ReplyText);
+            return;
+        }
+
+        Assert.Contains(snippet, decision.ReplyText);
+        Assert.DoesNotMatch("<[^>]+>", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.NotEmpty(esml.Descendants("break"));
+        if (snippet == "floorboards") Assert.NotEmpty(esml.Descendants("anim"));
+    }
+
+    [Theory]
     [InlineData("Tell us another joke.", "joke")]
     [InlineData("Could you give us a groan-worthy joke?", "joke")]
     [InlineData("Make us laugh.", "joke")]
@@ -19919,6 +19949,14 @@ public sealed class JiboInteractionServiceTests
         }
 
         public double NextUnitInterval() => roll;
+    }
+
+    private sealed class JokeByTextRandomizer(string snippet) : IJiboRandomizer
+    {
+        public T Choose<T>(IReadOnlyList<T> items) =>
+            items.FirstOrDefault(item => item is string text && text.Contains(snippet, StringComparison.Ordinal), items[0]);
+
+        public double NextUnitInterval() => 0;
     }
 
     private sealed class ProactiveJokeRandomizer : IJiboRandomizer

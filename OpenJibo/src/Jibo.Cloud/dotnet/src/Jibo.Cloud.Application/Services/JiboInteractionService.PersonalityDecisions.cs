@@ -760,17 +760,9 @@ public sealed partial class JiboInteractionService
         categories.Add(new ProactiveFactCategory(categoryName, replies));
     }
 
-    private JiboInteractionDecision BuildProactiveJokeDecision(JiboExperienceCatalog catalog)
-    {
-        return new JiboInteractionDecision(
-            "proactive_joke",
-            randomizer.Choose(catalog.Jokes),
-            "@be/joke",
-            new Dictionary<string, object?>
-            {
-                ["replyType"] = "joke"
-            });
-    }
+    private JiboInteractionDecision BuildProactiveJokeDecision(JiboExperienceCatalog catalog,
+        DateTimeOffset? referenceLocalTime) =>
+        BuildJokeDecision(catalog, referenceLocalTime) with { IntentName = "proactive_joke" };
 
     private static JiboInteractionDecision BuildProactiveOfferDeclinedDecision()
     {
@@ -1291,7 +1283,12 @@ public sealed partial class JiboInteractionService
                 return ($"Today is {localTime.ToString(format, CultureInfo.InvariantCulture)}.", null, null);
             }
 
-            if (intent == "joke") return (BuildJokeDecision(catalog).ReplyText, null, null);
+            if (intent == "joke")
+            {
+                var joke = BuildJokeDecision(catalog, referenceLocalTime);
+                var esml = joke.SkillPayload?.TryGetValue("esml", out var markup) == true ? markup as string : null;
+                return (joke.ReplyText, esml, null);
+            }
             if (intent == "memory_get_name") return (BuildRecallNameDecision(turn, greetingPresence).ReplyText, null, null);
             if (intent == "cloud_version") return (BuildCloudVersionDecision().ReplyText, null, null);
 

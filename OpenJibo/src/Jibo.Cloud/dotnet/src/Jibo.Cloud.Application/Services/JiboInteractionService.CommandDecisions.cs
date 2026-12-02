@@ -53,17 +53,30 @@ public sealed partial class JiboInteractionService
             });
     }
 
-    private JiboInteractionDecision BuildJokeDecision(JiboExperienceCatalog catalog)
+    private JiboInteractionDecision BuildJokeDecision(JiboExperienceCatalog catalog, DateTimeOffset? referenceLocalTime)
     {
-        var joke = randomizer.Choose(catalog.Jokes);
-        return new JiboInteractionDecision(
-            "joke",
-            joke,
-            "@be/joke",
-            new Dictionary<string, object?>
-            {
-                ["replyType"] = "joke"
-            });
+        const string mimId = "RA_JBO_TellAJoke";
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
+        var authoredJokes = (catalog.MimReplies.GetValueOrDefault(mimId) ?? [])
+            .ToLookup(reply => LegacyMimPromptNormalizer.Normalize(reply.Reply, preservePlaceholders: false).Text,
+                StringComparer.OrdinalIgnoreCase);
+        var eligibleJokes = catalog.Jokes
+            .Where(joke => !authoredJokes.Contains(joke) || authoredJokes[joke].Any(IsAvailable))
+            .ToArray();
+
+        var joke = eligibleJokes.Length > 0
+            ? randomizer.Choose(eligibleJokes)
+            : "I don't have a joke ready right now.";
+        var authored = authoredJokes[joke].Where(IsAvailable).ToArray();
+        var selection = authored.Length > 0
+            ? LegacyMimReplySelector.Select(authored, randomizer, context, null, joke, mimId)
+            : null;
+        var payload = new Dictionary<string, object?> { ["replyType"] = "joke" };
+        if (selection?.Esml is { } esml) payload["esml"] = esml;
+        return new JiboInteractionDecision("joke", selection?.ReplyText ?? joke, "@be/joke", payload);
+
+        bool IsAvailable(JiboConditionedReply reply) => string.IsNullOrWhiteSpace(reply.Condition) ||
+            context.HasLocalDate && LegacyMimConditionEvaluator.Matches(reply.Condition, context);
     }
 
     private JiboInteractionDecision BuildRandomDanceDecision(JiboExperienceCatalog catalog)

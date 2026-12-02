@@ -180,13 +180,15 @@ class PublicSiteTests(unittest.TestCase):
     def test_guided_commands_keep_fresh_names_and_nondestructive_stop(self):
         page = Page()
         page.feed((ROOT / 'downloads.html').read_text(encoding='utf-8'))
+        check = page.commands['check-command']
         prepare = page.commands['prepare-command']
         launch = page.commands['launch-command']
         stop = page.commands['stop-command']
         self.assertIn('preview_project="openjibo-preview-$(date -u +%Y%m%d%H%M%S)"', prepare)
         self.assertIn('preview_dir="$HOME/Downloads/$preview_project"', prepare)
+        self.assertIn("sudo -v\nsudo -n docker info >/dev/null\nsudo -n docker compose version", check)
         self.assertIn('--destination "$preview_dir" --plan', prepare)
-        self.assertIn('--destination "$preview_dir"', prepare)
+        self.assertIn('--destination "$preview_dir" --download-with-gh', prepare)
         self.assertIn('--directory "$preview_dir"', launch)
         self.assertIn('--project "$preview_project" --port 8093', launch)
         self.assertIn('${preview_dir:?Run step 2 in this terminal first}', launch)

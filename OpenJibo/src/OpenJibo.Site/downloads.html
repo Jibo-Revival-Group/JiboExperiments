@@ -41,8 +41,8 @@
 <div class="shell guide-layout">
 <aside class="guide-nav" aria-label="Guide contents"><strong>Your next steps</strong><ol><li><a href="#check">Check your computer</a></li><li><a href="#prepare">Prepare the preview</a></li><li><a href="#launch">Start your server</a></li><li><a href="#verify">Check that it works</a></li></ol><a href="#help">Something not working?</a><p class="small-note">Keep the same terminal window open as you work through the steps. Stop if a check fails—don’t skip ahead.</p></aside>
 <div class="guide-content">
-<section class="step" id="check"><div class="step-heading"><span class="step-number" aria-hidden="true">1</span><h2>Check your computer.</h2></div><p>These commands apply to the native Linux preview below. <a href="#setup-options">See the other setup options</a> for Windows and macOS.</p><ul class="checklist"><li><strong>Native Linux, x86_64.</strong> This guide was tested on Ubuntu. Use the computer where Docker will actually run, not a remote Docker server.</li><li><strong>Docker and Compose 2.24.4 or newer.</strong> Docker must be running and your account must be able to use it.</li><li><strong>Git, Python 3, Bash, and OpenSSL.</strong> These fetch and check the files.</li><li><strong>A recent GitHub CLI (<code>gh</code>).</strong> It must support <code>gh attestation verify</code>, which checks who published the download.</li></ul>
-<p>Open a Bash terminal and run this check. It won’t install anything or start a server. GitHub may ask you to sign in when verifying a release; no OpenJibo Cloud account is needed.</p>
+<section class="step" id="check"><div class="step-heading"><span class="step-number" aria-hidden="true">1</span><h2>Check your computer.</h2></div><p>These commands apply to the native Linux preview below. <a href="#setup-options">See the other setup options</a> for Windows and macOS.</p><ul class="checklist"><li><strong>Native Linux, x86_64.</strong> This guide was tested on Ubuntu. Use the computer where Docker will actually run, not a remote Docker server.</li><li><strong>Docker and Compose 2.24.4 or newer.</strong> This guide uses the local system Docker daemon. Your account needs permission to run Docker through sudo.</li><li><strong>Git, Python 3, Bash, and OpenSSL.</strong> These fetch and check the files.</li><li><strong>A recent GitHub CLI (<code>gh</code>).</strong> It must support <code>gh attestation verify</code>, which checks who published the download.</li></ul>
+<p>Open a Bash terminal and run this check. It won’t install anything or start a server. The check may ask for your Linux password. Python and GitHub CLI run under your regular account.</p>
 <div class="command-heading"><span>Check tools · Linux terminal</span><button type="button" class="copy-button" data-copy="check-command" hidden>Copy commands</button></div>
 <pre><code id="check-command">(
 set -euo pipefail
@@ -50,8 +50,9 @@ uname -m
 git --version
 python3 --version
 openssl version
-docker info &gt;/dev/null
-docker compose version
+sudo -v
+sudo -n docker info &gt;/dev/null
+sudo -n docker compose version
 gh attestation verify --help &gt;/dev/null
 echo "Tool checks completed."
 )</code></pre>
@@ -65,7 +66,7 @@ git clone https://github.com/transcendentsoftware-jd/JiboExperiments.git \
   "$HOME/JiboExperiments"
 )</code></pre><p><strong>Already have a checkout?</strong> Open that trusted repository and run <code>git pull --ff-only</code>. Don’t overwrite an existing folder. If your checkout is elsewhere, use its path instead of <code>$HOME/JiboExperiments</code> below. Inspect the preparer, verifier, and launcher before running them.</p></details>
 </section>
-<section class="step" id="prepare"><div class="step-heading"><span class="step-number" aria-hidden="true">2</span><h2>Prepare the preview.</h2></div><p>Start with <strong>portable</strong>, our default build. The helper downloads the exact release and checks its signed provenance—the evidence that the files came from the expected publisher.</p><p>This creates a new, timestamped folder so an older test is left alone, and creates Downloads if needed. Keep this terminal open: the next step uses the same folder and project name.</p>
+<section class="step" id="prepare"><div class="step-heading"><span class="step-number" aria-hidden="true">2</span><h2>Prepare the preview.</h2></div><p>Start with <strong>portable</strong>, our default build. The helper uses GitHub CLI to download the pinned archive and its attestation, then verifies the publisher before extracting any files. GitHub may ask you to sign in. The preview needs no OpenJibo Cloud account.</p><p>This creates a new, timestamped folder so an older test is left alone, and creates Downloads if needed. Keep this terminal open: the next step uses the same folder and project name.</p>
 <div class="command-heading"><span>Verify and prepare · No server starts yet</span><button type="button" class="copy-button" data-copy="prepare-command" hidden>Copy commands</button></div>
 <pre><code id="prepare-command">preview_project="openjibo-preview-$(date -u +%Y%m%d%H%M%S)"
 preview_dir="$HOME/Downloads/$preview_project"
@@ -79,7 +80,7 @@ python3 -B OpenJibo/scripts/cloud/prepare-published-starter.py \
   --destination "$preview_dir" --plan
 python3 -B OpenJibo/scripts/cloud/prepare-published-starter.py \
   --channel preview --version runtime-preview-41768412801 \
-  --destination "$preview_dir"
+  --destination "$preview_dir" --download-with-gh
 )</code></pre>
 <div class="success-note"><p><strong>Look for:</strong> <code>"provenance_verified": true</code> and <code>"docker_started": false</code>. Read the downloaded README before continuing. The <code>--plan</code> output alone does not verify the download.</p></div>
 <section class="release-grid" id="signed-preview" aria-label="Current preview files">
@@ -112,7 +113,7 @@ python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
 </section>
 <section class="step" id="help"><div class="section-heading"><p class="eyebrow">No need to guess</p><h2>If something doesn’t work.</h2></div><div class="trouble-list">
 <article><h3>“Unknown command: attestation”</h3><p>Your GitHub CLI is too old, even if your package manager says it is current. Update from the <a href="https://github.com/cli/cli#installation">official GitHub CLI instructions</a>, then repeat step 1. Never bypass signature verification.</p></article>
-<article><h3>Docker says “permission denied”</h3><p>Docker may be running, but your user may not have access to it. Follow your Docker installation’s Linux access instructions, then open a new terminal and recheck. Docker access is powerful; don’t make the socket writable by everyone.</p></article>
+<article><h3>Docker says “permission denied”</h3><p>Run the check again so sudo can prompt for your Linux password. If your account cannot use sudo with the local Docker daemon, follow your host’s Docker access instructions. For a rootless Docker setup, see the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-runbook.md">self-hosted runbook</a>.</p></article>
 <article><h3>The folder or project already exists</h3><p>Keep it—especially its private settings and data. Step 2 chooses fresh names for a new attempt. Don’t delete an old directory, keys, or Docker volumes just to make a check pass.</p></article>
 <article><h3>The port is busy, or the page won’t open</h3><p>Run the launch check before starting. Choose an unused port consistently, and open the browser on the same Linux computer. If startup failed, inspect that failure first; don’t keep creating more stacks.</p></article>
 <article><h3>You’re still stuck</h3><p><a href="https://jiborevived.com/">Ask the revival community</a> or <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/issues">report a tooling issue</a>. Include the failed step, software versions, and the error text. Remove secrets and personal information before posting.</p></article>
@@ -125,7 +126,7 @@ cd "$HOME/JiboExperiments"
 gh attestation verify --help &gt;/dev/null
 python3 -B OpenJibo/scripts/cloud/prepare-published-starter.py \
   --channel preview --version runtime-preview-41768412801 --cpu-profile avx2 \
-  --destination "$HOME/Downloads/openjibo-guarded-avx2-site-test"
+  --destination "$HOME/Downloads/openjibo-guarded-avx2-site-test" --download-with-gh
 sudo -v
 python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
   --directory "$HOME/Downloads/openjibo-guarded-avx2-site-test" \

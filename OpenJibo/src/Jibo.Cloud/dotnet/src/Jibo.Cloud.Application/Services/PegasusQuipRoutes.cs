@@ -13028,7 +13028,8 @@ public static class PegasusQuipRoutes
         new("robot_can_learn", "RI_JBO_CanLearn",
             ["can you learn", "do you learn", "are you able to learn"], "canJiboAction", "Action", "Learn"),
         new("robot_can_work", "RI_JBO_CanWork",
-            ["do you work", "can you work", "are you working"], "canJiboAction", "Action", "Work"),
+            ["do you work", "can you work", "are you working"], "canJiboAction", "Action", "Work",
+            AlternateEntity: "GeneralAction"),
         new("robot_describes_ces", "JF_DescribeCESExperience",
             ["describe the c e s experience", "describe the ces experience", "what's it like being a robot at ces",
              "what was it like being a robot at ces", "what was it like at c e s", "what was it like at ces",
@@ -14118,7 +14119,8 @@ public static class PegasusQuipRoutes
 
     public static bool UsesRecognizedSpeaker(string mimId) =>
         mimId.EndsWith("SpeakerBirthday", StringComparison.Ordinal) ||
-        mimId is "OI_USR_GivesJiboGiftJiboBirthday" or "RI_JBO_DreamsFor2018" or "RI_JBO_Likes2017" or "RI_JBO_LikesMe";
+        mimId is "OI_USR_GivesJiboGiftJiboBirthday" or "RI_JBO_DreamsFor2018" or "RI_JBO_Likes2017" or "RI_JBO_LikesMe" or
+            "RI_JBO_CanLearn" or "RI_JBO_HowCanLearn" or "RI_JBO_CanWalk" or "RI_JBO_CanFly";
 
     public static bool UsesLoopBirthdayReferent(string mimId) =>
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);

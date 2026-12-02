@@ -3331,6 +3331,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("whatActionDoesJiboWant", "Activities", "Conversation", "robot_want_to_talk_about")]
     [InlineData("howDoesThingWork", "OtherPerson", "Jibo", "robot_how_do_you_work")]
     [InlineData("doesJiboHaveFavorite", "FavoriteCategory", "TVShow", "robot_favorite_tv_show")]
+    [InlineData("canJiboAction", "GeneralAction", "Work", "robot_can_work")]
     [InlineData("whoDoesJiboSupportInContest", "Contest", "WorldSeries", "robot_supports_someone_for_world_series")]
     public async Task BuildDecisionAsync_PegasusQuip_AcceptsNativeIntentWithoutTranscript(
         string clientIntent, string? entity, string? value, string expectedIntent,
@@ -17196,6 +17197,42 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal("OI_USR_DislikesSpeakerBirthday", decision.SkillPayload?["mim_id"]);
         Assert.Contains(expected, decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Can you learn?", 0.6, "RI_JBO_CanLearn", "I can learn a few things")]
+    [InlineData("How do you learn?", 0.99, "RI_JBO_HowCanLearn", "By studying hard")]
+    [InlineData("Can you walk?", 0.5, "RI_JBO_CanWalk", "walk around on stilts")]
+    [InlineData("Can you fly?", 0.99, "RI_JBO_CanFly", "Not without a jetpack")]
+    public async Task BuildDecisionAsync_AbilityReplies_UseOnlyRecognizedLoopSpeaker(
+        string transcript, double roll, string mimId, string unnamedReply)
+    {
+        foreach (var speakerId in new[] { "speaker-1", "unknown" })
+        {
+            var decision = await CreateService(randomizer: new FirstItemRandomizer(roll))
+                .BuildDecisionAsync(new TurnContext
+                {
+                    RawTranscript = transcript,
+                    Attributes = new Dictionary<string, object?>
+                    {
+                        ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speakerId}}}}"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]}}}"""
+                    }
+                });
+
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.DoesNotContain("${speaker}", decision.ReplyText);
+            if (speakerId == "speaker-1")
+            {
+                Assert.Contains("Casey", decision.ReplyText);
+                if (decision.SkillPayload?.TryGetValue("esml", out var markup) == true)
+                    Assert.Contains("Casey", Assert.IsType<string>(markup));
+            }
+            else
+            {
+                Assert.DoesNotContain("Casey", decision.ReplyText);
+                Assert.Contains(unnamedReply, decision.ReplyText);
+            }
+        }
     }
 
     [Theory]

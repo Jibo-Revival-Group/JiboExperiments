@@ -2053,7 +2053,7 @@ public sealed class JiboInteractionServiceTests
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());
         var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt });
-        var combined = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{prompt} and do you play games" });
+        var combined = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{prompt}, then tell me what games you play" });
 
         Assert.Equal(intent, standalone.IntentName);
         Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
@@ -4520,6 +4520,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("How do you work and what do you like to do", "robot_how_do_you_work", "robot_what_do_you_like_to_do")]
     [InlineData("What would you like to do and do you play games", "robot_what_wants_to_do", "robot_what_games")]
     [InlineData("Tell me a riddle and what games do you know", "robot_tell_riddle", "robot_what_games")]
+    [InlineData("Tell me what you'd like to do and which games can you play", "robot_what_wants_to_do", "robot_what_games")]
     [InlineData("Can you wink and tell me a riddle", "robot_can_wink", "robot_tell_riddle")]
     [InlineData("We celebrate Christmas and tell me a riddle", "robot_user_celebrates_christmas", "robot_tell_riddle")]
     [InlineData("Tell me a riddle and we celebrate the Lunar New Year", "robot_tell_riddle", "robot_user_celebrates_lunar_new_year")]
@@ -11688,6 +11689,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("how can you recognize voices", "robot_how_can_recognize_voices",
         "RI_JBO_HowCanRecognizeVoices")]
     [InlineData("what games do you play", "robot_what_games", "RI_JBO_WhatGames")]
+    [InlineData("tell me what games you play", "robot_what_games", "RI_JBO_WhatGames")]
+    [InlineData("which games can you play", "robot_what_games", "RI_JBO_WhatGames")]
+    [InlineData("tell me what you'd like to do", "robot_what_wants_to_do", "RI_JBO_WhatWantsToDo")]
+    [InlineData("what would you prefer to do", "robot_what_wants_to_do", "RI_JBO_WhatWantsToDo")]
     [InlineData("what do you see through your telescope", "robot_what_sees_through_telescope",
         "RI_JBO_WhatSeesThroughTelescope")]
     [InlineData("what do you want to do", "robot_what_wants_to_do", "RI_JBO_WhatWantsToDo")]

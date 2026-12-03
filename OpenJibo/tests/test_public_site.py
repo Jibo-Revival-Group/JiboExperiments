@@ -189,6 +189,7 @@ class PublicSiteTests(unittest.TestCase):
         launch = page.commands['launch-command']
         health = page.commands['health-command']
         stop = page.commands['stop-command']
+        resume = page.commands['resume-command']
         self.assertIn('preview_project="openjibo-preview-$(date -u +%Y%m%d%H%M%S)"', prepare)
         self.assertIn('preview_dir="$HOME/Downloads/$preview_project"', prepare)
         self.assertIn("sudo -v\nsudo -n docker info >/dev/null\nsudo -n docker compose version", check)
@@ -203,6 +204,9 @@ class PublicSiteTests(unittest.TestCase):
         self.assertIn('OpenJibo/scripts/cloud/launch-published-starter.py', stop)
         self.assertIn('--directory "$preview_dir" --project "$preview_project"', stop)
         self.assertIn('--port "${preview_port:?Use the original preview port}" --sudo-docker --stop', stop)
+        self.assertIn('--directory "${preview_dir:?Use the original preview directory}"', resume)
+        self.assertIn('--project "${preview_project:?Use the original preview project}"', resume)
+        self.assertIn('--port "${preview_port:?Use the original preview port}" --sudo-docker --resume', resume)
         for command in page.commands.values():
             self.assertNotRegex(command, r'\b(?:rm|prune)\b|down\s+-v|curl[^\n]*\|\s*(?:sh|bash)')
 

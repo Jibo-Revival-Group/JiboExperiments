@@ -151,7 +151,16 @@ cd "$HOME/JiboExperiments"
 python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
   --directory "$preview_dir" --project "$preview_project" \
   --port "${preview_port:?Use the original preview port}" --sudo-docker --stop
-)</code></pre><p>Look for <code>"stopped": true</code> and <code>"running": false</code> for each service listed. If the command refuses, check the original installation directory, project name, and port.</p></details>
+)</code></pre><p>Look for <code>"stopped": true</code> and <code>"running": false</code> for each service listed. If the command refuses, check the original installation directory, project name, and port.</p>
+<div class="command-heading"><span>Resume this test</span><button type="button" class="copy-button" data-copy="resume-command" hidden>Copy commands</button></div><pre><code id="resume-command">(
+set -euo pipefail
+sudo -v
+cd "$HOME/JiboExperiments"
+python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
+  --directory "${preview_dir:?Use the original preview directory}" \
+  --project "${preview_project:?Use the original preview project}" \
+  --port "${preview_port:?Use the original preview port}" --sudo-docker --resume
+)</code></pre><p>Look for <code>"health_passed": true</code>. Resume uses the existing database and API containers after a successful original migration. For the optional AVX2 preview, add <code>--avx2-local-daemon</code> as you did at launch.</p></details>
 <details class="technical" id="previous-signed-preview"><summary>Earlier signed previews</summary><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-38165346370">Previous guarded preview</a>, <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-37540893708">First signed preview</a>, and <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-38139481435">earlier audio preview</a> remain unchanged and explicitly selectable by reviewed version. Their evidence applies only to their own digests.</p></details>
 <details class="technical" id="legacy-preview"><summary>Previous preview — checksum-only ZIPs (2026-10-01)</summary><p>Preserved for reference, not the recommended signed path. Its image provenance was verified separately; the ZIPs have no signed ZIP provenance.</p><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-36863178102/starter-portable-preview.zip">Legacy portable ZIP</a> — SHA-256:</p><code class="digest">68f7181b4c50b08c632a482efd9f0a20be3ab3a2ad1de97fe6281a5e320b6a91</code><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-36863178102/starter-avx2-preview.zip">Legacy AVX2 ZIP</a> — SHA-256:</p><code class="digest">eaab909b46e1166d08344c7582fb3833fe9bdc596a005e0ce4ee4a8c3bdb6466</code><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/published-starter-acceptance-20261006.md">Earlier acceptance instructions and limits</a>. Do not mix versions, signatures or expected checksums.</p></details>
 </section>

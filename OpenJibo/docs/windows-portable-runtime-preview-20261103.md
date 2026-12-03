@@ -70,12 +70,17 @@ project, and port to inspect or stop the rehearsal:
 ```powershell
 py -3 -I -B scripts/cloud/launch-published-starter.py --directory C:\Jibo\transfer-preview --project openjibo-transfer-preview --port 8099 --status
 py -3 -I -B scripts/cloud/launch-published-starter.py --directory C:\Jibo\transfer-preview --project openjibo-transfer-preview --port 8099 --stop
+
+# When ready to resume
+py -3 -I -B scripts/cloud/launch-published-starter.py --directory C:\Jibo\transfer-preview --project openjibo-transfer-preview --port 8099 --resume
 ```
 
 After stopping, expect `"stopped": true` and `"running": false` for each
 listed service. The launcher verifies the original installation identity
 before stopping its containers, and preserves their environment and volumes
-for restart or recovery.
+for restart or recovery. Resume requires a completed original migration and
+starts the existing database before the API. Expect `"health_passed": true`
+after the API responds on the original loopback port.
 
 ## Recorded Windows acceptance
 

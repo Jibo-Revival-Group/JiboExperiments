@@ -170,7 +170,8 @@ class LauncherTests(unittest.TestCase):
         override.write_text(launcher.preview_override(port))
         config = ",".join(str(self.target / name) for name in ("docker-compose.yml", override.name))
         identifier = "a" * 64
-        state = {identifier: [identifier, True, launcher.IMAGE, project, "api", "False", str(self.target), config]}
+        state = {identifier: [identifier, True, launcher.IMAGE, project, "api", "False",
+                              str(self.target), config, "running", 0, None, None]}
         stopped = []
 
         def docker(args, env, timeout=15):
@@ -186,6 +187,7 @@ class LauncherTests(unittest.TestCase):
                 return "\n".join(json.dumps(row) for row in state.values())
             self.assertEqual(args[3:], ["stop", "--time", "45", identifier])
             state[identifier][1] = False
+            state[identifier][8] = "exited"
             stopped.append(identifier)
             return identifier
 
@@ -216,6 +218,58 @@ class LauncherTests(unittest.TestCase):
             with self.assertRaisesRegex(launcher.LaunchCheckError, "No containers match"):
                 launcher.preview_lifecycle(self.target, project, port, ["docker"], {}, stop=True)
         self.assertEqual(environment.read_text(), "private")
+
+    def test_resume_starts_database_then_api_after_health_and_never_replays_migration(self):
+        entry = launcher.PreviewContainer
+        bindings = [{"HostIp": "127.0.0.1", "HostPort": "19997"}]
+        initial = {"api": entry("a" * 64, False, "exited", 0, None, bindings),
+                   "migrate": entry("b" * 64, False, "exited", 0, None, None),
+                   "postgres": entry("c" * 64, False, "exited", 0, None, None)}
+        calls = []
+        def command(args, env, timeout=15):
+            calls.append(args)
+
+        def health(port):
+            self.assertEqual(port, 19997)
+            self.assertEqual(calls, [["docker", "start", initial["postgres"].id],
+                                     ["docker", "start", initial["api"].id]])
+
+        starting = {**initial, "postgres": initial["postgres"]._replace(running=True, status="running", health="starting")}
+        ready = {**starting, "postgres": starting["postgres"]._replace(health="healthy")}
+        running = {**ready, "api": ready["api"]._replace(running=True, status="running")}
+        readback = MagicMock(side_effect=[starting, ready, running])
+        with patch.object(launcher, "run", side_effect=command), \
+             patch.object(launcher, "wait_health", side_effect=health), patch.object(launcher.time, "sleep"):
+            self.assertEqual(launcher.resume_preview(["docker"], {}, 19997, initial, readback), running)
+        calls.clear()
+        with patch.object(launcher, "run", side_effect=command), patch.object(launcher, "wait_health") as probe:
+            readback = MagicMock(return_value=running)
+            self.assertEqual(launcher.resume_preview(["docker"], {}, 19997, running, readback), running)
+            probe.assert_called_once_with(19997)
+        self.assertEqual(calls, [])
+
+        for invalid in ({**initial, "migrate": initial["migrate"]._replace(exit_code=1)},
+                        {**initial, "migrate": initial["migrate"]._replace(status="created")},
+                        {**initial, "api": initial["api"]._replace(api_bindings=[
+                            {"HostIp": "0.0.0.0", "HostPort": "19997"}])}):
+            with self.subTest(invalid=invalid), patch.object(launcher, "run") as docker:
+                with self.assertRaises(launcher.LaunchCheckError):
+                    launcher.resume_preview(["docker"], {}, 19997, invalid, MagicMock())
+                docker.assert_not_called()
+
+        with patch.object(launcher, "run") as docker, patch.object(launcher, "wait_health") as probe, \
+             patch.object(launcher.time, "monotonic", side_effect=[0, 60]):
+            with self.assertRaisesRegex(launcher.LaunchCheckError, "Database readiness"):
+                launcher.resume_preview(["docker"], {}, 19997, initial, MagicMock(return_value=starting))
+            docker.assert_called_once_with(["docker", "start", initial["postgres"].id], {}, timeout=60)
+            probe.assert_not_called()
+
+        with patch.object(launcher, "run") as docker, patch.object(launcher, "wait_health") as probe:
+            concurrent = {**ready, "migrate": initial["migrate"]._replace(running=True, status="running")}
+            with self.assertRaisesRegex(launcher.LaunchCheckError, "migration state changed"):
+                launcher.resume_preview(["docker"], {}, 19997, initial, MagicMock(return_value=concurrent))
+            docker.assert_called_once_with(["docker", "start", initial["postgres"].id], {}, timeout=60)
+            probe.assert_not_called()
 
     def test_windows_avx2_refused_before_any_initialization(self):
         archive = ROOT / "OpenJibo/tests/fixtures/published-starters/runtime-preview-41768412801/starter-avx2-preview.zip"

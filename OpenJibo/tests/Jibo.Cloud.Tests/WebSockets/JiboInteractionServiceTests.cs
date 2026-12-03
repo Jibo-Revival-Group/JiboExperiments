@@ -1997,7 +1997,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you have a heart?", "robot_has_heart", "RI_JBO_HasHeart")]
     [InlineData("Can you feel anything?", "robot_can_feel_anything", "RI_JBO_CanFeelAnything")]
     [InlineData("Meet my cat.", "robot_meet_pet", "RA_JBO_MeetPet")]
-    [InlineData("Do you want to meet a cat?", "robot_meet_pet", "RA_JBO_MeetPet")]
+    [InlineData("Do you want to meet a cat?", "robot_wants_to_meet_cat", "RI_JBO_WantsToMeetCat")]
     [InlineData("Meet my dog Bingo.", "robot_meet_pet", "RA_JBO_MeetPet")]
     [InlineData("Meet my pet Suzan.", "robot_meet_pet", "RA_JBO_MeetPet")]
     [InlineData("Meet my cat named Pepper.", "robot_meet_pet", "RA_JBO_MeetPet")]
@@ -2160,7 +2160,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you follow the world series?", "robot_cares_about_world_series", "RI_JBO_CaresAboutWorldSeries")]
     [InlineData("Do you celebrate abraham lincoln's birthday?", "robot_celebrates_lincolns_birthday", "RI_JBO_CelebratesAbrahamLincolnBirthday")]
     [InlineData("Do you celebrate Black History Month?", "robot_celebrates_black_history_month", "RI_JBO_CelebratesBlackHistoryMonth")]
-    [InlineData("Do you have any suggestions for Valentine's Day?", "robot_advice_for_valentines_day", "RI_USR_WhatShouldDoForValentinesDay")]
+    [InlineData("Do you have any suggestions for Valentine's Day?", "robot_has_valentines_day_suggestion", "RI_JBO_HasValentinesDaySuggestion")]
     [InlineData("Do you celebrate astronomy day?", "robot_celebrates_astronomy_day", "RI_JBO_CelebratesAstronomyDay")]
     [InlineData("Do you celebrate chocolate covered raisins day?", "robot_celebrates_chocolate_covered_raisins_day", "RI_JBO_CelebratesChocolateCoveredRaisinsDay")]
     [InlineData("Do you celebrate daylight savings?", "robot_celebrates_daylight_saving_time", "RI_JBO_CelebratesDaylightSavings")]
@@ -10250,7 +10250,8 @@ public sealed class JiboInteractionServiceTests
             }
         });
 
-        Assert.Equal("robot_advice_for_valentines_day", decision.IntentName);
+        Assert.Equal("robot_has_valentines_day_suggestion", decision.IntentName);
+        Assert.Equal("RI_JBO_HasValentinesDaySuggestion", decision.SkillPayload?["mim_id"]);
         Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
         var hasRose = decision.SkillPayload?.TryGetValue("esml", out var markup) == true &&
             markup is string esml && System.Xml.Linq.XElement.Parse(esml).Descendants("anim")
@@ -10352,6 +10353,42 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("RN_LetsHug", decision.SkillPayload?["mim_id"]);
         Assert.Contains("red-heart,blue-heart", Assert.IsType<string>(decision.SkillPayload?["esml"]));
         Assert.True(string.IsNullOrWhiteSpace(decision.ReplyText));
+    }
+
+    [Theory]
+    [InlineData("casey", "JBO_HowDoYouSpell_AN_03", true)]
+    [InlineData("unknown", "JBO_HowDoYouSpell_AN_01", false)]
+    public async Task BuildDecisionAsync_IncompleteSpellingRequest_UsesTheAuthoredClarification(
+        string speakerId, string prompt, bool recognizesSpeaker)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = JsonSerializer.Serialize(new
+            {
+                runtime = new
+                {
+                    perception = new { speaker = speakerId },
+                    loop = new { users = new[] { new { id = "casey", firstName = "Casey" } } }
+                }
+            })
+        };
+        var missingWord = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "How do you spell?",
+            Attributes = attributes
+        });
+        var complete = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "How do you spell apple?",
+            Attributes = attributes
+        });
+
+        Assert.Equal("spell_word", missingWord.IntentName);
+        Assert.Equal(prompt, missingWord.SkillPayload?["prompt_id"]);
+        Assert.Equal(recognizesSpeaker, missingWord.ReplyText.Contains("Casey", StringComparison.Ordinal));
+        Assert.Equal("spell_word", complete.IntentName);
+        Assert.StartsWith("apple is spelt with.", complete.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

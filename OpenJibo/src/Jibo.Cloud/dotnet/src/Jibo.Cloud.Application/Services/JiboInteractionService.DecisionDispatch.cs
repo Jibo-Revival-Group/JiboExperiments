@@ -299,7 +299,7 @@ public sealed partial class JiboInteractionService
             "joke" => BuildJokeDecision(catalog, referenceLocalTime),
             "fun_fact" => await BuildFunFactDecisionAsync(catalog, cancellationToken),
             "math_query" => BuildMathDecision(transcript),
-            "spell_word" => BuildSpellDecision(transcript),
+            "spell_word" => BuildSpellDecision(catalog, transcript, greetingPresence),
             "define_word" => await BuildDefineWordDecisionAsync(transcript, cancellationToken),
             "countdown" => BuildCountdownDecision(transcript, referenceLocalTime),
             "measurement_conversion" => BuildMeasurementConversionDecision(transcript),

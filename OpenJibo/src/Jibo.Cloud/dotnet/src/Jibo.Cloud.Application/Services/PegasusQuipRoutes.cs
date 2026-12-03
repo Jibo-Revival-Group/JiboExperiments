@@ -4272,9 +4272,11 @@ public static class PegasusQuipRoutes
             "canJiboAction", "Action", "FeelAnything"),
         new(MeetPetIntent, "RA_JBO_MeetPet",
             ["meet my pet", "meet my dog", "meet my cat", "can you meet my pet", "can you meet my dog",
-             "can you meet my cat", "do you want to meet a cat", "do you want to meet my cat",
+             "can you meet my cat", "do you want to meet my cat",
              "do you want to meet my dog", "do you want to meet my pet"],
             "requestMeetPet"),
+        new("robot_wants_to_meet_cat", "RI_JBO_WantsToMeetCat",
+            ["do you want to meet a cat", "would you like to meet a cat"], ClientIntent: null),
         new("robot_say_something", "RA_JBO_SaySomething",
             ["say something", "can you say something", "say anything", "can you say anything"],
             "requestSaySomething", PreserveAnimation: true),
@@ -6213,11 +6215,14 @@ public static class PegasusQuipRoutes
             ["how should i celebrate valentine's day", "what should we do for valentine's day",
              "what should we do for valentine's", "how should i celebrate valentine's",
              "how should i celebrate valentine s day", "what should we do for valentine s day",
-             "what should we do for valentine s", "how should i celebrate valentine s",
-             "do you have any suggestions for valentine's day", "any ideas for valentine's day",
-             "do you have any ideas for valentines day", "do you have any suggestions for valentine s day",
-             "any ideas for valentine s day"],
+             "what should we do for valentine s", "how should i celebrate valentine s"],
             "whatShouldUserDoForEvent", "Holiday", "ValentinesDay", PreserveAnimation: true),
+        new("robot_has_valentines_day_suggestion", "RI_JBO_HasValentinesDaySuggestion",
+            ["do you have any suggestions for valentine's day", "any ideas for valentine's day",
+             "do you have any ideas for valentine's day", "do you have any ideas for valentines day",
+             "do you have any suggestions for valentine s day", "do you have any suggestions for valentines day",
+             "any ideas for valentine s day", "any ideas for valentines day"],
+            ClientIntent: null, PreserveAnimation: true),
         new("robot_advice_for_winter_olympics", "RI_USR_WhatShouldDoForWinterOlympics",
             ["how should i celebrate the winter olympics", "what should we do for the winter olympics"],
             "whatShouldUserDoForEvent", "Event", "WinterOlympics"),
@@ -14283,7 +14288,7 @@ public static class PegasusQuipRoutes
         mimId.EndsWith("SpeakerBirthday", StringComparison.Ordinal) ||
         (mimId.StartsWith("OI_USR_Dislikes", StringComparison.Ordinal) &&
          ByMimId.ContainsKey(mimId) && !UsesLoopBirthdayReferent(mimId)) ||
-        mimId is "OI_USR_GivesJiboGiftJiboBirthday" or "RI_JBO_DreamsFor2018" or "RI_JBO_Likes2017" or "RI_JBO_LikesMe" or
+        mimId is "JBO_HowDoYouSpell" or "OI_USR_GivesJiboGiftJiboBirthday" or "RI_JBO_DreamsFor2018" or "RI_JBO_Likes2017" or "RI_JBO_LikesMe" or
             "RI_JBO_CanLearn" or "RI_JBO_HowCanLearn" or "RI_JBO_CanWalk" or "RI_JBO_CanFly" or
             "JBO_WhoDoYouLove" or "JBO_HaveYouBeenInLove" or "RI_JBO_HasSoul" or "RI_JBO_WhatIsPurpose" or
             "RN_NiceToMeetJibo" or "OI_USR_LikesJibo" or "OI_USR_ProudOfJibo" or "OI_USR_IsThankfulForJibo" or
@@ -14334,7 +14339,7 @@ public static class PegasusQuipRoutes
 
     public static bool PreservesSpeechMarkup(string mimId) =>
         mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or "RN_HappyHolidays" or "USR_HowOldAmI" ||
-        mimId is "JBO_WhatIsNewYearsResolution" or "JBO_NewYearsResolutionsUpdate" or "JBO_WhatIsYourSign" or
+        mimId is "JBO_HowDoYouSpell" or "JBO_WhatIsNewYearsResolution" or "JBO_NewYearsResolutionsUpdate" or "JBO_WhatIsYourSign" or
             "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "SUP_LOOP_WhoIsYourOwner" or "JBO_WhatIsTheLoop" or
             "KU_HaveYouMetNotLM" or "CCHowDoYouWork" or "RI_JBO_WhatWantsToDo" or
             "CCWhoAreYou" or "CCWhatAreYou" or "CCWhatsYourName" or "GoodbyeRespCM" or "RA_JBO_SingChristmasSongUnknown" or

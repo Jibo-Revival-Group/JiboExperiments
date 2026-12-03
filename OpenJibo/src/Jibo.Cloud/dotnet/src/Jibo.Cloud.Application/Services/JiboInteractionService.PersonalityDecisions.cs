@@ -1218,6 +1218,16 @@ public sealed partial class JiboInteractionService
             ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
     }
 
+    private JiboInteractionDecision BuildBirthdaySongDecision(
+        JiboExperienceCatalog catalog, GreetingPresenceProfile presence, DateTimeOffset? referenceLocalTime)
+    {
+        var speakerName = presence.SpeakerId is { } speakerId
+            ? presence.LoopUserFirstNames.GetValueOrDefault(speakerId)
+            : null;
+        return BuildPerformanceDecision(catalog, "robot_knows_birthday_song", "Happy birthday!",
+            "RI_JBO_KnowsHappyBirthdaySong", referenceLocalTime, speakerName: speakerName ?? "my friend");
+    }
+
     private async Task<JiboInteractionDecision?> TryBuildCompoundDecisionAsync(
         TurnContext turn, JiboExperienceCatalog catalog, string[] intents,
         DateTimeOffset? referenceLocalTime, GreetingPresenceProfile greetingPresence,
@@ -1273,8 +1283,9 @@ public sealed partial class JiboInteractionService
             ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
 
         static bool IsPerformance(string intent) =>
-            intent is "robot_sing" or "robot_sing_christmas_song" or "robot_rap" or "robot_tell_poem" or
-                "robot_tell_dream" or "dance" or "twerk";
+            intent is "robot_sing" or "robot_sing_christmas_song" or "robot_knows_birthday_song" or
+                "robot_rap" or "robot_tell_poem" or "robot_tell_dream" or "dance" or "twerk" ||
+            intent.StartsWith("robot_knows_song_", StringComparison.Ordinal);
 
         async Task<(string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload)?> SelectAsync(string intent)
         {
@@ -1305,6 +1316,12 @@ public sealed partial class JiboInteractionService
             if (intent == "robot_sing")
             {
                 var song = BuildSongPerformanceDecision(catalog);
+                return (song.ReplyText, song.SkillPayload?["esml"] as string, null);
+            }
+
+            if (intent == "robot_knows_birthday_song")
+            {
+                var song = BuildBirthdaySongDecision(catalog, greetingPresence, referenceLocalTime);
                 return (song.ReplyText, song.SkillPayload?["esml"] as string, null);
             }
 

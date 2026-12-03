@@ -173,15 +173,17 @@ public sealed partial class JiboInteractionService
                 "I can show you the Canadian flag or the United States flag.",
                 "RA_JBO_ShowFlagUnknown", referenceLocalTime, homeCountryCode: TryReadHomeCountryCode(turn));
 
-        if (semanticIntent is "robot_knows_birthday_song" or "robot_gives_speaker_birthday_gift")
+        if (semanticIntent == "robot_knows_birthday_song")
+            return BuildBirthdaySongDecision(catalog, greetingPresence, referenceLocalTime);
+
+        if (semanticIntent == "robot_gives_speaker_birthday_gift")
         {
             var speakerId = greetingPresence.SpeakerId;
             var speakerName = speakerId is null ? null : greetingPresence.LoopUserFirstNames.GetValueOrDefault(speakerId);
-            var isSong = semanticIntent == "robot_knows_birthday_song";
             return BuildPerformanceDecision(catalog, semanticIntent, "Happy birthday!",
                 PegasusQuipRoutes.GetMimId(semanticIntent), referenceLocalTime,
-                speakerName: isSong ? speakerName ?? "my friend" : speakerName,
-                speakerBirthdate: isSong || speakerName is null ? null : ReadSpeakerBirthdate(turn, speakerId));
+                speakerName: speakerName,
+                speakerBirthdate: speakerName is null ? null : ReadSpeakerBirthdate(turn, speakerId));
         }
 
         if (PegasusQuipRoutes.GetMimId(semanticIntent) is { } quipMimId)

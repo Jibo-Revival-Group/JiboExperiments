@@ -6563,6 +6563,9 @@ public sealed class JiboWebSocketServiceTests
     [Theory]
     [InlineData("tell me a poem and tell me a riddle", "robot_tell_poem")]
     [InlineData("sing a christmas song and tell me a riddle", "robot_sing_christmas_song")]
+    [InlineData("sing happy birthday and tell me a riddle", "robot_knows_birthday_song")]
+    [InlineData("sing jingle bells and tell me a riddle", "robot_knows_song_jingle_bells")]
+    [InlineData("sing the dreidel song and tell me a riddle", "robot_knows_song_dreidel")]
     public async Task ClientAsr_CompoundPerformances_PlayInSeparateSections(string transcript, string performance)
     {
         var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope

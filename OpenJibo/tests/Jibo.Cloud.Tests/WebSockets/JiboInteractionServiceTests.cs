@@ -18385,6 +18385,29 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("speaker-1", "Casey")]
+    [InlineData("unknown", "my friend")]
+    public async Task BuildDecisionAsync_CompoundBirthdaySong_UsesTheSameNameAndCakeAsStandalone(
+        string speakerId, string expectedName)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me a riddle and sing happy birthday.",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speakerId}}}}"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]}}}"""
+            }
+        });
+
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal("robot_tell_riddle", sections[0]["kind"]);
+        Assert.Equal("robot_knows_birthday_song", sections[1]["kind"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[1]["esml"]));
+        Assert.Contains(expectedName, esml.Value);
+        Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute("filter") == "cake, !hf");
+    }
+
+    [Theory]
     [InlineData("2026-05-03", "the force will be with me")]
     [InlineData("2026-05-04", "the force is with me")]
     [InlineData("2026-05-05", "the force was with me")]

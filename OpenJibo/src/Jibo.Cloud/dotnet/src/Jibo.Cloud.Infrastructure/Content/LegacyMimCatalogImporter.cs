@@ -70,6 +70,13 @@ public static class LegacyMimCatalogImporter
                 var isCalendarEvent = mimId is "CalendarEventToday" or "CalendarEventTodayFullDay"
                     or "CalendarEventTomorrow" or "CalendarEventTomorrowFullDay";
                 var template = prompt.Prompt;
+                // Keep the authored acknowledgement and omit instructions for the retired mobile app.
+                if (mimId.StartsWith("OI_USR_Celebrates", StringComparison.Ordinal) &&
+                    template is not null && template.StartsWith("I'm always up for ", StringComparison.Ordinal) &&
+                    template.EndsWith("settings in the Jibo app.", StringComparison.OrdinalIgnoreCase))
+                {
+                    template = template[..(template.IndexOf('.') + 1)];
+                }
                 if (isWeatherComment)
                 {
                     // OpenJibo already supplies the current weather summary and icon.

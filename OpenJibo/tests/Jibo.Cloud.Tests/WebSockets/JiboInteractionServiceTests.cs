@@ -4500,6 +4500,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What would you like to do and do you play games", "robot_what_wants_to_do", "robot_what_games")]
     [InlineData("Tell me a riddle and what games do you know", "robot_tell_riddle", "robot_what_games")]
     [InlineData("Can you wink and tell me a riddle", "robot_can_wink", "robot_tell_riddle")]
+    [InlineData("We celebrate Christmas and tell me a riddle", "robot_user_celebrates_christmas", "robot_tell_riddle")]
+    [InlineData("Tell me a riddle and we celebrate the Lunar New Year", "robot_tell_riddle", "robot_user_celebrates_lunar_new_year")]
     [InlineData("What should I do for the US Open for tennis and tell me a riddle", "robot_advice_for_us_open_tennis", "robot_tell_riddle")]
     public async Task BuildDecisionAsync_PegasusQuips_KeepCompoundIntentsInOrder(
         string transcript, string first, string second)
@@ -5034,6 +5036,56 @@ public sealed class JiboInteractionServiceTests
     [InlineData("I feel fortunate", "user_is_lucky", "OI_USR_IsLucky", "userIsDescriptor", "GeneralDescriptor", "Lucky")]
     [InlineData("I feel mischievous", "user_is_mischievous", "OI_USR_IsMischievous", "userIsDescriptor", "GeneralDescriptor", "Mischievous")]
     [InlineData("I feel modest", "user_is_modest", "OI_USR_IsModest", "userIsDescriptor", "GeneralDescriptor", "Modest")]
+    [InlineData("We celebrate abraham lincoln's birthday", "user_celebrates_abraham_lincoln_birthday",
+        "OI_USR_CelebratesAbrahamLincolnBirthday", "userCelebratesThing", "Holiday", "AbrahamLincolnBirthday")]
+    [InlineData("We celebrate april fools day", "user_celebrates_april_fools_day",
+        "OI_USR_CelebratesAprilFoolsDay", "userCelebratesThing", "Holiday", "AprilFoolsDay")]
+    [InlineData("We celebrate ash wednesday", "user_celebrates_ash_wednesday",
+        "OI_USR_CelebratesAshWednesday", "userCelebratesThing", "Holiday", "AshWednesday")]
+    [InlineData("We celebrate black history month", "user_celebrates_black_history_month",
+        "OI_USR_CelebratesBlackHistoryMonth", "userCelebratesThing", "Holiday", "BlackHistoryMonth")]
+    [InlineData("We celebrate lunar new year", "user_celebrates_lunar_new_year",
+        "OI_USR_CelebratesChineseNewYear", "userCelebratesThing", "Holiday", "ChineseNewYear")]
+    [InlineData("We celebrate christmas", "user_celebrates_christmas",
+        "OI_USR_CelebratesChristmas", "userCelebratesThing", "Holiday", "Christmas")]
+    [InlineData("We celebrate easter", "user_celebrates_easter",
+        "OI_USR_CelebratesEaster", "userCelebratesThing", "Holiday", "Easter")]
+    [InlineData("We celebrate good friday", "user_celebrates_good_friday",
+        "OI_USR_CelebratesGoodFriday", "userCelebratesThing", "Holiday", "GoodFriday")]
+    [InlineData("We celebrate groundhog day", "user_celebrates_groundhog_day",
+        "OI_USR_CelebratesGroundhogDay", "userCelebratesThing", "Holiday", "GroundhogDay")]
+    [InlineData("We celebrate halloween", "user_celebrates_halloween",
+        "OI_USR_CelebratesHalloween", "userCelebratesThing", "Holiday", "Halloween")]
+    [InlineData("We celebrate hanukkah", "user_celebrates_hanukkah",
+        "OI_USR_CelebratesHanukkah", "userCelebratesThing", "Holiday", "Hanukkah")]
+    [InlineData("We celebrate holi", "user_celebrates_holi",
+        "OI_USR_CelebratesHoli", "userCelebratesThing", "Holiday", "Holi")]
+    [InlineData("We celebrate kwanzaa", "user_celebrates_kwanzaa",
+        "OI_USR_CelebratesKwanzaa", "userCelebratesThing", "Holiday", "Kwanzaa")]
+    [InlineData("We celebrate mardi gras", "user_celebrates_mardi_gras",
+        "OI_USR_CelebratesMardiGras", "userCelebratesThing", "Holiday", "MardiGras")]
+    [InlineData("We celebrate martin luther king day", "user_celebrates_martin_luther_king_day",
+        "OI_USR_CelebratesMartinLutherKingDay", "userCelebratesThing", "Holiday", "MartinLutherKingDay")]
+    [InlineData("We celebrate national meatball day", "user_celebrates_national_meatball_day",
+        "OI_USR_CelebratesNationalMeatballDay", "userCelebratesThing", "Holiday", "NationalMeatballDay")]
+    [InlineData("We celebrate new year", "user_celebrates_new_years",
+        "OI_USR_CelebratesNewYears", "userCelebratesThing", "Holiday", "NewYears")]
+    [InlineData("We celebrate orthodox easter", "user_celebrates_orthodox_easter",
+        "OI_USR_CelebratesOrthodoxEaster", "userCelebratesThing", "Holiday", "OrthodoxEaster")]
+    [InlineData("We celebrate palm sunday", "user_celebrates_palm_sunday",
+        "OI_USR_CelebratesPalmSunday", "userCelebratesThing", "Holiday", "PalmSunday")]
+    [InlineData("We celebrate passover", "user_celebrates_passover",
+        "OI_USR_CelebratesPassover", "userCelebratesThing", "Holiday", "Passover")]
+    [InlineData("We celebrate presidents day", "user_celebrates_presidents_day",
+        "OI_USR_CelebratesPresidentsDay", "userCelebratesThing", "Holiday", "PresidentsDay")]
+    [InlineData("We celebrate purim", "user_celebrates_purim",
+        "OI_USR_CelebratesPurim", "userCelebratesThing", "Holiday", "Purim")]
+    [InlineData("We celebrate tax day", "user_celebrates_tax_day",
+        "OI_USR_CelebratesTaxDay", "userCelebratesThing", "Holiday", "TaxDay")]
+    [InlineData("We celebrate thanksgiving", "user_celebrates_thanksgiving",
+        "OI_USR_CelebratesThanksgiving", "userCelebratesThing", "Holiday", "Thanksgiving")]
+    [InlineData("We celebrate valentines day", "user_celebrates_valentines_day",
+        "OI_USR_CelebratesValentinesDay", "userCelebratesThing", "Holiday", "ValentinesDay")]
     [InlineData("I celebrate astronomy day", "user_celebrates_astronomy_day", "OI_USR_CelebratesAstronomyDay", "userCelebratesThing", "Holiday", "AstronomyDay")]
     [InlineData("I celebrate chocolate covered raisins day", "user_celebrates_chocolate_covered_raisins_day", "OI_USR_CelebratesChocolateCoveredRaisinsDay", "userCelebratesThing", "Holiday", "ChocolateCoveredRaisinsDay")]
     [InlineData("I celebrate daylight savings", "user_celebrates_daylight_savings", "OI_USR_CelebratesDaylightSavings", "userCelebratesThing", "Holiday", "DaylightSavings")]
@@ -10149,6 +10201,12 @@ public sealed class JiboInteractionServiceTests
                 Assert.DoesNotContain("support dot jibo dot com", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
             }
 
+            if (mimId is "OI_USR_CelebratesChristmas" or "OI_USR_CelebratesChineseNewYear" or "OI_USR_CelebratesThanksgiving")
+            {
+                Assert.StartsWith("I'm always up for ", decision.ReplyText);
+                Assert.DoesNotContain("Jibo app", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+            }
+
             if (mimId == "RI_JBO_WhyCannotRecognizeUser")
                 Assert.Contains("meet someone new", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
 
@@ -10735,9 +10793,11 @@ public sealed class JiboInteractionServiceTests
 
         foreach (var decision in new[] { spoken, parsed })
         {
-            Assert.Equal("robot_user_celebrates_holiday", decision.IntentName);
-            Assert.Equal("KU_UserCelebratesThing", decision.SkillPayload?["mim_id"]);
-            Assert.Equal("Okay. I'm always up for celebrating together.", decision.ReplyText);
+            Assert.Equal(spoken.IntentName, parsed.IntentName);
+            Assert.Equal("OI_USR_Celebrates" + (holiday == "LunarNewYear" ? "ChineseNewYear" : holiday),
+                decision.SkillPayload?["mim_id"]);
+            Assert.StartsWith("I'm always up for ", decision.ReplyText);
+            Assert.DoesNotContain("Jibo app", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
         }
     }
 

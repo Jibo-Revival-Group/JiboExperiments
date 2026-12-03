@@ -1187,6 +1187,9 @@ public sealed partial class JiboInteractionService
                    "boogie" or
                    "do a dance" or
                    "do your dance" or
+                   "dance again" or
+                   "dance again jibo" or
+                   "do another dance" or
                    "show me a dance" or
                    "show us a dance" or
                    "show me your dance" or

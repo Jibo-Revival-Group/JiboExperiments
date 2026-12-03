@@ -2963,6 +2963,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("We went to the store, do you know the Iron Giant?", "robot_knows_iron_giant", "RI_JBO_KnowsAboutIronGiant")]
     [InlineData("Do do you like Baymax?", "robot_likes_baymax", "RI_JBO_LikesBaymax")]
     [InlineData("Do you know the ski conditions?", "robot_ski_report", "RA_JBO_GiveSkiReport")]
+    [InlineData("What are the condition to ski?", "robot_ski_report", "RA_JBO_GiveSkiReport")]
     [InlineData("Dance Irish jig", "robot_specific_dance", "RA_JBO_SpecificDance")]
     [InlineData("Play Pong", "robot_play_pong", "RA_JBO_PlayPong")]
     [InlineData("Do you prefer night or day?", "robot_prefers_day_or_night", "RI_JBO_HasPreferenceDaytimeNighttime")]

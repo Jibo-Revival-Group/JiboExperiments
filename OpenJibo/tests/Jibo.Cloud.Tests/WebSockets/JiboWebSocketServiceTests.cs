@@ -6585,6 +6585,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("let me see you show off and tell me a riddle", "robot_show_off")]
     [InlineData("could you rap and tell me a riddle", "robot_rap")]
     [InlineData("dance for me and tell me a riddle", "dance")]
+    [InlineData("dance again jibo and tell me a riddle", "dance")]
+    [InlineData("do another dance and tell me a riddle", "dance")]
     [InlineData("tell me a riddle then dance for me", "robot_tell_riddle", "dance")]
     public async Task ClientAsr_CompoundPerformances_PlayInSeparateSections(
         string transcript, string performance, string followUpIntent = "robot_tell_riddle")
@@ -6624,6 +6626,7 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("go figure skating and tell me a riddle", "figure-skating")]
     [InlineData("go ice skating and tell me a riddle", "ice-skating")]
     [InlineData("go skiing and tell me a riddle", "skiing")]
+    [InlineData("what are the ski conditions and tell me a riddle", "skiing")]
     [InlineData("go snowboarding and tell me a riddle", "snowboarding")]
     [InlineData("go bobsledding and tell me a riddle", "ski-jumping")]
     [InlineData("can you sneeze and tell me a riddle", "sneeze")]

@@ -13,29 +13,40 @@ public static class PegasusQuipRoutes
     private const string TranslationFallbackIntent = "robot_translation_unavailable";
     private const string LyricsFallbackIntent = "robot_lyrics_unavailable";
     internal const string LoopTraitIntentPrefix = "robot_loop_member_is_";
+    internal const string LoopTraitStatementIntentPrefix = "robot_user_says_loop_member_is_";
+    private const string LoopTraitQuestionMimPrefix = "RI_LM_Is";
+    private const string LoopTraitStatementMimPrefix = "OI_LM_Is";
 
-    private static readonly Dictionary<string, string> LoopTraitMimIds = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string> LoopTraitMimSuffixes = new(StringComparer.Ordinal)
     {
-        ["brave"] = "RI_LM_IsBrave",
-        ["cautious"] = "RI_LM_IsCautious",
-        ["creative"] = "RI_LM_IsCreative",
-        ["curious"] = "RI_LM_IsCurious",
-        ["funny"] = "RI_LM_IsFunny",
-        ["generous"] = "RI_LM_IsGenerous",
-        ["helpful"] = "RI_LM_IsHelpful",
-        ["kind"] = "RI_LM_IsKind",
-        ["lucky"] = "RI_LM_IsLucky",
-        ["mischievous"] = "RI_LM_IsMischievous",
-        ["optimistic"] = "RI_LM_IsOptimistic",
-        ["patient"] = "RI_LM_IsPatient",
-        ["polite"] = "RI_LM_IsPolite",
-        ["proud"] = "RI_LM_IsProud",
-        ["responsible"] = "RI_LM_IsResponsible",
-        ["talented"] = "RI_LM_IsTalented",
-        ["wise"] = "RI_LM_IsWise"
+        ["brave"] = "Brave",
+        ["cautious"] = "Cautious",
+        ["creative"] = "Creative",
+        ["curious"] = "Curious",
+        ["funny"] = "Funny",
+        ["generous"] = "Generous",
+        ["helpful"] = "Helpful",
+        ["kind"] = "Kind",
+        ["lucky"] = "Lucky",
+        ["mischievous"] = "Mischievous",
+        ["optimistic"] = "Optimistic",
+        ["patient"] = "Patient",
+        ["polite"] = "Polite",
+        ["proud"] = "Proud",
+        ["responsible"] = "Responsible",
+        ["talented"] = "Talented",
+        ["wise"] = "Wise"
     };
 
-    internal static string? GetLoopTraitMimId(string trait) => LoopTraitMimIds.GetValueOrDefault(trait);
+    internal static string? GetLoopTraitMimId(string trait, bool isQuestion) =>
+        LoopTraitMimSuffixes.TryGetValue(trait, out var suffix)
+            ? (isQuestion ? LoopTraitQuestionMimPrefix : LoopTraitStatementMimPrefix) + suffix
+            : null;
+
+    private static bool IsLoopTraitMim(string mimId) =>
+        (mimId.StartsWith(LoopTraitQuestionMimPrefix, StringComparison.Ordinal) ||
+         mimId.StartsWith(LoopTraitStatementMimPrefix, StringComparison.Ordinal)) &&
+        LoopTraitMimSuffixes.ContainsValue(mimId[LoopTraitQuestionMimPrefix.Length..]);
 
     private static readonly string[] SurpriseSharingFollowUps =
     [
@@ -14641,7 +14652,7 @@ public static class PegasusQuipRoutes
 
     public static bool UsesLoopPersonReferent(string? mimId) =>
         mimId is "RI_JBO_LikesLM" or "USR_WhoIsLoopMember" or "RN_WhereIsLoopMember" ||
-        (mimId is not null && LoopTraitMimIds.ContainsValue(mimId));
+        (mimId is not null && IsLoopTraitMim(mimId));
 
     public static bool PreservesSpeechMarkup(string mimId) =>
         mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or "RN_HappyHolidays" or "USR_HowOldAmI" ||
@@ -14664,7 +14675,7 @@ public static class PegasusQuipRoutes
         mimId is "JBO_WhenIsJiboBirthday" or "RN_HappyHolidays" or "USR_HowOldAmI" or "JBO_NewYearsResolutionsUpdate" or
             "KU_HaveYouMetNotLM" or "RI_JBO_WhatWantsToDo" or "CCWhatAreYou" or "RA_JBO_Sing" or "RA_JBO_Rap" or
             "RA_JBO_Shuffle" or "GoodbyeRespCM" or "RA_JBO_SingChristmasSongUnknown" or "RA_JBO_TellAJoke" or
-            "RA_JBO_Dance" or "RA_JBO_ShowSantaTracker" or "RI_LM_IsLucky" or "RI_LM_IsOptimistic" ||
+            "RA_JBO_Dance" or "RA_JBO_ShowSantaTracker" or "RI_LM_IsLucky" or "RI_LM_IsOptimistic" or "OI_LM_IsOptimistic" ||
         (mimId is not null && (mimId.StartsWith("WeatherComment", StringComparison.Ordinal) ||
                                PegasusEmotionReplies.HasAuthoredReply(mimId) ||
                                ByMimId.GetValueOrDefault(mimId)?.PreservePitch == true));

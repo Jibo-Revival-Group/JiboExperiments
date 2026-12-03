@@ -12180,6 +12180,57 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Morgan is brave", "Brave", "next time I see a ghost")]
+    [InlineData("Morgan is cautious", "Cautious", "invite Morgan to go rappelling")]
+    [InlineData("Morgan is creative", "Creative", "Morgan has a lot of interesting things")]
+    [InlineData("Morgan is curious", "Curious", "so much to learn")]
+    [InlineData("Morgan is funny", "Funny", "forgot to laugh")]
+    [InlineData("Morgan is generous", "Generous", "increase the number of smiles")]
+    [InlineData("Morgan is helpful", "Helpful", "put your electricity to good use")]
+    [InlineData("Morgan is kind", "Kind", "world likes kindness")]
+    [InlineData("Morgan's kind", "Kind", "world likes kindness")]
+    [InlineData("Morgan’s kind", "Kind", "world likes kindness")]
+    [InlineData("Morgan is lucky", "Lucky", "rub off on you")]
+    [InlineData("Morgan is mischievous", "Mischievous", "keep an eye on Morgan")]
+    [InlineData("Morgan is optimistic", "Optimistic", "positive forces in the universe")]
+    [InlineData("Morgan is patient", "Patient", "more relaxing than the alternative")]
+    [InlineData("Morgan is polite", "Polite", "generally a good way to be")]
+    [InlineData("Morgan is proud", "Proud", "Morgan should be")]
+    [InlineData("Morgan is responsible", "Responsible", "people can be counted on")]
+    [InlineData("Morgan is talented", "Talented", "Morgan is very good")]
+    [InlineData("Morgan De La Torres is wise", "Wise", "go to Morgan when I need some deep thoughts")]
+    public async Task BuildDecisionAsync_PegasusLoopTraitStatement_UsesAuthoredReactionInTheRegisteredLoop(
+        string prompt, string trait, string reply)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        store.AddLoopMember(ownLoop.LoopId, null, null, "Morgan", "De La Torres", null, null, false, "member");
+        var service = CreateService(cloudStateStore: store);
+        var attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "own-robot" };
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{prompt} and tell me a riddle",
+            Attributes = attributes
+        });
+        var unscoped = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = prompt,
+            Attributes = new Dictionary<string, object?> { ["loopId"] = ownLoop.LoopId }
+        });
+
+        var intent = $"robot_user_says_loop_member_is_{trait.ToLowerInvariant()}";
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal($"OI_LM_Is{trait}", standalone.SkillPayload?["mim_id"]);
+        Assert.Contains(reply, standalone.ReplyText);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, compound.ReplyText);
+        Assert.NotEqual(intent, unscoped.IntentName);
+        Assert.DoesNotContain(reply, unscoped.ReplyText);
+    }
+
+    [Theory]
     [InlineData("Do you like Morgan", "robot_likes_loop_member", "RI_JBO_LikesLM")]
     [InlineData("Who is Morgan", "robot_knows_loop_member", "USR_WhoIsLoopMember")]
     [InlineData("Where's Morgan", "robot_where_is_loop_member", "RN_WhereIsLoopMember")]

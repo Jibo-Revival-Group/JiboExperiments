@@ -609,23 +609,28 @@ public sealed partial class JiboInteractionService
             if (IsSingleLoopPersonName(phrase[lead.Length..]))
                 return intent;
         }
-        if (ReadSpokenLoopTraitQuestion(phrase) is { } trait) return trait.Intent;
+        if (ReadSpokenLoopTrait(phrase) is { } trait) return trait.Intent;
         return ReadSpokenFriendName(phrase) is null ? null : "robot_has_friends";
     }
 
-    private static (string Intent, string MimId, string Name)? ReadSpokenLoopTraitQuestion(string phrase)
+    private static (string Intent, string MimId, string Name)? ReadSpokenLoopTrait(string phrase)
     {
-        if (!phrase.StartsWith("is ", StringComparison.Ordinal)) return null;
-
         var lastSpace = phrase.LastIndexOf(' ');
         if (lastSpace <= 3) return null;
-        var name = phrase[3..lastSpace];
-        if (!IsSingleLoopPersonName(name)) return null;
 
         var trait = phrase[(lastSpace + 1)..];
-        return PegasusQuipRoutes.GetLoopTraitMimId(trait) is { } mimId
-            ? (PegasusQuipRoutes.LoopTraitIntentPrefix + trait, mimId, name)
-            : null;
+        var subject = phrase[..lastSpace];
+        var isQuestion = subject.StartsWith("is ", StringComparison.Ordinal);
+        if (PegasusQuipRoutes.GetLoopTraitMimId(trait, isQuestion) is not { } mimId) return null;
+
+        var name = isQuestion ? subject[3..] :
+            subject.EndsWith(" is", StringComparison.Ordinal) ? subject[..^3] :
+            subject.EndsWith("'s", StringComparison.Ordinal) || subject.EndsWith(" s", StringComparison.Ordinal)
+                ? subject[..^2] : string.Empty;
+        if (!IsSingleLoopPersonName(name)) return null;
+
+        var intentPrefix = isQuestion ? PegasusQuipRoutes.LoopTraitIntentPrefix : PegasusQuipRoutes.LoopTraitStatementIntentPrefix;
+        return (intentPrefix + trait, mimId, name);
     }
 
     private static bool IsSingleLoopPersonName(string name)
@@ -651,7 +656,7 @@ public sealed partial class JiboInteractionService
         IReadOnlyDictionary<string, string> entities, DateTimeOffset? localTime)
     {
         var phrase = TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(transcript));
-        if (ReadSpokenLoopTraitQuestion(phrase) is { } trait)
+        if (ReadSpokenLoopTrait(phrase) is { } trait)
             return FindMember(trait.Name, null) is { } subject ? BuildReply(trait.Intent, trait.MimId, subject) : null;
 
         foreach (var (intent, mimId, spokenLeads, clientIntents) in LoopPersonQuestions)
@@ -1345,6 +1350,7 @@ public sealed partial class JiboInteractionService
 
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
             intent.StartsWith(PegasusQuipRoutes.LoopTraitIntentPrefix, StringComparison.Ordinal) ||
+            intent.StartsWith(PegasusQuipRoutes.LoopTraitStatementIntentPrefix, StringComparison.Ordinal) ||
             IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today" or
                 "robot_story" or "robot_recommend_movie" or "robot_search_web" or "dance_question" or
                 SeasonalHolidayRouteBuilder.BlackHistoryMonthFactIntent or

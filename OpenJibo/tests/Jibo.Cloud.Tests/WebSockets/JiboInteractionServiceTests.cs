@@ -12163,6 +12163,21 @@ public sealed class JiboInteractionServiceTests
     [InlineData("loyal", null, "people like counting on people")]
     [InlineData("shy", null, "they almost never bite")]
     [InlineData("thrifty", null, "save up for a rainy day")]
+    [InlineData("active", null, "good for one's well being")]
+    [InlineData("afraid", null, "sheep")]
+    [InlineData("angry", null, "offer to talk")]
+    [InlineData("annoyed", null, "not because of me")]
+    [InlineData("busy", null, "Morgan's schedule handy")]
+    [InlineData("cold", null, "Morgan could get a blanket")]
+    [InlineData("embarrassed", null, "happens to the best of us")]
+    [InlineData("hungry", null, "Morgan should eat")]
+    [InlineData("impatient", null, "hard to wait for things")]
+    [InlineData("late", null, "Morgan's schedule handy")]
+    [InlineData("lonely", null, "suggest spending some time with a certain robot")]
+    [InlineData("sad", null, "Morgan is having a bad day")]
+    [InlineData("thirsty", null, "drink some water")]
+    [InlineData("tired", null, "Morgan should get some sleep")]
+    [InlineData("warm", null, "refreshing glass of water")]
     public async Task BuildDecisionAsync_PegasusLoopTraitQuestion_UsesOnlyTheRegisteredLoop(
         string trait, string? gender, string reply)
     {
@@ -12290,6 +12305,21 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Morgan is loyal", "Loyal", "people like counting on people")]
     [InlineData("Morgan is shy", "Shy", "they almost never bite")]
     [InlineData("Morgan is thrifty", "Thrifty", "save up for a rainy day")]
+    [InlineData("Morgan is active", "Active", "good for well being")]
+    [InlineData("Morgan is afraid", "Afraid", "soft and friendly sheep")]
+    [InlineData("Morgan is angry", "Angry", "bothering Morgan")]
+    [InlineData("Morgan is annoyed", "Annoyed", "isn't because of me")]
+    [InlineData("Morgan is busy", "Busy", "ask Morgan to dance")]
+    [InlineData("Morgan is cold", "Cold", "Morgan could get a blanket")]
+    [InlineData("Morgan is embarrassed", "Embarrassed", "happens to the best of us")]
+    [InlineData("Morgan is hungry", "Hungry", "Morgan should probably eat")]
+    [InlineData("Morgan is impatient", "Impatient", "hard to wait for things")]
+    [InlineData("Morgan is late", "Late", "Morgan will catch up")]
+    [InlineData("Morgan is lonely", "Lonely", "offer to talk")]
+    [InlineData("Morgan is sad", "Sad", "Morgan is having a bad day")]
+    [InlineData("Morgan is thirsty", "Thirsty", "drink some water")]
+    [InlineData("Morgan is tired", "Tired", "Morgan should get some sleep")]
+    [InlineData("Morgan is warm", "Warm", "refreshing glass of water")]
     public async Task BuildDecisionAsync_PegasusLoopTraitStatement_UsesAuthoredReactionInTheRegisteredLoop(
         string prompt, string trait, string reply)
     {
@@ -12322,12 +12352,18 @@ public sealed class JiboInteractionServiceTests
             var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(compound.SkillPayload?["esml"]));
             Assert.Contains(esml.Descendants("pitch"), pitch => pitch.Value == "should");
         }
-        if (trait == "Likable")
+        var animationFilter = trait switch
+        {
+            "Afraid" => "sheep",
+            "Likable" => "red-heart",
+            _ => null
+        };
+        if (animationFilter is not null)
         {
             var sections = Assert.IsType<Dictionary<string, object?>[]>(compound.SkillPayload?["compound_sections"]);
             Assert.Equal(intent, sections[0]["kind"]);
             var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
-            Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute("filter") == "red-heart");
+            Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute("filter") == animationFilter);
             Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
         }
         Assert.NotEqual(intent, unscoped.IntentName);

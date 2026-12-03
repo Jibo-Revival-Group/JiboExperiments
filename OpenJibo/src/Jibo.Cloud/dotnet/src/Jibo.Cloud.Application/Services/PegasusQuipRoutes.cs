@@ -19,18 +19,25 @@ public static class PegasusQuipRoutes
 
     private static readonly Dictionary<string, string> LoopTraitMimSuffixes = new(StringComparer.Ordinal)
     {
+        ["active"] = "Active",
+        ["afraid"] = "Afraid",
         ["amused"] = "Amused",
+        ["angry"] = "Angry",
+        ["annoyed"] = "Annoyed",
         ["awkward"] = "Awkward",
         ["bored"] = "Bored",
         ["brave"] = "Brave",
+        ["busy"] = "Busy",
         ["calm"] = "Calm",
         ["cautious"] = "Cautious",
+        ["cold"] = "Cold",
         ["competitive"] = "Competitive",
         ["confident"] = "Confident",
         ["confused"] = "Confused",
         ["correct"] = "Correct",
         ["creative"] = "Creative",
         ["curious"] = "Curious",
+        ["embarrassed"] = "Embarrassed",
         ["excellent"] = "Excellent",
         ["fashionable"] = "Fashionable",
         ["fast"] = "Fast",
@@ -41,10 +48,14 @@ public static class PegasusQuipRoutes
         ["happy"] = "Happy",
         ["hardworking"] = "Hardworking",
         ["helpful"] = "Helpful",
+        ["hungry"] = "Hungry",
+        ["impatient"] = "Impatient",
         ["informal"] = "Informal",
         ["intrigued"] = "Intrigued",
         ["kind"] = "Kind",
+        ["late"] = "Late",
         ["likable"] = "Likable",
+        ["lonely"] = "Lonely",
         ["loyal"] = "Loyal",
         ["lucky"] = "Lucky",
         ["mischievous"] = "Mischievous",
@@ -57,13 +68,17 @@ public static class PegasusQuipRoutes
         ["proud"] = "Proud",
         ["relieved"] = "Relieved",
         ["responsible"] = "Responsible",
+        ["sad"] = "Sad",
         ["shy"] = "Shy",
         ["smart"] = "Smart",
         ["surprised"] = "Surprised",
         ["talented"] = "Talented",
         ["talkative"] = "Talkative",
+        ["thirsty"] = "Thirsty",
         ["thrifty"] = "Thrifty",
+        ["tired"] = "Tired",
         ["tolerant"] = "Tolerant",
+        ["warm"] = "Warm",
         ["wise"] = "Wise"
     };
 
@@ -14622,6 +14637,7 @@ public static class PegasusQuipRoutes
 
     internal static bool IsVisualPlaybackRoute(string intent) =>
         intent is "robot_likes_whales_past" or "robot_can_dance" or
+            LoopTraitIntentPrefix + "afraid" or LoopTraitStatementIntentPrefix + "afraid" or
             LoopTraitIntentPrefix + "likable" or LoopTraitStatementIntentPrefix + "likable" ||
         ByIntent.GetValueOrDefault(intent)?.ClientIntent is "requestShowImage" or "requestShowFlag";
 
@@ -14701,7 +14717,7 @@ public static class PegasusQuipRoutes
             "KU_HaveYouMetNotLM" or "RI_JBO_WhatWantsToDo" or "CCWhatAreYou" or "RA_JBO_Sing" or "RA_JBO_Rap" or
             "RA_JBO_Shuffle" or "GoodbyeRespCM" or "RA_JBO_SingChristmasSongUnknown" or "RA_JBO_TellAJoke" or
             "RA_JBO_Dance" or "RA_JBO_ShowSantaTracker" or "RI_LM_IsLucky" or "RI_LM_IsOptimistic" or
-            "OI_LM_IsConfident" or "OI_LM_IsOptimistic" ||
+            "OI_LM_IsCold" or "OI_LM_IsConfident" or "OI_LM_IsOptimistic" ||
         (mimId is not null && (mimId.StartsWith("WeatherComment", StringComparison.Ordinal) ||
                                PegasusEmotionReplies.HasAuthoredReply(mimId) ||
                                ByMimId.GetValueOrDefault(mimId)?.PreservePitch == true));

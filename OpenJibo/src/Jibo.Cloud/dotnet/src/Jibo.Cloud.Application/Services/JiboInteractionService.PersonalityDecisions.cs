@@ -1374,6 +1374,12 @@ public sealed partial class JiboInteractionService
             if (clause.CountdownTarget is { } countdownTarget)
                 return FromDecision(BuildCountdownForTarget(countdownTarget, referenceLocalTime));
 
+            if (clause.Calculation is { } calculation)
+                return FromDecision(BuildMathDecision(calculation));
+
+            if (clause.Measurement is { } measurement)
+                return FromDecision(BuildMeasurementConversionDecision(measurement));
+
             if (clause.LoopPersonQuestion is { } personQuestion)
             {
                 if (intent == "robot_has_friends")

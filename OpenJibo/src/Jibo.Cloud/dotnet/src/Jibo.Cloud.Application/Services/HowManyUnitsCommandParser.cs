@@ -47,6 +47,16 @@ public static class HowManyUnitsCommandParser
         return true;
     }
 
+    internal static bool TryParseCompoundClause(string clause, out HowManyUnitsQuery query)
+    {
+        if (!TryParse(clause, out query)) return false;
+
+        return !HasJoiner(query.SmallUnitPhrase) && !HasJoiner(query.LargeUnitPhrase);
+
+        static bool HasJoiner(string phrase) => phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Any(word => word is "and" or "then" or "but" or "or");
+    }
+
     private static string? CleanUnitPhrase(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;

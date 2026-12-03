@@ -14096,6 +14096,7 @@ public static class PegasusQuipRoutes
             PegasusEmotionReplies.ResolveAuthoredQuestion(clause) is not null ||
             SpellCommandParser.ParseCompoundTarget(clause) is not null ||
             HowLongUntilCommandParser.ParseCompoundTarget(clause) is not null ||
+            MathCommandParser.TryParse(clause, out _) || HowManyUnitsCommandParser.TryParseCompoundClause(clause, out _) ||
             JiboHolidayGreeting.TryExtractHolidayClaim(clause, out _, allowEmbedded: false) ||
             ResolveLoopBirthdayPhrase(clause) is not null || ResolveSupportedEvent(clause) is not null ||
             FindCompoundRequest(clause, sourceTranscript) is { Length: 2 };
@@ -14125,7 +14126,7 @@ public static class PegasusQuipRoutes
     internal readonly record struct CompoundClause(
         string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false, string? EmotionMimId = null,
         string? LoopPersonQuestion = null, string? SpellingTarget = null, string? HolidayGreeting = null,
-        string? CountdownTarget = null);
+        string? CountdownTarget = null, MathQuery? Calculation = null, HowManyUnitsQuery? Measurement = null);
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {
@@ -14224,6 +14225,12 @@ public static class PegasusQuipRoutes
 
             if (HowLongUntilCommandParser.ParseCompoundTarget(clause) is { } countdownTarget)
                 return new CompoundClause("countdown", CountdownTarget: countdownTarget);
+
+            if (MathCommandParser.TryParse(clause, out var calculation))
+                return new CompoundClause("math_query", Calculation: calculation);
+
+            if (HowManyUnitsCommandParser.TryParseCompoundClause(clause, out var measurement))
+                return new CompoundClause("measurement_conversion", Measurement: measurement);
 
             if (JiboHolidayGreeting.TryExtractHolidayClaim(clause, out _, allowEmbedded: false))
                 return new CompoundClause("seasonal_holiday_greeting", HolidayGreeting: clause);

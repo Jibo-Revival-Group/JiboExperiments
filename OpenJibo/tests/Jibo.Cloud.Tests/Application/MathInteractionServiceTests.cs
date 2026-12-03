@@ -66,6 +66,21 @@ public sealed class MathInteractionServiceTests
         Assert.DoesNotContain("21", decision.ReplyText);
     }
 
+    [Theory]
+    [InlineData("what is six times five", "six times five equals 30")]
+    [InlineData("what is nine plus ten", "nine plus ten equals 19, but some might say it's 21")]
+    [InlineData("what is twelve divided by zero", "I can't divide by zero.")]
+    public async Task BuildDecisionAsync_CompoundMath_PreservesTheAnswerAndNextRequest(string question, string expected)
+    {
+        var decision = await CreateService().BuildDecisionAsync(
+            new TurnContext { RawTranscript = $"{question} and tell me a riddle" });
+
+        Assert.Equal("compound_conversation", decision.IntentName);
+        Assert.Equal(new[] { "math_query", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.StartsWith(expected, decision.ReplyText);
+    }
+
     private static JiboInteractionService CreateService()
     {
         return new JiboInteractionService(

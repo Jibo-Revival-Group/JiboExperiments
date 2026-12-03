@@ -56,6 +56,23 @@ public sealed class MeasurementConversionInteractionServiceTests
             decision.ReplyText);
     }
 
+    [Theory]
+    [InlineData("how many feet in a mile", "There are 5280 feet in one mile.")]
+    [InlineData("how many inches are in a foot", "There are 12 inches in one foot.")]
+    [InlineData("how many miles in a foot", "I don't know that conversion.")]
+    public async Task BuildDecisionAsync_CompoundConversion_KeepsItsOwnUnitsAndFollowingRequest(string question, string expected)
+    {
+        var decision = await CreateService(LoadCatalog()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"tell me a riddle, then {question}, then tell me your cloud version"
+        });
+
+        Assert.Equal("compound_conversation", decision.IntentName);
+        Assert.Equal(new[] { "robot_tell_riddle", "measurement_conversion", "cloud_version" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.Contains(expected, decision.ReplyText);
+    }
+
     private static IMeasurementConversionCatalog LoadCatalog()
     {
         var catalogPath = Path.GetFullPath(Path.Combine(

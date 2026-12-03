@@ -74,6 +74,11 @@ public static class PegasusQuipRoutes
         @"\A(?:what are|(?:(?:can|could) you )?(?:show|tell|give) me) (?:the )?lyrics (?:to|for|of) \S",
         RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
 
+    private static readonly Regex ColorPreferenceRequest = new(
+        @"\A(?:do|did) you (?:like|love|enjoy) (?:the )?(?:(?:color|colour) )?" +
+        @"(?:red|orange|yellow|green|blue|purple|violet|pink|black|white|brown|gray|grey|turquoise|aquamarine|crimson)\z",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
     private static readonly Regex JokeRequest = new(
         @"\A(?:(?:can you|could you|would you|will you) )?(?:(?:tell|say|perform|give) (?:(?:me|us) )?|we want to hear )?" +
         @"(?:(?:a|an|some|another|the|that) )?(?:(?:clean|funny|silly|good|great|awesome|hilarious|bad|groan worthy|punny) )?jokes?\z",
@@ -14160,6 +14165,12 @@ public static class PegasusQuipRoutes
             "what time did you wake up today" or "what time do you normally wake up in the morning" or
             "what time do you usually wake up" or "what time do you wake up in the morning";
 
+    internal static bool IsSpokenColorPreference(string phrase) => ColorPreferenceRequest.IsMatch(phrase);
+
+    internal static bool IsSpokenBlueFavoriteQuestion(string phrase) =>
+        phrase is "do you like blue" or "do you like the color blue" or "do you like the colour blue" or
+            "do you like blue color" or "do you like blue colour";
+
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
@@ -14202,6 +14213,8 @@ public static class PegasusQuipRoutes
         "can you swim" or "can you go swimming" or "do you swim" or "do you do swimming" => "robot_can_swim",
         "can you cry" or "do you cry" => "robot_can_cry",
         _ when IsWakeUpTimeQuestion(clause) => "robot_when_wakes_up",
+        _ when IsSpokenBlueFavoriteQuestion(clause) => "robot_favorite_color",
+        _ when IsSpokenColorPreference(clause) => "robot_likes_color",
         _ when IsSpokenJokeRequest(clause) => "joke",
         _ when SeasonalHolidayRouteBuilder.IsSantaTrackerRequest(clause) => "seasonal_santa_tracker",
         _ when JiboInteractionService.IsDanceCommand(clause, allowTrailingWords: false) => "dance",

@@ -321,6 +321,36 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Did you like green")]
+    [InlineData("Did you love turquoise")]
+    [InlineData("Do you like aquamarine")]
+    [InlineData("Do you love crimson")]
+    [InlineData("Do you like the colour turquoise")]
+    public async Task BuildDecisionAsync_PegasusColorPreference_UsesOriginalReplyAloneAndWithRiddle(string question)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{question}?" });
+        Assert.Equal("robot_likes_color", single.IntentName);
+        Assert.Equal("RI_JBO_Likes_SS_Color", single.SkillPayload?["mim_id"]);
+
+        var combined = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = $"Tell me a riddle, then {question.ToLowerInvariant()}?" });
+        Assert.Equal(new[] { "robot_tell_riddle", "robot_likes_color" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.Contains(single.ReplyText, combined.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusColorPreference_DoesNotMatchColorQualifiedObject()
+    {
+        var decision = await CreateService().BuildDecisionAsync(
+            new TurnContext { RawTranscript = "Tell me a riddle and do you like turquoise cars?" });
+
+        Assert.NotEqual("robot_likes_color", decision.IntentName);
+        Assert.False(decision.SkillPayload?.ContainsKey("component_intents") == true);
+    }
+
+    [Theory]
     [InlineData("Do you want to dance?")]
     [InlineData("Give us a dance.")]
     [InlineData("Why don't you dance?")]

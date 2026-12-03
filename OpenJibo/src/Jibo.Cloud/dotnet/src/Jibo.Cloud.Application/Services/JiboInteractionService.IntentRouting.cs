@@ -2016,12 +2016,7 @@ public sealed partial class JiboInteractionService
                 "do you have a favourite colour",
                 "what color do you like",
                 "what colour do you like") ||
-            NormalizeCommandPhrase(loweredTranscript) is
-                "do you like blue" or
-                "do you like the color blue" or
-                "do you like the colour blue" or
-                "do you like blue color" or
-                "do you like blue colour")
+            PegasusQuipRoutes.IsSpokenBlueFavoriteQuestion(spokenRequest))
             return "robot_favorite_color";
 
         if (MatchesAny(
@@ -4033,10 +4028,7 @@ public sealed partial class JiboInteractionService
             return true;
         }
 
-        if (Regex.IsMatch(
-                loweredTranscript,
-                @"^\s*do\s+you\s+(like|love|enjoy)\s+(the\s+)?(red|orange|yellow|green|blue|purple|violet|pink|black|white|brown|gray|grey)\s*$",
-                RegexOptions.CultureInvariant))
+        if (PegasusQuipRoutes.IsSpokenColorPreference(NormalizeCommandPhrase(loweredTranscript)))
         {
             semanticIntent = "robot_likes_color";
             return true;

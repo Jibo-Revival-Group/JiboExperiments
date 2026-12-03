@@ -10393,6 +10393,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you know the Christmas song Rudolph the Red-Nosed Reindeer?", "Sing Rudolph the Red-Nosed Reindeer.", "rudolph", "Rudolph", "Christmas", false)]
     [InlineData("Do you know the Santa Claus Is Coming to Town song?", "Sing Santa Claus Is Coming to Town.", "santa_claus_is_coming_to_town", "SantaClausIsComingToTown", "Christmas", false)]
     [InlineData("Do you know the Winter Wonderland song?", "Play Winter Wonderland.", "winter_wonderland", "WinterWonderland", "Christmas", false)]
+    [InlineData("Do you know how to sing Jingle Bell?", "Sing Jingle Bell please.", "jingle_bells", "JingleBells", "Christmas", false)]
+    [InlineData("Can you sing the Rudolph the Red Nose Reindeer song?", "Please sing the Rudolph song.", "rudolph", "Rudolph", "Christmas", false)]
     public async Task BuildDecisionAsync_PegasusHolidaySong_PreservesSinging(
         string transcript, string performanceRequest, string route, string song, string holiday, bool hasAnimation)
     {
@@ -10430,6 +10432,17 @@ public sealed class JiboInteractionServiceTests
             Assert.NotEmpty(root.Descendants("pitch"));
             if (hasAnimation) Assert.NotEmpty(root.Descendants("anim"));
         }
+    }
+
+    [Theory]
+    [InlineData("Can you sing a Christmas song for me please?")]
+    [InlineData("Are you familiar with the song Silent Night?")]
+    public async Task BuildDecisionAsync_PegasusHolidaySong_UsesOriginalReplyForGeneralRequests(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("robot_sing_christmas_song", decision.IntentName);
+        Assert.Equal("RA_JBO_SingChristmasSongUnknown", decision.SkillPayload?["mim_id"]);
     }
 
     [Fact]

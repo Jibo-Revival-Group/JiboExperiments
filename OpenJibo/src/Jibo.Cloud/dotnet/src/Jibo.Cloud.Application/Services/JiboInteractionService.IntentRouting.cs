@@ -725,7 +725,7 @@ public sealed partial class JiboInteractionService
 
         if (IsDanceAbilityQuestion(loweredTranscript)) return "robot_can_dance";
 
-        var spokenPerformance = PegasusQuipRoutes.ResolveSpokenPerformance(spokenRequest);
+        var spokenPerformance = PegasusQuipRoutes.ResolveSpokenPerformance(quipPhrase);
         if (spokenPerformance == "robot_sing_christmas_song") return spokenPerformance;
 
         if (string.Equals(clientIntent, "requestTellJiboContent", StringComparison.OrdinalIgnoreCase) &&

@@ -6624,6 +6624,9 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("please spin like a dreidel and tell me a riddle", "dreidel")]
     [InlineData("blow a bubble and tell me a riddle", "blowing-bubbles")]
     [InlineData("could you wink and tell me a riddle", "single, eye-only")]
+    [InlineData("can you wink and tell me a riddle", "single, eye-only")]
+    [InlineData("can you exercise and tell me a riddle", "stretch", "meta")]
+    [InlineData("can you scan for monsters and tell me a riddle", "scanner")]
     [InlineData("could you look up at the ceiling and tell me a riddle", "look-center-up,body-only")]
     [InlineData("make me breakfast and tell me a riddle", "breakfast, !hf")]
     [InlineData("can you show me how you shovel snow and tell me a riddle", "snow-shoveling")]
@@ -6647,7 +6650,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("can you dance and tell me a riddle", "&(music),!(beat-box,house,short)")]
     [InlineData("do a cat impression and tell me a riddle", "cat, !hf")]
     [InlineData("can you imitate a dog and tell me a riddle", "dog, !hot-frame")]
-    public async Task ClientAsr_CompoundVisualQuips_KeepTheClipSeparateFromTheRiddle(string transcript, string filter)
+    public async Task ClientAsr_CompoundVisualQuips_KeepTheClipSeparateFromTheRiddle(
+        string transcript, string animationValue, string animationAttribute = "filter")
     {
         var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
         {
@@ -6667,7 +6671,7 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal(2, children.GetArrayLength());
         var play = children[0].GetProperty("config").GetProperty("play");
         var esml = System.Xml.Linq.XElement.Parse(play.GetProperty("esml").GetString()!);
-        Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute("filter") == filter);
+        Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute(animationAttribute) == animationValue);
         var riddle = children[1].GetProperty("config").GetProperty("play");
         Assert.Equal("Compoundrobottellriddle_AN_01", riddle.GetProperty("meta").GetProperty("prompt_id").GetString());
     }

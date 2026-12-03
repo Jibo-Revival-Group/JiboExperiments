@@ -14718,6 +14718,7 @@ public static class PegasusQuipRoutes
             "robot_user_cant_sleep" or "robot_make_cat_sound" or "robot_make_dog_sound" or "robot_spin_dreidel" or
             "robot_throw_snowball" or "robot_figure_skate" or "robot_ice_skate" or "robot_ski" or
             "robot_snowboard" or "robot_bobsled" or "robot_shovel_snow" or "robot_wink" or "robot_look_up" or
+            "robot_can_wink" or "robot_can_exercise" or "robot_monster_scan" or
             LoopTraitIntentPrefix + "afraid" or LoopTraitStatementIntentPrefix + "afraid" or
             LoopTraitIntentPrefix + "likable" or LoopTraitStatementIntentPrefix + "likable" ||
         ByIntent.GetValueOrDefault(intent)?.ClientIntent is "requestShowImage" or "requestShowFlag";

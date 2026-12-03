@@ -594,6 +594,20 @@ public sealed partial class JiboInteractionService
             ["where can i find ", "where is ", "where's ", "where s "], ["whereIsPerson", "hasJiboSeenThing"]),
     ];
 
+    private static readonly (string Intent, string MimId, string ClientIntent, string[] Leads)[] LoopBelongingRequests =
+    [
+        ("robot_seen_loop_member_belonging", "KU_HaveYouSeenMy", "hasJiboSeenThing",
+            ["have you seen ", "did you see "]),
+        ("robot_looking_for_loop_member_belonging", "KU_LookingForMy", "userIsDoingAction",
+            ["i'm looking for ", "i m looking for ", "i am looking for ",
+             "i'm searching for ", "i m searching for ", "i am searching for ", "i can't find ", "i can t find "]),
+        ("robot_where_is_loop_member_belonging", "KU_WhereIsMy", "whereIsThing",
+            ["where did we put ", "where did i put ", "where is ", "where are ", "where's ", "where s "])
+    ];
+
+    private static readonly Regex LoopBelongingOwner = new(
+        @"\A(?<name>.+?)(?:'s| s) (?<item>.+)\z", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     private static readonly Regex GuestMeetingName = new(
         @"\A(?:(?:my|our) (?:friend|pal|mother|mom|father|dad|son|daughter|wife|husband) )?" +
         @"(?!(?:my|our)\b)(?<name>[\p{L}][\p{L}'-]*(?: [\p{L}][\p{L}'-]*)??)(?: yet)?\z",
@@ -616,6 +630,8 @@ public sealed partial class JiboInteractionService
 
     internal static string? ResolveSpokenLoopPersonIntent(string phrase)
     {
+        if (ReadSpokenLoopBelonging(phrase) is { } belonging) return belonging.Intent;
+
         foreach (var (intent, _, spokenLeads, _) in LoopPersonQuestions)
         {
             var lead = spokenLeads.FirstOrDefault(prefix => phrase.StartsWith(prefix, StringComparison.Ordinal));
@@ -627,6 +643,22 @@ public sealed partial class JiboInteractionService
         if (ReadSpokenLoopTrait(phrase) is { } trait) return trait.Intent;
         if (ReadSpokenLoopAdviceName(phrase) is not null) return LoopAdviceIntent;
         return ReadSpokenFriendName(phrase) is null ? null : "robot_has_friends";
+    }
+
+    private static (string Intent, string MimId, string Name)? ReadSpokenLoopBelonging(string phrase)
+    {
+        foreach (var (intent, mimId, _, leads) in LoopBelongingRequests)
+        {
+            var lead = leads.FirstOrDefault(prefix => phrase.StartsWith(prefix, StringComparison.Ordinal));
+            if (lead is null) continue;
+
+            var owner = LoopBelongingOwner.Match(phrase[lead.Length..]);
+            if (owner.Success && IsSingleLoopPersonName(owner.Groups["name"].Value) &&
+                IsSingleLoopPersonName(owner.Groups["item"].Value))
+                return (intent, mimId, owner.Groups["name"].Value);
+        }
+
+        return null;
     }
 
     private static string? ReadSpokenLoopAdviceName(string phrase)
@@ -693,6 +725,25 @@ public sealed partial class JiboInteractionService
         IReadOnlyDictionary<string, string> entities, DateTimeOffset? localTime)
     {
         var phrase = TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(transcript));
+        if (ReadSpokenLoopBelonging(phrase) is { } belonging)
+            return FindMember(belonging.Name, null) is { } owner ? BuildReply(belonging.Intent, belonging.MimId, owner) : null;
+
+        if (phrase.Length == 0 && entities.GetValueOrDefault("loopMemberReferent") is { Length: > 0 } belongingOwnerId)
+        {
+            foreach (var (intent, mimId, parsedIntent, _) in LoopBelongingRequests)
+            {
+                if (!string.Equals(clientIntent, parsedIntent, StringComparison.OrdinalIgnoreCase)) continue;
+                if (parsedIntent == "userIsDoingAction" &&
+                    !string.Equals(entities.GetValueOrDefault("Action"), "SearchForThing", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (parsedIntent is "whereIsThing" or "hasJiboSeenThing" &&
+                    !string.Equals(entities.GetValueOrDefault("Objects"), "UserObject", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                return FindMember(null, belongingOwnerId) is { } parsedOwner ? BuildReply(intent, mimId, parsedOwner) : null;
+            }
+        }
+
         if (ReadSpokenLoopTrait(phrase) is { } trait)
             return FindMember(trait.Name, null) is { } subject ? BuildReply(trait.Intent, trait.MimId, subject) : null;
 
@@ -1404,6 +1455,7 @@ public sealed partial class JiboInteractionService
                 "robot_what_is_the_loop" or "robot_lists_loop_members" or "robot_how_many_people_do_you_know" or
                 "robot_who_is_loop_owner" or "robot_likes_loop_member" or "robot_knows_loop_member" or
                 "robot_where_is_loop_member" or "robot_has_friends" or LoopAdviceIntent or
+                "robot_seen_loop_member_belonging" or "robot_looking_for_loop_member_belonging" or "robot_where_is_loop_member_belonging" or
                 "good_morning" or "good_afternoon" or "good_evening" or "good_night" or "seasonal_holiday_greeting" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign");

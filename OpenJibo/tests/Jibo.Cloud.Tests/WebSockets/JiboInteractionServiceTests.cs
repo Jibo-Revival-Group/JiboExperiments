@@ -12372,6 +12372,46 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Have you seen Morgan’s hat", "hasJiboSeenThing", "Objects", "UserObject", "seen", "KU_HaveYouSeenMy")]
+    [InlineData("I'm searching for Morgan's homework", "userIsDoingAction", "Action", "SearchForThing", "looking_for", "KU_LookingForMy")]
+    [InlineData("Where did we put Morgan De La Torres’s wallet", "whereIsThing", "Objects", "UserObject", "where_is", "KU_WhereIsMy")]
+    public async Task BuildDecisionAsync_PegasusLoopBelongingRequests_ResolveTheOwnerInTheRegisteredLoop(
+        string prompt, string clientIntent, string? slot, string? slotValue, string intentPrefix, string mimId)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        var member = store.AddLoopMember(ownLoop.LoopId, null, null, "Morgan", "De La Torres", null, null, false, "member");
+        var service = CreateService(cloudStateStore: store);
+        var attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "own-robot" };
+        var intent = $"robot_{intentPrefix}_loop_member_belonging";
+
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{prompt} and tell me a riddle",
+            Attributes = attributes
+        });
+        var entities = new Dictionary<string, string> { ["loopMemberReferent"] = member.Id };
+        if (slot is not null) entities[slot] = slotValue!;
+        attributes["clientIntent"] = clientIntent;
+        attributes["clientEntities"] = entities;
+        var parsed = await service.BuildDecisionAsync(new TurnContext { Attributes = attributes });
+        attributes["registeredRobotId"] = "other-robot";
+        attributes["loopId"] = ownLoop.LoopId;
+        var foreign = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
+        Assert.Equal(intent, parsed.IntentName);
+        Assert.Equal(mimId, parsed.SkillPayload?["mim_id"]);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, compound.ReplyText);
+        Assert.NotEqual(intent, foreign.IntentName);
+    }
+
+    [Theory]
     [InlineData("What should Morgan do", false)]
     [InlineData("What should Morgan De La Torres do tonight", false)]
     [InlineData("Should Morgan audition for the play", true)]

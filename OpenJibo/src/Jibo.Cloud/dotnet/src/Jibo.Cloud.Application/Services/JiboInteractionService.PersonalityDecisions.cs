@@ -168,7 +168,8 @@ public sealed partial class JiboInteractionService
         TurnContext turn,
         JiboExperienceCatalog catalog,
         string greetingIntent,
-        DateTimeOffset? referenceLocalTime)
+        DateTimeOffset? referenceLocalTime,
+        bool recordPresence = true)
     {
         var presence = ResolveGreetingPresenceProfile(turn);
         var displayName = ResolvePreferredGreetingName(turn, presence);
@@ -186,7 +187,8 @@ public sealed partial class JiboInteractionService
                     displayName,
                     referenceLocalTime);
                 const string correctionRoute = "PartOfDayCorrection";
-                RecordGreetingPresence(turn, presence, correctionRoute, greetingIntent, displayName, false);
+                if (recordPresence)
+                    RecordGreetingPresence(turn, presence, correctionRoute, greetingIntent, displayName, false);
                 return new JiboInteractionDecision(
                     greetingIntent,
                     correction.ReplyText,
@@ -204,7 +206,8 @@ public sealed partial class JiboInteractionService
             displayName,
             referenceLocalTime);
         const string route = "ReactiveGreeting";
-        RecordGreetingPresence(turn, presence, route, greetingIntent, displayName, false);
+        if (recordPresence)
+            RecordGreetingPresence(turn, presence, route, greetingIntent, displayName, false);
         return new JiboInteractionDecision(
             greetingIntent,
             selection.ReplyText,
@@ -1291,6 +1294,7 @@ public sealed partial class JiboInteractionService
             return null;
 
         var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
+        JiboInteractionDecision? greeting = null;
         var segments = new List<(string Text, XElement Playback, IDictionary<string, object?>? Weather)>(intents.Length);
         for (var index = 0; index < intents.Length; index++)
         {
@@ -1312,6 +1316,7 @@ public sealed partial class JiboInteractionService
                 "robot_what_is_the_loop" or "robot_lists_loop_members" or "robot_how_many_people_do_you_know" or
                 "robot_who_is_loop_owner" or "robot_likes_loop_member" or "robot_knows_loop_member" or
                 "robot_where_is_loop_member" or "robot_has_friends" or
+                "good_morning" or "good_afternoon" or "good_evening" or "good_night" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign");
         var payload = new Dictionary<string, object?>
@@ -1322,7 +1327,7 @@ public sealed partial class JiboInteractionService
             ["component_intents"] = intents
         };
         // Give performances and silent animations their own playback sections.
-        if (intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or
+        if (greeting is not null || intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or
                 "seasonal_santa_tracker" or "user_birthday_today" or "robot_show_christmas_stockings" or
                 "robot_play_ping_pong" or "robot_ski_jump" or "robot_birthday" ||
                 IsPerformance(intent)) || clauses.Any(clause => PegasusEmotionReplies.HasAuthoredAnimation(clause.EmotionMimId)) ||
@@ -1339,12 +1344,17 @@ public sealed partial class JiboInteractionService
             }).ToArray();
         }
 
+        if (greeting?.ContextUpdates?.TryGetValue(GreetingRouteMetadataKey, out var route) == true &&
+            route is string greetingRoute)
+            RecordGreetingPresence(turn, greetingPresence, greetingRoute, greeting.IntentName,
+                ResolvePreferredGreetingName(turn, greetingPresence), false);
+
         return new JiboInteractionDecision(
             onlyQuips ? "compound_pegasus_quips" : "compound_conversation",
             string.Join(' ', segments.Select(segment => segment.Text).Where(text => !string.IsNullOrWhiteSpace(text))),
             "chitchat-skill",
             payload,
-            ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+            greeting?.ContextUpdates ?? ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
 
         static bool IsPerformance(string intent) =>
             intent is "robot_sing" or "robot_sing_christmas_song" or "robot_knows_birthday_song" or
@@ -1379,11 +1389,15 @@ public sealed partial class JiboInteractionService
                     ? FromDecision(feeling)
                     : null;
 
-            if (intent == "how_are_you")
-                return ChitchatStateMachine.TryBuildDecision(intent, string.Empty, catalog, randomizer, emotion.Name,
-                    ResolvePreferredGreetingName(turn, greetingPresence)) is { } greeting
-                    ? FromDecision(greeting)
-                    : null;
+            if (intent is "how_are_you" or "emotion_query")
+                return FromDecision(ChitchatStateMachine.BuildCurrentEmotionReply(intent, catalog, randomizer, emotion.Name,
+                    ResolvePreferredGreetingName(turn, greetingPresence)));
+
+            if (intent is "good_morning" or "good_afternoon" or "good_evening" or "good_night")
+            {
+                greeting = BuildReactiveGreetingDecision(turn, catalog, intent, referenceLocalTime, recordPresence: false);
+                return FromDecision(greeting);
+            }
 
             if (intent == "time")
             {

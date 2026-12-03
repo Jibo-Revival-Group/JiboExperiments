@@ -790,6 +790,31 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Good morning", "2026-07-27T08:00:00-04:00", "good_morning", "ReactiveGreeting")]
+    [InlineData("Good morning", "2026-07-27T20:00:00-04:00", "good_morning", "PartOfDayCorrection")]
+    [InlineData("Good afternoon", "2026-07-27T15:00:00-04:00", "good_afternoon", "ReactiveGreeting")]
+    [InlineData("Good evening", "2026-07-27T20:00:00-04:00", "good_evening", "ReactiveGreeting")]
+    [InlineData("Good night", "2026-07-27T22:00:00-04:00", "good_night", "ReactiveGreeting")]
+    public async Task BuildDecisionAsync_CombinedTimeGreeting_UsesSameLocalTimeAndKeepsItsPlayback(
+        string prompt, string localIsoTime, string intent, string route)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localIsoTime } } })
+        };
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = $"{prompt} and tell me a riddle", Attributes = attributes });
+
+        Assert.Equal(route, combined.ContextUpdates![GreetingRouteKey]);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            sections.Select(section => Assert.IsType<string>(section["kind"])));
+        Assert.Equal(standalone.ReplyText, sections[0]["text"]);
+    }
+
+    [Theory]
     [InlineData("merry christmas", "2026-07-27T12:00:00-04:00", "NotHoliday", "isn't Christmastime")]
     [InlineData("happy holidays", "2026-07-27T12:00:00-04:00", "HolidayGreeting", "official holiday season")]
     [InlineData("", "2026-07-27T12:00:00-04:00", "HolidayGreeting", "official holiday season", true)]
@@ -13145,6 +13170,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("How are you feeling right now", "how_are_you", "HAPPY", 0.7)]
     [InlineData("How are you doing", "how_are_you", "NEUTRAL", 0)]
     [InlineData("How you feeling", "how_are_you", "HAPPY", 0.7)]
+    [InlineData("How's your afternoon going", "emotion_query", "HAPPY", 0.7)]
+    [InlineData("How is your evening going", "emotion_query", "NEUTRAL", 0)]
     public async Task BuildDecisionAsync_CompoundFeelingQuestion_UsesTheCurrentEmotion(
         string question, string intent, string emotion, double valence)
     {

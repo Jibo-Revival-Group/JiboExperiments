@@ -26,8 +26,11 @@ internal static class ChitchatStateMachine
         "how do you feel",
         "what are you feeling",
         "how's your morning going",
+        "how is your morning going",
         "how's your afternoon going",
+        "how is your afternoon going",
         "how's your evening going",
+        "how is your evening going",
         "what are you up to",
         "what are you doing",
         "how are things",
@@ -192,9 +195,7 @@ internal static class ChitchatStateMachine
                     "robot_taxes",
                     "pay anything", "pay taxes", "tax");
             case "how_are_you":
-                return BuildEmotionQueryDecision(
-                    "how_are_you",
-                    SelectEmotionQueryReply(catalog, randomizer, currentEmotion, preferredName));
+                return BuildCurrentEmotionReply("how_are_you", catalog, randomizer, currentEmotion, preferredName);
             case "robot_job":
                 return BuildScriptedResponseDecision(
                     catalog,
@@ -315,9 +316,7 @@ internal static class ChitchatStateMachine
     {
         var normalizedLoweredTranscript = NormalizeForPhraseMatching(loweredTranscript);
         if (IsEmotionQuery(normalizedLoweredTranscript))
-            return BuildEmotionQueryDecision(
-                "emotion_query",
-                SelectEmotionQueryReply(catalog, randomizer, currentEmotion, preferredName));
+            return BuildCurrentEmotionReply("emotion_query", catalog, randomizer, currentEmotion, preferredName);
 
         if (TryResolveEmotionCommand(normalizedLoweredTranscript, out var emotion))
             return BuildEmotionCommandDecision(randomizer, emotion!);
@@ -399,6 +398,10 @@ internal static class ChitchatStateMachine
             intentName,
             preferredSnippets);
     }
+
+    internal static JiboInteractionDecision BuildCurrentEmotionReply(
+        string intent, JiboExperienceCatalog catalog, IJiboRandomizer randomizer, string? emotion, string? preferredName) =>
+        BuildEmotionQueryDecision(intent, SelectEmotionQueryReply(catalog, randomizer, emotion, preferredName));
 
     private static JiboInteractionDecision BuildEmotionQueryDecision(string intentName, string replyText)
     {

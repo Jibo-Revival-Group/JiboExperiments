@@ -14346,6 +14346,13 @@ public static class PegasusQuipRoutes
         "can you cry" or "do you cry" => "robot_can_cry",
         "how are you feeling" or "how are you feeling right now" or "how are you feeling today" or "how you feeling" or
             "how are you doing" or "how's it going" or "how s it going" => "how_are_you",
+        "how's your morning going" or "how s your morning going" or "how is your morning going" or
+            "how's your afternoon going" or "how s your afternoon going" or "how is your afternoon going" or
+            "how's your evening going" or "how s your evening going" or "how is your evening going" => "emotion_query",
+        "good morning" or "morning jibo" => "good_morning",
+        "good afternoon" or "afternoon jibo" => "good_afternoon",
+        "good evening" or "evening jibo" => "good_evening",
+        "good night" or "night jibo" => "good_night",
         "what is the loop" or "what's the loop" or "what s the loop" or "tell me about the loop" => "robot_what_is_the_loop",
         "can i see your loop" or "show your loop" or "show me your loop" or "who do you know" or
             "who is in my loop" or "who's in my loop" or "who s in my loop" or

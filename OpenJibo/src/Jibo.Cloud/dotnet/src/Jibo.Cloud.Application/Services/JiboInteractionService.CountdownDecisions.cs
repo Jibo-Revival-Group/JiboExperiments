@@ -4,7 +4,13 @@ public sealed partial class JiboInteractionService
 {
     private JiboInteractionDecision BuildCountdownDecision(string transcript, DateTimeOffset? referenceLocalTime)
     {
-        if (holidayCountdownCatalog is null || !HowLongUntilCommandParser.TryParse(transcript, out var targetPhrase))
+        HowLongUntilCommandParser.TryParse(transcript, out var targetPhrase);
+        return BuildCountdownForTarget(targetPhrase, referenceLocalTime);
+    }
+
+    private JiboInteractionDecision BuildCountdownForTarget(string? targetPhrase, DateTimeOffset? referenceLocalTime)
+    {
+        if (holidayCountdownCatalog is null)
             return new JiboInteractionDecision("countdown", CountdownSpokenReplyFormatter.FormatUnresolvedTarget());
 
         var referenceDate = DateOnly.FromDateTime(referenceLocalTime?.DateTime ?? DateTime.UtcNow);

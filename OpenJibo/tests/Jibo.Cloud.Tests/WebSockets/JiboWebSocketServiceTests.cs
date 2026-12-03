@@ -8975,6 +8975,8 @@ public sealed class JiboWebSocketServiceTests
         "what did you do last month", "compound_pegasus_quips", null, "tell me a riddle and what did you do last month")]
     [InlineData("tell me a riddle and how do you spell", false, true, false,
         "how do you spell apple", "compound_conversation", null, "tell me a riddle and how do you spell apple")]
+    [InlineData("tell me a riddle and how many days until", false, true, false,
+        "how many days until christmas", "compound_conversation", null, "tell me a riddle and how many days until christmas")]
     [InlineData("what are your plans for nascar and tell me a rid", false, true, false,
         "tell me a poem", "robot_tell_poem", null, "tell me a poem")]
     [InlineData("what are your plans for nascar and tell me a rid", false, true, false,

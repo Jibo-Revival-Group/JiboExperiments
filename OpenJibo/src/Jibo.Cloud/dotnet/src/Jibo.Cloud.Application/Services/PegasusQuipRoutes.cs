@@ -14095,6 +14095,7 @@ public static class PegasusQuipRoutes
             SpokenIntents.Contains(clause) || ResolveCompoundSpokenIntent(clause) is not null ||
             PegasusEmotionReplies.ResolveAuthoredQuestion(clause) is not null ||
             SpellCommandParser.ParseCompoundTarget(clause) is not null ||
+            HowLongUntilCommandParser.ParseCompoundTarget(clause) is not null ||
             JiboHolidayGreeting.TryExtractHolidayClaim(clause, out _, allowEmbedded: false) ||
             ResolveLoopBirthdayPhrase(clause) is not null || ResolveSupportedEvent(clause) is not null ||
             FindCompoundRequest(clause, sourceTranscript) is { Length: 2 };
@@ -14108,6 +14109,7 @@ public static class PegasusQuipRoutes
             return phrase is "tell" or "tell me" or "tell me your" or "tell me your cloud" or
                 "show me" or "give me" or "can you show me" or "can you tell me" or "can you give me" ||
                 (SpellCommandParser.TryParse(phrase, out var spelling) && spelling is null) ||
+                HowLongUntilCommandParser.IsMissingTarget(phrase) ||
                 IncompleteRequests.Contains(phrase);
         }
     }
@@ -14122,7 +14124,8 @@ public static class PegasusQuipRoutes
 
     internal readonly record struct CompoundClause(
         string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false, string? EmotionMimId = null,
-        string? LoopPersonQuestion = null, string? SpellingTarget = null, string? HolidayGreeting = null);
+        string? LoopPersonQuestion = null, string? SpellingTarget = null, string? HolidayGreeting = null,
+        string? CountdownTarget = null);
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {
@@ -14218,6 +14221,9 @@ public static class PegasusQuipRoutes
 
             if (SpellCommandParser.ParseCompoundTarget(clause) is { } spelling)
                 return new CompoundClause("spell_word", SpellingTarget: spelling);
+
+            if (HowLongUntilCommandParser.ParseCompoundTarget(clause) is { } countdownTarget)
+                return new CompoundClause("countdown", CountdownTarget: countdownTarget);
 
             if (JiboHolidayGreeting.TryExtractHolidayClaim(clause, out _, allowEmbedded: false))
                 return new CompoundClause("seasonal_holiday_greeting", HolidayGreeting: clause);

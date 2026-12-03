@@ -83,6 +83,30 @@ public sealed class CountdownInteractionServiceTests
             decision.ReplyText);
     }
 
+    [Theory]
+    [InlineData("how long until christmas", "Christmas Day is in 166 days.")]
+    [InlineData("how many days till monday", "Monday is in 1 day.")]
+    [InlineData("how long until april ninth", "April 9 is in 271 days.")]
+    [InlineData("how long until something unknown", "I didn't catch what you're asking about.")]
+    public async Task BuildDecisionAsync_CompoundCountdown_UsesOnlyItsTargetAndKeepsFollowingRequest(
+        string question, string expectedReply)
+    {
+        var service = CreateService(LoadCatalog());
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"tell me a riddle, then {question}, then tell me your cloud version",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"iso":"2026-07-12T12:00:00-04:00"}}}"""
+            }
+        });
+
+        Assert.Equal("compound_conversation", decision.IntentName);
+        Assert.Equal(new[] { "robot_tell_riddle", "countdown", "cloud_version" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.Contains(expectedReply, decision.ReplyText);
+    }
+
     private static IHolidayCountdownCatalog LoadCatalog()
     {
         var catalogPath = Path.GetFullPath(Path.Combine(

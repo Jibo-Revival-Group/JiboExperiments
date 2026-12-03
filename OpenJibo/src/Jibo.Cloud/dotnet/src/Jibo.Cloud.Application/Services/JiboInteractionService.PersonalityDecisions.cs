@@ -1371,6 +1371,9 @@ public sealed partial class JiboInteractionService
             if (clause.SpellingTarget is { } spelling)
                 return (SpellSpokenReplyFormatter.Format(spelling), null, null);
 
+            if (clause.CountdownTarget is { } countdownTarget)
+                return FromDecision(BuildCountdownForTarget(countdownTarget, referenceLocalTime));
+
             if (clause.LoopPersonQuestion is { } personQuestion)
             {
                 if (intent == "robot_has_friends")

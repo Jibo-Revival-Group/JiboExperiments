@@ -313,7 +313,9 @@ public static class PegasusQuipRoutes
         new("robot_beatbox", "RA_JBO_Beatbox",
             ["beatbox", "beat box", "can you beatbox", "can you beat box", "beatbox for me", "beat box for me",
              "beatbox for us", "beat box for us", "could you beatbox", "could you beat box",
-             "let me see you beatbox", "let me see you beat box"],
+             "let me see you beatbox", "let me see you beat box",
+             "do some beatboxing", "can you do some beatboxing", "show me your beatboxing",
+             "do a beatbox", "do a beat box", "can you do a beatbox", "can you do a beat box"],
             "requestBeatbox"),
         new("robot_magic_trick", "RA_JBO_MagicTrick",
             ["can you do magic", "do a magic trick", "can you do a magic trick", "show me a magic trick"],
@@ -381,7 +383,8 @@ public static class PegasusQuipRoutes
             "requestTellJiboContent", "JiboContent", "RobotFact"),
         new("robot_tell_human_fact", "RA_JBO_TellHumanFact",
             ["tell a human fact", "tell me a human fact", "give me a human fact",
-             "tell me a fact about people", "tell me a fact about humans"],
+             "tell me a fact about people", "tell me a fact about humans",
+             "what's a weird fact about humans", "what is a weird fact about humans"],
             "requestTellJiboContent", "JiboContent", "HumanFact"),
         new("robot_tell_scifi_quote", "RA_JBO_TellScifiQuote",
             ["tell me a sci fi quote", "give me a sci fi quote", "tell me a science fiction quote"],
@@ -753,7 +756,8 @@ public static class PegasusQuipRoutes
              "be a new year's ball", "do ball drop"],
             "requestShowImage", "Emoji", "NewYearsBall", PreserveAnimation: true),
         new("robot_spin_dreidel", "RA_JBO_BeADreidel",
-            ["spin a dreidel", "spin the dreidel", "can you spin a dreidel", "be a dreidel"],
+            ["spin a dreidel", "spin the dreidel", "can you spin a dreidel", "be a dreidel", "b a dreidel",
+             "spin like a dreidel", "please spin like a dreidel", "would you mind spinning like a dreidel"],
             "requestSpinDreidel", PreserveAnimation: true),
         new("robot_show_shamrock", "RA_JBO_ShowShamrock",
             ["show me a shamrock", "show us a shamrock", "show me a shamrock emoji", "do you have a three leafed clover",
@@ -4590,7 +4594,10 @@ public static class PegasusQuipRoutes
             ["are you thrifty", "are you a thrifty robot"], "isJiboDescriptor", "GeneralDescriptor", "Thrifty"),
         new("robot_recite_night_before_christmas", "RA_JBO_ReciteTwasNightBeforeChristmas",
             ["recite the night before christmas", "recite twas the night before christmas",
-             "recite 'twas the night before christmas", "read me the night before christmas"],
+             "recite 'twas the night before christmas", "read me the night before christmas",
+             "can you read the story twas the night before christmas",
+             "can you recite the poem twas the night before christmas",
+             "could you please read the story twas the night before christmas"],
             "requestReciteMedia", "Media", "TwasTheNightBeforeChristmas", PreserveAnimation: true),
         new("robot_wants_apple_pie", "RI_JBO_WantsApplePie",
             ["do you want apple pie", "do you want some apple pie", "would you like some apple pie"],
@@ -14677,7 +14684,7 @@ public static class PegasusQuipRoutes
 
     internal static bool IsVisualPlaybackRoute(string intent) =>
         intent is "robot_likes_whales_past" or "robot_can_dance" or "robot_user_loves_jibo" or "robot_user_thankful_for_jibo" or
-            "robot_user_cant_sleep" or "robot_make_cat_sound" or "robot_make_dog_sound" or
+            "robot_user_cant_sleep" or "robot_make_cat_sound" or "robot_make_dog_sound" or "robot_spin_dreidel" or
             LoopTraitIntentPrefix + "afraid" or LoopTraitStatementIntentPrefix + "afraid" or
             LoopTraitIntentPrefix + "likable" or LoopTraitStatementIntentPrefix + "likable" ||
         ByIntent.GetValueOrDefault(intent)?.ClientIntent is "requestShowImage" or "requestShowFlag";

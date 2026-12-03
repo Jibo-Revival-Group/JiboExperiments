@@ -13935,7 +13935,9 @@ public static class PegasusQuipRoutes
             FindCompoundRequest(clause, sourceTranscript) is { Length: 2 };
     }
 
-    internal static string[]? FindCompoundRequest(string phrase, string sourceTranscript)
+    internal readonly record struct CompoundClause(string Intent, string? LoopBirthdayName = null);
+
+    internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {
         if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
 
@@ -13943,26 +13945,26 @@ public static class PegasusQuipRoutes
         if (SpokenIntents.Contains(phrase)) return null;
         // The recognizer can join these two complete questions without a conjunction.
         if (phrase is "do you know megatron do you know me" or "do you know megatron then separately do you know me")
-            return ["robot_knows_megatron", "memory_get_name"];
+            return [new("robot_knows_megatron"), new("memory_get_name")];
 
-        string[]? match = null;
-        var intents = new List<string>(3);
+        CompoundClause[]? match = null;
+        var clauses = new List<CompoundClause>(3);
         return FindMatches(phrase) ? match : null;
 
         bool FindMatches(string remainingPhrase)
         {
-            var finalClause = intents is ["robot_wants_mac_and_cheese"] &&
+            var finalClause = clauses is [{ Intent: "robot_wants_mac_and_cheese" }] &&
                               remainingPhrase is ("do you would you like some hot chop" or "some hot chocolate" or "some hot cocoa")
                 ? "would you like some hot chocolate"
                 : remainingPhrase;
-            if (intents.Count > 0 && ResolveClause(finalClause) is { } finalIntent)
+            if (clauses.Count > 0 && ResolveClause(finalClause) is { } resolvedFinalClause)
             {
                 if (match is not null) return false;
-                match = [.. intents, finalIntent];
+                match = [.. clauses, resolvedFinalClause];
                 return true;
             }
 
-            if (intents.Count == 2) return true;
+            if (clauses.Count == 2) return true;
             for (var boundary = remainingPhrase.IndexOf(' '); boundary >= 0;
                  boundary = remainingPhrase.IndexOf(' ', boundary + 1))
             {
@@ -13975,24 +13977,25 @@ public static class PegasusQuipRoutes
                 var adjacentActivity = separatorLength == 0 &&
                                        remainingPhrase.StartsWith("do you know r", StringComparison.Ordinal) &&
                                        remaining.StartsWith("what ", StringComparison.Ordinal) &&
-                                       ResolveClause(remaining.ToString()) is ("robot_what_have_you_been_doing" or "robot_what_did_you_do");
+                                       ResolveClause(remaining.ToString()) is
+                                           { Intent: "robot_what_have_you_been_doing" or "robot_what_did_you_do" };
                 var adjacentCheeseOpinion = separatorLength == 0 &&
                                             remainingPhrase.AsSpan(0, boundary).SequenceEqual(TriceratopsQuestion) &&
-                                            ResolveClause(remaining.ToString()) == "robot_opinion_of_cheese";
+                                            ResolveClause(remaining.ToString()) is { Intent: "robot_opinion_of_cheese" };
                 if ((!adjacentForecast && !adjacentActivity && !adjacentCheeseOpinion && separatorLength == 0) ||
-                    ResolveClause(remainingPhrase[..boundary]) is not { } intent ||
-                    adjacentActivity && intent != "robot_knows_r2d2")
+                    ResolveClause(remainingPhrase[..boundary]) is not { } clause ||
+                    adjacentActivity && clause.Intent != "robot_knows_r2d2")
                     continue;
 
-                intents.Add(intent);
+                clauses.Add(clause);
                 if (!FindMatches(remainingPhrase[(boundary + 1 + separatorLength)..])) return false;
-                intents.RemoveAt(intents.Count - 1);
+                clauses.RemoveAt(clauses.Count - 1);
             }
 
             return true;
         }
 
-        static string? ResolveClause(string clause)
+        static CompoundClause? ResolveClause(string clause)
         {
             clause = TranscriptTextNormalizer.StripTrailingCourtesyWords(clause);
             // A speaker can restart "do you" as "would you" within a clause.
@@ -14001,17 +14004,26 @@ public static class PegasusQuipRoutes
             var matches = SpokenIntents[clause];
             if (!matches.Any())
             {
-                if ((ResolveCompoundSpokenIntent(clause) ?? ResolveSupportedEvent(clause)) is { } spokenIntent)
-                    return spokenIntent;
+                if (ResolveDynamicClause(clause) is { } dynamicClause)
+                    return dynamicClause;
                 if (CollapseImmediateRepeats(clause) is { } collapsed)
                 {
                     matches = SpokenIntents[collapsed];
-                    if (!matches.Any()) return ResolveCompoundSpokenIntent(collapsed) ?? ResolveSupportedEvent(collapsed);
+                    if (!matches.Any()) return ResolveDynamicClause(collapsed);
                 }
             }
 
             var distinct = matches.Distinct(StringComparer.Ordinal).Take(2).ToArray();
-            return distinct is [var intent] && intent != "robot_turn_off_eye" ? intent : null;
+            return distinct is [var intent] && intent != "robot_turn_off_eye" ? new CompoundClause(intent) : null;
+        }
+
+        static CompoundClause? ResolveDynamicClause(string clause)
+        {
+            if ((ResolveCompoundSpokenIntent(clause) ?? ResolveSupportedEvent(clause)) is { } intent)
+                return new CompoundClause(intent);
+            return ResolveLoopBirthdayPhrase(clause) is { } birthday
+                ? new CompoundClause(birthday.Intent, birthday.Name)
+                : null;
         }
     }
 

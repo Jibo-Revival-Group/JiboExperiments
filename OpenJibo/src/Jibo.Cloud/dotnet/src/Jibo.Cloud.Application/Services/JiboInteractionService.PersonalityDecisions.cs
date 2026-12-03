@@ -547,16 +547,24 @@ public sealed partial class JiboInteractionService
         TurnContext turn, JiboExperienceCatalog catalog, string intent, string mimId, string transcript,
         IReadOnlyDictionary<string, string> entities, GreetingPresenceProfile presence, DateTimeOffset? localTime)
     {
-        const string unknown = "I couldn't match that name to someone in my Loop.";
         var phrase = TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(transcript));
         var spoken = PegasusQuipRoutes.ResolveLoopBirthdayPhrase(phrase);
-        var referent = spoken?.Name ?? entities.GetValueOrDefault("loopMemberReferent");
+        return BuildLoopBirthdayDecision(turn, catalog, intent, mimId, presence, localTime,
+            spokenName: spoken?.Name, entityReferent: entities.GetValueOrDefault("loopMemberReferent"));
+    }
+
+    private JiboInteractionDecision BuildLoopBirthdayDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, string intent, string mimId,
+        GreetingPresenceProfile presence, DateTimeOffset? localTime, string? spokenName, string? entityReferent = null)
+    {
+        const string unknown = "I couldn't match that name to someone in my Loop.";
+        var referent = spokenName ?? entityReferent;
         if (string.IsNullOrWhiteSpace(referent) ||
             JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore)
                 is not { } loop)
             return new JiboInteractionDecision(intent, unknown);
 
-        var member = (spoken is null ? JiboIdentityResolver.FindLoopMember(cloudStateStore!, loop.LoopId, null, referent) : null)
+        var member = (spokenName is null ? JiboIdentityResolver.FindLoopMember(cloudStateStore!, loop.LoopId, null, referent) : null)
             ?? JiboIdentityResolver.FindLoopMember(cloudStateStore!, loop.LoopId, referent, null);
         if (member is null)
             return new JiboInteractionDecision(intent, unknown);
@@ -1240,10 +1248,11 @@ public sealed partial class JiboInteractionService
     }
 
     private async Task<JiboInteractionDecision?> TryBuildCompoundDecisionAsync(
-        TurnContext turn, JiboExperienceCatalog catalog, string[] intents,
+        TurnContext turn, JiboExperienceCatalog catalog, PegasusQuipRoutes.CompoundClause[] clauses,
         DateTimeOffset? referenceLocalTime, GreetingPresenceProfile greetingPresence,
         CancellationToken cancellationToken)
     {
+        var intents = clauses.Select(clause => clause.Intent).ToArray();
         if (intents.Where(intent => intent is "weather" or "weather_tomorrow" or "time")
             .GroupBy(intent => intent).Any(group => group.Count() > 1))
             return null;
@@ -1252,7 +1261,7 @@ public sealed partial class JiboInteractionService
         var segments = new List<(string Text, XElement Playback, IDictionary<string, object?>? Weather)>(intents.Length);
         for (var index = 0; index < intents.Length; index++)
         {
-            if (await SelectAsync(intents[index]) is not { } selection) return null;
+            if (await SelectAsync(clauses[index]) is not { } selection) return null;
             var playback = new XElement("speak", PlaybackNodes(selection));
             if (index < intents.Length - 1)
             {
@@ -1301,8 +1310,10 @@ public sealed partial class JiboInteractionService
                 "robot_rap" or "robot_tell_poem" or "robot_tell_dream" or "dance" or "twerk" ||
             intent.StartsWith("robot_knows_song_", StringComparison.Ordinal);
 
-        async Task<(string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload)?> SelectAsync(string intent)
+        async Task<(string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload)?> SelectAsync(
+            PegasusQuipRoutes.CompoundClause clause)
         {
+            var intent = clause.Intent;
             if (intent == "time")
             {
                 if (referenceLocalTime is not { } localTime) return ("I couldn't get the local time.", null, null);
@@ -1368,6 +1379,13 @@ public sealed partial class JiboInteractionService
             }
 
             var mimId = PegasusQuipRoutes.GetMimId(intent);
+            if (clause.LoopBirthdayName is { } name && mimId is not null)
+            {
+                var birthday = BuildLoopBirthdayDecision(turn, catalog, intent, mimId, greetingPresence,
+                    referenceLocalTime, spokenName: name);
+                return (birthday.ReplyText, birthday.SkillPayload?["esml"] as string, null);
+            }
+
             if (mimId is "RA_JBO_MeetNonLM" or "RI_JBO_HasFamily" or "RI_JBO_HasFavoriteHuman" or
                 "RI_JBO_HasFavoriteSuperhero" or "RI_JBO_IsBestFriendsWithUser")
             {

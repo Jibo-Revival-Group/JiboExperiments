@@ -11317,22 +11317,34 @@ public sealed class JiboInteractionServiceTests
         var birthday = new DateTimeOffset(2000, 7, 3, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
         store.AddLoopMember(loop.LoopId, null, null, "George", "Smith", null, birthday, false, "member");
         if (duplicate) store.AddLoopMember(loop.LoopId, null, null, "George", "Jones", null, null, false, "member");
-        var decision = await CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer())
-            .BuildDecisionAsync(new TurnContext
-            {
-                RawTranscript = "Did you get me anything for George’s birthday?",
-                Attributes = new Dictionary<string, object?>
-                {
-                    ["registeredRobotId"] = registeredRobotId,
-                    ["context"] = """{"runtime":{"location":{"iso":"2026-07-03T19:00:00-05:00"}}}"""
-                }
-            });
+        var service = CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["registeredRobotId"] = registeredRobotId,
+            ["context"] = """{"runtime":{"location":{"iso":"2026-07-03T19:00:00-05:00"}}}"""
+        };
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Did you get me anything for George’s birthday?",
+            Attributes = attributes
+        });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me a riddle and did you get me anything for George’s birthday?",
+            Attributes = attributes
+        });
+
+        Assert.Equal("compound_pegasus_quips", compound.IntentName);
+        Assert.Equal(new[] { "robot_tell_riddle", "robot_gives_user_gift_for_loop_member_birthday" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.EndsWith(decision.ReplyText, compound.ReplyText);
 
         if (recognized)
         {
             Assert.Contains("George", decision.ReplyText);
             var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
             Assert.Contains("dog, !hf", esml);
+            Assert.Contains("dog, !hf", Assert.IsType<string>(compound.SkillPayload?["esml"]));
         }
         else
         {

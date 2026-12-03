@@ -12228,6 +12228,11 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you think that Morgan De La Torres is creative", "creative")]
     [InlineData("Would you say Morgan's curious", "curious")]
     [InlineData("Would you say that Morgan’s funny", "funny")]
+    [InlineData("Does Morgan seem happy", "happy")]
+    [InlineData("Does Morgan De La Torres feel tired", "tired")]
+    [InlineData("Is Morgan feeling afraid", "afraid")]
+    [InlineData("Does Morgan look relieved", "relieved")]
+    [InlineData("Do you think Morgan seems calm", "calm")]
     public async Task BuildDecisionAsync_PegasusLoopTraitQuestion_AcceptsConversationalPhrasing(string prompt, string trait)
     {
         var store = new InMemoryCloudStateStore();
@@ -12320,6 +12325,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Morgan is thirsty", "Thirsty", "drink some water")]
     [InlineData("Morgan is tired", "Tired", "Morgan should get some sleep")]
     [InlineData("Morgan is warm", "Warm", "refreshing glass of water")]
+    [InlineData("Morgan feels tired", "Tired", "Morgan should get some sleep")]
+    [InlineData("Morgan seems afraid", "Afraid", "soft and friendly sheep")]
+    [InlineData("Morgan De La Torres looks relieved", "Relieved", "Morgan enjoys the moment")]
     public async Task BuildDecisionAsync_PegasusLoopTraitStatement_UsesAuthoredReactionInTheRegisteredLoop(
         string prompt, string trait, string reply)
     {

@@ -620,6 +620,13 @@ public sealed partial class JiboInteractionService
 
     internal static bool IsUnfinishedLoopTraitQuestion(string phrase)
     {
+        if (phrase.StartsWith("does ", StringComparison.Ordinal))
+            return IsSingleLoopPersonName(ReadLoopTraitSubject(phrase[5..], questionVerb: true));
+
+        if (phrase.Length > "is feeling".Length && phrase.StartsWith("is ", StringComparison.Ordinal) &&
+            phrase.EndsWith(" feeling", StringComparison.Ordinal))
+            return IsSingleLoopPersonName(phrase[3..^" feeling".Length]);
+
         var clause = TranscriptTextNormalizer.StripLeadingPhrases(phrase, LoopTraitQuestionLeads);
         if (clause == phrase) return false;
         if (clause.Length == 0) return true;
@@ -685,22 +692,33 @@ public sealed partial class JiboInteractionService
         var trait = phrase[(lastSpace + 1)..];
         if (trait == "likeable") trait = "likable";
         var subject = phrase[..lastSpace];
-        var isDirectQuestion = subject.StartsWith("is ", StringComparison.Ordinal);
         var clause = TranscriptTextNormalizer.StripLeadingPhrases(subject, LoopTraitQuestionLeads);
-        var isQuestion = isDirectQuestion || clause != subject;
+        var startsWithIs = clause.StartsWith("is ", StringComparison.Ordinal);
+        var startsWithDoes = clause.StartsWith("does ", StringComparison.Ordinal);
+        var isQuestion = startsWithIs || startsWithDoes || clause != subject;
         if (PegasusQuipRoutes.GetLoopTraitMimId(trait, isQuestion) is not { } mimId) return null;
 
-        var name = isDirectQuestion ? clause[3..] : ReadLoopTraitSubject(clause);
+        var name = startsWithIs ? clause[3..] :
+            startsWithDoes ? ReadLoopTraitSubject(clause[5..], questionVerb: true) : ReadLoopTraitSubject(clause);
+        if (startsWithIs && name.EndsWith(" feeling", StringComparison.Ordinal))
+            name = name[..^" feeling".Length];
         if (!IsSingleLoopPersonName(name)) return null;
 
         var intentPrefix = isQuestion ? PegasusQuipRoutes.LoopTraitIntentPrefix : PegasusQuipRoutes.LoopTraitStatementIntentPrefix;
         return (intentPrefix + trait, mimId, name);
     }
 
-    private static string ReadLoopTraitSubject(string clause) =>
-        clause.EndsWith(" is", StringComparison.Ordinal) ? clause[..^3] :
-        clause.EndsWith("'s", StringComparison.Ordinal) || clause.EndsWith(" s", StringComparison.Ordinal)
-            ? clause[..^2] : string.Empty;
+    private static string ReadLoopTraitSubject(string clause, bool questionVerb = false)
+    {
+        if (!questionVerb && clause.EndsWith("'s", StringComparison.Ordinal)) return clause[..^2];
+
+        var verbStart = clause.LastIndexOf(' ');
+        if (verbStart < 1) return string.Empty;
+        var verb = clause[(verbStart + 1)..];
+        var matches = questionVerb ? verb is "feel" or "look" or "seem" :
+            verb is "is" or "s" or "feels" or "looks" or "seems";
+        return matches ? clause[..verbStart] : string.Empty;
+    }
 
     private static bool IsSingleLoopPersonName(string name)
     {

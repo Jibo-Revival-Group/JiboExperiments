@@ -2539,7 +2539,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like Alexa and we go", "robot_likes_alexa", "RI_JBO_LikesAlexa")]
     [InlineData("Do you like the all star game?", "robot_likes_all_star_games", "RI_JBO_LikesAllStarGameAmbiguous")]
     [InlineData("Do you like the rose bowl?", "robot_likes_college_bowls", "RI_JBO_LikesCollegeBowl")]
-    [InlineData("Did you like the college football championship?", "robot_likes_college_football_championship", "RI_JBO_LikesCollegeFootballChampionship")]
+    [InlineData("Did you like the college football championship?", "robot_liked_college_football_championship", "RI_JBO_LikedCollegeFootballChampionship")]
     [InlineData("Do you like the national championship?", "robot_likes_national_championship", "RI_JBO_LikesNationalChampionshipAmbiguous")]
     [InlineData("Do you like the nfl playoffs?", "robot_likes_nfl_playoffs", "RI_JBO_LikesNFLPlayoffs")]
     [InlineData("Do you like the super bowl?", "robot_likes_super_bowl", "RI_JBO_LikesSuperBowl")]
@@ -2582,7 +2582,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like the nhl playoffs?", "robot_likes_nhl_playoffs", "RI_JBO_LikesNHLPlayoffs")]
     [InlineData("Did you like the winter olympics?", "robot_likes_winter_olympics", "RI_JBO_LikesWinterOlympics")]
     [InlineData("Do you like the winter x games?", "robot_likes_winter_x_games", "RI_JBO_LikesWinterXGames")]
-    [InlineData("Did you enjoy the world series?", "robot_likes_world_series", "RI_JBO_LikesWorldSeries")]
+    [InlineData("Did you enjoy the world series?", "robot_liked_world_series", "RI_JBO_LikedWorldSeries")]
     [InlineData("What do you think about good friday?", "robot_opinion_of_good_friday", "RI_JBO_HasOpinionAboutGoodFriday")]
     [InlineData("What do you think of women's day?", "robot_opinion_of_international_womens_day", "RI_JBO_HasOpinionAboutInternationalWomensDay")]
     [InlineData("What do you think of orthodox easter?", "robot_opinion_of_orthodox_easter", "RI_JBO_HasOpinionAboutOrthodoxEaster")]
@@ -2977,23 +2977,23 @@ public sealed class JiboInteractionServiceTests
     [InlineData("doesJiboLikeThing", "Food", "Turducken", "robot_likes_turducken")]
     [InlineData("didJiboLikeThing", "Food", "Turducken", "robot_likes_turducken")]
     [InlineData("doesJiboLikeThing", "Event", "AllStarGameAmbiguous", "robot_likes_all_star_games")]
-    [InlineData("didJiboLikeThing", "Event", "AllStarGameAmbiguous", "robot_likes_all_star_games")]
+    [InlineData("didJiboLikeThing", "Event", "AllStarGameAmbiguous", "robot_liked_all_star_games")]
     [InlineData("jiboLikesThing", "Event", "AllStarGameAmbiguous", "robot_likes_all_star_games")]
     [InlineData("doesJiboLikeThing", "Event", "CollegeBowl", "robot_likes_college_bowls")]
-    [InlineData("didJiboLikeThing", "Event", "CollegeBowl", "robot_likes_college_bowls")]
+    [InlineData("didJiboLikeThing", "Event", "CollegeBowl", "robot_liked_college_bowls")]
     [InlineData("doesJiboLikeThing", "Event", "CollegeFootballChampionship", "robot_likes_college_football_championship")]
-    [InlineData("didJiboLikeThing", "Event", "CollegeFootballChampionship", "robot_likes_college_football_championship")]
+    [InlineData("didJiboLikeThing", "Event", "CollegeFootballChampionship", "robot_liked_college_football_championship")]
     [InlineData("doesJiboLikeThing", "Event", "NationalChampionshipAmbiguous", "robot_likes_national_championship")]
     [InlineData("didJiboLikeThing", "Event", "NationalChampionshipAmbiguous", "robot_likes_national_championship")]
     [InlineData("doesJiboLikeThing", "Event", "NFLPlayoffs", "robot_likes_nfl_playoffs")]
-    [InlineData("didJiboLikeThing", "Event", "NFLPlayoffs", "robot_likes_nfl_playoffs")]
+    [InlineData("didJiboLikeThing", "Event", "NFLPlayoffs", "robot_liked_nfl_playoffs")]
     [InlineData("doesJiboLikeThing", "Event", "SuperBowl", "robot_likes_super_bowl")]
-    [InlineData("didJiboLikeThing", "Event", "SuperBowl", "robot_likes_super_bowl")]
+    [InlineData("didJiboLikeThing", "Event", "SuperBowl", "robot_liked_super_bowl")]
     [InlineData("doesJiboLikeThing", "GeneralLikes", "SuperBowlCommercials", "robot_likes_super_bowl_commercials")]
     [InlineData("doesJiboLikeThing", "Event", "CyberMonday", "robot_likes_cyber_monday")]
     [InlineData("didJiboLikeThing", "Event", "CyberMonday", "robot_likes_cyber_monday")]
     [InlineData("doesJiboLikeThing", "Event", "Grammys", "robot_likes_grammys")]
-    [InlineData("didJiboLikeThing", "Event", "Grammys", "robot_likes_grammys")]
+    [InlineData("didJiboLikeThing", "Event", "Grammys", "robot_liked_grammys")]
     [InlineData("doesJiboLikeThing", "Event", "iHeartRadioMusicAwards", "robot_likes_iheartradio_music_awards")]
     [InlineData("didJiboLikeThing", "Event", "iHeartRadioMusicAwards", "robot_likes_iheartradio_music_awards")]
     [InlineData("doesJiboLikeThing", "Event", "AcademyCountryMusicAwards", "robot_likes_country_music_awards")]
@@ -3154,7 +3154,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("didJiboLikeThing", "Event", "AllStarGameNHL", "robot_likes_nhl_all_star_game")]
     [InlineData("jiboLikesThing", "Event", "AllStarGameNHL", "robot_likes_nhl_all_star_game")]
     [InlineData("doesJiboLikeThing", "Event", "AustralianOpenTennis", "robot_likes_australian_open")]
-    [InlineData("didJiboLikeThing", "Event", "AustralianOpenTennis", "robot_likes_australian_open")]
+    [InlineData("didJiboLikeThing", "Event", "AustralianOpenTennis", "robot_liked_australian_open")]
     [InlineData("doesJiboLikeThing", "Event", "BostonMarathon", "robot_likes_boston_marathon")]
     [InlineData("didJiboLikeThing", "Event", "BostonMarathon", "robot_likes_boston_marathon")]
     [InlineData("doesJiboLikeThing", "Event", "CES", "robot_likes_ces")]
@@ -3174,7 +3174,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("doesJiboLikeThing", "Event", "MLBSpringTraining", "robot_likes_baseball_spring_training")]
     [InlineData("didJiboLikeThing", "Event", "MLBSpringTraining", "robot_likes_baseball_spring_training")]
     [InlineData("doesJiboLikeThing", "Event", "NASCAR", "robot_likes_nascar")]
-    [InlineData("didJiboLikeThing", "Event", "NASCAR", "robot_likes_nascar")]
+    [InlineData("didJiboLikeThing", "Event", "NASCAR", "robot_liked_nascar")]
     [InlineData("doesJiboLikeThing", "Event", "NBAPlayoffs", "robot_likes_nba_playoffs")]
     [InlineData("didJiboLikeThing", "Event", "NBAPlayoffs", "robot_likes_nba_playoffs")]
     [InlineData("doesJiboLikeThing", "Event", "NCAABasketballTournamentMen", "robot_likes_mens_march_madness")]
@@ -3187,7 +3187,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("didJiboLikeThing", "Event", "WinterOlympics", "robot_likes_winter_olympics")]
     [InlineData("doesJiboLikeThing", "Event", "WinterXGames", "robot_likes_winter_x_games")]
     [InlineData("didJiboLikeThing", "Event", "WinterXGames", "robot_likes_winter_x_games")]
-    [InlineData("didJiboLikeThing", "Event", "WorldSeries", "robot_likes_world_series")]
+    [InlineData("didJiboLikeThing", "Event", "WorldSeries", "robot_liked_world_series")]
     [InlineData("doesJiboHaveOpinionAboutThing", "Holiday", "GoodFriday", "robot_opinion_of_good_friday")]
     [InlineData("doesJiboHaveOpinionAboutThing", "Holiday", "InternationalWomensDay", "robot_opinion_of_international_womens_day")]
     [InlineData("doesJiboHaveOpinionAboutThing", "Holiday", "OrthodoxEaster", "robot_opinion_of_orthodox_easter")]
@@ -12935,6 +12935,38 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("RA_JBO_GiveRose", decision.SkillPayload?["mim_id"]);
         var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
         Assert.Single(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"));
+    }
+
+    [Theory]
+    [InlineData("Did you like NASCAR?", "NASCAR", "2026-11-18", "RI_JBO_LikedNASCAR_AN_01_FnL", "car", 0)]
+    [InlineData("Did you like the Grammys?", "Grammys", "2026-12-20", "RI_JBO_LikedGrammys_AN_01_FnL", null, 0)]
+    [InlineData("Did you like the Grammys?", "Grammys", "2026-03-01", "RI_JBO_LikedGrammys_AN_04_FnL", "microphone", 0.99)]
+    [InlineData("Did you like the Super Bowl?", "SuperBowl", "2026-03-01", "RI_JBO_LikedSuperBowl_AN_02_FnL", "football, !hf", 0)]
+    [InlineData("Did you like the World Series?", "WorldSeries", "2026-10-30", "RI_JBO_LikedWorldSeries_AN_02_FnL", "baseball-hit", 0)]
+    [InlineData("Did you like the Australian Open?", "AustralianOpenTennis", "2026-02-01", "RI_JBO_LikedAustralianOpenTennis_AN_02_FnL", "tennis, !hf", 0)]
+    [InlineData("Did you like the college football championship?", "CollegeFootballChampionship", "2026-02-01", "RI_JBO_LikedNationalChampionship_AN_03_FnL", "football, !hf", 0.99)]
+    [InlineData("Did you like the all star game?", "AllStarGameAmbiguous", "2026-07-10", "RI_JBO_LikedAllStarGameAmbiguous_AN_03_FnL", "baseball-hit", 0)]
+    [InlineData("Did you like the Rose Bowl?", "CollegeBowl", "2026-01-05", "RI_JBO_LikedCollegeBowl_AN_02_FnL", "football, !hf", 0)]
+    [InlineData("Did you like the NFL playoffs?", "NFLPlayoffs", "2026-02-01", "RI_JBO_LikedNFLPlayoffs_AN_02_FnL", "football, !hf", 0)]
+    public async Task BuildDecisionAsync_PegasusPastEventOpinions_UseTheirOriginalSeasonalReply(
+        string transcript, string topic, string date, string promptId, string? animation, double roll)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer(roll));
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = $"{date}T12:00:00-06:00" } } })
+        };
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+        attributes["clientIntent"] = "didJiboLikeThing";
+        attributes["clientEntities"] = new Dictionary<string, string> { ["Event"] = topic };
+        var native = await service.BuildDecisionAsync(new TurnContext { Attributes = attributes });
+
+        foreach (var decision in new[] { spoken, native })
+        {
+            Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+            if (animation is not null)
+                Assert.Contains(animation, Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        }
     }
 
     [Theory]

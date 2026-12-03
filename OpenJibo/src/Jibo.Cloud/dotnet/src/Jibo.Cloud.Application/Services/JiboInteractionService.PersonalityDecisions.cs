@@ -1387,7 +1387,8 @@ public sealed partial class JiboInteractionService
     private int? GetHanukkahDayOffset(string? mimId, DateOnly date)
     {
         if (mimId is not ("RI_JBO_GivesUserGiftHanukkah" or "RI_JBO_ReceivesGiftHanukkah" or
-                          "RI_JBO_LikesHanukkahGift" or "RI_JBO_WhatGiftWantsHanukkah") ||
+                          "RI_JBO_LikesHanukkahGift" or "RI_JBO_WhatGiftWantsHanukkah" or
+                          "OI_USR_DislikesHanukkah") ||
             holidayCountdownCatalog?.TryResolve("hanukkah", out var holiday) != true)
             return null;
 

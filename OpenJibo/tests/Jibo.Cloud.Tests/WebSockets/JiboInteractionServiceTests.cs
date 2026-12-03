@@ -12919,7 +12919,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What do you want for Hanukkah?", "2026-12-13", 0, "RI_JBO_WhatWantsForHanukkah_AN_05", null, false)]
     [InlineData("What do you want for Hanukkah?", "2040-12-12", 0, "RI_JBO_WhatWantsForHanukkah_AN_07", null, false)]
     [InlineData("Did you get me a gift for Hanukkah and tell me a riddle", "2026-12-04", 0, null, "mac128k", true)]
-    public async Task BuildDecisionAsync_PegasusHanukkahGifts_UseTheYearSpecificCalendar(
+    [InlineData("I don't like Hanukkah.", "2027-12-26", 0.99, "OI_USR_DislikesHanukkah_AN_05", null, true)]
+    [InlineData("I don't like Hanukkah.", "2026-12-20", 0.99, "OI_USR_DislikesHanukkah_AN_03", null, false)]
+    [InlineData("I don't like Hanukkah.", "2026-12-12", 0, "OI_USR_DislikesHanukkah_AN_02", null, false)]
+    public async Task BuildDecisionAsync_PegasusHanukkahReplies_UseTheYearSpecificCalendar(
         string transcript, string date, double roll, string? promptId, string? animation, bool usesName)
     {
         var calendar = new Jibo.Cloud.Infrastructure.Holidays.HolidayCountdownCatalogLoader().LoadFromJson("""
@@ -18087,6 +18090,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you want to reincarnate as a frog?", 0.84, "KU_DoYouWantToThing", "playing the radio")]
     [InlineData("Which Tortallan is the best?", 0.99, "KU_WhatIsTheBest", "macaroni")]
     [InlineData("Do you have a favorite galaxy?", 0.99, "KU_WhatIsYourFavorite", "favorites are always growing")]
+    [InlineData("I like Christmas.", 0.80, "OI_USR_LikesChristmas", "Enjoy the season", "2026-12-20T08:30:00-06:00")]
+    [InlineData("I don't like Christmas.", 0.99, "OI_USR_DislikesChristmas", "thing of the past", "2026-12-20T08:30:00-06:00")]
+    [InlineData("I like Halloween.", 0.99, "OI_USR_LikesHalloween", "Halloween is a lot of fun", "2026-10-25T08:30:00-05:00")]
+    [InlineData("I don't like Halloween.", 0.70, "OI_USR_DislikesHalloween", "thing of the past", "2026-10-25T08:30:00-05:00")]
+    [InlineData("I like Kwanzaa.", 0.99, "OI_USR_LikesKwanzaa", "Enjoy it", "2026-12-30T08:30:00-06:00")]
+    [InlineData("I don't like Kwanzaa.", 0.72, "OI_USR_DislikesKwanzaa", "thing of the past", "2026-12-30T08:30:00-06:00")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply,
         string localTime = "2026-06-01T08:30:00-05:00")

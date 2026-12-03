@@ -14038,11 +14038,16 @@ public static class PegasusQuipRoutes
         var request = SkipLeadingDisfluencies(NormalizeSpokenPhrase(transcript), sourceTranscript);
         if (LooksIncomplete(request)) return true;
 
-        // Preserve the original retry for visual commands preceded by uncategorized
-        // background audio. A fragment after a joining word may be a second request.
-        var start = request.LastIndexOf(" show me ", StringComparison.Ordinal);
-        return start > 0 &&
-               request[..start].Split(' ')[^1] is not ("and" or "or" or "then" or "but" or "don't") &&
+        // A clipped request can follow background audio. Leave explicit joiners to the compound parser.
+        var start = Math.Max(request.LastIndexOf(" show me ", StringComparison.Ordinal),
+            Math.Max(request.LastIndexOf(" tell me ", StringComparison.Ordinal),
+                request.LastIndexOf(" give me ", StringComparison.Ordinal)));
+        if (start <= 0) return false;
+
+        var lead = request.AsSpan(0, start);
+        var previousWord = lead[(lead.LastIndexOf(' ') + 1)..];
+        return previousWord is not ("and" or "or" or "then" or "but" or "don't" or "never") &&
+               !lead.EndsWith("do not", StringComparison.Ordinal) && !lead.EndsWith("don t", StringComparison.Ordinal) &&
                LooksIncomplete(request[(start + 1)..]);
 
         static bool LooksIncomplete(string candidate) =>

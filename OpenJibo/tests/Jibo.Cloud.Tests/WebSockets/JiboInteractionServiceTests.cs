@@ -13895,6 +13895,50 @@ public sealed class JiboInteractionServiceTests
         Assert.DoesNotContain(expected, foreign.ReplyText);
     }
 
+    [Theory]
+    [InlineData("When is Winter Lights", "2090-11-29T09:00:00-06:00", "Winter Lights runs from December 1 through December 3.")]
+    [InlineData("When does Winter Lights start", "2090-11-29T09:00:00-06:00", "Winter Lights runs from December 1 through December 3.")]
+    [InlineData("When’s Winter Lights", "2090-12-02T09:00:00-06:00", "Winter Lights is happening now, through December 3.")]
+    [InlineData("When is Founders Day", "2090-12-05T09:00:00-06:00", "Founders Day is today.")]
+    [InlineData("When is Founders Day", "2089-12-06T09:00:00-06:00", "Founders Day is on December 5, 2090.")]
+    [InlineData("When is Arts and Crafts Day", "2090-12-02T09:00:00-06:00", "Arts and Crafts Day is on December 4.")]
+    public async Task BuildDecisionAsync_PegasusHolidayDate_UsesTheRegisteredLoopAndLocalDate(
+        string prompt, string localTime, string expected)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Home", "home-account", "home-robot", "home-robot");
+        store.AddLoop("Other Home", "other-account", "other-robot", "other-robot");
+        store.UpsertHoliday(new HolidayRecord
+        {
+            LoopId = loop.LoopId, Name = "Winter Lights", Date = new(2090, 12, 1), EndDate = new(2090, 12, 3)
+        });
+        store.UpsertHoliday(new HolidayRecord { LoopId = loop.LoopId, Name = "Founders Day", Date = new(2090, 12, 5) });
+        store.UpsertHoliday(new HolidayRecord { LoopId = loop.LoopId, Name = "Arts and Crafts Day", Date = new(2090, 12, 4) });
+        var service = CreateService(cloudStateStore: store);
+        var attributes = new Dictionary<string, object?>
+        {
+            ["registeredRobotId"] = "home-robot",
+            ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+        };
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"Hey Jibo, {prompt}", Attributes = attributes });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"Tell me a riddle, then {prompt}, then tell me your cloud version?",
+            Attributes = attributes
+        });
+        attributes["registeredRobotId"] = "other-robot";
+        attributes["loopId"] = loop.LoopId;
+        var foreign = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+
+        Assert.Equal("seasonal_loop_holiday_date", standalone.IntentName);
+        Assert.Equal(expected, standalone.ReplyText);
+        Assert.Equal(new[] { "robot_tell_riddle", "seasonal_loop_holiday_date", "cloud_version" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.Contains(expected, compound.ReplyText);
+        Assert.NotEqual("seasonal_loop_holiday_date", foreign.IntentName);
+        Assert.DoesNotContain(expected, foreign.ReplyText);
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_HolidayList_UsesUpcomingPublicHolidaysInTheRegisteredLoop()
     {

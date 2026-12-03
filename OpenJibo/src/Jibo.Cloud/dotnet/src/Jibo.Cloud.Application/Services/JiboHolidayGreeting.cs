@@ -136,12 +136,26 @@ internal static class JiboHolidayGreeting
             .ToArray();
     }
 
-    internal static string? ReadCelebrationQuestion(string phrase)
+    internal readonly record struct LoopHolidayQuestion(string Occasion, bool AsksForDate)
+    {
+        internal string Intent => AsksForDate ? "seasonal_loop_holiday_date" : "seasonal_loop_holiday";
+    }
+
+    internal static LoopHolidayQuestion? ReadLoopHolidayQuestion(string phrase)
     {
         var request = TranscriptTextNormalizer.StripTrailingCourtesyWords(phrase);
+        const string whenDoes = "when does ";
+        const string starts = " start";
+        var namedDate = TranscriptTextNormalizer.StripLeadingPhrases(request, "when is", "when's", "when s");
+        if (namedDate.Length > 0 && namedDate != request)
+            return new LoopHolidayQuestion(namedDate, AsksForDate: true);
+        if (request.Length > whenDoes.Length + starts.Length &&
+            request.StartsWith(whenDoes, StringComparison.Ordinal) && request.EndsWith(starts, StringComparison.Ordinal))
+            return new LoopHolidayQuestion(request[whenDoes.Length..^starts.Length], AsksForDate: true);
+
         var occasion = TranscriptTextNormalizer.StripLeadingPhrases(request,
             "do you celebrate", "do you observe", "are you celebrating", "will you celebrate");
-        return occasion.Length > 0 && occasion != request ? occasion : null;
+        return occasion.Length > 0 && occasion != request ? new LoopHolidayQuestion(occasion, AsksForDate: false) : null;
     }
 
     internal static bool MatchesCelebrationName(string occasion, string holidayName) =>

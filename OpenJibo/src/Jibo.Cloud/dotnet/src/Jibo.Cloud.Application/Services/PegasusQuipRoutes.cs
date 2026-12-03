@@ -14203,7 +14203,7 @@ public static class PegasusQuipRoutes
         string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false, string? EmotionMimId = null,
         string? LoopPersonQuestion = null, string? SpellingTarget = null, string? HolidayGreeting = null,
         string? CountdownTarget = null, MathQuery? Calculation = null, HowManyUnitsQuery? Measurement = null,
-        string? CelebrationOccasion = null);
+        JiboHolidayGreeting.LoopHolidayQuestion? LoopHoliday = null);
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {
@@ -14313,12 +14313,33 @@ public static class PegasusQuipRoutes
         if (JiboHolidayGreeting.TryExtractHolidayClaim(clause, out _, allowEmbedded: false))
             return new CompoundClause("seasonal_holiday_greeting", HolidayGreeting: clause);
 
-        if (JiboHolidayGreeting.ReadCelebrationQuestion(clause) is { } occasion)
-            return new CompoundClause("seasonal_loop_holiday", CelebrationOccasion: occasion);
+        if (JiboHolidayGreeting.ReadLoopHolidayQuestion(clause) is { } holidayQuestion &&
+            !HasCommandAfterHolidayName(holidayQuestion.Occasion))
+            return new CompoundClause(holidayQuestion.Intent, LoopHoliday: holidayQuestion);
 
         return JiboInteractionService.ResolveSpokenLoopPersonIntent(clause) is { } personIntent
             ? new CompoundClause(personIntent, LoopPersonQuestion: clause)
             : null;
+    }
+
+    private static bool HasCommandAfterHolidayName(string occasion)
+    {
+        for (var boundary = occasion.IndexOf(' '); boundary >= 0; boundary = occasion.IndexOf(' ', boundary + 1))
+        {
+            var tail = occasion[(boundary + 1)..];
+            if (tail.StartsWith("then ", StringComparison.Ordinal) || tail.StartsWith("and then ", StringComparison.Ordinal))
+                return true;
+
+            var joinerLength = ReadCompoundJoinerLength(tail);
+            if (joinerLength > 0)
+            {
+                var next = TrimClausePauses(tail[joinerLength..]);
+                if (SpokenIntents.Contains(next) || ResolveCompoundSpokenIntent(next) is not null)
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     private static string TrimClausePauses(string clause)

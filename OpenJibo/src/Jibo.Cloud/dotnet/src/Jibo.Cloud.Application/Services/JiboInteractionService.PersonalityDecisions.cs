@@ -873,14 +873,31 @@ public sealed partial class JiboInteractionService
             ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
     }
 
-    private JiboInteractionDecision? TryBuildHolidayCelebrationDecision(
-        TurnContext turn, DateTimeOffset? referenceLocalTime, string occasion)
+    private JiboInteractionDecision? TryBuildLoopHolidayDecision(
+        TurnContext turn, DateTimeOffset? referenceLocalTime, JiboHolidayGreeting.LoopHolidayQuestion question)
     {
         var today = DateOnly.FromDateTime(referenceLocalTime?.DateTime ?? DateTime.UtcNow);
-        if (FindUpcomingLoopHoliday(turn, today, occasion) is not { } holiday) return null;
+        if (FindUpcomingLoopHoliday(turn, today, question.Occasion) is not { } holiday) return null;
 
-        return new JiboInteractionDecision("seasonal_loop_holiday", $"Yes, {holiday.Name.Trim()} is on our Loop calendar.",
+        var name = holiday.Name.Trim();
+        var reply = question.AsksForDate
+            ? FormatHolidayDates(name, holiday.Date, holiday.EndDate, today)
+            : $"Yes, {name} is on our Loop calendar.";
+        return new JiboInteractionDecision(question.Intent, reply,
             ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+    }
+
+    private static string FormatHolidayDates(string name, DateOnly first, DateOnly? last, DateOnly today)
+    {
+        if (last is not { } end || end <= first)
+            return first == today ? $"{name} is today." : $"{name} is on {FormatDate(first)}.";
+
+        return first < today
+            ? $"{name} is happening now, through {FormatDate(end)}."
+            : $"{name} runs from {FormatDate(first)} through {FormatDate(end)}.";
+
+        string FormatDate(DateOnly date) => date.ToString(date.Year == today.Year ? "MMMM d" : "MMMM d, yyyy",
+            CultureInfo.InvariantCulture);
     }
 
     private HolidayRecord? FindUpcomingLoopHoliday(TurnContext turn, DateOnly today, string occasion) =>
@@ -1518,7 +1535,7 @@ public sealed partial class JiboInteractionService
                 "robot_where_is_loop_member" or "robot_has_friends" or LoopAdviceIntent or
                 "robot_seen_loop_member_belonging" or "robot_looking_for_loop_member_belonging" or "robot_where_is_loop_member_belonging" or
                 "good_morning" or "good_afternoon" or "good_evening" or "good_night" or "seasonal_holiday_greeting" or
-                "seasonal_holidays" or "seasonal_loop_holiday" or
+                "seasonal_holidays" or "seasonal_loop_holiday" or "seasonal_loop_holiday_date" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign");
         var payload = new Dictionary<string, object?>
@@ -1621,9 +1638,9 @@ public sealed partial class JiboInteractionService
             if (intent == "seasonal_holidays")
                 return FromDecision(BuildHolidayListDecision(turn, referenceLocalTime));
 
-            if (clause.CelebrationOccasion is { } occasion)
-                return TryBuildHolidayCelebrationDecision(turn, referenceLocalTime, occasion) is { } celebration
-                    ? FromDecision(celebration)
+            if (clause.LoopHoliday is { } holidayQuestion)
+                return TryBuildLoopHolidayDecision(turn, referenceLocalTime, holidayQuestion) is { } holidayReply
+                    ? FromDecision(holidayReply)
                     : null;
 
             if (intent == "time")

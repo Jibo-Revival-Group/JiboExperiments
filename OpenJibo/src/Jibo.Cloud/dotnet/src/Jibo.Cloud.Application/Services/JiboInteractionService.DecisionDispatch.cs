@@ -141,9 +141,9 @@ public sealed partial class JiboInteractionService
             if (isSkillOwnedListen)
                 return new JiboInteractionDecision("skill_listen", string.Empty);
 
-            if (JiboHolidayGreeting.ReadCelebrationQuestion(lowered) is { } occasion &&
-                TryBuildHolidayCelebrationDecision(turn, referenceLocalTime, occasion) is { } celebration)
-                return celebration;
+            if (JiboHolidayGreeting.ReadLoopHolidayQuestion(NormalizeCommandPhrase(lowered)) is { } holidayQuestion &&
+                TryBuildLoopHolidayDecision(turn, referenceLocalTime, holidayQuestion) is { } holidayReply)
+                return holidayReply;
 
             if (TryBuildLoopPersonDecision(turn, catalog, lowered, clientIntent, clientEntities, referenceLocalTime)
                 is { } loopPerson)

@@ -667,7 +667,7 @@ public sealed partial class JiboInteractionService
         if (!isSkillOwnedListen && !isYesNoTurn && !isTimerValueTurn && !isAlarmValueTurn)
         {
             var followUp = TranscriptTextNormalizer.StripTrailingCourtesyWords(spokenRequest);
-            if (followUp == "continue" ||
+            if (followUp is "continue" or "go on" or "keep going" ||
                 string.Equals(clientIntent, "requestContinue", StringComparison.OrdinalIgnoreCase))
                 return "robot_idle_continue";
             if (followUp is "repeat" or "what did you just say" or "what did you say" or "come again" or
@@ -683,8 +683,7 @@ public sealed partial class JiboInteractionService
                  string.Equals(clientIntent, "partialRecognition", StringComparison.OrdinalIgnoreCase) &&
                  string.Equals(clientEntities.GetValueOrDefault("RecognizedPhrase"), "Nevermind", StringComparison.OrdinalIgnoreCase)))
                 return "robot_partial_nevermind";
-            if (followUp is "i'm done" or "i m done" or "im done" or "i am done" or
-                "i'm all done" or "i m all done" or "im all done" or "i am all done" ||
+            if (IsIdleDoneReply(followUp) ||
                 (string.Equals(clientIntent, "userIsInState", StringComparison.OrdinalIgnoreCase) &&
                  string.Equals(clientEntities.GetValueOrDefault("State"), "Done", StringComparison.OrdinalIgnoreCase)))
                 return "robot_idle_done";

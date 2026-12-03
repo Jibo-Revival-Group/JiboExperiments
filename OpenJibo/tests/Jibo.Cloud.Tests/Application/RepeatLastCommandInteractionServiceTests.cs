@@ -32,6 +32,11 @@ public sealed class RepeatLastCommandInteractionServiceTests
     [InlineData("You got that wrong.", "robot_acknowledges_wrong_answer")]
     [InlineData("continue", "robot_idle_continue")]
     [InlineData("I'm all done", "robot_idle_done")]
+    [InlineData("Go on, please.", "robot_idle_continue")]
+    [InlineData("Keep going", "robot_idle_continue")]
+    [InlineData("We're all done", "robot_idle_done")]
+    [InlineData("I am finished", "robot_idle_done")]
+    [InlineData("We are finished", "robot_idle_done")]
     public async Task BuildDecisionAsync_IdleFollowUp_DoesNotReplaceReplayableCommand(
         string transcript, string expectedIntent)
     {

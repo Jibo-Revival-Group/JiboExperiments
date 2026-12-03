@@ -18702,8 +18702,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Continue", "requestContinue", null)]
     [InlineData("Repeat", "requestRepeat", null)]
     [InlineData("I'm all done", "userIsInState", "Done")]
+    [InlineData("Keep going", null, null)]
+    [InlineData("We are finished", null, null)]
     public async Task BuildDecisionAsync_PegasusIdleFollowUp_LeavesActiveSkillInControl(
-        string transcript, string clientIntent, string? state)
+        string transcript, string? clientIntent, string? state)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext
         {

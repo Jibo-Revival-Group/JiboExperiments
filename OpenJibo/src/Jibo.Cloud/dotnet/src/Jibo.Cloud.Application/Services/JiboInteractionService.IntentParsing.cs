@@ -262,6 +262,16 @@ public sealed partial class JiboInteractionService
         return candidates.Any(candidate => loweredTranscript.Contains(candidate, StringComparison.Ordinal));
     }
 
+    private static bool IsIdleDoneReply(string phrase)
+    {
+        var separator = phrase.LastIndexOf(' ');
+        if (separator < 0 || phrase[(separator + 1)..] is not ("done" or "finished")) return false;
+
+        var subject = phrase[..separator];
+        if (subject.EndsWith(" all", StringComparison.Ordinal)) subject = subject[..^" all".Length];
+        return subject is "i'm" or "i m" or "im" or "i am" or "we're" or "we re" or "we are";
+    }
+
     private static bool IsAffirmativeReply(string loweredTranscript)
     {
         var normalized = NormalizeCommandPhrase(loweredTranscript);

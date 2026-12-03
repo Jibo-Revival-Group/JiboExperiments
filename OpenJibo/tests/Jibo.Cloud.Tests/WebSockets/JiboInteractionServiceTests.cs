@@ -4466,6 +4466,52 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(new[] { first, second }, Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
     }
 
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundForecasts_KeepEachSpokenTemperatureUnit()
+    {
+        var provider = new CapturingWeatherReportProvider
+        {
+            Snapshot = new WeatherReportSnapshot("Boston, U.S.", "light rain", 61, 65, 54, "rain", false)
+        };
+        var decision = await CreateService(weatherReportProvider: provider).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me the weather today in Celsius and tell me the weather tomorrow in Fahrenheit"
+        });
+
+        Assert.Equal("compound_conversation", decision.IntentName);
+        Assert.Collection(provider.Requests,
+            today =>
+            {
+                Assert.Equal(0, today.ForecastDayOffset);
+                Assert.True(today.UseCelsius);
+                Assert.Null(today.LocationQuery);
+            },
+            tomorrow =>
+            {
+                Assert.Equal(1, tomorrow.ForecastDayOffset);
+                Assert.False(tomorrow.UseCelsius);
+                Assert.Null(tomorrow.LocationQuery);
+            });
+    }
+
+    [Theory]
+    [InlineData("What is the weather in Celsius?", null)]
+    [InlineData("What is the weather in Boston in degrees Celsius?", "Boston")]
+    public async Task BuildDecisionAsync_WeatherUnit_PreservesOnlyTheRequestedLocation(string transcript, string? location)
+    {
+        var provider = new CapturingWeatherReportProvider
+        {
+            Snapshot = new WeatherReportSnapshot("Boston, U.S.", "light rain", 16, 18, 12, "rain", true)
+        };
+        var decision = await CreateService(weatherReportProvider: provider).BuildDecisionAsync(
+            new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("weather", decision.IntentName);
+        var request = Assert.Single(provider.Requests);
+        Assert.Equal(location, request.LocationQuery);
+        Assert.True(request.UseCelsius);
+    }
+
     [Theory]
     [InlineData("What time is it and tell me the weather", "time", "weather")]
     [InlineData("Tell me the weather and then what's the time", "weather", "time")]

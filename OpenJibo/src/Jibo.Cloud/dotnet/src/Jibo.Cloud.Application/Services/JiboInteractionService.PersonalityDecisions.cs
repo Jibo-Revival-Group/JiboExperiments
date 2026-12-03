@@ -1789,6 +1789,7 @@ public sealed partial class JiboInteractionService
             {
                 // Use the date from this clause ahead of whole-turn NLU entities.
                 var query = intent == "weather_tomorrow" ? "how is the weather tomorrow" : "how is the weather today";
+                if (clause.WeatherUnit is { } unit) query += $" in {unit}";
                 var weather = await BuildWeatherReportDecisionAsync(turn, query, cancellationToken);
                 var esml = weather.SkillPayload?.TryGetValue("esml", out var value) == true ? value as string : null;
                 return (weather.ReplyText, esml, weather.SkillPayload);

@@ -14243,7 +14243,7 @@ public static class PegasusQuipRoutes
         string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false, string? EmotionMimId = null,
         string? LoopPersonQuestion = null, string? SpellingTarget = null, string? HolidayGreeting = null,
         string? CountdownTarget = null, MathQuery? Calculation = null, HowManyUnitsQuery? Measurement = null,
-        JiboHolidayGreeting.LoopHolidayQuestion? LoopHoliday = null);
+        JiboHolidayGreeting.LoopHolidayQuestion? LoopHoliday = null, string? WeatherUnit = null);
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {
@@ -14336,6 +14336,10 @@ public static class PegasusQuipRoutes
         if (clause == "what are you") return new CompoundClause("robot_identity", AsksWhatJiboIs: true);
         if ((ResolveCompoundSpokenIntent(clause) ?? ResolveSupportedEvent(clause)) is { } intent)
             return new CompoundClause(intent);
+        var withoutWeatherUnit = JiboInteractionService.StripWeatherTemperatureUnit(clause, out var unit);
+        if (unit is not null && ResolveCompoundSpokenIntent(withoutWeatherUnit) is ("weather" or "weather_tomorrow") and var weatherIntent)
+            return new CompoundClause(weatherIntent, WeatherUnit: unit);
+
         if (PegasusEmotionReplies.ResolvePhrase(clause) is { } emotionMim)
             return new CompoundClause("emotion_query", EmotionMimId: emotionMim);
 

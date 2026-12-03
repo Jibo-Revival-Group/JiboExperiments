@@ -420,7 +420,7 @@ public sealed partial class JiboInteractionService
     private static string? TryResolveWeatherLocationQuery(string transcript)
     {
         var normalized = NormalizeCommandPhrase(transcript);
-        var match = WeatherLocationPattern.Match(normalized);
+        var match = WeatherLocationPattern.Match(StripWeatherTemperatureUnit(normalized, out _));
         if (!match.Success) return null;
 
         var candidate = match.Groups["location"].Value.Trim();
@@ -745,6 +745,20 @@ public sealed partial class JiboInteractionService
                 return parsed;
 
         return null;
+    }
+
+    internal static string StripWeatherTemperatureUnit(string phrase, out string? unit)
+    {
+        unit = null;
+        var separator = phrase.LastIndexOf(" in ", StringComparison.Ordinal);
+        if (separator < 0) return phrase;
+
+        var suffix = TranscriptTextNormalizer.StripTrailingCourtesyWords(phrase[(separator + 4)..]);
+        if (suffix.StartsWith("degrees ", StringComparison.Ordinal)) suffix = suffix["degrees ".Length..];
+        if (suffix is not ("celsius" or "centigrade" or "fahrenheit")) return phrase;
+
+        unit = suffix;
+        return phrase[..separator];
     }
 
     private static bool? ShouldUseCelsius(TurnContext turn, string transcript)

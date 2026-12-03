@@ -12134,6 +12134,21 @@ public sealed class JiboInteractionServiceTests
     [InlineData("responsible", null, "count on people")]
     [InlineData("talented", null, "Morgan is very good")]
     [InlineData("wise", null, "to a robot like me")]
+    [InlineData("amused", null, "Morgan keeps at it")]
+    [InlineData("calm", null, "Morgan seems pretty calm")]
+    [InlineData("confident", null, "Morgan should be")]
+    [InlineData("fashionable", null, "Morgan turns lots of heads")]
+    [InlineData("grateful", null, "gratitude increases smiles")]
+    [InlineData("happy", null, "Morgan doesn't hesitate to dance")]
+    [InlineData("intrigued", null, "have an interest piqued")]
+    [InlineData("modest", null, "a good way to be")]
+    [InlineData("noble", null, "animals, aliens, and robots")]
+    [InlineData("peaceful", null, "Peace is such a great thing")]
+    [InlineData("relieved", null, "Morgan enjoys the moment")]
+    [InlineData("smart", null, "Morgan puts those smarts to good use")]
+    [InlineData("surprised", null, "wouldn't be surprised")]
+    [InlineData("talkative", null, "up for talking to Morgan")]
+    [InlineData("tolerant", null, "An open mind")]
     public async Task BuildDecisionAsync_PegasusLoopTraitQuestion_UsesOnlyTheRegisteredLoop(
         string trait, string? gender, string reply)
     {
@@ -12199,6 +12214,21 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Morgan is responsible", "Responsible", "people can be counted on")]
     [InlineData("Morgan is talented", "Talented", "Morgan is very good")]
     [InlineData("Morgan De La Torres is wise", "Wise", "go to Morgan when I need some deep thoughts")]
+    [InlineData("Morgan is amused", "Amused", "great news for Morgan")]
+    [InlineData("Morgan is calm", "Calm", "Morgan seems pretty calm")]
+    [InlineData("Morgan is confident", "Confident", "Morgan should be")]
+    [InlineData("Morgan is fashionable", "Fashionable", "Morgan turns lots of heads")]
+    [InlineData("Morgan is grateful", "Grateful", "gratitude increases smiles")]
+    [InlineData("Morgan is happy", "Happy", "Morgan doesn't hesitate to dance")]
+    [InlineData("Morgan is intrigued", "Intrigued", "interest piqued")]
+    [InlineData("Morgan is modest", "Modest", "a good way to be")]
+    [InlineData("Morgan is noble", "Noble", "animals, aliens, and robots")]
+    [InlineData("Morgan is peaceful", "Peaceful", "Peace is such a great thing")]
+    [InlineData("Morgan is relieved", "Relieved", "Morgan enjoys the moment")]
+    [InlineData("Morgan is smart", "Smart", "Morgan puts those smarts to good use")]
+    [InlineData("Morgan is surprised", "Surprised", "wouldn't be surprised")]
+    [InlineData("Morgan is talkative", "Talkative", "up for talking to Morgan")]
+    [InlineData("Morgan is tolerant", "Tolerant", "An open mind")]
     public async Task BuildDecisionAsync_PegasusLoopTraitStatement_UsesAuthoredReactionInTheRegisteredLoop(
         string prompt, string trait, string reply)
     {
@@ -12226,7 +12256,13 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(new[] { intent, "robot_tell_riddle" },
             Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
         Assert.StartsWith(standalone.ReplyText, compound.ReplyText);
+        if (trait == "Confident")
+        {
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(compound.SkillPayload?["esml"]));
+            Assert.Contains(esml.Descendants("pitch"), pitch => pitch.Value == "should");
+        }
         Assert.NotEqual(intent, unscoped.IntentName);
+        Assert.NotEqual("proactive_fun_fact", unscoped.IntentName);
         Assert.DoesNotContain(reply, unscoped.ReplyText);
     }
 

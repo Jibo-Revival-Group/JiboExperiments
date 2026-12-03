@@ -892,11 +892,9 @@ public sealed partial class JiboInteractionService
             return "twerk";
 
         if (string.Equals(clientIntent, "requestShuffle", StringComparison.OrdinalIgnoreCase) ||
+            Regex.IsMatch(spokenRequest, @"\bsurprise\b") ||
             MatchesAny(
                 loweredTranscript,
-                "surprise",
-                "surprise me",
-                "give me a surprise",
                 "entertain me",
                 "share something fun",
                 "show me something fun",

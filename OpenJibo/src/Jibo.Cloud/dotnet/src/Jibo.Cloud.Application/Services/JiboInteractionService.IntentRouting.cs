@@ -192,6 +192,8 @@ public sealed partial class JiboInteractionService
              string.Equals(clientEntities.GetValueOrDefault("Holiday"), "JiboBirthday", StringComparison.OrdinalIgnoreCase)))
             return "robot_birthday";
 
+        if (PegasusQuipRoutes.IsWakeUpTimeQuestion(quipPhrase)) return "robot_when_wakes_up";
+
         if (string.Equals(clientIntent, "askForTime", StringComparison.OrdinalIgnoreCase)) return "time";
 
         if (string.Equals(clientIntent, "askForDate", StringComparison.OrdinalIgnoreCase)) return "date";

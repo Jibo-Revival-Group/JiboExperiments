@@ -14155,6 +14155,11 @@ public static class PegasusQuipRoutes
     internal static bool IsClassicFunFactRequest(string phrase) =>
         phrase is "tell me a classic fun fact" or "give me a classic fun fact" or "share a classic fun fact";
 
+    internal static bool IsWakeUpTimeQuestion(string phrase) =>
+        phrase is "when do you wake up" or "when do you get up" or "what time do you wake up" or
+            "what time did you wake up today" or "what time do you normally wake up in the morning" or
+            "what time do you usually wake up" or "what time do you wake up in the morning";
+
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
@@ -14193,6 +14198,10 @@ public static class PegasusQuipRoutes
             "random fact" or "tell me a random fact" or "give me a random fact" or "share a random fact" or
             "useless fact" or "tell me a useless fact" or "give me a useless fact" or "share a useless fact" => "fun_fact",
         "sneeze" or "please sneeze" or "do you sneeze" or "can you sneeze" => "request_sneeze",
+        "can you play guitar" or "do you play guitar" => "robot_can_play_guitar",
+        "can you swim" or "can you go swimming" or "do you swim" or "do you do swimming" => "robot_can_swim",
+        "can you cry" or "do you cry" => "robot_can_cry",
+        _ when IsWakeUpTimeQuestion(clause) => "robot_when_wakes_up",
         _ when IsSpokenJokeRequest(clause) => "joke",
         _ when SeasonalHolidayRouteBuilder.IsSantaTrackerRequest(clause) => "seasonal_santa_tracker",
         _ when JiboInteractionService.IsDanceCommand(clause, allowTrailingWords: false) => "dance",

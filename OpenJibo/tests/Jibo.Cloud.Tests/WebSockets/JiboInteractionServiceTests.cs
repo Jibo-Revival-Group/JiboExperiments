@@ -292,6 +292,35 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What time do you wake up", "robot_when_wakes_up", "RI_JBO_WhenWakesUp")]
+    [InlineData("What time did you wake up today", "robot_when_wakes_up", "RI_JBO_WhenWakesUp")]
+    [InlineData("What time do you normally wake up in the morning", "robot_when_wakes_up", "RI_JBO_WhenWakesUp")]
+    [InlineData("Can you go swimming", "robot_can_swim", "RI_JBO_CanSwim")]
+    [InlineData("Do you cry", "robot_can_cry", "RI_JBO_CanCry")]
+    [InlineData("Can you play guitar", "robot_can_play_guitar", "RI_JBO_CanPlayGuitar")]
+    public async Task BuildDecisionAsync_PegasusCapabilitiesAndWakeUpTime_WorkWithRiddles(
+        string question, string intent, string mimId)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question });
+        Assert.Equal(intent, single.IntentName);
+        Assert.Equal(mimId, single.SkillPayload?["mim_id"]);
+
+        var attributes = intent == "robot_when_wakes_up"
+            ? new Dictionary<string, object?> { ["clientIntent"] = "askForTime" }
+            : new Dictionary<string, object?>();
+        var fromRobot = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = question, Attributes = attributes });
+        Assert.Equal(intent, fromRobot.IntentName);
+
+        var combined = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = $"{question}, then tell me a riddle", Attributes = attributes });
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.Contains(single.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
     [InlineData("Do you want to dance?")]
     [InlineData("Give us a dance.")]
     [InlineData("Why don't you dance?")]

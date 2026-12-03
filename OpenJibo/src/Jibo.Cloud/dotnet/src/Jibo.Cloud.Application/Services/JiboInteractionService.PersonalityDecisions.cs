@@ -1360,6 +1360,9 @@ public sealed partial class JiboInteractionService
             if (intent == "request_sneeze")
                 return FromDecision(BuildSneezeDecision(catalog));
 
+            if (intent is "robot_can_play_guitar" or "robot_can_swim" or "robot_can_cry" or "robot_when_wakes_up")
+                return FromDecision(BuildScriptedPersonalityDecision(catalog, intent));
+
             if (intent == "memory_get_name") return (BuildRecallNameDecision(turn, greetingPresence).ReplyText, null, null);
             if (intent == "memory_get_birthday") return (BuildRecallBirthdayDecision(turn).ReplyText, null, null);
             if (intent == "cloud_version") return (BuildCloudVersionDecision().ReplyText, null, null);

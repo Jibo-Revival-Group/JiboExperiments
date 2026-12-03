@@ -13612,6 +13612,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("How you feeling", "how_are_you", "HAPPY", 0.7)]
     [InlineData("How's your afternoon going", "emotion_query", "HAPPY", 0.7)]
     [InlineData("How is your evening going", "emotion_query", "NEUTRAL", 0)]
+    [InlineData("I think you look like you're pretty grumpy", "emotion_query", "NEUTRAL", 0)]
+    [InlineData("You're not feeling very worried", "emotion_query", "NEUTRAL", 0)]
+    [InlineData("You're feeling cheerful right now", "emotion_query", "HAPPY", 0.7)]
+    [InlineData("You feel very lonely", "emotion_query", "NEUTRAL", 0)]
     public async Task BuildDecisionAsync_CompoundFeelingQuestion_UsesTheCurrentEmotion(
         string question, string intent, string emotion, double valence)
     {
@@ -13631,6 +13635,29 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(new[] { "robot_tell_riddle", intent },
             Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
         Assert.EndsWith(standalone.ReplyText, combined.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundHappyEncouragement_LeavesTimeForThePegasusDance()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = """{"runtime":{"character":{"emotion":{"name":"NEUTRAL","valence":0}}}}"""
+        };
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Be content", Attributes = attributes });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Be content and tell me a riddle",
+            Attributes = attributes
+        });
+
+        Assert.Equal("OI_JBO_ShouldBeHappy", standalone.SkillPayload?["mim_id"]);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(compound.SkillPayload?["compound_sections"]);
+        Assert.Equal(standalone.ReplyText, sections[0]["text"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(esml.Descendants("anim"), animation => animation.Attribute("cat")?.Value == "dance");
+        Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
     }
 
     [Theory]

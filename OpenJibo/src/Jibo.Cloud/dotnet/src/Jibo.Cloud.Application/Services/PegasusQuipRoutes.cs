@@ -14177,7 +14177,7 @@ public static class PegasusQuipRoutes
         static bool IsClippedRequest(string phrase)
         {
             if (SpokenIntents.Contains(phrase) || ResolveCompoundSpokenIntent(phrase) is not null ||
-                PegasusEmotionReplies.ResolveAuthoredQuestion(phrase) is not null)
+                PegasusEmotionReplies.ResolvePhrase(phrase) is not null)
                 return false;
 
             return phrase is "tell" or "tell me" or "tell me your" or "tell me your cloud" or
@@ -14289,7 +14289,7 @@ public static class PegasusQuipRoutes
         if (clause == "what are you") return new CompoundClause("robot_identity", AsksWhatJiboIs: true);
         if ((ResolveCompoundSpokenIntent(clause) ?? ResolveSupportedEvent(clause)) is { } intent)
             return new CompoundClause(intent);
-        if (PegasusEmotionReplies.ResolveAuthoredQuestion(clause) is { } emotionMim)
+        if (PegasusEmotionReplies.ResolvePhrase(clause) is { } emotionMim)
             return new CompoundClause("emotion_query", EmotionMimId: emotionMim);
 
         if (ResolveLoopBirthdayPhrase(clause) is { } birthday)

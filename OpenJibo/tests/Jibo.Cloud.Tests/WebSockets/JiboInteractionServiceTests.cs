@@ -4503,12 +4503,41 @@ public sealed class JiboInteractionServiceTests
     [InlineData("We celebrate Christmas and tell me a riddle", "robot_user_celebrates_christmas", "robot_tell_riddle")]
     [InlineData("Tell me a riddle and we celebrate the Lunar New Year", "robot_tell_riddle", "robot_user_celebrates_lunar_new_year")]
     [InlineData("What should I do for the US Open for tennis and tell me a riddle", "robot_advice_for_us_open_tennis", "robot_tell_riddle")]
+    [InlineData("How do I shut you down and tell me a riddle", "robot_explains_how_to_turn_off", "robot_tell_riddle")]
     public async Task BuildDecisionAsync_PegasusQuips_KeepCompoundIntentsInOrder(
         string transcript, string first, string second)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
         Assert.Equal("compound_pegasus_quips", decision.IntentName);
         Assert.Equal(new[] { first, second }, Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+    }
+
+    [Theory]
+    [InlineData("How do I power you on?", "TurnOnJibo", "robot_explains_how_to_turn_on",
+        "SUP_GEN_HowTurnOnJibo", "letter B")]
+    [InlineData("How do I shut you down?", "TurnOffJibo", "robot_explains_how_to_turn_off",
+        "SUP_SET_HowTurnOff", "Settings")]
+    public async Task BuildDecisionAsync_PegasusPowerInstructions_UseOriginalReplyWithoutIssuingDeviceCommand(
+        string prompt, string action, string intent, string mimId, string expectedText)
+    {
+        var service = CreateService();
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "howCanUserAction",
+                ["clientEntities"] = new Dictionary<string, string> { ["Action"] = action }
+            }
+        });
+
+        foreach (var reply in new[] { spoken, parsed })
+        {
+            Assert.Equal(intent, reply.IntentName);
+            Assert.Equal(mimId, reply.SkillPayload?["mim_id"]);
+            Assert.Contains(expectedText, reply.ReplyText, StringComparison.OrdinalIgnoreCase);
+            Assert.False(reply.SkillPayload?.ContainsKey("globalIntent") == true);
+        }
     }
 
     [Fact]

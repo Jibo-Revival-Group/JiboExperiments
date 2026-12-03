@@ -10796,6 +10796,23 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Do a fox impression", "robot_make_fox_sound", "RA_JBO_MakeSoundFox")]
+    [InlineData("Do your best impression", "robot_do_impression", "RA_JBO_DoImpression")]
+    public async Task BuildDecisionAsync_CompoundImpression_KeepsTheSpecificPegasusReply(
+        string prompt, string intent, string mimId)
+    {
+        var service = CreateService();
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt });
+        var compound = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{prompt} and tell me a riddle." });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, compound.ReplyText);
+    }
+
+    [Theory]
     [InlineData("I just got up", "robot_user_just_woke_up", "RN_IJustWokeUp", false)]
     [InlineData("It's way past my bedtime", "robot_user_past_bedtime", "RN_ItIsPastMyBedtime", false)]
     [InlineData("I can't fall asleep", "robot_user_cant_sleep", "RN_ICantSleep", true)]

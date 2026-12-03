@@ -320,12 +320,16 @@ public static class PegasusQuipRoutes
             "requestMagicTrick", PreserveAnimation: true),
         new("robot_make_cat_sound", "RA_JBO_MakeSoundCat",
             ["meow", "meow like a cat", "can you meow like a cat", "make a sound like a cat", "talk like a cat",
-             "what sound does a cat make", "what does the cat say", "can you meow", "i want you to meow"],
+             "what sound does a cat make", "what does the cat say", "can you meow", "i want you to meow",
+             "do a cat impression", "do an impression of a cat", "can you do an impression of a cat",
+             "imitate a cat", "can you imitate a cat"],
             "requestMakeSound", "Animal", "Cat", PreserveAnimation: true, AlternateEntity: "AnimalSound"),
         new("robot_replies_to_meowing", "PR_Meow", ["meow meow"], ClientIntent: null),
         new("robot_make_dog_sound", "RA_JBO_MakeSoundDog",
             ["bark", "bark like a dog", "can you bark like a dog", "make a sound like a dog", "talk like a dog",
-             "what sound does a dog make", "what does the dog say", "can you bark"],
+             "what sound does a dog make", "what does the dog say", "can you bark",
+             "do a dog impression", "do an impression of a dog", "can you do an impression of a dog",
+             "imitate a dog", "can you imitate a dog"],
             "requestMakeSound", "Animal", "Dog", PreserveAnimation: true, AlternateEntity: "AnimalSound"),
         new("robot_show_bird", "RA_JBO_ShowBird",
             ["show me a bird", "show us birds", "draw a bird", "do you have bird"],
@@ -355,6 +359,7 @@ public static class PegasusQuipRoutes
             "requestAskQuestion"),
         new("robot_do_impression", "RA_JBO_DoImpression",
             ["do an impression", "can you do an impression", "would you do an impression",
+             "can you do impressions", "do your best impression", "show me an impression",
              "can you do an impression of tom hanks", "do an impression of tom hanks",
              "impersonate tom hanks", "can you impersonate tom hanks", "can you mimic tom hanks"],
             "requestDoImpression"),
@@ -388,7 +393,8 @@ public static class PegasusQuipRoutes
             ["wave", "wave at me", "can you wave", "wave hello"],
             "requestShowImage", "Emoji", "Wave", PreserveAnimation: true, PreservePitch: true),
         new("robot_make_fox_sound", "RA_JBO_MakeSoundFox",
-            ["bark like a fox", "what did the fox say", "what does the fox say", "what sound does a fox make"],
+            ["bark like a fox", "what did the fox say", "what does the fox say", "what sound does a fox make",
+             "do a fox impression", "do an impression of a fox", "can you do an impression of a fox"],
             "requestMakeSound", "Animal", "Fox"),
         new("robot_tell_new_year_joke", "RA_JBO_TellANewYearsJoke",
             ["give me a new year joke", "tell me a new years joke", "tell me a new year's joke",
@@ -14671,7 +14677,7 @@ public static class PegasusQuipRoutes
 
     internal static bool IsVisualPlaybackRoute(string intent) =>
         intent is "robot_likes_whales_past" or "robot_can_dance" or "robot_user_loves_jibo" or "robot_user_thankful_for_jibo" or
-            "robot_user_cant_sleep" or
+            "robot_user_cant_sleep" or "robot_make_cat_sound" or "robot_make_dog_sound" or
             LoopTraitIntentPrefix + "afraid" or LoopTraitStatementIntentPrefix + "afraid" or
             LoopTraitIntentPrefix + "likable" or LoopTraitStatementIntentPrefix + "likable" ||
         ByIntent.GetValueOrDefault(intent)?.ClientIntent is "requestShowImage" or "requestShowFlag";

@@ -14125,6 +14125,12 @@ public static class PegasusQuipRoutes
             "tell me your cloud version" => "cloud_version",
         "do you know me" => "memory_get_name",
         "who are you" or "what is jibo" => "robot_identity",
+        "what color are you" or "what colour are you" => "robot_what_color_are_you",
+        "how old are you" or "how old are ya" or "how old r you" or "what is your age" or
+            "what's your age" or "what s your age" or "whats your age" => "robot_how_old_are_you",
+        "what is your sign" or "what's your sign" or "what s your sign" or "what sign are you" or
+            "what is your zodiac sign" or "what's your zodiac sign" or "what s your zodiac sign" =>
+            "robot_what_is_your_sign",
         "what is your name" or "what's your name" or "what s your name" or "what are you called" => "robot_name",
         "when is your birthday" or "when was your birthday" or "when's your birthday" or "when s your birthday" or
             "what's your birthday" or "what s your birthday" or "what is your birthday" or "when is your bday" or

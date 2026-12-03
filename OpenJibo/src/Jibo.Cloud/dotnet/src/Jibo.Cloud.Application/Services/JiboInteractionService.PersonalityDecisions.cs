@@ -1276,7 +1276,8 @@ public sealed partial class JiboInteractionService
 
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
             IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today" or
-                "robot_identity" or "robot_name" or "robot_birthday");
+                "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
+                "robot_what_color_are_you" or "robot_what_is_your_sign");
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1348,6 +1349,10 @@ public sealed partial class JiboInteractionService
                 return FromDecision(BuildRobotNameDecision(catalog));
             if (intent == "robot_birthday")
                 return FromDecision(BuildRobotBirthdayDecision(turn, catalog, referenceLocalTime));
+            if (intent == "robot_how_old_are_you")
+                return FromDecision(BuildRobotAgeDecision(turn, catalog, referenceLocalTime, intent));
+            if (intent == "robot_what_is_your_sign")
+                return FromDecision(BuildWhatIsYourSignDecision(turn, catalog, referenceLocalTime));
 
             if (intent == "request_sneeze")
                 return FromDecision(BuildSneezeDecision(catalog));
@@ -1408,6 +1413,9 @@ public sealed partial class JiboInteractionService
             }
 
             var mimId = PegasusQuipRoutes.GetMimId(intent);
+            if (intent == "robot_what_color_are_you" || mimId is "RI_JBO_IsBlack" or "RI_JBO_IsWhite" or "RI_JBO_IsWhiteOrBlack")
+                return FromDecision(BuildWhatColorAreYouDecision(turn, catalog, referenceLocalTime, intent, mimId));
+
             if (clause.LoopBirthdayName is { } name && mimId is not null)
             {
                 var birthday = BuildLoopBirthdayDecision(turn, catalog, intent, mimId, greetingPresence,
@@ -1434,7 +1442,7 @@ public sealed partial class JiboInteractionService
                 SpeakerIsLoopOwner = speakerIsLoopOwner,
                 LocationCity = ResolvePegasusReplyCity(turn, mimId),
                 DaysFromHanukkahStart = GetHanukkahDayOffset(mimId, context.CurrentDate),
-                RobotBirthdate = intent == "robot_user_wishes_jibo_happy_birthday" ? ResolveRobotBirthdate(turn) : null
+                RobotBirthdate = ResolvePegasusReplyRobotBirthdate(turn, mimId)
             };
             return LegacyMimScriptedReplyBuilder.TrySelectMimReply(
                        catalog, randomizer, intent,
@@ -1456,6 +1464,11 @@ public sealed partial class JiboInteractionService
             (string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload) selection) =>
             selection.Esml is { } esml ? XElement.Parse(esml).Nodes() : [new XText(selection.ReplyText)];
     }
+
+    private DateOnly? ResolvePegasusReplyRobotBirthdate(TurnContext turn, string? mimId) =>
+        mimId is "RN_HappyBirthdayToJibo" or "OI_USR_Is_SS_Zodiac" or "RI_JBO_Is_SS_Zodiac"
+            ? ResolveRobotBirthdate(turn)
+            : null;
 
     private (string? Name, bool? IsLoopOwner) ResolvePegasusReplySpeaker(
         TurnContext turn, string? mimId, GreetingPresenceProfile presence)

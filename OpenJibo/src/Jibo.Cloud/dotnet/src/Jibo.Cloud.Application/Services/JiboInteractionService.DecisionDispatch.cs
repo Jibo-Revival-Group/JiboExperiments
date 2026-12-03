@@ -202,9 +202,7 @@ public sealed partial class JiboInteractionService
                 GetSupportFallbackReply(semanticIntent) is { Length: > 0 } supportReply ? supportReply :
                 semanticIntent == "robot_turn_off_eye" ? "I need my eye to see." : "I don't have that one ready right now.",
                 quipMimId, referenceLocalTime,
-                quipMimId is "RN_HappyBirthdayToJibo" or "OI_USR_Is_SS_Zodiac" or "RI_JBO_Is_SS_Zodiac"
-                    ? ResolveRobotBirthdate(turn)
-                    : null,
+                ResolvePegasusReplyRobotBirthdate(turn, quipMimId),
                 speakerName: speakerName,
                 speakerIsLoopOwner: speakerIsLoopOwner,
                 locationCity: ResolvePegasusReplyCity(turn, quipMimId));

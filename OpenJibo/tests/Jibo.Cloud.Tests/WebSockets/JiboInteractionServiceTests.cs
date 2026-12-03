@@ -11189,6 +11189,42 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What color are you", "WHITE", "body and head are white")]
+    [InlineData("What colour are you", "BLACK", "are all black")]
+    [InlineData("Are you black", "WHITE", "My screen is.")]
+    [InlineData("Are you white", "BLACK", "are all black")]
+    [InlineData("Are you black or white", null, "not one hundred percent sure")]
+    public async Task BuildDecisionAsync_CompoundRobotProfile_UsesTheRuntimeBirthdateAndHousingColor(
+        string colorQuestion, string? color, string expectedColorReply)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = JsonSerializer.Serialize(new
+            {
+                runtime = new
+                {
+                    location = new { iso = "2027-12-08T12:00:00-06:00" },
+                    loop = new { jibo = new { birthdate = 1544234645598L, color } }
+                }
+            })
+        };
+        var age = await Ask("How old are you?");
+        var sign = await Ask("What's your zodiac sign?");
+        var casing = await Ask(colorQuestion);
+        var compound = await Ask($"How old are you and what's your zodiac sign and {colorQuestion}?");
+
+        Assert.Equal("compound_pegasus_quips", compound.IntentName);
+        Assert.Equal(new[] { age.IntentName, sign.IntentName, casing.IntentName },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.Contains(expectedColorReply, casing.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal($"{age.ReplyText} {sign.ReplyText} {casing.ReplyText}", compound.ReplyText);
+
+        Task<JiboInteractionDecision> Ask(string transcript) =>
+            service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+    }
+
+    [Theory]
     [InlineData("Are you black?", "WHITE", "RI_JBO_IsBlack", "My screen is.")]
     [InlineData("Are you white?", "BLACK", "RI_JBO_IsWhite", "are all black")]
     [InlineData("Are you black or white?", null, "RI_JBO_IsWhiteOrBlack", "not one hundred percent sure")]

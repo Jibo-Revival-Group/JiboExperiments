@@ -8983,6 +8983,14 @@ public sealed class JiboWebSocketServiceTests
         null, "morgan is kind and then tell me a riddle", false, true, "Morgan")]
     [InlineData("do you think morgan is funny and tell me", true, false, false, null,
         "compound_request_incomplete", null, "do you think morgan is funny and tell me", false, true, "Morgan")]
+    [InlineData("tell me a riddle and do you think morgan is", false, true, false,
+        "do you think morgan is kind", "compound_pegasus_quips", null, "tell me a riddle and do you think morgan is kind",
+        false, true, "Morgan")]
+    [InlineData("tell me a riddle then would you say that", false, true, false,
+        "tell me a riddle then would you say that morgan is kind", "compound_pegasus_quips",
+        null, "tell me a riddle then would you say that morgan is kind", false, true, "Morgan")]
+    [InlineData("tell me a riddle and do you think morgan is", true, false, false, null,
+        "compound_request_incomplete", null, "tell me a riddle and do you think morgan is", false, true, "Morgan")]
     [InlineData("show me christmas lights and um show me christmas stock", false, true, false,
         "show me christmas stockings", "compound_pegasus_quips", null, "show me christmas lights and show me christmas stockings")]
     [InlineData("tell me a riddle and what did you do last", false, true, false,

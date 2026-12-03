@@ -14155,6 +14155,7 @@ public static class PegasusQuipRoutes
                 "show me" or "give me" or "can you show me" or "can you tell me" or "can you give me" ||
                 (SpellCommandParser.TryParse(phrase, out var spelling) && spelling is null) ||
                 HowLongUntilCommandParser.IsMissingTarget(phrase) ||
+                JiboInteractionService.IsUnfinishedLoopTraitQuestion(phrase) ||
                 IncompleteRequests.Contains(phrase);
         }
     }

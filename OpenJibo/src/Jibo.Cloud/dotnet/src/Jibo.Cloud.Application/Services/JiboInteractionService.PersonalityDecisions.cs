@@ -602,6 +602,16 @@ public sealed partial class JiboInteractionService
     private static readonly string[] LoopTraitQuestionLeads =
         ["do you think that", "do you think", "would you say that", "would you say"];
 
+    internal static bool IsUnfinishedLoopTraitQuestion(string phrase)
+    {
+        var clause = TranscriptTextNormalizer.StripLeadingPhrases(phrase, LoopTraitQuestionLeads);
+        if (clause == phrase) return false;
+        if (clause.Length == 0) return true;
+
+        var name = ReadLoopTraitSubject(clause);
+        return IsSingleLoopPersonName(name);
+    }
+
     internal static string? ResolveSpokenLoopPersonIntent(string phrase)
     {
         foreach (var (intent, _, spokenLeads, _) in LoopPersonQuestions)
@@ -628,15 +638,17 @@ public sealed partial class JiboInteractionService
         var isQuestion = isDirectQuestion || clause != subject;
         if (PegasusQuipRoutes.GetLoopTraitMimId(trait, isQuestion) is not { } mimId) return null;
 
-        var name = isDirectQuestion ? clause[3..] :
-            clause.EndsWith(" is", StringComparison.Ordinal) ? clause[..^3] :
-            clause.EndsWith("'s", StringComparison.Ordinal) || clause.EndsWith(" s", StringComparison.Ordinal)
-                ? clause[..^2] : string.Empty;
+        var name = isDirectQuestion ? clause[3..] : ReadLoopTraitSubject(clause);
         if (!IsSingleLoopPersonName(name)) return null;
 
         var intentPrefix = isQuestion ? PegasusQuipRoutes.LoopTraitIntentPrefix : PegasusQuipRoutes.LoopTraitStatementIntentPrefix;
         return (intentPrefix + trait, mimId, name);
     }
+
+    private static string ReadLoopTraitSubject(string clause) =>
+        clause.EndsWith(" is", StringComparison.Ordinal) ? clause[..^3] :
+        clause.EndsWith("'s", StringComparison.Ordinal) || clause.EndsWith(" s", StringComparison.Ordinal)
+            ? clause[..^2] : string.Empty;
 
     private static bool IsSingleLoopPersonName(string name)
     {

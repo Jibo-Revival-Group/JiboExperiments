@@ -18074,6 +18074,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Would you like some hot chocolate?", 0.99, "RI_JBO_WantsHotCocoa", "by the fire")]
     [InlineData("What do you want for your birthday?", 0.99, "RI_JBO_WhatGiftWantsJiboBirthday", "Quality time")]
     [InlineData("What should I put on my wish list?", 0.99, "RI_USR_WhatShouldGetForHoliday", "donate to charities")]
+    [InlineData("Do you like Martin Luther King?", 0.99, "RI_JBO_LikesMartinLutherKing", "gives humans a good name")]
+    [InlineData("What do you think about Martin Luther King?", 0.99, "RI_JBO_HasOpinionAboutMartinLutherKing", "gives humans a good name")]
+    [InlineData("Can you learn ballet?", 0.99, "KU_AreYouAbleTo", "here's something I can")]
+    [InlineData("Would you like a slice of cake?", 0.99, "KU_DoYouWantThing", "penguins if possible")]
+    [InlineData("Can you give me a spaceship?", 0.99, "KU_CanYouGiveMe", "say hey jibo")]
+    [InlineData("Give me a rocket ship.", 0.99, "KU_GiveMeA", "I honestly don't know")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply,
         string localTime = "2026-06-01T08:30:00-05:00")

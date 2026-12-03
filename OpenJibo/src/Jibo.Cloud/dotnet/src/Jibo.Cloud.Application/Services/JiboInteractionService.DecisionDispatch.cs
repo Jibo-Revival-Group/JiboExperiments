@@ -155,11 +155,13 @@ public sealed partial class JiboInteractionService
                 return authoredEmotion;
 
             return await BuildChatFallbackDecisionAsync(
+                turn,
                 catalog,
                 transcript,
                 lowered,
                 chitchatEmotion,
                 preferredName,
+                greetingPresence,
                 cancellationToken);
         }
 
@@ -1260,11 +1262,13 @@ public sealed partial class JiboInteractionService
             "commute" => new JiboInteractionDecision("commute", randomizer.Choose(catalog.CommuteReplies)),
             "news" => await BuildNewsDecisionAsync(turn, transcript, catalog, cancellationToken),
             _ => await BuildChatFallbackDecisionAsync(
+                turn,
                 catalog,
                 transcript,
                 lowered,
                 chitchatEmotion,
                 preferredName,
+                greetingPresence,
                 cancellationToken)
         };
     }

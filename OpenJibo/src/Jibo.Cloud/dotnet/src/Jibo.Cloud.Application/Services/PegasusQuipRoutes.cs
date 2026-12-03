@@ -14240,7 +14240,9 @@ public static class PegasusQuipRoutes
             "RI_JBO_DislikesUser" or "RI_JBO_LikesUs" or "RI_USR_IsLikable" or "RI_JBO_CanGetTired" or
             "RI_JBO_IsBestFriendsWithUser" or "RI_JBO_CanRead" or "RI_JBO_CanDoHouseholdChore" or
             "RI_JBO_LikesBubbles" or "RI_JBO_IsOnTV" or "RI_JBO_WantsHotCocoa" or
-            "RI_JBO_WhatGiftWantsJiboBirthday" or "RI_USR_WhatShouldGetForHoliday";
+            "RI_JBO_WhatGiftWantsJiboBirthday" or "RI_USR_WhatShouldGetForHoliday" or
+            "RI_JBO_LikesMartinLutherKing" or "RI_JBO_HasOpinionAboutMartinLutherKing" or
+            "KU_AreYouAbleTo" or "KU_DoYouWantThing" or "KU_CanYouGiveMe" or "KU_GiveMeA";
 
     public static bool UsesLocationCity(string? mimId) =>
         mimId is "RI_JBO_HowIsDay" or "JBO_WhoSupportForSuperBowl" or

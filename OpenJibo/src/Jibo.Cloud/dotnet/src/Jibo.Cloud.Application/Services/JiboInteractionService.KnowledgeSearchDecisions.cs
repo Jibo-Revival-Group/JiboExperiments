@@ -1,15 +1,18 @@
 using Jibo.Cloud.Application.Abstractions;
+using Jibo.Runtime.Abstractions;
 
 namespace Jibo.Cloud.Application.Services;
 
 public sealed partial class JiboInteractionService
 {
     private async Task<JiboInteractionDecision> BuildChatFallbackDecisionAsync(
+        TurnContext turn,
         JiboExperienceCatalog catalog,
         string transcript,
         string lowered,
         string? chitchatEmotion,
         string? preferredName,
+        GreetingPresenceProfile greetingPresence,
         CancellationToken cancellationToken)
     {
         var emotionDecision = ChitchatStateMachine.TryBuildChatEmotionDecision(
@@ -49,7 +52,11 @@ public sealed partial class JiboInteractionService
             return searchDecision!;
 
         if (searchFallback is not null && PegasusQuipRoutes.GetMimId(searchFallback) is { } fallbackMim)
-            return BuildPerformanceDecision(catalog, searchFallback, "I couldn't find that information.", fallbackMim);
+        {
+            var (speakerName, speakerIsLoopOwner) = ResolvePegasusReplySpeaker(turn, fallbackMim, greetingPresence);
+            return BuildPerformanceDecision(catalog, searchFallback, "I couldn't find that information.",
+                fallbackMim, speakerName: speakerName, speakerIsLoopOwner: speakerIsLoopOwner);
+        }
 
         if (isWhoWhatLookup)
         {

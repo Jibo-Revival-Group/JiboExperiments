@@ -14337,6 +14337,15 @@ public static class PegasusQuipRoutes
         "can you cry" or "do you cry" => "robot_can_cry",
         "how are you feeling" or "how are you feeling right now" or "how are you feeling today" or "how you feeling" or
             "how are you doing" or "how's it going" or "how s it going" => "how_are_you",
+        "what is the loop" or "what's the loop" or "what s the loop" or "tell me about the loop" => "robot_what_is_the_loop",
+        "can i see your loop" or "show your loop" or "show me your loop" or "who do you know" or
+            "who is in my loop" or "who's in my loop" or "who s in my loop" or
+            "who is in the loop" or "who's in the loop" or "who s in the loop" or "who is in your loop" =>
+            "robot_lists_loop_members",
+        "how many people do you know" or "how many people are in your loop" or "how many people are in the loop" or
+            "how many people do you know in your loop" => "robot_how_many_people_do_you_know",
+        "who is our loop owner" or "who is the owner for your loop" or "who is your owner" or
+            "who's your owner" or "who s your owner" or "who owns you" => "robot_who_is_loop_owner",
         _ when IsWakeUpTimeQuestion(clause) => "robot_when_wakes_up",
         _ when IsSpokenBlueFavoriteQuestion(clause) => "robot_favorite_color",
         _ when IsSpokenColorPreference(clause) => "robot_likes_color",

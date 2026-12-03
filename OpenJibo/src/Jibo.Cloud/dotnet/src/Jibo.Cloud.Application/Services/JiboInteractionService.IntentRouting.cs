@@ -1275,7 +1275,8 @@ public sealed partial class JiboInteractionService
 
         if (string.Equals(clientIntent, "requestListRelations", StringComparison.OrdinalIgnoreCase) ||
             MatchesAny(loweredTranscript, "can i see your loop", "show your loop", "show me your loop",
-                "who is in my loop", "who's in the loop", "who is in the loop", "who is in your loop", "who do you know"))
+                "who is in my loop", "who's in my loop", "who's in the loop", "who is in the loop",
+                "who is in your loop", "who do you know"))
             return "robot_lists_loop_members";
 
         if ((string.Equals(clientIntent, "describeThing", StringComparison.OrdinalIgnoreCase) &&

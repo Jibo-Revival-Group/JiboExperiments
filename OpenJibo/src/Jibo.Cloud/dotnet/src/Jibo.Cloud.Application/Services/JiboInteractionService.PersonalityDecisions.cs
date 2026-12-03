@@ -1277,6 +1277,8 @@ public sealed partial class JiboInteractionService
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
             IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today" or
                 SeasonalHolidayRouteBuilder.BlackHistoryMonthFactIntent or
+                "robot_what_is_the_loop" or "robot_lists_loop_members" or "robot_how_many_people_do_you_know" or
+                "robot_who_is_loop_owner" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign");
         var payload = new Dictionary<string, object?>
@@ -1382,6 +1384,15 @@ public sealed partial class JiboInteractionService
             if (intent == "memory_get_name") return (BuildRecallNameDecision(turn, greetingPresence).ReplyText, null, null);
             if (intent == "memory_get_birthday") return (BuildRecallBirthdayDecision(turn).ReplyText, null, null);
             if (intent == "cloud_version") return (BuildCloudVersionDecision().ReplyText, null, null);
+
+            if (intent == "robot_what_is_the_loop")
+                return FromDecision(BuildWhatIsTheLoopDecision(turn, catalog));
+            if (intent == "robot_lists_loop_members")
+                return FromDecision(BuildListLoopMembersDecision(turn, catalog));
+            if (intent == "robot_how_many_people_do_you_know")
+                return FromDecision(BuildHowManyPeopleDoYouKnowDecision(turn, catalog));
+            if (intent == "robot_who_is_loop_owner")
+                return FromDecision(BuildLoopOwnerDecision(turn, catalog));
 
             if (intent == "robot_sing")
             {

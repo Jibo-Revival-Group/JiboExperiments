@@ -11960,6 +11960,68 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
+    public async Task BuildDecisionAsync_CompoundLoopRoster_RefusesForeignRosterWhenRobotIsUnknown()
+    {
+        var store = new InMemoryCloudStateStore();
+        var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        store.AddLoopMember(otherLoop.LoopId, "other-account", null, "ForeignMember", null, null, null, false, "owner");
+        var decision = await CreateService(cloudStateStore: store).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Who is in my Loop and tell me a riddle?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = "unknown-robot",
+                ["loopId"] = otherLoop.LoopId
+            }
+        });
+
+        Assert.Equal(new[] { "robot_lists_loop_members", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.StartsWith("I can't see my Loop roster right now.", decision.ReplyText);
+        Assert.DoesNotContain("ForeignMember", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+    }
+
+    [Theory]
+    [InlineData("What is the Loop", "robot_what_is_the_loop", "Checked & Ready")]
+    [InlineData("Who's in my Loop", "robot_lists_loop_members", "Checked & Ready")]
+    [InlineData("How many people are in your Loop", "robot_how_many_people_do_you_know", "2 people")]
+    [InlineData("Who is your owner", "robot_who_is_loop_owner", "VerifiedOwner")]
+    public async Task BuildDecisionAsync_CompoundLoopQuestions_UseVerifiedRoster(
+        string prompt, string intent, string expected)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        store.AddLoopMember(ownLoop.LoopId, "own-account", null, "VerifiedOwner", null, null, null, false, "owner");
+        store.AddLoopMember(ownLoop.LoopId, null, null, "Checked & Ready", "PrivateSurname", null, null, false, "member");
+        var former = store.AddLoopMember(ownLoop.LoopId, null, null, "FormerMember", null, null, null, false, "member");
+        Assert.True(store.RemoveLoopMember(ownLoop.LoopId, former.Id));
+        store.AddLoopMember(otherLoop.LoopId, "other-account", null, "ForeignMember", null, null, null, false, "owner");
+        var attributes = new Dictionary<string, object?>
+        {
+            ["registeredRobotId"] = "own-robot",
+            ["loopId"] = otherLoop.LoopId
+        };
+        var service = CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{prompt} and tell me a riddle?",
+            Attributes = attributes
+        });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, combined.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(combined.SkillPayload?["esml"]));
+        Assert.Contains(expected, esml.Value);
+        Assert.DoesNotContain("ForeignMember", esml.Value);
+        Assert.DoesNotContain("FormerMember", esml.Value);
+        Assert.DoesNotContain("PrivateSurname", esml.Value);
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_ClientDescribesLoop_UsesLiveNamesAndHeartAnimation()
     {
         var service = CreateService(cloudStateStore: new InMemoryCloudStateStore());

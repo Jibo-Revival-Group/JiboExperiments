@@ -1519,7 +1519,7 @@ public sealed partial class JiboInteractionService
 
         var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
         JiboInteractionDecision? greeting = null;
-        JiboInteractionDecision? farewell = null;
+        JiboInteractionDecision? socialReply = null;
         var hasAnimatedVisual = false;
         var segments = new List<(string Text, XElement Playback, IDictionary<string, object?>? Weather)>(intents.Length);
         for (var index = 0; index < intents.Length; index++)
@@ -1552,7 +1552,8 @@ public sealed partial class JiboInteractionService
                 "robot_who_is_loop_owner" or "robot_likes_loop_member" or "robot_knows_loop_member" or
                 "robot_where_is_loop_member" or "robot_has_friends" or LoopAdviceIntent or
                 "robot_seen_loop_member_belonging" or "robot_looking_for_loop_member_belonging" or "robot_where_is_loop_member_belonging" or
-                "good_morning" or "good_afternoon" or "good_evening" or "good_night" or "goodbye" or "seasonal_holiday_greeting" or
+                "good_morning" or "good_afternoon" or "good_evening" or "good_night" or "hello" or "whats_up" or
+                "goodbye" or "seasonal_holiday_greeting" or
                 "seasonal_holidays" or "seasonal_loop_holiday" or "seasonal_loop_holiday_date" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign" or
@@ -1566,7 +1567,7 @@ public sealed partial class JiboInteractionService
             ["component_intents"] = intents
         };
         // Give performances and visual clips their own playback sections.
-        if (greeting is not null || farewell is not null || hasAnimatedVisual ||
+        if (greeting is not null || socialReply is not null || hasAnimatedVisual ||
             intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or
                 "seasonal_santa_tracker" or "user_birthday_today" or "robot_show_christmas_stockings" or
                 "robot_play_ping_pong" or "robot_ski_jump" or "robot_birthday" ||
@@ -1593,7 +1594,7 @@ public sealed partial class JiboInteractionService
             string.Join(' ', segments.Select(segment => segment.Text).Where(text => !string.IsNullOrWhiteSpace(text))),
             "chitchat-skill",
             payload,
-            farewell?.ContextUpdates ?? greeting?.ContextUpdates ??
+            socialReply?.ContextUpdates ?? greeting?.ContextUpdates ??
             ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
 
         static bool IsPerformance(string intent) =>
@@ -1652,10 +1653,15 @@ public sealed partial class JiboInteractionService
                 return FromDecision(greeting);
             }
 
-            if (intent == "goodbye")
+            if (intent is "hello" or "whats_up" or "goodbye")
             {
-                farewell = BuildGoodbyeDecision(turn, catalog, referenceLocalTime);
-                return FromDecision(farewell);
+                socialReply = intent switch
+                {
+                    "hello" => ScriptedResponseDecisionBuilder.BuildScriptedGreetingDecision(catalog, randomizer, intent),
+                    "whats_up" => BuildWhatsUpDecision(turn, catalog, referenceLocalTime),
+                    _ => BuildGoodbyeDecision(turn, catalog, referenceLocalTime)
+                };
+                return FromDecision(socialReply);
             }
 
             if (clause.HolidayGreeting is { } holidayGreeting)

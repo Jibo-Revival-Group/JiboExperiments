@@ -13445,15 +13445,18 @@ public sealed class JiboInteractionServiceTests
             Assert.Contains("Maybe try asking me that again", decision.ReplyText);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_Hello_RoutesThroughChitchatScriptedResponse()
+    [Theory]
+    [InlineData("hello")]
+    [InlineData("Howdy, do.")]
+    [InlineData("Salutations!")]
+    public async Task BuildDecisionAsync_Hello_RoutesThroughChitchatScriptedResponse(string transcript)
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "hello",
-            NormalizedTranscript = "hello"
+            RawTranscript = transcript,
+            NormalizedTranscript = transcript
         });
 
         Assert.Equal("hello", decision.IntentName);

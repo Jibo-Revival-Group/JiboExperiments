@@ -14423,7 +14423,8 @@ public static class PegasusQuipRoutes
             : null;
 
         static bool IsExactAdjacentPredecessor(string phrase) =>
-            SpokenIntents.Contains(phrase) || ResolveSpokenPartOfDayGreeting(phrase) is not null;
+            SpokenIntents.Contains(phrase) || ResolveSpokenPartOfDayGreeting(phrase) is not null ||
+            ResolveSpokenCasualGreeting(phrase) is not null;
     }
 
     private static bool StartsAdjacentRequest(ReadOnlySpan<char> text) =>
@@ -14495,6 +14496,15 @@ public static class PegasusQuipRoutes
         "good evening" or "evening jibo" or "good evening jibo" => "good_evening",
         "good night" or "night jibo" or "good night jibo" or "goodnight" or "goodnight jibo" or
             "goodnite" or "goodnite jibo" or "sweet dreams" or "sweet dreams jibo" => "good_night",
+        _ => null
+    };
+
+    internal static string? ResolveSpokenCasualGreeting(string phrase) => phrase switch
+    {
+        "hello" or "hello jibo" or "hello there" or "hi" or "hi there" or "hey there" or "howdy" or "howdy do" or
+            "greetings" or "salutations" or "aloha" or "hola" => "hello",
+        "what's up" or "what s up" or "whats up" or "what up" or "what is up" or "sup" or
+            "what's new today" or "what s new today" or "what is new today" => "whats_up",
         _ => null
     };
 
@@ -14579,6 +14589,7 @@ public static class PegasusQuipRoutes
             "how's your afternoon going" or "how s your afternoon going" or "how is your afternoon going" or
             "how's your evening going" or "how s your evening going" or "how is your evening going" => "emotion_query",
         _ when ResolveSpokenPartOfDayGreeting(clause) is { } greeting => greeting,
+        _ when ResolveSpokenCasualGreeting(clause) is { } casualGreeting => casualGreeting,
         _ when IsSpokenFarewell(clause) => "goodbye",
         "what is the loop" or "what's the loop" or "what s the loop" or "tell me about the loop" => "robot_what_is_the_loop",
         "can i see your loop" or "show your loop" or "show me your loop" or "who do you know" or

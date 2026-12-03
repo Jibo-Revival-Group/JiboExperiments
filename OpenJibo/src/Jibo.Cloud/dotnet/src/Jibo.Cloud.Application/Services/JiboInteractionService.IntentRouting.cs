@@ -3302,6 +3302,8 @@ public sealed partial class JiboInteractionService
 
         if (IsGoodNightGreeting(loweredTranscript)) return "good_night";
 
+        if (PegasusQuipRoutes.ResolveSpokenCasualGreeting(spokenRequest) is { } casualGreeting) return casualGreeting;
+
         if (MatchesAny(
                 loweredTranscript,
                 "what's up",

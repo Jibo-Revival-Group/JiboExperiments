@@ -1316,6 +1316,7 @@ public sealed partial class JiboInteractionService
 
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
             IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today" or
+                "robot_story" or "robot_recommend_movie" or "robot_search_web" or
                 SeasonalHolidayRouteBuilder.BlackHistoryMonthFactIntent or
                 "robot_what_is_the_loop" or "robot_lists_loop_members" or "robot_how_many_people_do_you_know" or
                 "robot_who_is_loop_owner" or "robot_likes_loop_member" or "robot_knows_loop_member" or
@@ -1437,6 +1438,9 @@ public sealed partial class JiboInteractionService
 
             if (intent == "current_location")
                 return FromDecision(BuildCurrentLocationDecision(turn, catalog, referenceLocalTime));
+
+            if (intent is "robot_story" or "robot_recommend_movie" or "robot_search_web")
+                return FromDecision(BuildStoryMovieOrSearchDecision(catalog, intent));
 
             if (intent == "joke")
             {
@@ -1696,6 +1700,18 @@ public sealed partial class JiboInteractionService
             intentName,
             preferredSnippets);
     }
+
+    private JiboInteractionDecision BuildStoryMovieOrSearchDecision(JiboExperienceCatalog catalog, string intent) =>
+        intent switch
+        {
+            "robot_story" => BuildScriptedSupportDecision(catalog, catalog.StoryReplies, intent,
+                "story, that sounds fun", "don't have any stories"),
+            "robot_recommend_movie" => BuildScriptedSupportDecision(catalog, catalog.RecommendMovieReplies, intent,
+                "Back to the Future", "Toy Story", "Spaceballs"),
+            "robot_search_web" => BuildScriptedSupportDecision(catalog, catalog.SearchWebReplies, intent,
+                "can't exactly search the web", "direct questions"),
+            _ => throw new ArgumentOutOfRangeException(nameof(intent), intent, null)
+        };
 
     private JiboInteractionDecision BuildScriptedSupportDecision(
         JiboExperienceCatalog catalog,

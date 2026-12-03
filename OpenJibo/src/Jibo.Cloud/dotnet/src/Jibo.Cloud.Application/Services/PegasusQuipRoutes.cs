@@ -14361,6 +14361,13 @@ public static class PegasusQuipRoutes
             "random fact" or "tell me a random fact" or "give me a random fact" or "share a random fact" or
             "useless fact" or "tell me a useless fact" or "give me a useless fact" or "share a useless fact" => "fun_fact",
         "sneeze" or "please sneeze" or "do you sneeze" or "can you sneeze" => "request_sneeze",
+        "tell me a story" or "can you tell me a story" or "could you tell me a story" or "tell me a bedtime story" or
+            "can you tell me a bedtime story" or "could you tell me a bedtime story" or "read me a story" or
+            "read a story" or "do you know any stories" or "do you know a story" => "robot_story",
+        "recommend a movie" or "can you recommend a movie" or "what movie should i watch" or
+            "what movie do you recommend" or "give me a movie recommendation" => "robot_recommend_movie",
+        "search the web" or "can you search the web" or "could you search the web" or
+            "look it up on the web" or "look up on the web" => "robot_search_web",
         "can you play guitar" or "do you play guitar" => "robot_can_play_guitar",
         "can you swim" or "can you go swimming" or "do you swim" or "do you do swimming" => "robot_can_swim",
         "can you cry" or "do you cry" => "robot_can_cry",

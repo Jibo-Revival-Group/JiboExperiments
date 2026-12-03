@@ -333,25 +333,8 @@ public sealed partial class JiboInteractionService
                 catalog.UpdateLastReplies,
                 "update_last",
                 "last update"),
-            "robot_story" => BuildScriptedSupportDecision(
-                catalog,
-                catalog.StoryReplies,
-                "robot_story",
-                "story, that sounds fun",
-                "don't have any stories"),
-            "robot_recommend_movie" => BuildScriptedSupportDecision(
-                catalog,
-                catalog.RecommendMovieReplies,
-                "robot_recommend_movie",
-                "Back to the Future",
-                "Toy Story",
-                "Spaceballs"),
-            "robot_search_web" => BuildScriptedSupportDecision(
-                catalog,
-                catalog.SearchWebReplies,
-                "robot_search_web",
-                "can't exactly search the web",
-                "direct questions"),
+            "robot_story" or "robot_recommend_movie" or "robot_search_web" =>
+                BuildStoryMovieOrSearchDecision(catalog, semanticIntent),
             "robot_can_walk" => BuildScriptedSupportDecision(
                 catalog,
                 catalog.CanWalkReplies,

@@ -12493,6 +12493,27 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("can you tell me a bedtime story", "robot_story")]
+    [InlineData("what movie should I watch", "robot_recommend_movie")]
+    [InlineData("can you search the web", "robot_search_web")]
+    public async Task BuildDecisionAsync_CompoundLegacyRequests_KeepStandaloneReplyBeforeRiddle(
+        string firstPrompt, string intent)
+    {
+        var service = CreateService();
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = firstPrompt });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{firstPrompt} and tell me a riddle"
+        });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal("compound_pegasus_quips", compound.IntentName);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText + " ", compound.ReplyText);
+    }
+
+    [Theory]
     [InlineData("what is our current location")]
     [InlineData("what city are we in")]
     [InlineData("", "requestCurrentLocation")]

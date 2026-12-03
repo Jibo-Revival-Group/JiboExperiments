@@ -12195,6 +12195,39 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Do you think Morgan is kind", "kind")]
+    [InlineData("Do you think that Morgan De La Torres is creative", "creative")]
+    [InlineData("Would you say Morgan's curious", "curious")]
+    [InlineData("Would you say that Morgan’s funny", "funny")]
+    public async Task BuildDecisionAsync_PegasusLoopTraitQuestion_AcceptsConversationalPhrasing(string prompt, string trait)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        store.AddLoopMember(loop.LoopId, null, null, "Morgan", "De La Torres", null, null, false, "member");
+        var service = CreateService(cloudStateStore: store);
+        var attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "own-robot" };
+        var intent = $"robot_loop_member_is_{trait}";
+
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"Tell me a riddle and {prompt}?",
+            Attributes = attributes
+        });
+        var negated = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"Do you think Morgan is not {trait}?",
+            Attributes = attributes
+        });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal(new[] { "robot_tell_riddle", intent },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.EndsWith(standalone.ReplyText, compound.ReplyText);
+        Assert.NotEqual(intent, negated.IntentName);
+    }
+
+    [Theory]
     [InlineData("Morgan is brave", "Brave", "next time I see a ghost")]
     [InlineData("Morgan is cautious", "Cautious", "invite Morgan to go rappelling")]
     [InlineData("Morgan is creative", "Creative", "Morgan has a lot of interesting things")]

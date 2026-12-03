@@ -12073,9 +12073,11 @@ public static class PegasusQuipRoutes
             ["do you know where elf on the shelf is", "have you seen elf on the shelf",
              "where is the elf on the shelf", "where's the elf on the shelf", "where s the elf on the shelf"],
             "whereIsThing", "Person", "ElfOnShelf"),
+        new("robot_describes_amazon_echo", "JBO_WhatWhoIsAmazonEcho",
+            ["tell me about the amazon echo", "what is the amazon echo", "what's the amazon echo",
+             "what s the amazon echo", "what is an amazon echo"], ClientIntent: null, PreserveAnimation: true),
         new("robot_describes_alexa", "JF_WhoIsAlexa",
-            ["who is alexa", "who's alexa", "who s alexa", "what's alexa", "what s alexa",
-             "tell me about the amazon echo", "what is the amazon echo"],
+            ["who is alexa", "who's alexa", "who s alexa", "what's alexa", "what s alexa"],
             "requestTellAboutThing", "Person", "Alexa", PreserveAnimation: true,
             AlternateClientIntents: ["whoIsPerson"]),
         new("robot_describes_siri", "JF_WhoIsSiri",
@@ -14267,21 +14269,21 @@ public static class PegasusQuipRoutes
         mimId is "JBO_WhatIsNewYearsResolution" or "JBO_NewYearsResolutionsUpdate" or "JBO_WhatIsYourSign" or
             "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "SUP_LOOP_WhoIsYourOwner" or "JBO_WhatIsTheLoop" or
             "KU_HaveYouMetNotLM" or "CCHowDoYouWork" or "RI_JBO_WhatWantsToDo" or
-            "CCWhoAreYou" or "CCWhatsYourName" or "GoodbyeRespCM" or "RA_JBO_SingChristmasSongUnknown" or
+            "CCWhoAreYou" or "CCWhatAreYou" or "CCWhatsYourName" or "GoodbyeRespCM" or "RA_JBO_SingChristmasSongUnknown" or
             "RA_JBO_TellAJoke" or "RA_JBO_Sneeze" or "RA_JBO_Dance" or "RA_JBO_Twerk" ||
         UsesLoopPersonReferent(mimId) || ByMimId.ContainsKey(mimId);
 
     public static bool PreservesAnimation(string? mimId) =>
         mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or "RN_HappyHolidays" or "USR_HowOldAmI" or "RI_JBO_IsHappy" ||
         mimId is "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "JBO_WhatIsTheLoop" or "CCHowDoYouWork" ||
-        mimId is "CCWhoAreYou" or "CCWhatsYourName" or "RA_JBO_Sing" or "GoodbyeRespCM" or "RA_JBO_TellAJoke" or
+        mimId is "CCWhoAreYou" or "CCWhatAreYou" or "CCWhatsYourName" or "RA_JBO_Sing" or "GoodbyeRespCM" or "RA_JBO_TellAJoke" or
             "RA_JBO_Sneeze" or "RA_JBO_Dance" or "RA_JBO_Twerk" ||
         UsesLoopPersonReferent(mimId) || PegasusEmotionReplies.HasAuthoredAnimation(mimId) ||
         (mimId is not null && ByMimId.GetValueOrDefault(mimId)?.PreserveAnimation == true);
 
     public static bool PreservesPitch(string? mimId) =>
         mimId is "JBO_WhenIsJiboBirthday" or "RN_HappyHolidays" or "USR_HowOldAmI" or "JBO_NewYearsResolutionsUpdate" or
-            "KU_HaveYouMetNotLM" or "RI_JBO_WhatWantsToDo" or "RA_JBO_Sing" or "RA_JBO_Rap" or
+            "KU_HaveYouMetNotLM" or "RI_JBO_WhatWantsToDo" or "CCWhatAreYou" or "RA_JBO_Sing" or "RA_JBO_Rap" or
             "RA_JBO_Shuffle" or "GoodbyeRespCM" or "RA_JBO_SingChristmasSongUnknown" or "RA_JBO_TellAJoke" or "RA_JBO_Dance" ||
         (mimId is not null && (mimId.StartsWith("WeatherComment", StringComparison.Ordinal) ||
                                PegasusEmotionReplies.HasAuthoredReply(mimId) ||

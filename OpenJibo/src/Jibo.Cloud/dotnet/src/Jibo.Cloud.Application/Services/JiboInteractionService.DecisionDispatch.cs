@@ -216,7 +216,9 @@ public sealed partial class JiboInteractionService
         }
 
         if (semanticIntent == "robot_identity")
-            return BuildRobotIdentityDecision(turn, catalog, greetingPresence);
+            return NormalizeCommandPhrase(lowered) == "what are you"
+                ? BuildPerformanceDecision(catalog, semanticIntent, "I'm a social robot.", "CCWhatAreYou")
+                : BuildRobotIdentityDecision(turn, catalog, greetingPresence);
 
         if (semanticIntent == "robot_name")
             return BuildPerformanceDecision(catalog, semanticIntent, "My name is Jibo.", "CCWhatsYourName");

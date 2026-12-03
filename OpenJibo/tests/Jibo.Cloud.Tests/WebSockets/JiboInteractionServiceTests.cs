@@ -3990,6 +3990,21 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What are you?", "robot_identity", "CCWhatAreYou", "Eye_Happy_01", "name")]
+    [InlineData("Hey Jibo, what are you?", "robot_identity", "CCWhatAreYou", "Eye_Happy_01", "name")]
+    [InlineData("What is the Amazon Echo?", "robot_describes_amazon_echo", "JBO_WhatWhoIsAmazonEcho", "spin-head", "filter")]
+    public async Task BuildDecisionAsync_PegasusRobotDescriptions_PlayTheOriginalAnimation(
+        string transcript, string intent, string mimId, string animation, string attribute)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute(attribute) == animation);
+    }
+
+    [Theory]
     [InlineData("Do you like pizza with", "robot_favorite_number")]
     [InlineData("Do you like pizza with abba dooba dooba gabba do", "robot_favorite_number")]
     [InlineData("What are your thoughts on holy days?", "robot_identity")]

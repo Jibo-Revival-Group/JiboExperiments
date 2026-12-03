@@ -14118,7 +14118,8 @@ public static class PegasusQuipRoutes
     }
 
     internal readonly record struct CompoundClause(
-        string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false, string? EmotionMimId = null);
+        string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false, string? EmotionMimId = null,
+        string? LoopPersonQuestion = null);
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {
@@ -14209,8 +14210,11 @@ public static class PegasusQuipRoutes
             if (PegasusEmotionReplies.ResolveAuthoredQuestion(clause) is { } emotionMim)
                 return new CompoundClause("emotion_query", EmotionMimId: emotionMim);
 
-            return ResolveLoopBirthdayPhrase(clause) is { } birthday
-                ? new CompoundClause(birthday.Intent, birthday.Name)
+            if (ResolveLoopBirthdayPhrase(clause) is { } birthday)
+                return new CompoundClause(birthday.Intent, birthday.Name);
+
+            return JiboInteractionService.ResolveSpokenLoopPersonIntent(clause) is { } personIntent
+                ? new CompoundClause(personIntent, LoopPersonQuestion: clause)
                 : null;
         }
     }

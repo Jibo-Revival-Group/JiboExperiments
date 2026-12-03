@@ -596,6 +596,20 @@ public sealed partial class JiboInteractionService
         @"(?!(?:my|our)\b)(?<name>[\p{L}][\p{L}'-]*(?: [\p{L}][\p{L}'-]*)??)(?: yet)?\z",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    internal static string? ResolveSpokenLoopPersonIntent(string phrase)
+    {
+        foreach (var (intent, _, spokenLeads, _) in LoopPersonQuestions)
+        {
+            var lead = spokenLeads.FirstOrDefault(prefix => phrase.StartsWith(prefix, StringComparison.Ordinal));
+            if (lead is null) continue;
+
+            var words = phrase[lead.Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length > 0 && !words.Any(word => word is "and" or "then" or "or" or "but"))
+                return intent;
+        }
+        return null;
+    }
+
     private JiboInteractionDecision? TryBuildLoopPersonDecision(
         TurnContext turn, JiboExperienceCatalog catalog, string transcript, string? clientIntent,
         IReadOnlyDictionary<string, string> entities, DateTimeOffset? localTime)
@@ -1278,7 +1292,8 @@ public sealed partial class JiboInteractionService
             IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today" or
                 SeasonalHolidayRouteBuilder.BlackHistoryMonthFactIntent or
                 "robot_what_is_the_loop" or "robot_lists_loop_members" or "robot_how_many_people_do_you_know" or
-                "robot_who_is_loop_owner" or
+                "robot_who_is_loop_owner" or "robot_likes_loop_member" or "robot_knows_loop_member" or
+                "robot_where_is_loop_member" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign");
         var payload = new Dictionary<string, object?>
@@ -1325,6 +1340,12 @@ public sealed partial class JiboInteractionService
             PegasusQuipRoutes.CompoundClause clause)
         {
             var intent = clause.Intent;
+            if (clause.LoopPersonQuestion is { } personQuestion)
+                return TryBuildLoopPersonDecision(turn, catalog, personQuestion, null,
+                    new Dictionary<string, string>(), referenceLocalTime) is { } person && person.IntentName == intent
+                    ? FromDecision(person)
+                    : null;
+
             if (clause.EmotionMimId is { } emotionMim)
                 return ChitchatStateMachine.TryBuildAuthoredEmotionDecision(
                     catalog, randomizer, emotion.Name, emotionMim, referenceLocalTime, emotion.Valence) is { } feeling

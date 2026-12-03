@@ -11960,6 +11960,54 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
+    public async Task BuildDecisionAsync_CompoundNamedLoopQuestion_RequiresMemberOfTheRegisteredLoop()
+    {
+        var store = new InMemoryCloudStateStore();
+        store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        store.AddLoopMember(otherLoop.LoopId, null, null, "Morgan", "UnrelatedSurname", null, null, false, "member");
+        var decision = await CreateService(cloudStateStore: store).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Where is Morgan and tell me a riddle?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = "own-robot",
+                ["loopId"] = otherLoop.LoopId
+            }
+        });
+
+        Assert.NotEqual("robot_where_is_loop_member", decision.IntentName);
+        Assert.False(decision.SkillPayload?.ContainsKey("component_intents") == true);
+        Assert.DoesNotContain("UnrelatedSurname", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Do you like Morgan", "robot_likes_loop_member", "RI_JBO_LikesLM")]
+    [InlineData("Who is Morgan", "robot_knows_loop_member", "USR_WhoIsLoopMember")]
+    [InlineData("Where's Morgan", "robot_where_is_loop_member", "RN_WhereIsLoopMember")]
+    [InlineData("Where's Morgan De La Torres", "robot_where_is_loop_member", "RN_WhereIsLoopMember")]
+    public async Task BuildDecisionAsync_CompoundNamedLoopQuestions_UseScopedPegasusReply(
+        string prompt, string intent, string mimId)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        store.AddLoopMember(ownLoop.LoopId, null, null, "Morgan", "De La Torres", null, null, false, "member");
+        var service = CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "own-robot" };
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = $"{prompt} and tell me a riddle?", Attributes = attributes });
+
+        Assert.Equal(intent, single.IntentName);
+        Assert.Equal(mimId, single.SkillPayload?["mim_id"]);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(single.ReplyText, combined.ReplyText);
+        Assert.Contains("Morgan", combined.ReplyText);
+        Assert.DoesNotContain("De La Torres", combined.ReplyText);
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_CompoundLoopRoster_RefusesForeignRosterWhenRobotIsUnknown()
     {
         var store = new InMemoryCloudStateStore();

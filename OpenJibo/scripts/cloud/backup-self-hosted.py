@@ -5,6 +5,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import stat
@@ -53,8 +54,8 @@ def command(args, output=None, timeout=30):
     return result.stdout
 
 
-def inspect_container(container_id):
-    value = json.loads(command(["docker", "inspect", "--type", "container", container_id]))
+def inspect_container(docker, container_id):
+    value = json.loads(command(docker + ["inspect", "--type", "container", container_id]))
     if not isinstance(value, list) or len(value) != 1 or value[0]["Id"] != container_id:
         raise BackupError("Unexpected container inspection")
     return value[0]
@@ -147,16 +148,16 @@ def validate_containers(containers, project):
     return data, pgdata
 
 
-def observe(compose, project):
+def observe(docker, compose, project):
     containers = {}
     for service in ("api", "migrate", "postgres"):
         ids = command(compose + ["ps", "--all", "--quiet", service]).decode("ascii").split()
         if len(ids) != 1 or not HEX.fullmatch(ids[0]):
             raise BackupError("Expected one existing container per service")
-        containers[service] = inspect_container(ids[0])
+        containers[service] = inspect_container(docker, ids[0])
     volumes = validate_containers(containers, project)
     for volume in volumes:
-        active = command(["docker", "ps", "--quiet", "--no-trunc", "--filter", "volume=" + volume]).decode("ascii").split()
+        active = command(docker + ["ps", "--quiet", "--no-trunc", "--filter", "volume=" + volume]).decode("ascii").split()
         allowed = {containers["postgres"]["Id"]} if volume == volumes[1] else set()
         if set(active) - allowed:
             raise BackupError("Another running container uses a backed-up volume")
@@ -191,12 +192,17 @@ def capture(args):
     input_snapshot = compose_inputs(files)
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.project_name):
         raise BackupError("Invalid Compose project name")
-    compose = ["docker", "compose", "--project-directory", str(directory), "--project-name", args.project_name,
-               "--env-file", str(env)]
+    docker = ["docker"]
+    if args.sudo_docker:
+        if os.name != "posix" or os.geteuid() == 0:
+            raise BackupError("--sudo-docker requires a normal user on a host with sudo")
+        docker = ["sudo", "-n", *docker]
+    compose = docker + ["compose", "--project-directory", str(directory), "--project-name", args.project_name,
+                        "--env-file", str(env)]
     for file in files:
         compose += ["--file", str(file)]
     compose += ["--profile", "self-hosted"]
-    before = observe(compose, args.project_name)
+    before = observe(docker, compose, args.project_name)
     coverage = integration_coverage(before["api"])
     runtime = {
         "schema": SCHEMA,
@@ -216,11 +222,11 @@ def capture(args):
     postgres = before["postgres"]["Id"]
     for database, filename in (("openjibo_state", "state.dump"), ("openjibo_memory", "memory.dump")):
         with (output / filename).open("xb") as stream:
-            command(["docker", "exec", postgres, "pg_dump", "--username=openjibo", "--dbname=" + database,
+            command(docker + ["exec", postgres, "pg_dump", "--username=openjibo", "--dbname=" + database,
                      "--format=custom", "--no-owner", "--no-acl"], output=stream, timeout=args.timeout)
     with (output / "api-data.tar").open("xb") as stream:
-        command(["docker", "cp", before["api"]["Id"] + ":/data/.", "-"], output=stream, timeout=args.timeout)
-    after = observe(compose, args.project_name)
+        command(docker + ["cp", before["api"]["Id"] + ":/data/.", "-"], output=stream, timeout=args.timeout)
+    after = observe(docker, compose, args.project_name)
     regular(env)
     if (identity(before) != identity(after) or env.read_bytes() != configuration
             or compose_inputs(files) != input_snapshot):
@@ -305,6 +311,8 @@ def main():
     create.add_argument("--compose-file", required=True, action="append")
     create.add_argument("--output", required=True)
     create.add_argument("--writers-stopped", action="store_true")
+    create.add_argument("--sudo-docker", action="store_true",
+                        help="Use preauthorized sudo -n for Docker while creating files as the current user")
     create.add_argument("--timeout", type=int, default=300)
     check = sub.add_parser("verify")
     check.add_argument("--backup", required=True)

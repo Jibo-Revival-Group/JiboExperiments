@@ -53,7 +53,8 @@ class BackupTests(unittest.TestCase):
         self.output = self.base / "backup"
         self.args = argparse.Namespace(directory=str(self.base), env_file=str(self.env),
                                        compose_file=[str(self.compose)], project_name="test",
-                                       output=str(self.output), timeout=10, writers_stopped=True)
+                                       output=str(self.output), timeout=10, writers_stopped=True,
+                                       sudo_docker=False)
 
     def capture(self, after=None, failure=None, before=None, first_transfer=None):
         self.calls = []
@@ -92,6 +93,43 @@ class BackupTests(unittest.TestCase):
             self.capture(failure="--dbname=openjibo_memory")
         self.assertTrue(self.output.is_dir())
         self.assertFalse((self.output / "manifest.json").exists())
+
+    def test_sudo_docker_covers_inspection_and_binary_capture(self):
+        fixture = containers()
+        self.args.sudo_docker = True
+
+        def fake(args, output=None, timeout=None):
+            self.assertEqual(args[:3], ["sudo", "-n", "docker"])
+            if args[3] == "compose":
+                return fixture[args[-1]]["Id"].encode()
+            if args[3] == "inspect":
+                return json.dumps([next(c for c in fixture.values() if c["Id"] == args[-1])]).encode()
+            if args[3] == "ps":
+                return fixture["postgres"]["Id"].encode() if args[-1] == "volume=pg-data" else b""
+            self.assertIn(args[3], ("exec", "cp"))
+            self.assertIsNotNone(output)
+            output.write(b"fixture\x00\xff")
+
+        with mock.patch.object(backup, "os") as platform, \
+                mock.patch.object(backup, "command", side_effect=fake) as command:
+            platform.name = "posix"
+            platform.geteuid.return_value = 1000
+            result = backup.capture(self.args)
+        self.assertEqual(command.call_count, 19)
+        self.assertEqual((self.output / "memory.dump").read_bytes(), b"fixture\x00\xff")
+        self.assertTrue(backup.verify(self.output, result["manifestSha256"])["backupBytesVerified"])
+
+    def test_sudo_docker_refuses_unsupported_or_root_process_before_output(self):
+        self.args.sudo_docker = True
+        for name, user_id in (("nt", None), ("posix", 0)):
+            with self.subTest(platform=name), mock.patch.object(backup, "os") as platform, \
+                    mock.patch.object(backup, "command") as command:
+                platform.name = name
+                platform.geteuid.return_value = user_id
+                with self.assertRaisesRegex(backup.BackupError, "requires a normal user"):
+                    backup.capture(self.args)
+                command.assert_not_called()
+                self.assertFalse(self.output.exists())
 
     def test_capture_refuses_configuration_too_large_to_verify_before_transfer(self):
         with mock.patch.object(backup, "RUNTIME_LIMIT", 1), self.assertRaisesRegex(
@@ -330,7 +368,7 @@ class BackupTests(unittest.TestCase):
             return fixture[args[-1]]["Id"].encode()
 
         with mock.patch.object(backup, "command", side_effect=fake), self.assertRaises(backup.BackupError):
-            backup.observe(["docker", "compose"], "test")
+            backup.observe(["docker"], ["docker", "compose"], "test")
 
     def test_subprocess_binary_output_and_error_redaction(self):
         with tempfile.TemporaryFile() as stream:

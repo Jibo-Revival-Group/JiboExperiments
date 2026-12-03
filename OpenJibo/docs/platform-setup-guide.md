@@ -186,7 +186,9 @@ before upgrading. Updated source backup receipts flag configurations that need
 separate integration retention; published archives keep their original scripts.
 
 After startup, follow the runbook's health, database persistence, backup/restore,
-network and device checks. Keep a known-working image and matching recovery
+network and device checks. If you started the Linux preview with sudo Docker
+access, use the [matching backup procedure](self-hosted-recovery.md#capture-a-preview-started-with-sudo-docker-access).
+Keep a known-working image and matching recovery
 material before upgrading. HTTP isolated operation and tokenless compatibility
 are separate choices described in the [single-robot guide](single-robot-http-self-hosting.md).
 

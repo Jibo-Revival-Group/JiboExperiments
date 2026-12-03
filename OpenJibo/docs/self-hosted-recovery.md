@@ -47,6 +47,43 @@ its original order. The script never starts/stops services, runs migrations,
 restores a database, rotates keys or removes volumes. Resume the selected stack
 with its usual launcher after capture, preserving the same project and keys.
 
+### Capture a preview started with sudo Docker access
+
+Use the current helper from your trusted checkout. Run Python as your normal
+user so the backup files belong to you. The `--sudo-docker` flag uses
+`sudo -n docker` for the capture commands and requires prior sudo authorization.
+For a preview started using the [Linux download walkthrough](https://openjibo.com/downloads.html#launch),
+use that terminal's `preview_dir` and `preview_project`. The launcher wrote
+`preview-launch.compose.yaml`, which must follow `docker-compose.yml` in both
+commands. After disconnecting robot traffic and stopping external writers:
+
+```bash
+(
+set -euo pipefail
+: "${preview_dir:?Set the original preview directory first}"
+: "${preview_project:?Set the original preview project name first}"
+umask 077
+backup_parent=$(mktemp -d "$HOME/openjibo-backup.XXXXXX")
+cd "$HOME/JiboExperiments"
+sudo -v
+sudo -n docker compose --project-directory "$preview_dir" \
+  --project-name "$preview_project" --env-file "$preview_dir/.env" \
+  -f "$preview_dir/docker-compose.yml" -f "$preview_dir/preview-launch.compose.yaml" \
+  --profile self-hosted stop --timeout 90 api migrate
+python3 -B OpenJibo/scripts/cloud/backup-self-hosted.py capture \
+  --directory "$preview_dir" --project-name "$preview_project" \
+  --env-file "$preview_dir/.env" --compose-file "$preview_dir/docker-compose.yml" \
+  --compose-file "$preview_dir/preview-launch.compose.yaml" \
+  --sudo-docker --writers-stopped --output "$backup_parent/capture"
+printf 'Private backup directory: %s\n' "$backup_parent/capture"
+)
+```
+
+Keep the reported `manifestSha256` and [verify the backup](#verify-bytes-before-recovery)
+before relying on it. Verification runs offline under your normal user.
+
+### Capture requirements
+
 The script requires one stopped API, one stopped migration container and one
 running PostgreSQL container with the standard named volumes. Custom connection
 strings, alternative media locations, bind/nested API mounts and other running

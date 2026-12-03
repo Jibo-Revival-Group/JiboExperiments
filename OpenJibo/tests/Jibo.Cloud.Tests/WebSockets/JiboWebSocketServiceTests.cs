@@ -8974,6 +8974,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("sup", false, false, false, null, "whats_up")]
     [InlineData("can can you beatbox tell me", false, true, false,
         "tell me a riddle", "compound_pegasus_quips", null, "can you beatbox and tell me a riddle")]
+    [InlineData("how are things tell me", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "how are things and tell me a riddle")]
     [InlineData("beatboxing tell me", false, true, false,
         "tell me a riddle", "compound_pegasus_quips", null, "beatboxing and tell me a riddle")]
     [InlineData("beatboxing and tell me", false, true, false,

@@ -14424,7 +14424,7 @@ public static class PegasusQuipRoutes
 
         static bool IsExactAdjacentPredecessor(string phrase) =>
             SpokenIntents.Contains(phrase) || ResolveSpokenPartOfDayGreeting(phrase) is not null ||
-            ResolveSpokenCasualGreeting(phrase) is not null;
+            ResolveSpokenCasualGreeting(phrase) is not null || IsSpokenMoodSmallTalk(phrase);
     }
 
     private static bool StartsAdjacentRequest(ReadOnlySpan<char> text) =>
@@ -14508,6 +14508,15 @@ public static class PegasusQuipRoutes
         _ => null
     };
 
+    internal static bool IsSpokenMoodSmallTalk(string phrase) => phrase is
+        "how are you" or "how are you doing" or "how are you doin" or "how are ya" or "how are ya doing" or
+        "how are ya doin" or "how ya doing" or "how ya doin" or "how you doing" or "how you doin" or
+        "how are you feeling" or "how are you feeling right now" or "how are you feeling today" or
+        "how you feeling" or "how ya feeling" or "how is your mood" or "how's your mood" or "how s your mood" or
+        "how is it going" or "how's it going" or "how s it going" or "how are things" or "how is things" or
+        "how's things" or "how s things" or "how is life" or "how's life" or "how s life" or
+        "how is everything" or "how's everything" or "how s everything";
+
     internal static bool IsSpokenFarewell(string phrase) => phrase is
         "goodbye" or "good bye" or "goodbye jibo" or "good bye jibo" or "bye" or "bye jibo" or "bye bye" or
         "adios" or "adiós" or "see you later" or "see ya later" or "see ya" or "catch you later" or "catch ya later" or
@@ -14583,8 +14592,7 @@ public static class PegasusQuipRoutes
             "what's your favourite thing to do" or "what s your favourite thing to do" => "robot_what_do_you_like_to_do",
         "what are you made of" or "what are you made out of" or "what are you built from" or
             "what are you built out of" or "what are you constructed from" => "robot_what_are_you_made_of",
-        "how are you feeling" or "how are you feeling right now" or "how are you feeling today" or "how you feeling" or
-            "how are you doing" or "how's it going" or "how s it going" => "how_are_you",
+        _ when IsSpokenMoodSmallTalk(clause) => "how_are_you",
         "how's your morning going" or "how s your morning going" or "how is your morning going" or
             "how's your afternoon going" or "how s your afternoon going" or "how is your afternoon going" or
             "how's your evening going" or "how s your evening going" or "how is your evening going" => "emotion_query",

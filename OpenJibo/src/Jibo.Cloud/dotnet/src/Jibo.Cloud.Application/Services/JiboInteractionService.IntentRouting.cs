@@ -3323,7 +3323,7 @@ public sealed partial class JiboInteractionService
                 "bye"))
             return "goodbye";
 
-        if (MatchesAny(
+        if (PegasusQuipRoutes.IsSpokenMoodSmallTalk(spokenRequest) || MatchesAny(
                 loweredTranscript,
                 "how are you",
                 "how are you doing",

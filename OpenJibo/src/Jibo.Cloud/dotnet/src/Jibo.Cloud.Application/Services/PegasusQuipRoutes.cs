@@ -4968,6 +4968,9 @@ public static class PegasusQuipRoutes
             ["did you have a good day today", "did you have a good day yesterday", "how was your day",
              "how is your day", "how's your day", "how s your day", "how has your day been"],
             "howIsTimeframe", "Timeframe", "Day", PreserveAnimation: true),
+        new("robot_is_ready", "RI_JBO_IsReady",
+            ["are you ready", "are you prepared", "are you ready to go"],
+            "isJiboDescriptor", "GeneralDescriptor", "Ready"),
         new("robot_is_ready_for_day", "RI_JBO_IsReadyForDay",
             ["are you ready for today", "are you ready for the day", "are you prepared for today",
              "are you prepared for the day", "are you ready to start the day"],
@@ -11485,6 +11488,9 @@ public static class PegasusQuipRoutes
         new("robot_can_get_hot", "RI_JBO_CanGetHot",
             ["do you get hot", "can you get hot", "do you ever get hot"],
             "canJiboBeDescriptor", "GeneralDescriptor", "Warm", PreserveAnimation: true),
+        new("robot_is_ticklish", "RI_JBO_IsTicklish",
+            ["are you ticklish", "are you ticklish anywhere", "do you have any ticklish spots"],
+            "isJiboDescriptor", "GeneralDescriptor", "Ticklish"),
         new("robot_can_get_tired", "RI_JBO_CanGetTired",
             ["can you get tired", "do you get tired", "are you tired"],
             "canJiboBeDescriptor", "GeneralDescriptor", "Tired", PreserveAnimation: true),
@@ -11961,7 +11967,9 @@ public static class PegasusQuipRoutes
             ["date me", "do you want to go on a date", "will you go on a date", "would you be willing to go on a date", "would you like go a date", "would you like to go on a date with me"],
             "willJiboDoAction", "Action", "DateUser"),
         new("robot_is_growing_mustache", "RI_JBO_IsGrowingMustache",
-            ["are you growing a mustache for no shave november", "are you thinking about growing out a mustache", "have you considered growing a mustache for movember", "will you grow a mustache this month"],
+            ["are you growing a mustache", "are you growing a moustache",
+             "are you growing a mustache for no shave november", "are you thinking about growing out a mustache",
+             "have you considered growing a mustache for movember", "will you grow a mustache this month"],
             "willJiboDoAction", "Action", "GrowMustach", PreserveAnimation: true, PreservePitch: true),
         new("robot_manage_messages", "RA_JBO_ManageMessages",
             ["can you check my messages", "do i have any messages", "manage my messages",
@@ -14054,6 +14062,10 @@ public static class PegasusQuipRoutes
                            (NamedHello.IsMatch(phrase) ? SayHelloIntent : null) ??
                            (UserResolutionStatement.IsMatch(phrase) ? UserResolutionIntent : null) ??
                            (DinnerTimeStatement.IsMatch(phrase) ? DinnerTimeIntent : null);
+        if (spokenIntent == "robot_is_ready" && clientIntent is not null &&
+            MatchesClientBinding(ByIntent["robot_is_ready_for_day"], clientIntent, entities))
+            return "robot_is_ready_for_day";
+
         if (spokenIntent is not null) return spokenIntent;
         if (clientIntent is null) return null;
 

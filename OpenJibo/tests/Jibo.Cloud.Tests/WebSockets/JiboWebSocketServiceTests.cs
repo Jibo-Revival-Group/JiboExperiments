@@ -8927,6 +8927,9 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("can you ski", false, false, false, null, "robot_ski")]
     [InlineData("tell me a rid", false, true, false, "tell me a riddle", "robot_tell_riddle")]
     [InlineData("beatboxing", false, false, false, null, "robot_beatbox")]
+    [InlineData("riddle", false, false, false, null, "robot_tell_riddle")]
+    [InlineData("showoff", false, false, false, null, "robot_show_off")]
+    [InlineData("abracadabra", false, false, false, null, "robot_abracadabra")]
     [InlineData("beatboxing and tell me", false, true, false,
         "beatboxing and tell me a riddle", "compound_pegasus_quips", null, "beatboxing and tell me a riddle")]
     [InlineData("can you do some beat boxi", false, true, false, "can you do some beat boxing", "robot_beatbox")]

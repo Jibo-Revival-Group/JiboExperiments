@@ -15539,6 +15539,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("You're feeling cheerful right now.", "OI_JBO_IsHappy")]
     [InlineData("You feel very lonely.", "OI_JBO_IsLonely")]
     [InlineData("Are you feeling nervous about the meeting?", null)]
+    [InlineData("How worried are you about the meeting today?", null)]
     public async Task BuildDecisionAsync_PegasusEmotionDescriptors_SelectAuthoredReply(
         string transcript, string? mimId)
     {
@@ -15559,6 +15560,29 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal("emotion_query", decision.IntentName);
         Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+    }
+
+    [Theory]
+    [InlineData("How nervous are you today?", "RI_JBO_IsAnxious")]
+    [InlineData("How proud are you feeling at the moment?", "RI_JBO_IsProud")]
+    [InlineData("Are you feeling lonely now?", "RI_JBO_IsLonely")]
+    [InlineData("How happy do you feel?", "RI_JBO_IsHappy")]
+    [InlineData("What are you feeling today?", "RN_WhatAreYouFeeling")]
+    public async Task BuildDecisionAsync_PegasusEmotionQuestions_KeepAuthoredReplyInCombinedTurns(
+        string prompt, string mimId)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{prompt.TrimEnd('?')} and tell me a riddle"
+        });
+
+        Assert.Equal("emotion_query", standalone.IntentName);
+        Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
+        Assert.Equal(new[] { "emotion_query", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText + " ", combined.ReplyText);
     }
 
     [Fact]

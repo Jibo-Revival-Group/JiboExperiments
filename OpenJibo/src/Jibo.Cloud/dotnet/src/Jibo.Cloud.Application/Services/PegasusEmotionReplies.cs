@@ -70,6 +70,9 @@ public static class PegasusEmotionReplies
         ["actually", "absolutely", "also", "extremely", "incredibly", "kind of", "kinda", "pretty",
             "really", "so", "sort of", "sorta", "very"];
 
+    private static readonly string[] TimeSuffixes = [" right now", " at the moment", " today", " now"];
+    private static readonly string[] DegreeQuestionEndings = [" are you feeling", " are you", " do you feel"];
+
     private static readonly (string Lead, string MimPrefix)[] DescriptorLeads =
     [
         ("are you feeling ", "RI_JBO_Is"),
@@ -115,12 +118,20 @@ public static class PegasusEmotionReplies
     {
         var phrase = TranscriptTextNormalizer.StripTrailingCourtesyWords(
             TranscriptTextNormalizer.StripLeadingWakePhrase(transcript.Replace('\'', ' ')));
-        const string rightNow = " right now";
-        if (phrase.EndsWith(rightNow, StringComparison.Ordinal)) phrase = phrase[..^rightNow.Length];
-        if (phrase is "what are you feeling" or "how do you feel today") return HowJiboFeelsMim;
+        if (TimeSuffixes.FirstOrDefault(suffix => phrase.EndsWith(suffix, StringComparison.Ordinal)) is { } timeSuffix)
+            phrase = phrase[..^timeSuffix.Length];
+        if (phrase is "what are you feeling" or "how do you feel") return HowJiboFeelsMim;
         if (phrase is "be content" or "be giddy" or "you should be chipper" or "you should be on cloud nine" or "you should be happy")
             return HappyEncouragementMim;
         if (ByPhrase.TryGetValue(phrase, out var question)) return question;
+
+        if (phrase.StartsWith("how ", StringComparison.Ordinal) &&
+            DegreeQuestionEndings.FirstOrDefault(ending => phrase.EndsWith(ending, StringComparison.Ordinal)) is { } degreeEnding &&
+            phrase.Length > "how ".Length + degreeEnding.Length)
+        {
+            var descriptor = TranscriptTextNormalizer.StripLeadingPhrases(phrase["how ".Length..^degreeEnding.Length], EmotionQualifiers);
+            if (EmotionByObservationWord.TryGetValue(descriptor, out var emotion)) return ByEmotion[emotion];
+        }
 
         phrase = TranscriptTextNormalizer.StripLeadingPhrases(phrase, ObservationLeadIns);
         foreach (var (lead, mimPrefix) in DescriptorLeads)

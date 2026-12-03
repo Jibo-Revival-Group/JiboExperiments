@@ -1228,6 +1228,34 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(intent, decision.IntentName);
     }
 
+    [Theory]
+    [InlineData("2026-12-25T23:59:00-06:00", "RA_JBO_TellFunFact_AN_01", "lightning-bolt")]
+    [InlineData("2026-12-26T00:01:00-06:00", "RA_JBO_TellFunFact_AN_27", null)]
+    public async Task DemoConversationBroker_RobotSurpriseFact_PreservesPegasusPlayback(
+        string iso, string promptId, string? animation)
+    {
+        var broker = new DemoConversationBroker(CreateService(randomizer: new FirstItemRandomizer()));
+        var plan = await broker.HandleTurnAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["messageType"] = "TRIGGER",
+                ["triggerSource"] = "SURPRISE",
+                ["isProactiveSocket"] = true,
+                ["context"] = $$$$"""{"runtime":{"location":{"iso":"{{{{iso}}}}"},"perception":{"speaker":"person-1"},"loop":{"users":[{"id":"person-1","firstName":"Casey"}]}}}"""
+            }
+        });
+
+        Assert.Equal("proactive_fun_fact", plan.IntentName);
+        Assert.False(plan.FollowUp.KeepMicOpen);
+        Assert.DoesNotContain(plan.Actions, action => action is ListenAction);
+        var skill = Assert.Single(plan.Actions.OfType<InvokeNativeSkillAction>());
+        Assert.Equal("fun_fact", skill.Payload["factCategory"]);
+        Assert.Equal(promptId, skill.Payload["prompt_id"]);
+        if (animation is not null)
+            Assert.Contains(animation, Assert.IsType<string>(skill.Payload["esml"]));
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_TriggerWithinCooldown_IsIgnored()
     {
@@ -17581,6 +17609,17 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("human_fact", decision.SkillPayload["factCategory"]);
         Assert.NotNull(decision.ReplyText);
         Assert.Contains("human", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_Surprise_AlsoKeepsTheGeneralFunFactPool()
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(0.75))
+            .BuildDecisionAsync(new TurnContext { RawTranscript = "Surprise me." });
+
+        Assert.Equal("proactive_fun_fact", decision.IntentName);
+        Assert.Equal("runtime-fun-fact", decision.SkillPayload?["mim_id"]);
+        Assert.Equal("fun_fact", decision.SkillPayload?["factCategory"]);
     }
 
     [Fact]

@@ -732,7 +732,8 @@ public sealed partial class JiboInteractionService
             "Americans consume about 100 acres of pizza every day, roughly 350 slices per second. That's a lot of pizza.");
     }
 
-    private JiboInteractionDecision BuildProactiveFunFactDecision(JiboExperienceCatalog catalog)
+    private JiboInteractionDecision BuildProactiveFunFactDecision(JiboExperienceCatalog catalog,
+        DateTimeOffset? referenceLocalTime)
     {
         var categories = new List<ProactiveFactCategory>();
         AddProactiveFactCategory(categories, "fun_fact", catalog.FunFacts);
@@ -740,22 +741,16 @@ public sealed partial class JiboInteractionService
         AddProactiveFactCategory(categories, "human_fact", catalog.HumanFacts);
 
         if (categories.Count == 0)
-            return new JiboInteractionDecision("proactive_fun_fact", randomizer.Choose(catalog.SurpriseReplies));
+            return TryBuildClassicFunFactDecision(catalog, referenceLocalTime) is { } classic
+                ? classic with { IntentName = "proactive_fun_fact" }
+                : new JiboInteractionDecision("proactive_fun_fact", randomizer.Choose(catalog.SurpriseReplies));
 
         var selectedCategory = randomizer.Choose(categories);
-        var fact = randomizer.Choose(selectedCategory.Replies);
-        return new JiboInteractionDecision(
-            "proactive_fun_fact",
-            fact,
-            "chitchat-skill",
-            new Dictionary<string, object?>
-            {
-                ["mim_id"] = "runtime-fun-fact",
-                ["mim_type"] = "announcement",
-                ["prompt_id"] = "RUNTIME_FUN_FACT",
-                ["replyType"] = "fun_fact",
-                ["factCategory"] = selectedCategory.CategoryName
-            });
+        var decision = selectedCategory.CategoryName == "fun_fact" && randomizer.NextUnitInterval() < 0.5
+            ? TryBuildClassicFunFactDecision(catalog, referenceLocalTime)
+            : null;
+        return (decision ?? BuildFunFactReply(randomizer.Choose(selectedCategory.Replies),
+            factCategory: selectedCategory.CategoryName)) with { IntentName = "proactive_fun_fact" };
     }
 
     private static void AddProactiveFactCategory(

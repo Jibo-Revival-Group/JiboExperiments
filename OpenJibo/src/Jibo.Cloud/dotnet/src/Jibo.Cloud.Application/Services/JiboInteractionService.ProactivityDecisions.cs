@@ -74,7 +74,7 @@ public sealed partial class JiboInteractionService
             ScriptedSurprise => BuildScriptedSurpriseDecision(catalog, DaytimeScriptedSurpriseIntents, referenceLocalTime),
             "joke" when catalog.Jokes.Count > 0 => BuildProactiveJokeDecision(catalog, referenceLocalTime)
                 with { SkillName = "chitchat-skill" },
-            _ => BuildProactiveFunFactDecision(catalog)
+            _ => BuildProactiveFunFactDecision(catalog, referenceLocalTime)
         };
     }
 
@@ -101,7 +101,7 @@ public sealed partial class JiboInteractionService
             "proactive_pizza_day" => BuildProactivePizzaDayDecision(referenceLocalTime),
             "proactive_pizza_preference" => BuildProactivePizzaPreferenceDecision(),
             "proactive_offer_pizza_fact" => BuildProactivePizzaFactOfferDecision(),
-            "proactive_fun_fact" => BuildProactiveFunFactDecision(catalog),
+            "proactive_fun_fact" => BuildProactiveFunFactDecision(catalog, referenceLocalTime),
             "proactive_joke" => BuildProactiveJokeDecision(catalog, referenceLocalTime),
             ScriptedSurprise => BuildScriptedSurpriseDecision(catalog, ScriptedSurpriseIntents, referenceLocalTime),
             _ => new JiboInteractionDecision("surprise", randomizer.Choose(catalog.SurpriseReplies))
@@ -120,7 +120,7 @@ public sealed partial class JiboInteractionService
                 : LegacyMimIntentResolver.TryResolveReplies(
                     catalog, intent, PegasusQuipRoutes.GetMimId(intent)) is { Count: > 0 })
             .ToArray();
-        if (available.Length == 0) return BuildProactiveFunFactDecision(catalog);
+        if (available.Length == 0) return BuildProactiveFunFactDecision(catalog, referenceLocalTime);
 
         var intent = randomizer.Choose(available);
         if (intent == ShuffleMim)

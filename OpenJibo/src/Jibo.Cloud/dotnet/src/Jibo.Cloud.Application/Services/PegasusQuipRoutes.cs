@@ -14692,7 +14692,7 @@ public static class PegasusQuipRoutes
         mimId.EndsWith("LoopMemberAskedAboutBirthday", StringComparison.Ordinal);
 
     public static bool UsesLoopPersonReferent(string? mimId) =>
-        mimId is "RI_JBO_LikesLM" or "USR_WhoIsLoopMember" or "RN_WhereIsLoopMember" ||
+        mimId is "RI_JBO_LikesLM" or "USR_WhoIsLoopMember" or "RN_WhereIsLoopMember" or "KU_WhatShouldLoopMemberDo" ||
         (mimId is not null && IsLoopTraitMim(mimId));
 
     public static bool PreservesSpeechMarkup(string mimId) =>

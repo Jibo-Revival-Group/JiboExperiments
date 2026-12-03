@@ -75,7 +75,8 @@ internal static class LegacyMimScriptedReplyBuilder
         string? displayName,
         string? explicitMimId,
         string[] legacySnippets,
-        out LegacyMimSelection? selection)
+        out LegacyMimSelection? selection,
+        bool preferSnippets = false)
     {
         selection = null;
         var mimReplies = LegacyMimIntentResolver.TryResolveReplies(catalog, intentName, explicitMimId);
@@ -105,6 +106,7 @@ internal static class LegacyMimScriptedReplyBuilder
                     context,
                     primarySnippet);
                 if (primaryMatches.Length == 0) return false;
+                if (preferSnippets) conditionedMatches = primaryMatches;
             }
         }
 

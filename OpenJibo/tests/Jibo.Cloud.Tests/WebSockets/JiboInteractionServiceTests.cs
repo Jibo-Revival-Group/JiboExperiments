@@ -12372,6 +12372,50 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What should Morgan do", false)]
+    [InlineData("What should Morgan De La Torres do tonight", false)]
+    [InlineData("Should Morgan audition for the play", true)]
+    [InlineData("", true)]
+    public async Task BuildDecisionAsync_PegasusLoopAdvice_UsesVerifiedReferent(string prompt, bool structured)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        var member = store.AddLoopMember(ownLoop.LoopId, null, null, "Morgan", "De La Torres", null, null, false, "member");
+        var service = CreateService(cloudStateStore: store, randomizer: new LastItemRandomizer());
+        const string intent = "robot_asked_what_loop_member_should_do";
+        var attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "own-robot" };
+        if (structured)
+        {
+            attributes["clientIntent"] = "whatShouldPersonDoInSituation";
+            attributes["clientEntities"] = new Dictionary<string, string> { ["loopMemberReferent"] = member.Id };
+        }
+
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal("KU_WhatShouldLoopMemberDo", standalone.SkillPayload?["mim_id"]);
+        Assert.Equal("I think only Morgan can make that decision.", standalone.ReplyText);
+
+        if (!structured)
+        {
+            var compound = await service.BuildDecisionAsync(new TurnContext
+            {
+                RawTranscript = $"{prompt} and tell me a riddle",
+                Attributes = attributes
+            });
+            Assert.Equal(new[] { intent, "robot_tell_riddle" },
+                Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+            Assert.StartsWith(standalone.ReplyText, compound.ReplyText);
+        }
+
+        attributes["registeredRobotId"] = "other-robot";
+        attributes["loopId"] = ownLoop.LoopId;
+        var foreign = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        Assert.NotEqual(intent, foreign.IntentName);
+        Assert.DoesNotContain(standalone.ReplyText, foreign.ReplyText);
+    }
+
+    [Theory]
     [InlineData("Do you like Morgan", "robot_likes_loop_member", "RI_JBO_LikesLM")]
     [InlineData("Who is Morgan", "robot_knows_loop_member", "USR_WhoIsLoopMember")]
     [InlineData("Where's Morgan", "robot_where_is_loop_member", "RN_WhereIsLoopMember")]

@@ -1513,7 +1513,8 @@ public sealed partial class JiboInteractionService
             var hasAnimation = animations.Any();
             hasAnimatedVisual |= hasAnimation && (string.IsNullOrWhiteSpace(selection.ReplyText) ||
                                                   PegasusQuipRoutes.IsVisualPlaybackRoute(intents[index]) ||
-                                                  animations.Any(animation => (string?)animation.Attribute("cat") is "dance" or "ib"));
+                                                  animations.Any(animation => (string?)animation.Attribute("cat")
+                                                      is "dance" or "ib" or "emoji" or "jiboji"));
             if (index < intents.Length - 1)
             {
                 // Leave more time for a non-blocking animation between replies.

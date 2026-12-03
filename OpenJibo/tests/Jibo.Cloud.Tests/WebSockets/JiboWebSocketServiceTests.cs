@@ -6485,6 +6485,9 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal(intent, _store.FindSessionByToken("hub-pegasus-quip-token")?.LastIntent);
     }
 
+    private static System.Xml.Linq.XElement ReadEsml(JsonElement child) => System.Xml.Linq.XElement.Parse(
+        child.GetProperty("config").GetProperty("play").GetProperty("esml").GetString()!);
+
     [Fact]
     public async Task ClientAsr_CompoundQuips_PlayNascarThenRiddleInOneSkillAction()
     {
@@ -6508,16 +6511,18 @@ public sealed class JiboWebSocketServiceTests
         Assert.Single(replies, reply => ReadReplyType(reply) == "EOS");
         var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
         using var payload = JsonDocument.Parse(skill.Text!);
-        var play = payload.RootElement.GetProperty("data").GetProperty("action")
-            .GetProperty("config").GetProperty("jcp").GetProperty("config").GetProperty("play");
-        var esml = System.Xml.Linq.XElement.Parse(play.GetProperty("esml").GetString()!);
-        var segments = esml.Elements().ToArray();
-        Assert.Equal(new[] { "es", "break", "es" }, segments.Select(node => node.Name.LocalName));
-        Assert.Contains("play with my", segments[0].Value, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(segments[0].Descendants("anim"), node => (string?)node.Attribute("filter") == "car");
-        Assert.Equal("1.35", (string?)segments[1].Attribute("size"));
-        Assert.Matches(@"(?i)What .+\?.+A (piano|towel)\.", segments[2].Value);
-        Assert.Contains(segments[2].Elements("break"), node => (string?)node.Attribute("size") == "1.0");
+        var sequence = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp");
+        Assert.Equal("SEQUENCE", sequence.GetProperty("type").GetString());
+        var children = sequence.GetProperty("children");
+        Assert.Equal(2, children.GetArrayLength());
+        var nascar = ReadEsml(children[0]);
+        Assert.Contains("play with my", nascar.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(nascar.Descendants("anim"), node => (string?)node.Attribute("filter") == "car");
+        Assert.Contains(nascar.Elements("break"), node => (string?)node.Attribute("size") == "1.35");
+        var riddle = ReadEsml(children[1]);
+        Assert.Matches(@"(?i)What .+\?.+A (piano|towel)\.", riddle.Value);
+        Assert.Contains(riddle.Descendants("break"), node => (string?)node.Attribute("size") == "1.0");
         Assert.Equal("compound_pegasus_quips", _store.FindSessionByToken(token)?.LastIntent);
     }
 
@@ -6556,9 +6561,6 @@ public sealed class JiboWebSocketServiceTests
         Assert.Empty(poem.Descendants("pitch"));
         Assert.NotEmpty(poem.Descendants("break"));
         Assert.Equal("compound_pegasus_quips", _store.FindSessionByToken(token)?.LastIntent);
-
-        static System.Xml.Linq.XElement ReadEsml(JsonElement child) => System.Xml.Linq.XElement.Parse(
-            child.GetProperty("config").GetProperty("play").GetProperty("esml").GetString()!);
     }
 
     [Theory]
@@ -6615,6 +6617,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("count to ten and tell me a riddle", "school, !hf")]
     [InlineData("do a magic trick and tell me a riddle", "magic, !hot-frame")]
     [InlineData("please spin like a dreidel and tell me a riddle", "dreidel")]
+    [InlineData("blow a bubble and tell me a riddle", "blowing-bubbles")]
+    [InlineData("make me breakfast and tell me a riddle", "breakfast, !hf")]
     [InlineData("can you show me how you shovel snow and tell me a riddle", "snow-shoveling")]
     [InlineData("throw a snowball and tell me a riddle", "snowflake, !hf")]
     [InlineData("go figure skating and tell me a riddle", "figure-skating")]

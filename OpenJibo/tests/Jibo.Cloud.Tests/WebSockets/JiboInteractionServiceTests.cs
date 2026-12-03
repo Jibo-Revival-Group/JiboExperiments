@@ -2002,13 +2002,27 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(new[] { "robot_tell_dream", "robot_rap" }, sections.Select(section => section["kind"]));
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_CompoundPerformances_RecognizesAnUnfinishedSecondRequest()
+    [Theory]
+    [InlineData("Tell me a dream and then rap for me.")]
+    [InlineData("Tell me a dream and then um rap for me.")]
+    [InlineData("Tell me a dream uh and um rap for me.")]
+    [InlineData("Tell me a dream and then uh um rap rap for me.")]
+    public async Task BuildDecisionAsync_CompoundPerformances_KeepsBothRequestsThroughPauses(string transcript)
     {
-        var decision = await CreateService().BuildDecisionAsync(new TurnContext
-        {
-            RawTranscript = "Sing me a song and tell me."
-        });
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { "robot_tell_dream", "robot_rap" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+    }
+
+    [Theory]
+    [InlineData("Sing me a song and tell me.")]
+    [InlineData("Sing me a song and um tell me.")]
+    [InlineData("Sing me a song uh and then hmm tell me your cloud.")]
+    public async Task BuildDecisionAsync_CompoundPerformances_RecognizesAnUnfinishedSecondRequest(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
 
         Assert.Equal("compound_request_incomplete", decision.IntentName);
     }

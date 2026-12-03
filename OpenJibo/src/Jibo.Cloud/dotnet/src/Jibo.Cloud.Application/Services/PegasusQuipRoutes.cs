@@ -13914,6 +13914,10 @@ public static class PegasusQuipRoutes
         return null;
     }
 
+    private static readonly Regex PauseBeforeUnfinishedClause = new(
+        @" (and then|and|then|but|or)(?: (?:um|uh|er|hmm)){1,3}(?= tell(?: me(?: your(?: cloud)?)?)?\z|\z)",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     internal static (string Request, bool HasSecondCommandWords)? FindUnfinishedClause(
         string phrase, string sourceTranscript)
     {
@@ -13928,6 +13932,7 @@ public static class PegasusQuipRoutes
                 return (TriceratopsQuestion, true);
         }
 
+        phrase = PauseBeforeUnfinishedClause.Replace(phrase, " $1");
         foreach (var suffix in new[] { " and then tell me", " and tell me", " but tell me", " then tell me",
                      " or tell me", " and then tell", " and tell", " then tell",
                      " and then tell me your", " and tell me your", " then tell me your",
@@ -13936,7 +13941,7 @@ public static class PegasusQuipRoutes
         {
             if (!phrase.EndsWith(suffix, StringComparison.Ordinal)) continue;
 
-            var request = phrase[..^suffix.Length];
+            var request = TrimClausePauses(phrase[..^suffix.Length]);
             var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
             if (command is not null && IsCompleteClause(command))
                 return (command, suffix.Contains(" tell", StringComparison.Ordinal));
@@ -14042,17 +14047,18 @@ public static class PegasusQuipRoutes
             // A speaker can restart "do you" as "would you" within a clause.
             if (clause.StartsWith("do you would you ", StringComparison.Ordinal))
                 clause = clause["do you ".Length..];
+            if (ResolveExactClause(clause) is { } exact) return exact;
+
+            var trimmed = TrimClausePauses(clause);
+            if (trimmed != clause && ResolveExactClause(trimmed) is { } withoutPauses) return withoutPauses;
+
+            return CollapseImmediateRepeats(trimmed) is { } collapsed ? ResolveExactClause(collapsed) : null;
+        }
+
+        static CompoundClause? ResolveExactClause(string clause)
+        {
             var matches = SpokenIntents[clause];
-            if (!matches.Any())
-            {
-                if (ResolveDynamicClause(clause) is { } dynamicClause)
-                    return dynamicClause;
-                if (CollapseImmediateRepeats(clause) is { } collapsed)
-                {
-                    matches = SpokenIntents[collapsed];
-                    if (!matches.Any()) return ResolveDynamicClause(collapsed);
-                }
-            }
+            if (!matches.Any()) return ResolveDynamicClause(clause);
 
             var distinct = matches.Distinct(StringComparer.Ordinal).Take(2).ToArray();
             return distinct is [var intent] && intent != "robot_turn_off_eye" ? new CompoundClause(intent) : null;
@@ -14067,6 +14073,25 @@ public static class PegasusQuipRoutes
                 ? new CompoundClause(birthday.Intent, birthday.Name)
                 : null;
         }
+    }
+
+    private static string TrimClausePauses(string clause)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            var boundary = clause.IndexOf(' ');
+            if (boundary < 0 || clause[..boundary] is not ("uh" or "um" or "er" or "hmm")) break;
+            clause = clause[(boundary + 1)..];
+        }
+
+        for (var i = 0; i < 3; i++)
+        {
+            var boundary = clause.LastIndexOf(' ');
+            if (boundary < 0 || clause[(boundary + 1)..] is not ("uh" or "um" or "er" or "hmm")) break;
+            clause = clause[..boundary];
+        }
+
+        return clause;
     }
 
     private static int ReadCompoundJoinerLength(ReadOnlySpan<char> text) =>

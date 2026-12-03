@@ -8950,6 +8950,14 @@ public sealed class JiboWebSocketServiceTests
         "compound_pegasus_quips", null, "what are your plans for nascar and tell me a riddle")]
     [InlineData("what are your plans for nascar and tell me", true, false, false, null,
         "compound_request_incomplete", null, "what are your plans for nascar and tell me")]
+    [InlineData("what are your plans for nascar and tell me a rid", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "what are your plans for nascar and tell me a riddle")]
+    [InlineData("show me christmas lights and um show me christmas stock", false, true, false,
+        "show me christmas stockings", "compound_pegasus_quips", null, "show me christmas lights and show me christmas stockings")]
+    [InlineData("what are your plans for nascar and tell me a rid", false, true, false,
+        "tell me a poem", "robot_tell_poem", null, "tell me a poem")]
+    [InlineData("what are your plans for nascar and tell me a rid", false, true, false,
+        "hey jibo tell me a riddle", "robot_tell_riddle")]
     public async Task BufferedHotphraseOggAudio_PegasusRequestDefersOnlyWhileMoreAudioMayHelp(
         string initialTranscript, bool endOfStream, bool shouldDefer, bool slowProbe, string? continuation,
         string expectedIntent, string? finalTranscript = null, string? expectedTranscript = null,

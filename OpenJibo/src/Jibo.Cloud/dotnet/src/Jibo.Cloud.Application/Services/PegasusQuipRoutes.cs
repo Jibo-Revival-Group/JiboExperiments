@@ -13914,7 +13914,10 @@ public static class PegasusQuipRoutes
         return null;
     }
 
-    internal static (string Request, bool HasSecondCommandWords)? FindUnfinishedClause(
+    internal readonly record struct UnfinishedClause(
+        string Request, bool HasSecondCommandWords, string? RejoinPrefix = null);
+
+    internal static UnfinishedClause? FindUnfinishedClause(
         string phrase, string sourceTranscript)
     {
         if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
@@ -13925,7 +13928,7 @@ public static class PegasusQuipRoutes
             var followUp = phrase[(TriceratopsQuestion.Length + 1)..];
             followUp = followUp[ReadCompoundJoinerLength(followUp)..];
             if (followUp is "what do you" or "what do you think" or "what do you think of" or "what do you think about")
-                return (TriceratopsQuestion, true);
+                return new UnfinishedClause(TriceratopsQuestion, true);
         }
 
         for (var boundary = phrase.LastIndexOf(' '); boundary > 0;
@@ -13941,7 +13944,10 @@ public static class PegasusQuipRoutes
             var request = TrimClausePauses(phrase[..boundary]);
             var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
             if (command is not null && IsCompleteClause(command))
-                return (command, followUp.Length > 0);
+            {
+                var rejoinPrefix = followUp.Length > 0 && ReadCompoundJoinerLength(tail) > 0 ? followUp : null;
+                return new UnfinishedClause(command, followUp.Length > 0, rejoinPrefix);
+            }
         }
 
         // Treat a clipped hot chocolate offer as an unfinished clause so the
@@ -13967,7 +13973,7 @@ public static class PegasusQuipRoutes
             var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
             if (command is not null && IsCompleteClause(command) &&
                 (fullOffer || SpokenIntents[command].Contains("robot_wants_mac_and_cheese")))
-                return (command, true);
+                return new UnfinishedClause(command, true);
         }
 
         return null;

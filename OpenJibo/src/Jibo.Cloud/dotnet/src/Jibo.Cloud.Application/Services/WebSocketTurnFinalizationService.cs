@@ -3486,7 +3486,8 @@ public sealed class WebSocketTurnFinalizationService(
             !HasReceivedOggEndOfStream(turnState) && IsHotphraseOggProbeCandidate(turnState) &&
             (turnState.DeferredPegasusClauseTranscript is not { } previous ||
              clause.HasSecondCommandWords &&
-             PegasusQuipRoutes.FindUnfinishedClause(NormalizeLaunchCommand(previous), previous) == (clause.Request, false)))
+             PegasusQuipRoutes.FindUnfinishedClause(NormalizeLaunchCommand(previous), previous) is
+                 { HasSecondCommandWords: false } dangling && dangling.Request == clause.Request))
         {
             reason = "pegasus_clause_incomplete";
             return true;
@@ -3553,19 +3554,35 @@ public sealed class WebSocketTurnFinalizationService(
 
         var normalized = NormalizeLaunchCommand(transcript);
         var current = PegasusQuipRoutes.FindUnfinishedClause(normalized, turn.RawTranscript ?? transcript);
+        var sameDanglingRequest = current is { HasSecondCommandWords: false } pending &&
+                                  pending.Request == previous.Request;
         if (previous.HasSecondCommandWords)
         {
             // A later probe can lose the words already heard at the start of a second command.
-            return normalized == previous.Request || current == (previous.Request, false)
-                ? CloneTurnWithTranscript(turn, earlier)
-                : turn;
+            if (normalized == previous.Request || sameDanglingRequest)
+                return CloneTurnWithTranscript(turn, earlier);
+
+            // The later probe can also hear only the now-complete second command.
+            // Require the previously heard prefix and a valid combined request.
+            var raw = turn.RawTranscript ?? transcript;
+            if (previous.RejoinPrefix is { } prefix && normalized.Length > prefix.Length &&
+                normalized.StartsWith(prefix, StringComparison.Ordinal) &&
+                TranscriptTextNormalizer.StripLeadingWakePhrase(raw) == TranscriptTextNormalizer.NormalizeLooseText(raw) &&
+                PegasusQuipRoutes.FindCompoundRequest(normalized, raw) is null)
+            {
+                var combined = $"{previous.Request} and {normalized}";
+                if (PegasusQuipRoutes.FindCompoundRequest(combined, raw) is not null)
+                    return CloneTurnWithTranscript(turn, combined);
+            }
+
+            return turn;
         }
 
         var audioEnded = HasReceivedOggEndOfStream(turnState) ||
                          HasContentSilence(turnState, AutoFinalizeHotphraseOggSilenceWindow) ||
                          turnState.LastAudioReceivedUtc is { } lastAudio &&
                          DateTimeOffset.UtcNow - lastAudio >= ResolveAutoFinalizeSilenceWindow(turnState);
-        return current == (previous.Request, false) && audioEnded &&
+        return sameDanglingRequest && audioEnded &&
                turnState.BufferedAudioBytes <= ReadProbedAudioBytes(turn, turnState)
             ? CloneTurnWithTranscript(turn, previous.Request)
             : turn;

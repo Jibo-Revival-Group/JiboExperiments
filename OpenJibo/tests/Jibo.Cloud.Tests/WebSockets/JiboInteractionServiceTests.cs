@@ -12839,6 +12839,40 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("2026-12-24T15:59:00-06:00", "AN_02", "without-santa")]
+    [InlineData("2026-12-24T16:00:00-06:00", "AN_01", "with-santa")]
+    [InlineData("2026-12-25T04:59:00-06:00", "AN_03", "with-santa")]
+    [InlineData("2026-12-25T05:00:00-06:00", "AN_04", "without-santa")]
+    public async Task BuildDecisionAsync_SantaTracker_UsesLocalHourInBothPlaybackPaths(
+        string iso, string prompt, string variant)
+    {
+        var service = CreateService();
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso } } })
+        };
+        var solo = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Track Santa.", Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Track Santa and tell me a riddle.",
+            Attributes = attributes
+        });
+
+        Assert.Equal($"RA_JBO_ShowSantaTracker_{prompt}", solo.SkillPayload?["prompt_id"]);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal("seasonal_santa_tracker", sections[0]["kind"]);
+        Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
+        foreach (var markup in new[] { solo.SkillPayload?["esml"], sections[0]["esml"] })
+        {
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(markup));
+            var animation = Assert.Single(esml.Descendants("anim"));
+            Assert.Equal($"santa-scanner, {variant}", (string?)animation.Attribute("filter"));
+            Assert.Null(animation.Attribute("nonBlocking"));
+        }
+    }
+
+    [Theory]
     [InlineData("2026-01-31T23:55:00-08:00", "RA_JBO_ShowMittens_AN_01_FnL")]
     [InlineData("2026-02-01T00:05:00-08:00", "RA_JBO_ShowMittens_AN_02_FnL")]
     public async Task BuildDecisionAsync_PegasusQuip_MittensUsesRobotsLocalDate(string iso, string prompt)

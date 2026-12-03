@@ -362,17 +362,7 @@ internal static class SeasonalHolidayRouteBuilder
             return true;
         }
 
-        if (MatchesAny(
-                loweredTranscript,
-                "show santa tracker",
-                "show me santa tracker",
-                "can you show santa tracker",
-                "santa tracker",
-                "track santa",
-                "search for santa",
-                "where is santa",
-                "where is santa right now",
-                "can you show me santa tracker") ||
+        if (IsSantaTrackerRequest(loweredTranscript) ||
             (string.IsNullOrWhiteSpace(loweredTranscript) &&
              string.Equals(clientIntent, "requestShowImage", StringComparison.OrdinalIgnoreCase) &&
              string.Equals(clientEntities.GetValueOrDefault("Emoji"), "SantaTracker", StringComparison.OrdinalIgnoreCase)))
@@ -669,11 +659,7 @@ internal static class SeasonalHolidayRouteBuilder
                 catalog,
                 randomizer,
                 semanticIntent,
-                referenceLocalTime,
-                "let's see if i can spot him",
-                "santa tracker",
-                "deliveries",
-                "north pole"),
+                referenceLocalTime),
             "birthday_celebration" => BuildHolidayDecision(
                 catalog.BirthdayCelebrationReplies,
                 randomizer,
@@ -878,6 +864,11 @@ internal static class SeasonalHolidayRouteBuilder
     private static bool IsNewYearsResolution(IReadOnlyDictionary<string, string> entities, string category) =>
         entities.TryGetValue(category, out var value) &&
         string.Equals(value, "NewYearsResolution", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsSantaTrackerRequest(string phrase) =>
+        MatchesAny(phrase, "show santa tracker", "show me santa tracker", "can you show santa tracker",
+            "santa tracker", "track santa", "search for santa", "where is santa", "where is santa right now",
+            "can you show me santa tracker");
 
     private static bool MatchesAny(string loweredTranscript, params string[] phrases)
     {

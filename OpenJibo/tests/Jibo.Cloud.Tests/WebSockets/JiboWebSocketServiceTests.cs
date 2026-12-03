@@ -6591,6 +6591,35 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal("Compoundrobottellriddle_AN_01", followUp.GetProperty("meta").GetProperty("prompt_id").GetString());
     }
 
+    [Theory]
+    [InlineData("show me ping-pong and tell me a riddle", "paddleball")]
+    [InlineData("do a ski jump and tell me a riddle", "ski-jumping")]
+    [InlineData("show me Christmas stockings and tell me a riddle", "christmas-fireplace")]
+    public async Task ClientAsr_CompoundVisualQuips_KeepTheClipSeparateFromTheRiddle(string transcript, string filter)
+    {
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com", Path = "/listen", Kind = "neo-hub-listen",
+            Token = "hub-compound-visual-quips", Text = JsonSerializer.Serialize(new
+            {
+                type = "CLIENT_ASR", transID = "compound-visual-quips", data = new { text = transcript }
+            })
+        });
+
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var sequence = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp");
+        Assert.Equal("SEQUENCE", sequence.GetProperty("type").GetString());
+        var children = sequence.GetProperty("children");
+        Assert.Equal(2, children.GetArrayLength());
+        var play = children[0].GetProperty("config").GetProperty("play");
+        var esml = System.Xml.Linq.XElement.Parse(play.GetProperty("esml").GetString()!);
+        Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute("filter") == filter);
+        var riddle = children[1].GetProperty("config").GetProperty("play");
+        Assert.Equal("Compoundrobottellriddle_AN_01", riddle.GetProperty("meta").GetProperty("prompt_id").GetString());
+    }
+
     [Fact]
     public async Task ClientAsr_CompoundWinterQuips_PlaysMittensInItsOwnSection()
     {

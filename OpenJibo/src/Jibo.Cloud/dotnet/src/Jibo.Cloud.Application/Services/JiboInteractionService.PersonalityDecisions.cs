@@ -1253,7 +1253,8 @@ public sealed partial class JiboInteractionService
             segments.Add((selection.ReplyText, playback, selection.WeatherPayload));
         }
 
-        var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null || IsPerformance(intent));
+        var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
+            IsPerformance(intent) || intent == "seasonal_santa_tracker");
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1262,7 +1263,9 @@ public sealed partial class JiboInteractionService
             ["component_intents"] = intents
         };
         // Give full-length performances their own playback sections.
-        if (intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" || IsPerformance(intent)) ||
+        if (intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or
+                "seasonal_santa_tracker" or "robot_show_christmas_stockings" or "robot_play_ping_pong" or "robot_ski_jump" ||
+                IsPerformance(intent)) ||
             segments.Any(segment =>
                 segment.Weather?.TryGetValue("weather_view_enabled", out var enabled) == true && enabled is true))
         {
@@ -1317,6 +1320,13 @@ public sealed partial class JiboInteractionService
             {
                 var song = BuildSongPerformanceDecision(catalog);
                 return (song.ReplyText, song.SkillPayload?["esml"] as string, null);
+            }
+
+            if (intent == "seasonal_santa_tracker")
+            {
+                var tracker = ScriptedResponseDecisionBuilder.BuildScriptedHolidayTrackerDecision(
+                    catalog, randomizer, intent, referenceLocalTime);
+                return (tracker.ReplyText, tracker.SkillPayload?["esml"] as string, null);
             }
 
             if (intent == "robot_knows_birthday_song")
@@ -1482,20 +1492,6 @@ public sealed partial class JiboInteractionService
             replies,
             randomizer,
             intentName,
-            preferredSnippets);
-    }
-
-    private JiboInteractionDecision BuildScriptedHolidayTrackerDecision(
-        JiboExperienceCatalog catalog,
-        string intentName,
-        DateTimeOffset? referenceLocalTime,
-        params string[] preferredSnippets)
-    {
-        return ScriptedResponseDecisionBuilder.BuildScriptedHolidayTrackerDecision(
-            catalog,
-            randomizer,
-            intentName,
-            referenceLocalTime,
             preferredSnippets);
     }
 

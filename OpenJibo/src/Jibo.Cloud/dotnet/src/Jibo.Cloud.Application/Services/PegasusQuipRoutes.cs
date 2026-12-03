@@ -14056,6 +14056,7 @@ public static class PegasusQuipRoutes
             "tell me your cloud version" => "cloud_version",
         "do you know me" => "memory_get_name",
         _ when IsSpokenJokeRequest(clause) => "joke",
+        _ when SeasonalHolidayRouteBuilder.IsSantaTrackerRequest(clause) => "seasonal_santa_tracker",
         _ when JiboInteractionService.IsDanceCommand(clause, allowTrailingWords: false) => "dance",
         _ when JiboInteractionService.IsTwerkCommand(clause, allowTrailingWords: false) => "twerk",
         _ => ResolveSpokenPerformance(clause) ??
@@ -14282,14 +14283,15 @@ public static class PegasusQuipRoutes
         mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or "RN_HappyHolidays" or "USR_HowOldAmI" or "RI_JBO_IsHappy" ||
         mimId is "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "JBO_WhatIsTheLoop" or "CCHowDoYouWork" ||
         mimId is "CCWhoAreYou" or "CCWhatAreYou" or "CCWhatsYourName" or "RA_JBO_Sing" or "GoodbyeRespCM" or "RA_JBO_TellAJoke" or
-            "RA_JBO_Sneeze" or "RA_JBO_Dance" or "RA_JBO_Twerk" ||
+            "RA_JBO_Sneeze" or "RA_JBO_Dance" or "RA_JBO_Twerk" or "RA_JBO_ShowSantaTracker" ||
         UsesLoopPersonReferent(mimId) || PegasusEmotionReplies.HasAuthoredAnimation(mimId) ||
         (mimId is not null && ByMimId.GetValueOrDefault(mimId)?.PreserveAnimation == true);
 
     public static bool PreservesPitch(string? mimId) =>
         mimId is "JBO_WhenIsJiboBirthday" or "RN_HappyHolidays" or "USR_HowOldAmI" or "JBO_NewYearsResolutionsUpdate" or
             "KU_HaveYouMetNotLM" or "RI_JBO_WhatWantsToDo" or "CCWhatAreYou" or "RA_JBO_Sing" or "RA_JBO_Rap" or
-            "RA_JBO_Shuffle" or "GoodbyeRespCM" or "RA_JBO_SingChristmasSongUnknown" or "RA_JBO_TellAJoke" or "RA_JBO_Dance" ||
+            "RA_JBO_Shuffle" or "GoodbyeRespCM" or "RA_JBO_SingChristmasSongUnknown" or "RA_JBO_TellAJoke" or
+            "RA_JBO_Dance" or "RA_JBO_ShowSantaTracker" ||
         (mimId is not null && (mimId.StartsWith("WeatherComment", StringComparison.Ordinal) ||
                                PegasusEmotionReplies.HasAuthoredReply(mimId) ||
                                ByMimId.GetValueOrDefault(mimId)?.PreservePitch == true));

@@ -89,7 +89,15 @@ internal static class LegacyMimConditionEvaluator
                    int.TryParse(first, out var start) && int.TryParse(last, out var end) &&
                    day >= start && day <= end;
 
-        if (atom == "_now.getLocalTime().hour >= 21") return context.LocalHour is >= 21;
+        switch (atom)
+        {
+            case "_now.getLocalTime().hour >= 21": return context.LocalHour is >= 21;
+            case "dt.now.getLocalTime().hour >= 16": return context.LocalHour is >= 16;
+            case "dt.now.getLocalTime().hour <= 15": return context.LocalHour is <= 15;
+            case "dt.now.getLocalTime().hour >= 0": return context.LocalHour is >= 0;
+            case "dt.now.getLocalTime().hour <= 4": return context.LocalHour is <= 4;
+            case "dt.now.getLocalTime().hour >4": return context.LocalHour is > 4;
+        }
 
         const string activeHolidays = "activeHolidays.has(";
         if (atom.StartsWith(activeHolidays, StringComparison.Ordinal) && atom.EndsWith(')'))

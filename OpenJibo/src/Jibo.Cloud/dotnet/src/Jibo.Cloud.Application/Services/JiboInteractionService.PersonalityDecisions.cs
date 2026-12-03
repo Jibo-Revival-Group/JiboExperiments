@@ -1358,6 +1358,9 @@ public sealed partial class JiboInteractionService
             PegasusQuipRoutes.CompoundClause clause)
         {
             var intent = clause.Intent;
+            if (clause.SpellingTarget is { } spelling)
+                return (SpellSpokenReplyFormatter.Format(spelling), null, null);
+
             if (clause.LoopPersonQuestion is { } personQuestion)
             {
                 if (intent == "robot_has_friends")

@@ -10738,6 +10738,35 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
+    public async Task BuildDecisionAsync_CompoundSpelling_LeavesTheThirdRequestIntact()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var spelling = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "How is New York spelled?" });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me a riddle, then how is New York spelled, then tell me your cloud version"
+        });
+
+        Assert.Equal("spell_word", spelling.IntentName);
+        Assert.Equal(new[] { "robot_tell_riddle", "spell_word", "cloud_version" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.Contains(spelling.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("How do you spell apple", "apple")]
+    [InlineData("Spell and", "and")]
+    public async Task BuildDecisionAsync_CompoundSpelling_UsesOnlyTheRequestedTarget(string request, string target)
+    {
+        var decision = await CreateService().BuildDecisionAsync(
+            new TurnContext { RawTranscript = $"{request} and tell me a riddle?" });
+
+        Assert.Equal(new[] { "spell_word", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.StartsWith(SpellSpokenReplyFormatter.Format(target), decision.ReplyText);
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_PegasusNewYearsResolutionAndRiddle_AnswersBoth()
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext

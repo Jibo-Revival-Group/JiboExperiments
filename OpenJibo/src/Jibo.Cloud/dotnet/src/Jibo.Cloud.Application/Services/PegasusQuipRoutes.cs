@@ -14094,6 +14094,7 @@ public static class PegasusQuipRoutes
         bool IsCompleteClause(string clause) =>
             SpokenIntents.Contains(clause) || ResolveCompoundSpokenIntent(clause) is not null ||
             PegasusEmotionReplies.ResolveAuthoredQuestion(clause) is not null ||
+            SpellCommandParser.ParseCompoundTarget(clause) is not null ||
             ResolveLoopBirthdayPhrase(clause) is not null || ResolveSupportedEvent(clause) is not null ||
             FindCompoundRequest(clause, sourceTranscript) is { Length: 2 };
 
@@ -14105,6 +14106,7 @@ public static class PegasusQuipRoutes
 
             return phrase is "tell" or "tell me" or "tell me your" or "tell me your cloud" or
                 "show me" or "give me" or "can you show me" or "can you tell me" or "can you give me" ||
+                (SpellCommandParser.TryParse(phrase, out var spelling) && spelling is null) ||
                 IncompleteRequests.Contains(phrase);
         }
     }
@@ -14119,7 +14121,7 @@ public static class PegasusQuipRoutes
 
     internal readonly record struct CompoundClause(
         string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false, string? EmotionMimId = null,
-        string? LoopPersonQuestion = null);
+        string? LoopPersonQuestion = null, string? SpellingTarget = null);
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {
@@ -14212,6 +14214,9 @@ public static class PegasusQuipRoutes
 
             if (ResolveLoopBirthdayPhrase(clause) is { } birthday)
                 return new CompoundClause(birthday.Intent, birthday.Name);
+
+            if (SpellCommandParser.ParseCompoundTarget(clause) is { } spelling)
+                return new CompoundClause("spell_word", SpellingTarget: spelling);
 
             return JiboInteractionService.ResolveSpokenLoopPersonIntent(clause) is { } personIntent
                 ? new CompoundClause(personIntent, LoopPersonQuestion: clause)

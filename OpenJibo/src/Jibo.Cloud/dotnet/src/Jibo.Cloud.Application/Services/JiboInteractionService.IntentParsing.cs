@@ -1120,7 +1120,7 @@ public sealed partial class JiboInteractionService
             "please wake back up";
     }
 
-    private static bool IsDanceQuestion(string loweredTranscript)
+    internal static bool IsDanceQuestion(string loweredTranscript, bool allowAdditionalWords = true)
     {
         var normalized = NormalizeCommandPhrase(loweredTranscript);
         return normalized is
@@ -1139,11 +1139,11 @@ public sealed partial class JiboInteractionService
                    "what's your favourite dance" or
                    "what dance do you like" or
                    "which dance do you like" ||
-               normalized.Contains("your favorite dance", StringComparison.Ordinal) ||
-               normalized.Contains("your favourite dance", StringComparison.Ordinal);
+               allowAdditionalWords && (normalized.Contains("your favorite dance", StringComparison.Ordinal) ||
+                                        normalized.Contains("your favourite dance", StringComparison.Ordinal));
     }
 
-    private static bool IsDanceAbilityQuestion(string loweredTranscript)
+    internal static bool IsDanceAbilityQuestion(string loweredTranscript, bool allowTrailingWords = true)
     {
         var normalized = NormalizeCommandPhrase(loweredTranscript);
         return normalized is
@@ -1167,15 +1167,16 @@ public sealed partial class JiboInteractionService
                    "could you please do a dance" or
                    "would you do a dance" or
                    "would you please do a dance" ||
-               normalized.StartsWith("can you dance ", StringComparison.Ordinal) ||
-               normalized.StartsWith("can you please dance ", StringComparison.Ordinal) ||
-               normalized.StartsWith("could you dance ", StringComparison.Ordinal) ||
-               normalized.StartsWith("could you please dance ", StringComparison.Ordinal) ||
-               normalized.StartsWith("would you dance ", StringComparison.Ordinal) ||
-               normalized.StartsWith("would you please dance ", StringComparison.Ordinal) ||
-               normalized.StartsWith("will you dance ", StringComparison.Ordinal) ||
-               normalized.StartsWith("will you please dance ", StringComparison.Ordinal) ||
-               normalized.StartsWith("do you know how to dance ", StringComparison.Ordinal);
+               allowTrailingWords &&
+               (normalized.StartsWith("can you dance ", StringComparison.Ordinal) ||
+                normalized.StartsWith("can you please dance ", StringComparison.Ordinal) ||
+                normalized.StartsWith("could you dance ", StringComparison.Ordinal) ||
+                normalized.StartsWith("could you please dance ", StringComparison.Ordinal) ||
+                normalized.StartsWith("would you dance ", StringComparison.Ordinal) ||
+                normalized.StartsWith("would you please dance ", StringComparison.Ordinal) ||
+                normalized.StartsWith("will you dance ", StringComparison.Ordinal) ||
+                normalized.StartsWith("will you please dance ", StringComparison.Ordinal) ||
+                normalized.StartsWith("do you know how to dance ", StringComparison.Ordinal));
     }
 
     internal static bool IsDanceCommand(string loweredTranscript, bool allowTrailingWords = true)

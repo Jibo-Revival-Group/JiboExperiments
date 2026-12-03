@@ -6580,6 +6580,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("show off and tell me a riddle", "robot_show_off")]
     [InlineData("let me see you show off and tell me a riddle", "robot_show_off")]
     [InlineData("could you rap and tell me a riddle", "robot_rap")]
+    [InlineData("dance for me and tell me a riddle", "dance")]
+    [InlineData("tell me a riddle then dance for me", "robot_tell_riddle", "dance")]
     public async Task ClientAsr_CompoundPerformances_PlayInSeparateSections(
         string transcript, string performance, string followUpIntent = "robot_tell_riddle")
     {
@@ -6620,6 +6622,7 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("did you like whales and tell me a riddle", "whale, !hot-frame")]
     [InlineData("show me your sunglasses and tell me a riddle", "sunglasses")]
     [InlineData("show me a Christmas tree and tell me a riddle", "christmas-tree, !hot-frame")]
+    [InlineData("can you dance and tell me a riddle", "&(music),!(beat-box,house,short)")]
     public async Task ClientAsr_CompoundVisualQuips_KeepTheClipSeparateFromTheRiddle(string transcript, string filter)
     {
         var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope

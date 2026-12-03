@@ -1316,7 +1316,7 @@ public sealed partial class JiboInteractionService
 
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
             IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today" or
-                "robot_story" or "robot_recommend_movie" or "robot_search_web" or
+                "robot_story" or "robot_recommend_movie" or "robot_search_web" or "dance_question" or
                 SeasonalHolidayRouteBuilder.BlackHistoryMonthFactIntent or
                 "robot_what_is_the_loop" or "robot_lists_loop_members" or "robot_how_many_people_do_you_know" or
                 "robot_who_is_loop_owner" or "robot_likes_loop_member" or "robot_knows_loop_member" or
@@ -1520,6 +1520,9 @@ public sealed partial class JiboInteractionService
                 var gift = BuildBirthdayGiftDecision(turn, catalog, greetingPresence, referenceLocalTime);
                 return FromDecision(gift);
             }
+
+            if (intent == "dance_question")
+                return FromDecision(BuildDanceQuestionDecision(catalog));
 
             if (intent is "dance" or "twerk")
             {

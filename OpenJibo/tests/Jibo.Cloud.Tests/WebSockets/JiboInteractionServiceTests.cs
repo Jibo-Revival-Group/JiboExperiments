@@ -12496,6 +12496,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("can you tell me a bedtime story", "robot_story")]
     [InlineData("what movie should I watch", "robot_recommend_movie")]
     [InlineData("can you search the web", "robot_search_web")]
+    [InlineData("do you enjoy dancing", "dance_question")]
+    [InlineData("can you dance", "robot_can_dance")]
+    [InlineData("do you know how to dance", "robot_can_dance")]
     public async Task BuildDecisionAsync_CompoundLegacyRequests_KeepStandaloneReplyBeforeRiddle(
         string firstPrompt, string intent)
     {

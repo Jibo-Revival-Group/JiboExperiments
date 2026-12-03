@@ -14394,7 +14394,9 @@ public static class PegasusQuipRoutes
         _ when IsSpokenColorPreference(clause) => "robot_likes_color",
         _ when IsSpokenJokeRequest(clause) => "joke",
         _ when SeasonalHolidayRouteBuilder.IsSantaTrackerRequest(clause) => "seasonal_santa_tracker",
+        _ when JiboInteractionService.IsDanceQuestion(clause, allowAdditionalWords: false) => "dance_question",
         _ when JiboInteractionService.IsDanceCommand(clause, allowTrailingWords: false) => "dance",
+        _ when JiboInteractionService.IsDanceAbilityQuestion(clause, allowTrailingWords: false) => "robot_can_dance",
         _ when JiboInteractionService.IsTwerkCommand(clause, allowTrailingWords: false) => "twerk",
         _ => ResolveSpokenPerformance(clause) ??
              ResolveSpokenUserAge(clause) ??
@@ -14560,7 +14562,7 @@ public static class PegasusQuipRoutes
     };
 
     internal static bool IsVisualPlaybackRoute(string intent) =>
-        intent == "robot_likes_whales_past" ||
+        intent is "robot_likes_whales_past" or "robot_can_dance" ||
         ByIntent.GetValueOrDefault(intent)?.ClientIntent is "requestShowImage" or "requestShowFlag";
 
     public static bool UsesRecognizedSpeaker(string mimId) =>

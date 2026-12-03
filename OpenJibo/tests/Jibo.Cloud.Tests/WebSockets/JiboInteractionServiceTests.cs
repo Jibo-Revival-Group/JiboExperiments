@@ -2440,6 +2440,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you follow the nfl playoffs?", "robot_cares_about_nfl_playoffs", "RI_JBO_CaresAboutNFLPlayoffs")]
     [InlineData("Do you pay attention to the nhl playoffs?", "robot_cares_about_nhl_playoffs", "RI_JBO_CaresAboutNHLPlayoffs")]
     [InlineData("Do you follow the super bowl?", "robot_cares_about_super_bowl", "RI_JBO_CaresAboutSuperBowl")]
+    [InlineData("Will you be following the Super Bowl?", "robot_cares_about_super_bowl", "RI_JBO_CaresAboutSuperBowl")]
     [InlineData("Are you going to pay attention to the winter olympics?", "robot_cares_about_winter_olympics", "RI_JBO_CaresAboutWinterOlympics")]
     [InlineData("Do you follow the winter x games?", "robot_cares_about_winter_x_games", "RI_JBO_CaresAboutWinterXGames")]
     [InlineData("Do you follow the world series?", "robot_cares_about_world_series", "RI_JBO_CaresAboutWorldSeries")]
@@ -2631,6 +2632,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you catch the nfl playoffs?", "robot_watched_nfl_playoffs", "RI_JBO_WatchedNFLPlayoffs")]
     [InlineData("Do you watch the daytona 500?", "robot_watches_daytona_500", "RI_JBO_WatchesDaytona500")]
     [InlineData("Are you going to watch the super bowl?", "robot_watches_super_bowl", "RI_JBO_WatchesSuperBowl")]
+    [InlineData("Will you be watching the Superbowl?", "robot_watches_super_bowl", "RI_JBO_WatchesSuperBowl")]
+    [InlineData("Will you be watching NASCAR?", "robot_watches_nascar", "RI_JBO_WatchesNASCAR")]
+    [InlineData("Are you watching the World Series?", "robot_watches_world_series", "RI_JBO_WatchesWorldSeries")]
     [InlineData("Will you be watching the world series?", "robot_watches_world_series", "RI_JBO_WatchesWorldSeries")]
     [InlineData("Have you seen pacific rim uprising?", "robot_watched_pacific_rim_uprising", "RI_JBO_WatchedMoviePacificRimUprising")]
     [InlineData("Have you seen ready player one?", "robot_watched_ready_player_one", "RI_JBO_WatchedMovieReadyPlayerOne")]
@@ -2650,6 +2654,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Will you watch the nba playoffs?", "robot_watches_nba_playoffs", "RI_JBO_WatchesNBAPlayoffs")]
     [InlineData("Will you watch the nhl playoffs?", "robot_watches_nhl_playoffs", "RI_JBO_WatchesNHLPlayoffs")]
     [InlineData("Will you watch the winter olympics?", "robot_watches_winter_olympics", "RI_JBO_WatchesWinterOlympics")]
+    [InlineData("Will you be watching the Winter Games?", "robot_watches_winter_olympics", "RI_JBO_WatchesWinterOlympics")]
     [InlineData("Will you be watching the winter x games?", "robot_watches_winter_x_games", "RI_JBO_WatchesWinterXGames")]
     [InlineData("Will you see the iheartradio music awards?", "robot_watches_iheartradio_music_awards", "RI_JBO_WatchesiHeartRadioMusicAwards")]
     [InlineData("Did did you see the Rose Bowl?", "robot_watched_college_bowl", "RI_JBO_WatchedCollegeBowl")]
@@ -2668,8 +2673,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Are you going to watch the rose bowl?", "robot_watches_college_bowl", "RI_JBO_WatchesCollegeBowl")]
     [InlineData("Will you be watching the national college football championship?", "robot_watches_college_football_championship", "RI_JBO_WatchesCollegeFootballChampionship")]
     [InlineData("Will you watch the golden globes?", "robot_watches_golden_globes", "RI_JBO_WatchesGoldenGlobes")]
+    [InlineData("Do you watch the Golden Globe Awards?", "robot_watches_golden_globes", "RI_JBO_WatchesGoldenGlobes")]
     [InlineData("Will you see the masters golf tournament?", "robot_watches_masters", "RI_JBO_WatchesGolfMastersTournament")]
     [InlineData("Will you watch the grammys?", "robot_watches_grammys", "RI_JBO_WatchesGrammys")]
+    [InlineData("Will you be watching the Grammys?", "robot_watches_grammys", "RI_JBO_WatchesGrammys")]
     [InlineData("Will you be watching march madness?", "robot_watches_mens_march_madness", "RI_JBO_WatchesNCAABasketballTournamentMen")]
     [InlineData("Are you planning to watch the women's final four?", "robot_watches_womens_march_madness", "RI_JBO_WatchesNCAABasketballTournamentWomen")]
     [InlineData("Are you going to watch the nfc championship game?", "robot_watches_nfl_playoffs", "RI_JBO_WatchesNFLPlayoffs")]
@@ -10443,6 +10450,22 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal("robot_sing_christmas_song", decision.IntentName);
         Assert.Equal("RA_JBO_SingChristmasSongUnknown", decision.SkillPayload?["mim_id"]);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusEventViewing_UsesSpokenBowlNameBeforeTheNextRequest()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var single = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = "Will you be watching the Fiesta Bowl?" });
+        var combined = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = "Will you be watching the Fiesta Bowl and tell me a riddle?" });
+
+        Assert.Equal("robot_watches_college_bowl", single.IntentName);
+        Assert.Equal("RI_JBO_WatchesCollegeBowl", single.SkillPayload?["mim_id"]);
+        Assert.Equal(new[] { "robot_watches_college_bowl", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(single.ReplyText, combined.ReplyText);
     }
 
     [Fact]

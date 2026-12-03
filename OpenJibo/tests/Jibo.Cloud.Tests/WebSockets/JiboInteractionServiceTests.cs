@@ -10932,6 +10932,9 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("Do you know R2D2 what were you up to today", "robot_what_have_you_been_doing", "mostly roboting")]
     [InlineData("Do you know R-2-D-2? What were you doing yesterday?", "robot_what_did_you_do", "robot stuff")]
+    [InlineData("Do you know R2D2 what did you do last October", "robot_what_did_you_do", "robot stuff")]
+    [InlineData("Do you know R2D2 what were you doing on Tuesday", "robot_what_did_you_do", "robot stuff")]
+    [InlineData("Do you know R2D2 what have you been doing today", "robot_what_have_you_been_doing", "mostly roboting")]
     public async Task BuildDecisionAsync_PegasusR2D2AndActivity_AnswersBothQuestionsInOrder(
         string transcript, string activityIntent, string activityReply)
     {
@@ -13834,6 +13837,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("what are you thinking", "robot_what_are_you_thinking", "thinking about how fun, yet scary")]
     [InlineData("what have you been doing", "robot_what_have_you_been_doing", "mostly roboting")]
     [InlineData("what did you do", "robot_what_did_you_do", "robot stuff")]
+    [InlineData("what did you do last month", "robot_what_did_you_do", "robot stuff")]
+    [InlineData("what have you been doing today", "robot_what_have_you_been_doing", "mostly roboting")]
     public async Task BuildDecisionAsync_PresenceCharm_UsesImportedReplies(
         string transcript,
         string expectedIntent,

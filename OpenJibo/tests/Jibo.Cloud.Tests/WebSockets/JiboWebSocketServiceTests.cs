@@ -8960,6 +8960,8 @@ public sealed class JiboWebSocketServiceTests
         "tell me a riddle", "compound_pegasus_quips", null, "what are your plans for nascar and tell me a riddle")]
     [InlineData("show me christmas lights and um show me christmas stock", false, true, false,
         "show me christmas stockings", "compound_pegasus_quips", null, "show me christmas lights and show me christmas stockings")]
+    [InlineData("tell me a riddle and what did you do last", false, true, false,
+        "what did you do last month", "compound_pegasus_quips", null, "tell me a riddle and what did you do last month")]
     [InlineData("what are your plans for nascar and tell me a rid", false, true, false,
         "tell me a poem", "robot_tell_poem", null, "tell me a poem")]
     [InlineData("what are your plans for nascar and tell me a rid", false, true, false,

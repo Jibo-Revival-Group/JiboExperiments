@@ -163,6 +163,25 @@ public static class PegasusQuipRoutes
         return subjects.SelectMany(subject => openings.Select(opening => $"{opening} {subject}")).ToArray();
     }
 
+    private static string[] PastActivityQuestions()
+    {
+        string[] relativeTimes =
+        [
+            "recently", "today", "yesterday", "last night", "last week", "last month", "last weekend",
+            "last year", "this past weekend", "this past year"
+        ];
+        string[] weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+        string[] months =
+        [
+            "january", "february", "march", "april", "may", "june", "july", "august",
+            "september", "october", "november", "december"
+        ];
+        return relativeTimes.Concat(weekdays.Select(day => $"on {day}"))
+            .Concat(months.Select(month => $"last {month}"))
+            .SelectMany(time => new[] { $"what did you do {time}", $"what were you doing {time}" })
+            .ToArray();
+    }
+
     private static readonly Route[] Routes =
     [
         new("robot_turn_off_eye", "RA_JBO_TurnOffEye",
@@ -4672,11 +4691,11 @@ public static class PegasusQuipRoutes
              "do you want to go to the stores"],
             "doesJiboWantToAction", "Action", "Shop", PreserveAnimation: true, PreservePitch: true),
         new("robot_what_have_you_been_doing", "JBO_WhatHaveYouBeenDoing",
-            ["what have you been doing", "what were you doing", "what were you up to today"],
+            ["what have you been doing", "what have you been doing today", "what were you doing",
+             "what were you up to today", "what have you been up to today"],
             "whatDidJiboAction", "Timeframe", "Day", PreserveAnimation: true),
         new("robot_what_did_you_do", "JBO_WhatDidYouDo",
-            ["what did you do", "what have you done", "did you do anything today",
-             "what were you doing yesterday", "what were you doing last weekend"],
+            ["what did you do", "what have you done", "did you do anything today", .. PastActivityQuestions()],
             "whatDidJiboAction", "Timeframe", "Past"),
         new("robot_likes_birds", "RI_JBO_Likes_SS_Bird",
             PreferenceQuestions("ducks", "sparrows", "pigeons", "birds", "chick", "cranes", "duck",

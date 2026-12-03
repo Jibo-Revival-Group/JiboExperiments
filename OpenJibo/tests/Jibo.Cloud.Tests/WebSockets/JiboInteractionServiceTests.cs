@@ -10230,6 +10230,17 @@ public sealed class JiboInteractionServiceTests
             else
                 Assert.Contains(spokenResult, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
         }
+
+        var combined = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = $"{transcript} and tell me a riddle" });
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            sections.Select(section => Assert.IsType<string>(section["kind"])));
+        var result = sections[0];
+        Assert.Equal(spoken.ReplyText, result["text"]);
+        var resultAnimation = Assert.Single(System.Xml.Linq.XElement.Parse(
+            Assert.IsType<string>(result["esml"])).Descendants("anim"));
+        Assert.Equal(filter, (string?)resultAnimation.Attribute("filter"));
     }
 
     [Fact]

@@ -13690,6 +13690,26 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains("Maya Angelou won three Grammys", decision.ReplyText);
     }
 
+    [Theory]
+    [InlineData("Give me a Black History Month fact")]
+    [InlineData("Tell me something about African American history")]
+    public async Task BuildDecisionAsync_BlackHistoryMonthFact_UsesSameCatalogInCombinedTurns(string question)
+    {
+        var service = CreateService(randomizer: new LastItemRandomizer());
+        var fact = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"Tell me a riddle, then {question}, then show me Christmas stockings"
+        });
+
+        Assert.Equal("seasonal_black_history_month_fact", fact.IntentName);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "robot_tell_riddle", fact.IntentName, "robot_show_christmas_stockings" },
+            sections.Select(section => Assert.IsType<string>(section["kind"])));
+        Assert.Equal(fact.ReplyText, sections[1]["text"]);
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_BlackHistoryMonth_UsesDateConditionedReply()
     {

@@ -6,6 +6,7 @@ namespace Jibo.Cloud.Application.Services;
 internal static class SeasonalHolidayRouteBuilder
 {
     private const string SeasonalAdviceIntentPrefix = "seasonal_advice:";
+    internal const string BlackHistoryMonthFactIntent = "seasonal_black_history_month_fact";
 
     internal static bool TryResolveSemanticIntent(
         string loweredTranscript,
@@ -41,15 +42,9 @@ internal static class SeasonalHolidayRouteBuilder
 
         if ((string.Equals(clientIntent, "requestTellJiboContent", StringComparison.OrdinalIgnoreCase) &&
              string.Equals(clientEntities.GetValueOrDefault("JiboContent"), "BlackHistoryMonthFact", StringComparison.OrdinalIgnoreCase)) ||
-            MatchesAny(
-                loweredTranscript,
-                "give me a black history month fact",
-                "give me black history month fact",
-                "tell me a black history month fact",
-                "tell me something about african american history",
-                "tell me something about black history month"))
+            IsBlackHistoryMonthFactRequest(loweredTranscript, allowEmbedded: true))
         {
-            semanticIntent = "seasonal_black_history_month_fact";
+            semanticIntent = BlackHistoryMonthFactIntent;
             return true;
         }
 
@@ -477,10 +472,7 @@ internal static class SeasonalHolidayRouteBuilder
                 "great time to learn and think about some very great people",
                 "what should do for black history month",
                 "some very great people"),
-            "seasonal_black_history_month_fact" => BuildHolidayDecision(
-                catalog.BlackHistoryMonthFactReplies,
-                randomizer,
-                semanticIntent),
+            BlackHistoryMonthFactIntent => BuildBlackHistoryMonthFactDecision(catalog, randomizer),
             "seasonal_holiday_greeting" => ReactiveHolidayReplyBuilder.BuildDecision(
                 catalog,
                 randomizer,
@@ -732,6 +724,10 @@ internal static class SeasonalHolidayRouteBuilder
                     : char.ToUpperInvariant(part[0]) + part[1..]));
     }
 
+    internal static JiboInteractionDecision BuildBlackHistoryMonthFactDecision(
+        JiboExperienceCatalog catalog, IJiboRandomizer randomizer) =>
+        BuildHolidayDecision(catalog.BlackHistoryMonthFactReplies, randomizer, BlackHistoryMonthFactIntent);
+
     private static JiboInteractionDecision BuildHolidayDecision(
         IReadOnlyList<string> replies,
         IJiboRandomizer randomizer,
@@ -878,6 +874,18 @@ internal static class SeasonalHolidayRouteBuilder
         allowEmbedded
             ? MatchesAny(phrase, SantaTrackerRequests)
             : SantaTrackerRequests.Contains(phrase, StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] BlackHistoryMonthFactRequests =
+    [
+        "give me a black history month fact", "give me black history month fact",
+        "tell me a black history month fact", "tell me something about african american history",
+        "tell me something about black history month", "share a black history month fact"
+    ];
+
+    internal static bool IsBlackHistoryMonthFactRequest(string phrase, bool allowEmbedded = false) =>
+        allowEmbedded
+            ? MatchesAny(phrase, BlackHistoryMonthFactRequests)
+            : BlackHistoryMonthFactRequests.Contains(phrase, StringComparer.OrdinalIgnoreCase);
 
     private static bool MatchesAny(string loweredTranscript, params string[] phrases)
     {

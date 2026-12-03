@@ -1276,6 +1276,7 @@ public sealed partial class JiboInteractionService
 
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
             IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today" or
+                SeasonalHolidayRouteBuilder.BlackHistoryMonthFactIntent or
                 "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign");
         var payload = new Dictionary<string, object?>
@@ -1345,6 +1346,8 @@ public sealed partial class JiboInteractionService
                 return FromDecision(BuildLocalFunFactDecision(catalog, referenceLocalTime));
             if (intent == "fun_fact")
                 return FromDecision(await BuildFunFactDecisionAsync(catalog, referenceLocalTime, cancellationToken));
+            if (intent == SeasonalHolidayRouteBuilder.BlackHistoryMonthFactIntent)
+                return FromDecision(SeasonalHolidayRouteBuilder.BuildBlackHistoryMonthFactDecision(catalog, randomizer));
 
             if (intent == "robot_identity")
                 return FromDecision(BuildRobotIdentityDecision(turn, catalog, greetingPresence, clause.AsksWhatJiboIs));

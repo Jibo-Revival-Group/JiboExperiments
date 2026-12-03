@@ -14214,6 +14214,8 @@ public static class PegasusQuipRoutes
             "what is your bday" or "when were you born" or "what day is your birthday" => "robot_birthday",
         _ when IsSpokenBirthdayAnnouncement(clause) => "user_birthday_today",
         _ when IsClassicFunFactRequest(clause) => "classic_fun_fact",
+        _ when SeasonalHolidayRouteBuilder.IsBlackHistoryMonthFactRequest(clause) =>
+            SeasonalHolidayRouteBuilder.BlackHistoryMonthFactIntent,
         "tell me a fact" or "fun fact" or "tell me a fun fact" or "give me a fun fact" or "share a fun fact" or
             "random fact" or "tell me a random fact" or "give me a random fact" or "share a random fact" or
             "useless fact" or "tell me a useless fact" or "give me a useless fact" or "share a useless fact" => "fun_fact",

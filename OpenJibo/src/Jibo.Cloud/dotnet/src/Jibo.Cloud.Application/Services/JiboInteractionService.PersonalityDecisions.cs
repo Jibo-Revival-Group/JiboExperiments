@@ -1295,15 +1295,19 @@ public sealed partial class JiboInteractionService
 
         var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
         JiboInteractionDecision? greeting = null;
+        var hasAnimatedVisual = false;
         var segments = new List<(string Text, XElement Playback, IDictionary<string, object?>? Weather)>(intents.Length);
         for (var index = 0; index < intents.Length; index++)
         {
             if (await SelectAsync(clauses[index]) is not { } selection) return null;
             var playback = new XElement("speak", PlaybackNodes(selection));
+            var hasAnimation = playback.Descendants("anim").Any();
+            hasAnimatedVisual |= hasAnimation && (string.IsNullOrWhiteSpace(selection.ReplyText) ||
+                                                  PegasusQuipRoutes.IsVisualPlaybackRoute(intents[index]));
             if (index < intents.Length - 1)
             {
                 // Leave more time for a non-blocking animation between replies.
-                var pause = playback.Descendants("anim").Any() ? "1.35" : "0.45";
+                var pause = hasAnimation ? "1.35" : "0.45";
                 playback.Add(new XElement("break", new XAttribute("size", pause)));
             }
 
@@ -1327,13 +1331,13 @@ public sealed partial class JiboInteractionService
             ["component_intents"] = intents
         };
         // Give performances and silent animations their own playback sections.
-        if (greeting is not null || intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or
+        if (greeting is not null || hasAnimatedVisual ||
+            intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or
                 "seasonal_santa_tracker" or "user_birthday_today" or "robot_show_christmas_stockings" or
                 "robot_play_ping_pong" or "robot_ski_jump" or "robot_birthday" ||
                 IsPerformance(intent)) || clauses.Any(clause => PegasusEmotionReplies.HasAuthoredAnimation(clause.EmotionMimId)) ||
             segments.Any(segment =>
-                (string.IsNullOrWhiteSpace(segment.Text) && segment.Playback.Descendants("anim").Any()) ||
-                (segment.Weather?.TryGetValue("weather_view_enabled", out var enabled) == true && enabled is true)))
+                segment.Weather?.TryGetValue("weather_view_enabled", out var enabled) == true && enabled is true))
         {
             payload["compound_sections"] = segments.Select((segment, index) => new Dictionary<string, object?>
             {

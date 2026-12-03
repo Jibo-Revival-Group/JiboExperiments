@@ -14549,6 +14549,10 @@ public static class PegasusQuipRoutes
         _ => ByIntent.GetValueOrDefault(intent)?.MimId
     };
 
+    internal static bool IsVisualPlaybackRoute(string intent) =>
+        intent == "robot_likes_whales_past" ||
+        ByIntent.GetValueOrDefault(intent)?.ClientIntent is "requestShowImage" or "requestShowFlag";
+
     public static bool UsesRecognizedSpeaker(string mimId) =>
         mimId.EndsWith("SpeakerBirthday", StringComparison.Ordinal) ||
         (mimId.StartsWith("OI_USR_Dislikes", StringComparison.Ordinal) &&

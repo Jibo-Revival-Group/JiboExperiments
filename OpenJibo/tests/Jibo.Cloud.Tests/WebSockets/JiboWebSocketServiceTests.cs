@@ -6617,6 +6617,9 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("show me ping-pong and tell me a riddle", "paddleball")]
     [InlineData("do a ski jump and tell me a riddle", "ski-jumping")]
     [InlineData("show me Christmas stockings and tell me a riddle", "christmas-fireplace")]
+    [InlineData("did you like whales and tell me a riddle", "whale, !hot-frame")]
+    [InlineData("show me your sunglasses and tell me a riddle", "sunglasses")]
+    [InlineData("show me a Christmas tree and tell me a riddle", "christmas-tree, !hot-frame")]
     public async Task ClientAsr_CompoundVisualQuips_KeepTheClipSeparateFromTheRiddle(string transcript, string filter)
     {
         var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope

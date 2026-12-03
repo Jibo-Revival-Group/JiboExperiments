@@ -186,6 +186,8 @@ public sealed class WebSocketTurnFinalizationService(
         "today",
         "day",
         "hello",
+        "goodnight",
+        "goodnite",
         "hi",
         "hey",
         "twerk",

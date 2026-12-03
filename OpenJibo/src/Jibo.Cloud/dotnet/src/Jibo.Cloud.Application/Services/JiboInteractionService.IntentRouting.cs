@@ -3292,6 +3292,8 @@ public sealed partial class JiboInteractionService
             MatchesAny(loweredTranscript, "welcome back"))
             return "welcome_back";
 
+        if (PegasusQuipRoutes.ResolveSpokenPartOfDayGreeting(spokenRequest) is { } greeting) return greeting;
+
         if (IsGoodMorningGreeting(loweredTranscript)) return "good_morning";
 
         if (IsGoodAfternoonGreeting(loweredTranscript)) return "good_afternoon";

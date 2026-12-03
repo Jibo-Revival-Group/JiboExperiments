@@ -795,8 +795,14 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Good afternoon", "2026-07-27T15:00:00-04:00", "good_afternoon", "ReactiveGreeting")]
     [InlineData("Good evening", "2026-07-27T20:00:00-04:00", "good_evening", "ReactiveGreeting")]
     [InlineData("Good night", "2026-07-27T22:00:00-04:00", "good_night", "ReactiveGreeting")]
+    [InlineData("Good morning, Jibo", "2026-07-27T08:00:00-04:00", "good_morning", "ReactiveGreeting", " ")]
+    [InlineData("Good day", "2026-07-27T08:00:00-04:00", "good_morning", "ReactiveGreeting")]
+    [InlineData("Good afternoon, Jibo", "2026-07-27T15:00:00-04:00", "good_afternoon", "ReactiveGreeting")]
+    [InlineData("Good evening, Jibo", "2026-07-27T20:00:00-04:00", "good_evening", "ReactiveGreeting")]
+    [InlineData("Sweet dreams, Jibo", "2026-07-27T22:00:00-04:00", "good_night", "ReactiveGreeting")]
+    [InlineData("Goodnight", "2026-07-27T22:00:00-04:00", "good_night", "ReactiveGreeting")]
     public async Task BuildDecisionAsync_CombinedTimeGreeting_UsesSameLocalTimeAndKeepsItsPlayback(
-        string prompt, string localIsoTime, string intent, string route)
+        string prompt, string localIsoTime, string intent, string route, string joiner = " and ")
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());
         var attributes = new Dictionary<string, object?>
@@ -805,7 +811,7 @@ public sealed class JiboInteractionServiceTests
         };
         var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
         var combined = await service.BuildDecisionAsync(
-            new TurnContext { RawTranscript = $"{prompt} and tell me a riddle", Attributes = attributes });
+            new TurnContext { RawTranscript = $"{prompt}{joiner}tell me a riddle", Attributes = attributes });
 
         Assert.Equal(route, combined.ContextUpdates![GreetingRouteKey]);
         var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);

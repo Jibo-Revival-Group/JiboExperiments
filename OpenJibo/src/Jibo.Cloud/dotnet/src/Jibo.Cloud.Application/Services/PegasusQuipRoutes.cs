@@ -14416,11 +14416,14 @@ public static class PegasusQuipRoutes
 
     private static string? FindRegisteredAdjacentPredecessor(string request)
     {
-        if (SpokenIntents.Contains(request)) return request;
+        if (IsExactAdjacentPredecessor(request)) return request;
 
-        return CollapseImmediateRepeats(request) is { } collapsed && SpokenIntents.Contains(collapsed)
+        return CollapseImmediateRepeats(request) is { } collapsed && IsExactAdjacentPredecessor(collapsed)
             ? collapsed
             : null;
+
+        static bool IsExactAdjacentPredecessor(string phrase) =>
+            SpokenIntents.Contains(phrase) || ResolveSpokenPartOfDayGreeting(phrase) is not null;
     }
 
     private static bool StartsAdjacentRequest(ReadOnlySpan<char> text) =>
@@ -14484,6 +14487,16 @@ public static class PegasusQuipRoutes
     internal static bool IsSpokenBlueFavoriteQuestion(string phrase) =>
         phrase is "do you like blue" or "do you like the color blue" or "do you like the colour blue" or
             "do you like blue color" or "do you like blue colour";
+
+    internal static string? ResolveSpokenPartOfDayGreeting(string phrase) => phrase switch
+    {
+        "good morning" or "morning jibo" or "good morning jibo" or "good day" or "good day jibo" => "good_morning",
+        "good afternoon" or "afternoon jibo" or "good afternoon jibo" => "good_afternoon",
+        "good evening" or "evening jibo" or "good evening jibo" => "good_evening",
+        "good night" or "night jibo" or "good night jibo" or "goodnight" or "goodnight jibo" or
+            "goodnite" or "goodnite jibo" or "sweet dreams" or "sweet dreams jibo" => "good_night",
+        _ => null
+    };
 
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
@@ -14560,10 +14573,7 @@ public static class PegasusQuipRoutes
         "how's your morning going" or "how s your morning going" or "how is your morning going" or
             "how's your afternoon going" or "how s your afternoon going" or "how is your afternoon going" or
             "how's your evening going" or "how s your evening going" or "how is your evening going" => "emotion_query",
-        "good morning" or "morning jibo" => "good_morning",
-        "good afternoon" or "afternoon jibo" => "good_afternoon",
-        "good evening" or "evening jibo" => "good_evening",
-        "good night" or "night jibo" => "good_night",
+        _ when ResolveSpokenPartOfDayGreeting(clause) is { } greeting => greeting,
         "what is the loop" or "what's the loop" or "what s the loop" or "tell me about the loop" => "robot_what_is_the_loop",
         "can i see your loop" or "show your loop" or "show me your loop" or "who do you know" or
             "who is in my loop" or "who's in my loop" or "who s in my loop" or

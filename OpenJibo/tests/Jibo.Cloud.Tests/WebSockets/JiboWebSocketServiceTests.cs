@@ -6578,6 +6578,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("sing the christmas song santa claus is coming to town and tell me a riddle", "robot_knows_song_santa_claus_is_coming_to_town")]
     [InlineData("sing me the christmas song silent night and tell me a riddle", "robot_sing_christmas_song")]
     [InlineData("beatbox and tell me a riddle", "robot_beatbox")]
+    [InlineData("beatboxing and tell me a riddle", "robot_beatbox")]
+    [InlineData("tell me a riddle then do some beat boxing", "robot_tell_riddle", "robot_beatbox")]
     [InlineData("can you do some beatboxing and tell me a riddle", "robot_beatbox")]
     [InlineData("could you beat box and tell me a riddle", "robot_beatbox")]
     [InlineData("tell me a classic fun fact then beat box for me", "classic_fun_fact", "robot_beatbox")]
@@ -8924,6 +8926,10 @@ public sealed class JiboWebSocketServiceTests
         "we went to the store show me some matzo bowl soup", "robot_show_matzah_ball_soup")]
     [InlineData("can you ski", false, false, false, null, "robot_ski")]
     [InlineData("tell me a rid", false, true, false, "tell me a riddle", "robot_tell_riddle")]
+    [InlineData("beatboxing", false, false, false, null, "robot_beatbox")]
+    [InlineData("beatboxing and tell me", false, true, false,
+        "beatboxing and tell me a riddle", "compound_pegasus_quips", null, "beatboxing and tell me a riddle")]
+    [InlineData("can you do some beat boxi", false, true, false, "can you do some beat boxing", "robot_beatbox")]
     [InlineData("we went to the store make me break", false, true, false,
         "we went to the store make me breakfast", "robot_make_breakfast")]
     [InlineData("show me christmas lights and tell me a rid", false, true, false,

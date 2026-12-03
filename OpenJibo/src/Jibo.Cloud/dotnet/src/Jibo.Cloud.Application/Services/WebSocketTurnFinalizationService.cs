@@ -157,6 +157,7 @@ public sealed class WebSocketTurnFinalizationService(
         "rap",
         "sing",
         "beatbox",
+        "beatboxing",
         "wink",
         "meow",
         "bark",

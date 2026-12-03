@@ -362,7 +362,7 @@ internal static class SeasonalHolidayRouteBuilder
             return true;
         }
 
-        if (IsSantaTrackerRequest(loweredTranscript) ||
+        if (IsSantaTrackerRequest(loweredTranscript, allowEmbedded: true) ||
             (string.IsNullOrWhiteSpace(loweredTranscript) &&
              string.Equals(clientIntent, "requestShowImage", StringComparison.OrdinalIgnoreCase) &&
              string.Equals(clientEntities.GetValueOrDefault("Emoji"), "SantaTracker", StringComparison.OrdinalIgnoreCase)))
@@ -865,10 +865,19 @@ internal static class SeasonalHolidayRouteBuilder
         entities.TryGetValue(category, out var value) &&
         string.Equals(value, "NewYearsResolution", StringComparison.OrdinalIgnoreCase);
 
-    internal static bool IsSantaTrackerRequest(string phrase) =>
-        MatchesAny(phrase, "show santa tracker", "show me santa tracker", "can you show santa tracker",
-            "santa tracker", "track santa", "search for santa", "where is santa", "where is santa right now",
-            "can you show me santa tracker");
+    private static readonly string[] SantaTrackerRequests =
+    [
+        "show santa tracker", "show me santa tracker", "can you show santa tracker",
+        "show the santa tracker", "show me the santa tracker", "can you show me the santa tracker",
+        "santa tracker", "track santa", "search for santa", "where is santa", "where is santa right now",
+        "where's santa", "where s santa", "where's santa right now", "where s santa right now",
+        "can you show me santa tracker"
+    ];
+
+    internal static bool IsSantaTrackerRequest(string phrase, bool allowEmbedded = false) =>
+        allowEmbedded
+            ? MatchesAny(phrase, SantaTrackerRequests)
+            : SantaTrackerRequests.Contains(phrase, StringComparer.OrdinalIgnoreCase);
 
     private static bool MatchesAny(string loweredTranscript, params string[] phrases)
     {

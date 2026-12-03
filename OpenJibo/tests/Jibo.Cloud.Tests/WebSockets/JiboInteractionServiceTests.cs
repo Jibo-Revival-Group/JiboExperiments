@@ -13010,6 +13010,28 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Tell me a riddle and track Santa and tell me a poem.")]
+    [InlineData("Tell me a riddle, then where's Santa, then tell me a poem.")]
+    [InlineData("Tell me a riddle and show me the Santa Tracker and tell me a poem.")]
+    public async Task BuildDecisionAsync_SantaTracker_LeavesTheThirdRequestIntact(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"iso":"2026-12-24T16:00:00-06:00"}}}"""
+            }
+        });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "robot_tell_riddle", "seasonal_santa_tracker", "robot_tell_poem" },
+            sections.Select(section => Assert.IsType<string>(section["kind"])));
+        Assert.Contains("santa-scanner, with-santa", Assert.IsType<string>(sections[1]["esml"]));
+    }
+
+    [Theory]
     [InlineData("2026-01-31T23:55:00-08:00", "RA_JBO_ShowMittens_AN_01_FnL")]
     [InlineData("2026-02-01T00:05:00-08:00", "RA_JBO_ShowMittens_AN_02_FnL")]
     public async Task BuildDecisionAsync_PegasusQuip_MittensUsesRobotsLocalDate(string iso, string prompt)
@@ -13304,6 +13326,30 @@ public sealed class JiboInteractionServiceTests
             Assert.DoesNotContain("Year of the Dog", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("fireworks, !hf", Assert.IsType<string>(decision.SkillPayload?["esml"]));
         }
+    }
+
+    [Theory]
+    [InlineData("How is the Lunar New Year going?")]
+    [InlineData("How's the Chinese New Year going?")]
+    public async Task BuildDecisionAsync_CompoundLunarNewYear_PreservesTheFireworksAndFollowUp(string question)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = """{"runtime":{"location":{"iso":"2026-02-17T00:01:00-06:00"}}}"""
+        };
+        var solo = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question, Attributes = attributes });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{question.TrimEnd('?')} and tell me a riddle",
+            Attributes = attributes
+        });
+
+        Assert.Equal("RI_JBO_GoodChineseNewYear_AN_02_FnL", solo.SkillPayload?["prompt_id"]);
+        Assert.Equal("compound_pegasus_quips", compound.IntentName);
+        Assert.Equal(new[] { "robot_experience_of_chinese_new_year", "robot_tell_riddle" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.Contains("fireworks, !hf", Assert.IsType<string>(compound.SkillPayload?["esml"]));
     }
 
     [Theory]

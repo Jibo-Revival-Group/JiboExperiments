@@ -4464,6 +4464,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What are you made of and tell me a riddle", "robot_what_are_you_made_of", "robot_tell_riddle")]
     [InlineData("Where were you born and what's your job", "robot_where_were_you_born", "robot_job")]
     [InlineData("How do you work and what do you like to do", "robot_how_do_you_work", "robot_what_do_you_like_to_do")]
+    [InlineData("What would you like to do and do you play games", "robot_what_wants_to_do", "robot_what_games")]
+    [InlineData("Tell me a riddle and what games do you know", "robot_tell_riddle", "robot_what_games")]
     [InlineData("Can you wink and tell me a riddle", "robot_can_wink", "robot_tell_riddle")]
     [InlineData("What should I do for the US Open for tennis and tell me a riddle", "robot_advice_for_us_open_tennis", "robot_tell_riddle")]
     public async Task BuildDecisionAsync_PegasusQuips_KeepCompoundIntentsInOrder(
@@ -4518,6 +4520,20 @@ public sealed class JiboInteractionServiceTests
         var request = Assert.Single(provider.Requests);
         Assert.Equal(location, request.LocationQuery);
         Assert.True(request.UseCelsius);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundHelpReply_KeepsThePortalInstructionsAndRiddle()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "How can I get help and tell me a riddle"
+        });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        Assert.Equal(new[] { "robot_how_get_help", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.Contains("verify me to open my OpenJibo portal", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

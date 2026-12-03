@@ -11954,7 +11954,8 @@ public static class PegasusQuipRoutes
             ["what is your ground hog named", "what's the name for your groundhog", "what's your pet groundhog's name"],
             "whatIsDescriptor", "DescriptorCategory", "Name", AdditionalEntity: ("Emoji", "Groundhog")),
         new("robot_what_games", "RI_JBO_WhatGames",
-            ["are there any games installed on you", "do you have any games", "got any games", "what games can you play", "what games do you have", "what games do you play"],
+            ["are there any games installed on you", "do you have any games", "got any games", "got game",
+             "what games can you play", "what games do you have", "what games do you play", "what games do you know"],
             "whatThingDoesJiboHave", "JiboContent", "Game", PreservePitch: true),
         new("robot_who_is_your_master", "JBO_WhoIsYourMaster",
             ["who is your master", "who's your master"],
@@ -14617,6 +14618,9 @@ public static class PegasusQuipRoutes
             "are you able to drink" => "robot_what_do_you_drink",
         "who is your boss" or "who's your boss" or "who s your boss" or
             "who is your manager" or "who is in charge of you" => "robot_who_is_your_boss",
+        "do you play games" => "robot_what_games",
+        "what do you want to do" or "what would you like to do" or "what do you want to do right now" => "robot_what_wants_to_do",
+        "can you help me" or "how can i get help" or "how do i get help" or "where can i get help" => "robot_how_get_help",
         "what is your job" or "what's your job" or "what s your job" or "what do you do" or
             "what is your work" or "what's your work" or "what s your work" => "robot_job",
         "how do you work" or "how does jibo work" or "how does jeebo work" or "what does jibo do" or

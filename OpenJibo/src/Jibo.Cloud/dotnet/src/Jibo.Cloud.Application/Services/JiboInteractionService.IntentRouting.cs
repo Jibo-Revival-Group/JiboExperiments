@@ -1824,8 +1824,10 @@ public sealed partial class JiboInteractionService
                 "who developed you"))
             return "robot_origin_created";
 
+        if (PegasusQuipRoutes.ResolveStoryOrMovieRequest(quipPhrase) is { } storyOrMovie)
+            return storyOrMovie;
+
         if (string.Equals(clientIntent, "requestStory", StringComparison.OrdinalIgnoreCase) ||
-            spokenRequest is "do you know any stories" or "do you know a story" ||
             MatchesAny(
                 loweredTranscript,
                 "tell me a story",

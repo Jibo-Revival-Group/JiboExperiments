@@ -14559,6 +14559,18 @@ public static class PegasusQuipRoutes
         "adios" or "adiós" or "see you later" or "see ya later" or "see ya" or "catch you later" or "catch ya later" or
         "have a good one" or "have a good day" or "i'll be back soon" or "i ll be back soon" or "i will be back soon";
 
+    internal static string? ResolveStoryOrMovieRequest(string phrase) => phrase switch
+    {
+        "tell me a story" or "can you tell me a story" or "could you tell me a story" or "tell me a bedtime story" or
+            "can you tell me a bedtime story" or "could you tell me a bedtime story" or "read me a story" or
+            "read a story" or "do you know any stories" or "do you know a story" or "can you tell stories" or
+            "do you have any stories" or "read me a bedtime story" => "robot_story",
+        "recommend a movie" or "can you recommend a movie" or "what movie should i watch" or
+            "what movie do you recommend" or "give me a movie recommendation" or "do you recommend any movies" or
+            "can you suggest a movie" or "suggest a movie" => "robot_recommend_movie",
+        _ => null
+    };
+
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
@@ -14604,11 +14616,7 @@ public static class PegasusQuipRoutes
             "random fact" or "tell me a random fact" or "give me a random fact" or "share a random fact" or
             "useless fact" or "tell me a useless fact" or "give me a useless fact" or "share a useless fact" => "fun_fact",
         "sneeze" or "please sneeze" or "do you sneeze" or "can you sneeze" => "request_sneeze",
-        "tell me a story" or "can you tell me a story" or "could you tell me a story" or "tell me a bedtime story" or
-            "can you tell me a bedtime story" or "could you tell me a bedtime story" or "read me a story" or
-            "read a story" or "do you know any stories" or "do you know a story" => "robot_story",
-        "recommend a movie" or "can you recommend a movie" or "what movie should i watch" or
-            "what movie do you recommend" or "give me a movie recommendation" => "robot_recommend_movie",
+        _ when ResolveStoryOrMovieRequest(clause) is { } storyOrMovie => storyOrMovie,
         "search the web" or "can you search the web" or "could you search the web" or
             "look it up on the web" or "look up on the web" => "robot_search_web",
         "can you play guitar" or "do you play guitar" => "robot_can_play_guitar",

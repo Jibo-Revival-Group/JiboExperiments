@@ -5968,13 +5968,14 @@ public static class PegasusQuipRoutes
             ["i'm making dinner", "i am making dinner", "i m making dinner"],
             "userIsDoingAction", "Action", "MakeDinner"),
         new("robot_user_just_woke_up", "RN_IJustWokeUp",
-            ["i just woke up"],
+            ["i just woke up", "i just got up", "i only just woke up"],
             "userHasDoneAction", "Action", "WakeUp"),
         new("robot_ghost_here", "RN_IsThereAGhostHere",
             ["is there a ghost here"],
             "isThingInLocation", "FantasyCreature", "Ghost"),
         new("robot_user_past_bedtime", "RN_ItIsPastMyBedtime",
-            ["it's past my bedtime", "it is past my bedtime", "it s past my bedtime"],
+            ["it's past my bedtime", "it is past my bedtime", "it s past my bedtime",
+             "it's way past my bedtime", "it is way past my bedtime", "it s way past my bedtime"],
             "isEventInPast", "Event", "Bedtime"),
         new("robot_user_joke_wasnt_funny", "RN_JiboJokeWasNotFunny",
             ["that joke wasn't funny", "that joke was not funny", "that was a bad joke", "that joke wasn t funny"],
@@ -9957,7 +9958,9 @@ public static class PegasusQuipRoutes
             ["sorry i was mean", "i am sorry i was mean", "i'm sorry", "sorry i was mean to you", "i m sorry"],
             "userIsDescriptor", "GeneralDescriptor", "Sorry"),
         new("robot_user_cant_sleep", "RN_ICantSleep",
-            ["i can't sleep", "i cannot sleep", "i can t sleep"],
+            ["i can't sleep", "i cannot sleep", "i can t sleep", "i can't fall asleep", "i cannot fall asleep",
+             "i can t fall asleep", "i can't get to sleep", "i cannot get to sleep", "i can t get to sleep",
+             "i'm having trouble sleeping", "i m having trouble sleeping", "i am having trouble sleeping"],
             "userCanNotAction", "Action", "Sleep", PreserveAnimation: true),
         new("robot_user_cant_take_picture", "RN_ICantTakeAPic",
             ["i can't take a picture", "i cannot take a picture", "i can t take a picture"],
@@ -14668,6 +14671,7 @@ public static class PegasusQuipRoutes
 
     internal static bool IsVisualPlaybackRoute(string intent) =>
         intent is "robot_likes_whales_past" or "robot_can_dance" or "robot_user_loves_jibo" or "robot_user_thankful_for_jibo" or
+            "robot_user_cant_sleep" or
             LoopTraitIntentPrefix + "afraid" or LoopTraitStatementIntentPrefix + "afraid" or
             LoopTraitIntentPrefix + "likable" or LoopTraitStatementIntentPrefix + "likable" ||
         ByIntent.GetValueOrDefault(intent)?.ClientIntent is "requestShowImage" or "requestShowFlag";

@@ -10796,6 +10796,32 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("I just got up", "robot_user_just_woke_up", "RN_IJustWokeUp", false)]
+    [InlineData("It's way past my bedtime", "robot_user_past_bedtime", "RN_ItIsPastMyBedtime", false)]
+    [InlineData("I can't fall asleep", "robot_user_cant_sleep", "RN_ICantSleep", true)]
+    [InlineData("I'm having trouble sleeping", "robot_user_cant_sleep", "RN_ICantSleep", true)]
+    public async Task BuildDecisionAsync_PegasusSleepChitchat_KeepsTheOriginalReplyBeforeARiddle(
+        string prompt, string intent, string mimId, bool hasClip)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt });
+        var compound = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{prompt} and tell me a riddle." });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, compound.ReplyText);
+        if (hasClip)
+        {
+            var sections = Assert.IsType<Dictionary<string, object?>[]>(compound.SkillPayload?["compound_sections"]);
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+            Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute("filter") == "robot, !hot-frame");
+            Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
+        }
+    }
+
+    [Theory]
     [InlineData("casey", "JBO_HowDoYouSpell_AN_03", true)]
     [InlineData("unknown", "JBO_HowDoYouSpell_AN_01", false)]
     public async Task BuildDecisionAsync_IncompleteSpellingRequest_UsesTheAuthoredClarification(

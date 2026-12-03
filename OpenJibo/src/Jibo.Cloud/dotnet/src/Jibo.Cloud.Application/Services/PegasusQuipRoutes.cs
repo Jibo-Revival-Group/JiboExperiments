@@ -14050,6 +14050,18 @@ public static class PegasusQuipRoutes
         _ => null
     };
 
+    internal static string? ResolveSpokenUserAge(string phrase) => phrase switch
+    {
+        "how old am i" => "robot_user_age",
+        "how old am i in minutes" or "guess my age in minutes" or "how many minutes old am i" => "robot_user_age_minutes",
+        "how old am i in seconds" or "guess my age in seconds" or "how many seconds old am i" => "robot_user_age_seconds",
+        _ => null
+    };
+
+    internal static bool IsSpokenBirthdayAnnouncement(string phrase) =>
+        phrase is "it's my birthday" or "it s my birthday" or "it is my birthday" or
+            "today is my birthday" or "today's my birthday" or "today s my birthday";
+
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
@@ -14067,11 +14079,13 @@ public static class PegasusQuipRoutes
         "what is your cloud version" or "what's your cloud version" or "what s your cloud version" or
             "tell me your cloud version" => "cloud_version",
         "do you know me" => "memory_get_name",
+        _ when IsSpokenBirthdayAnnouncement(clause) => "user_birthday_today",
         _ when IsSpokenJokeRequest(clause) => "joke",
         _ when SeasonalHolidayRouteBuilder.IsSantaTrackerRequest(clause) => "seasonal_santa_tracker",
         _ when JiboInteractionService.IsDanceCommand(clause, allowTrailingWords: false) => "dance",
         _ when JiboInteractionService.IsTwerkCommand(clause, allowTrailingWords: false) => "twerk",
         _ => ResolveSpokenPerformance(clause) ??
+             ResolveSpokenUserAge(clause) ??
              ResolveSpokenCountRequest(clause) ??
              ResolveNamedPetIntroduction(clause) ??
              ResolveGuestIntroduction(clause) ??

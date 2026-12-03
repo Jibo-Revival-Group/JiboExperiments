@@ -1274,7 +1274,7 @@ public sealed partial class JiboInteractionService
         }
 
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
-            IsPerformance(intent) || intent == "seasonal_santa_tracker");
+            IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today");
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1284,7 +1284,8 @@ public sealed partial class JiboInteractionService
         };
         // Give full-length performances their own playback sections.
         if (intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or
-                "seasonal_santa_tracker" or "robot_show_christmas_stockings" or "robot_play_ping_pong" or "robot_ski_jump" ||
+                "seasonal_santa_tracker" or "user_birthday_today" or "robot_show_christmas_stockings" or
+                "robot_play_ping_pong" or "robot_ski_jump" ||
                 IsPerformance(intent)) ||
             segments.Any(segment =>
                 segment.Weather?.TryGetValue("weather_view_enabled", out var enabled) == true && enabled is true))
@@ -1332,8 +1333,7 @@ public sealed partial class JiboInteractionService
             if (intent == "joke")
             {
                 var joke = BuildJokeDecision(catalog, referenceLocalTime);
-                var esml = joke.SkillPayload?.TryGetValue("esml", out var markup) == true ? markup as string : null;
-                return (joke.ReplyText, esml, null);
+                return FromDecision(joke);
             }
             if (intent == "memory_get_name") return (BuildRecallNameDecision(turn, greetingPresence).ReplyText, null, null);
             if (intent == "cloud_version") return (BuildCloudVersionDecision().ReplyText, null, null);
@@ -1341,32 +1341,44 @@ public sealed partial class JiboInteractionService
             if (intent == "robot_sing")
             {
                 var song = BuildSongPerformanceDecision(catalog);
-                return (song.ReplyText, song.SkillPayload?["esml"] as string, null);
+                return FromDecision(song);
             }
 
             if (intent == "seasonal_santa_tracker")
             {
                 var tracker = ScriptedResponseDecisionBuilder.BuildScriptedHolidayTrackerDecision(
                     catalog, randomizer, intent, referenceLocalTime);
-                return (tracker.ReplyText, tracker.SkillPayload?["esml"] as string, null);
+                return FromDecision(tracker);
             }
 
             if (intent == "robot_knows_birthday_song")
             {
                 var song = BuildBirthdaySongDecision(catalog, greetingPresence, referenceLocalTime);
-                return (song.ReplyText, song.SkillPayload?["esml"] as string, null);
+                return FromDecision(song);
+            }
+
+            if (intent == "user_birthday_today")
+            {
+                var birthday = BuildUserBirthdayTodayDecision(turn, catalog, referenceLocalTime);
+                return FromDecision(birthday);
+            }
+
+            if (intent is "robot_user_age" or "robot_user_age_minutes" or "robot_user_age_seconds")
+            {
+                var age = BuildUserAgeDecision(turn, catalog, intent, referenceLocalTime);
+                return FromDecision(age);
             }
 
             if (intent == "robot_gives_speaker_birthday_gift")
             {
                 var gift = BuildBirthdayGiftDecision(turn, catalog, greetingPresence, referenceLocalTime);
-                return (gift.ReplyText, gift.SkillPayload?["esml"] as string, null);
+                return FromDecision(gift);
             }
 
             if (intent is "dance" or "twerk")
             {
                 var dance = BuildRequestedDanceDecision(catalog, intent);
-                return (dance.ReplyText, dance.SkillPayload?["esml"] as string, null);
+                return FromDecision(dance);
             }
 
             if (intent is "weather" or "weather_tomorrow")
@@ -1383,7 +1395,7 @@ public sealed partial class JiboInteractionService
             {
                 var birthday = BuildLoopBirthdayDecision(turn, catalog, intent, mimId, greetingPresence,
                     referenceLocalTime, spokenName: name);
-                return (birthday.ReplyText, birthday.SkillPayload?["esml"] as string, null);
+                return FromDecision(birthday);
             }
 
             if (mimId is "RA_JBO_MeetNonLM" or "RI_JBO_HasFamily" or "RI_JBO_HasFavoriteHuman" or
@@ -1395,8 +1407,7 @@ public sealed partial class JiboInteractionService
                     "RI_JBO_HasFamily" => BuildHasFamilyDecision(turn, catalog, greetingPresence),
                     _ => BuildLoopFavoriteDecision(turn, catalog, greetingPresence, intent, mimId)
                 };
-                var esml = decision.SkillPayload?.TryGetValue("esml", out var value) == true ? value as string : null;
-                return (decision.ReplyText, esml, null);
+                return FromDecision(decision);
             }
 
             var (speakerName, speakerIsLoopOwner) = ResolvePegasusReplySpeaker(turn, mimId, greetingPresence);
@@ -1417,6 +1428,12 @@ public sealed partial class JiboInteractionService
                 ? (selection.ReplyText, selection.Esml, null)
                 : null;
         }
+
+        static (string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload) FromDecision(
+            JiboInteractionDecision decision) =>
+            (decision.ReplyText,
+                decision.SkillPayload?.TryGetValue("esml", out var markup) == true ? markup as string : null,
+                null);
 
         static IEnumerable<XNode> PlaybackNodes(
             (string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload) selection) =>

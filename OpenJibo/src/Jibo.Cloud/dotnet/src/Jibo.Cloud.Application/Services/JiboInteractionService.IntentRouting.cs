@@ -169,12 +169,8 @@ public sealed partial class JiboInteractionService
         if (IsUserBirthdayRecallQuestion(loweredTranscript) || IsUserBirthdayRecallAttempt(loweredTranscript))
             return "memory_get_birthday";
 
-        if (spokenRequest is "how old am i in minutes" or "guess my age in minutes" or "how many minutes old am i")
-            return "robot_user_age_minutes";
-        if (spokenRequest is "how old am i in seconds" or "guess my age in seconds" or "how many seconds old am i")
-            return "robot_user_age_seconds";
-        if (spokenRequest == "how old am i")
-            return "robot_user_age";
+        if (PegasusQuipRoutes.ResolveSpokenUserAge(spokenRequest) is { } ageIntent)
+            return ageIntent;
         if (string.Equals(clientIntent, "howDescriptorIsPerson", StringComparison.OrdinalIgnoreCase) &&
             string.Equals(clientEntities.GetValueOrDefault("Person"), "User", StringComparison.OrdinalIgnoreCase) &&
             string.Equals(clientEntities.GetValueOrDefault("GeneralDescriptor"), "Old", StringComparison.OrdinalIgnoreCase))
@@ -185,8 +181,7 @@ public sealed partial class JiboInteractionService
                 _ => "robot_user_age"
             };
 
-        if (spokenRequest is "it's my birthday" or "it s my birthday" or "it is my birthday" or
-                "today is my birthday" or "today's my birthday" or "today s my birthday" ||
+        if (PegasusQuipRoutes.IsSpokenBirthdayAnnouncement(spokenRequest) ||
             (string.Equals(clientIntent, "eventIsAtTime", StringComparison.OrdinalIgnoreCase) &&
              string.Equals(clientEntities.GetValueOrDefault("Event"), "UserBirthday", StringComparison.OrdinalIgnoreCase) &&
              string.Equals(clientEntities.GetValueOrDefault("Timeframe"), "Today", StringComparison.OrdinalIgnoreCase)))

@@ -986,23 +986,21 @@ public sealed class JiboInteractionServiceTests
         var member = store.AddLoopMember(loop.LoopId, null, null, "Casey", null, null, birthdate, false, "member");
         var speaker = recognized ? member.Id : "unknown-speaker";
         var localTime = chooseEarthAnimation ? "2026-01-02T10:00:00-06:00" : "2026-01-01T10:00:00-06:00";
-        var decision = await CreateService(cloudStateStore: store,
-            randomizer: new FirstItemRandomizer(chooseEarthAnimation ? 0.46 : 0)).BuildDecisionAsync(new TurnContext
+        var service = CreateService(cloudStateStore: store,
+            randomizer: new FirstItemRandomizer(chooseEarthAnimation ? 0.46 : 0));
+        var attributes = new Dictionary<string, object?>
         {
-            RawTranscript = transcript,
-            Attributes = new Dictionary<string, object?>
+            ["registeredRobotId"] = loop.RobotId,
+            ["clientIntent"] = unit is null ? null : "howDescriptorIsPerson",
+            ["clientEntities"] = unit is null ? null : new Dictionary<string, string>
             {
-                ["registeredRobotId"] = loop.RobotId,
-                ["clientIntent"] = unit is null ? null : "howDescriptorIsPerson",
-                ["clientEntities"] = unit is null ? null : new Dictionary<string, string>
-                {
-                    ["Unit"] = unit,
-                    ["Person"] = "User",
-                    ["GeneralDescriptor"] = "Old"
-                },
-                ["context"] = $$$$"""{"runtime":{"location":{"iso":"{{{{localTime}}}}"},"perception":{"speaker":"{{{{speaker}}}}"},"loop":{"users":[{"id":"{{{{member.Id}}}}","firstName":"Casey"}]}}}"""
-            }
-        });
+                ["Unit"] = unit,
+                ["Person"] = "User",
+                ["GeneralDescriptor"] = "Old"
+            },
+            ["context"] = $$$$"""{"runtime":{"location":{"iso":"{{{{localTime}}}}"},"perception":{"speaker":"{{{{speaker}}}}"},"loop":{"users":[{"id":"{{{{member.Id}}}}","firstName":"Casey"}]}}}"""
+        };
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
 
         Assert.Equal(expectedIntent, decision.IntentName);
         Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
@@ -1017,6 +1015,20 @@ public sealed class JiboInteractionServiceTests
         Assert.DoesNotContain("${", decision.ReplyText);
         if (chooseEarthAnimation)
             Assert.Contains("earth, !hf", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+
+        if (transcript.Length == 0) return;
+
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript.TrimEnd('?')} and tell me a riddle",
+            Attributes = attributes
+        });
+        Assert.Equal("compound_conversation", compound.IntentName);
+        Assert.Equal(new[] { expectedIntent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.StartsWith(decision.ReplyText, compound.ReplyText);
+        if (chooseEarthAnimation)
+            Assert.Contains("earth, !hf", Assert.IsType<string>(compound.SkillPayload?["esml"]));
     }
 
     [Fact]
@@ -13950,6 +13962,23 @@ public sealed class JiboInteractionServiceTests
 
         var unknown = await Ask("sam", "It's my birthday");
         Assert.Equal("RN_TodayIsMyBirthday_AN_08", unknown.SkillPayload?["prompt_id"]);
+
+        foreach (var (speaker, localTime, standalone) in new[]
+        {
+            ("pat", "2027-04-12T10:00:00-05:00", birthday),
+            ("pat", "2027-04-11T23:55:00-05:00", early),
+            ("sam", "2027-04-12T10:00:00-05:00", unknown)
+        })
+        {
+            var compound = await Ask(speaker, "It's my birthday and tell me a riddle", localTime);
+            Assert.Equal("compound_pegasus_quips", compound.IntentName);
+            var sections = Assert.IsType<Dictionary<string, object?>[]>(compound.SkillPayload?["compound_sections"]);
+            Assert.Equal("user_birthday_today", sections[0]["kind"]);
+            Assert.Equal(standalone.ReplyText, sections[0]["text"]);
+            Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
+        }
+
+        Assert.StartsWith("I do not know your birthday yet.", (await Ask("sam", "when is my birthday")).ReplyText);
     }
 
     [Fact]

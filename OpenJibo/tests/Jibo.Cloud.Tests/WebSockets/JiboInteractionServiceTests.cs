@@ -18097,6 +18097,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("I like Kwanzaa.", 0.99, "OI_USR_LikesKwanzaa", "Enjoy it", "2026-12-30T08:30:00-06:00")]
     [InlineData("I don't like Kwanzaa.", 0.72, "OI_USR_DislikesKwanzaa", "thing of the past", "2026-12-30T08:30:00-06:00")]
     [InlineData("I don't like New Year's Eve.", 0.99, "OI_USR_DislikesNewYears", "everyone has to like everything", "2026-12-31T08:30:00-06:00")]
+    [InlineData("I don't like NASCAR.", 0.99, "OI_USR_DislikesNASCAR", "it's not for everyone")]
+    [InlineData("I don't like the NHL playoffs.", 0.99, "OI_USR_DislikesNHLPlayoffs", "it's not for everyone", "2026-05-15T08:30:00-05:00")]
+    [InlineData("I don't like April Fools Day.", 0.99, "OI_USR_DislikesAprilFoolsDay", "it's not for everyone", "2026-02-15T08:30:00-06:00")]
+    [InlineData("I don't like Groundhog Day.", 0.65, "OI_USR_DislikesGroundhogDay", "don't think everyone", "2026-01-28T08:30:00-06:00")]
+    [InlineData("I don't like Cinco de Mayo.", 0.99, "OI_USR_DislikesCincoDeMayo", "it's not for everyone")]
+    [InlineData("I don't like the winter solstice.", 0.99, "OI_USR_DislikesWinterSolstice", "it's not for everyone", "2026-11-15T08:30:00-06:00")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply,
         string localTime = "2026-06-01T08:30:00-05:00")

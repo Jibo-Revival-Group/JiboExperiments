@@ -14215,6 +14215,8 @@ public static class PegasusQuipRoutes
 
     public static bool UsesRecognizedSpeaker(string mimId) =>
         mimId.EndsWith("SpeakerBirthday", StringComparison.Ordinal) ||
+        (mimId.StartsWith("OI_USR_Dislikes", StringComparison.Ordinal) &&
+         ByMimId.ContainsKey(mimId) && !UsesLoopBirthdayReferent(mimId)) ||
         mimId is "OI_USR_GivesJiboGiftJiboBirthday" or "RI_JBO_DreamsFor2018" or "RI_JBO_Likes2017" or "RI_JBO_LikesMe" or
             "RI_JBO_CanLearn" or "RI_JBO_HowCanLearn" or "RI_JBO_CanWalk" or "RI_JBO_CanFly" or
             "JBO_WhoDoYouLove" or "JBO_HaveYouBeenInLove" or "RI_JBO_HasSoul" or "RI_JBO_WhatIsPurpose" or
@@ -14247,9 +14249,7 @@ public static class PegasusQuipRoutes
             "KU_AreYouAbleTo" or "KU_DoYouWantThing" or "KU_CanYouGiveMe" or "KU_GiveMeA" or
             "KU_AreYouSaying" or "KU_DoYouHaveThing" or "KU_DoYouLike" or "KU_DoYouLove" or
             "KU_DoYouWantToThing" or "KU_WhatIsTheBest" or "KU_WhatIsYourFavorite" or
-            "OI_USR_LikesChristmas" or "OI_USR_LikesHalloween" or "OI_USR_LikesKwanzaa" or
-            "OI_USR_DislikesChristmas" or "OI_USR_DislikesHalloween" or "OI_USR_DislikesHanukkah" or
-            "OI_USR_DislikesKwanzaa" or "OI_USR_DislikesNewYears";
+            "OI_USR_LikesChristmas" or "OI_USR_LikesHalloween" or "OI_USR_LikesKwanzaa";
 
     public static bool UsesLocationCity(string? mimId) =>
         mimId is "RI_JBO_HowIsDay" or "JBO_WhoSupportForSuperBowl" or

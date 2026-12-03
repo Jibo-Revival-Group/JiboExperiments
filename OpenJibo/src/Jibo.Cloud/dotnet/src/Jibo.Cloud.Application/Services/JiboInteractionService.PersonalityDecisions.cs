@@ -622,13 +622,10 @@ public sealed partial class JiboInteractionService
         var name = phrase[3..lastSpace];
         if (!IsSingleLoopPersonName(name)) return null;
 
-        return phrase[(lastSpace + 1)..] switch
-        {
-            "creative" => ("robot_loop_member_is_creative", "RI_LM_IsCreative", name),
-            "curious" => ("robot_loop_member_is_curious", "RI_LM_IsCurious", name),
-            "kind" => ("robot_loop_member_is_kind", "RI_LM_IsKind", name),
-            _ => null
-        };
+        var trait = phrase[(lastSpace + 1)..];
+        return PegasusQuipRoutes.GetLoopTraitMimId(trait) is { } mimId
+            ? (PegasusQuipRoutes.LoopTraitIntentPrefix + trait, mimId, name)
+            : null;
     }
 
     private static bool IsSingleLoopPersonName(string name)
@@ -1347,13 +1344,13 @@ public sealed partial class JiboInteractionService
         }
 
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
+            intent.StartsWith(PegasusQuipRoutes.LoopTraitIntentPrefix, StringComparison.Ordinal) ||
             IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today" or
                 "robot_story" or "robot_recommend_movie" or "robot_search_web" or "dance_question" or
                 SeasonalHolidayRouteBuilder.BlackHistoryMonthFactIntent or
                 "robot_what_is_the_loop" or "robot_lists_loop_members" or "robot_how_many_people_do_you_know" or
                 "robot_who_is_loop_owner" or "robot_likes_loop_member" or "robot_knows_loop_member" or
                 "robot_where_is_loop_member" or "robot_has_friends" or
-                "robot_loop_member_is_creative" or "robot_loop_member_is_curious" or "robot_loop_member_is_kind" or
                 "good_morning" or "good_afternoon" or "good_evening" or "good_night" or "seasonal_holiday_greeting" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign");

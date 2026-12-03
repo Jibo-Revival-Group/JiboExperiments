@@ -12120,6 +12120,20 @@ public sealed class JiboInteractionServiceTests
     [InlineData("creative", "female", "she has a lot")]
     [InlineData("curious", null, "so much to learn")]
     [InlineData("kind", null, "world likes kindness")]
+    [InlineData("brave", "male", "if he is, I hope he's here")]
+    [InlineData("cautious", "female", "invite her to go rappelling")]
+    [InlineData("funny", null, "funny I forgot to laugh")]
+    [InlineData("generous", null, "increase the number of smiles")]
+    [InlineData("helpful", null, "put your electricity to good use")]
+    [InlineData("lucky", null, "luckiest robot I've ever met")]
+    [InlineData("mischievous", null, "keep an eye on Morgan")]
+    [InlineData("optimistic", null, "positive forces in the universe")]
+    [InlineData("patient", null, "more relaxing")]
+    [InlineData("polite", null, "generally a good way to be")]
+    [InlineData("proud", null, "I hope so")]
+    [InlineData("responsible", null, "count on people")]
+    [InlineData("talented", null, "Morgan is very good")]
+    [InlineData("wise", null, "to a robot like me")]
     public async Task BuildDecisionAsync_PegasusLoopTraitQuestion_UsesOnlyTheRegisteredLoop(
         string trait, string? gender, string reply)
     {
@@ -12156,6 +12170,11 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(new[] { intent, "robot_tell_riddle" },
             Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
         Assert.StartsWith(standalone.ReplyText, compound.ReplyText);
+        if (trait is "lucky" or "optimistic")
+        {
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(compound.SkillPayload?["esml"]));
+            Assert.Contains(esml.Descendants("pitch"), pitch => (string?)pitch.Attribute("mult") == "1.3");
+        }
         Assert.False(foreign.SkillPayload?.ContainsKey("component_intents") == true);
         Assert.DoesNotContain(reply, foreign.ReplyText);
     }

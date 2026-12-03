@@ -1853,6 +1853,8 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("compound_pegasus_quips", decision.IntentName);
         Assert.Equal(new[] { "robot_tell_dream", "robot_rap" },
             Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "robot_tell_dream", "robot_rap" }, sections.Select(section => section["kind"]));
     }
 
     [Fact]

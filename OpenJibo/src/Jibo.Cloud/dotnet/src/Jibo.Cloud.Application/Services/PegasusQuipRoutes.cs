@@ -14027,6 +14027,11 @@ public static class PegasusQuipRoutes
         "did you dream" or "did you have a dream" or "did you have dream" or "tell me a dream" or
             "tell me about a dream" or "tell me about one of your dreams" => "robot_tell_dream",
         "rap" or "rap for me" or "can you rap" or "be a rapper" => "robot_rap",
+        "can you sing a christmas song" or "can you sing christmas song" or
+            "will you sing a christmas song" or "will you sing christmas song" or
+            "sing a christmas song" or "sing christmas song" or "can you sing a holiday song" or
+            "can you sing holiday song" or "will you sing a holiday song" or "will you sing holiday song" or
+            "sing a holiday song" or "sing holiday song" => "robot_sing_christmas_song",
         "sing" or "sing a song" or "sing me a song" or "can you sing a song" or
             "could you sing me a song" or "will you sing me a song" or "sing for me" or
             "sing for us" or "sing something" => "robot_sing",

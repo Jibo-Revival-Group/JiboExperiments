@@ -1243,8 +1243,7 @@ public sealed partial class JiboInteractionService
             segments.Add((selection.ReplyText, playback, selection.WeatherPayload));
         }
 
-        var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
-            intent is "robot_sing" or "robot_rap" or "robot_tell_poem" or "robot_tell_dream" or "dance" or "twerk");
+        var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null || IsPerformance(intent));
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1253,7 +1252,7 @@ public sealed partial class JiboInteractionService
             ["component_intents"] = intents
         };
         // Give full-length performances their own playback sections.
-        if (intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or "robot_sing" or "dance" or "twerk") ||
+        if (intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" || IsPerformance(intent)) ||
             segments.Any(segment =>
                 segment.Weather?.TryGetValue("weather_view_enabled", out var enabled) == true && enabled is true))
         {
@@ -1272,6 +1271,10 @@ public sealed partial class JiboInteractionService
             "chitchat-skill",
             payload,
             ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+
+        static bool IsPerformance(string intent) =>
+            intent is "robot_sing" or "robot_sing_christmas_song" or "robot_rap" or "robot_tell_poem" or
+                "robot_tell_dream" or "dance" or "twerk";
 
         async Task<(string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload)?> SelectAsync(string intent)
         {

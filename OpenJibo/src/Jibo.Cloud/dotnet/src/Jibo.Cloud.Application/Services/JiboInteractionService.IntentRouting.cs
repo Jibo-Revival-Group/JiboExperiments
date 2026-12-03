@@ -725,21 +725,8 @@ public sealed partial class JiboInteractionService
 
         if (IsDanceAbilityQuestion(loweredTranscript)) return "robot_can_dance";
 
-        if (MatchesAny(
-                loweredTranscript,
-                "can you sing a christmas song",
-                "can you sing christmas song",
-                "will you sing a christmas song",
-                "will you sing christmas song",
-                "sing a christmas song",
-                "sing christmas song",
-                "can you sing a holiday song",
-                "can you sing holiday song",
-                "will you sing a holiday song",
-                "will you sing holiday song",
-                "sing a holiday song",
-                "sing holiday song"))
-            return "robot_sing_christmas_song";
+        var spokenPerformance = PegasusQuipRoutes.ResolveSpokenPerformance(spokenRequest);
+        if (spokenPerformance == "robot_sing_christmas_song") return spokenPerformance;
 
         if (string.Equals(clientIntent, "requestTellJiboContent", StringComparison.OrdinalIgnoreCase) &&
             clientEntities.TryGetValue("JiboContent", out var jiboContent))
@@ -748,8 +735,8 @@ public sealed partial class JiboInteractionService
             if (string.Equals(jiboContent, "Dream", StringComparison.OrdinalIgnoreCase)) return "robot_tell_dream";
         }
 
-        if (PegasusQuipRoutes.ResolveSpokenPerformance(spokenRequest) is { } performance)
-            return performance;
+        if (spokenPerformance is not null)
+            return spokenPerformance;
 
         if (string.Equals(clientIntent, "requestRap", StringComparison.OrdinalIgnoreCase))
             return "robot_rap";

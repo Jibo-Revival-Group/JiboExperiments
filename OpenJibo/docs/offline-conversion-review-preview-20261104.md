@@ -1,6 +1,6 @@
 # Try the offline conversion review
 
-Use the [November 4 offline-review prerelease](https://github.com/Jibo-Revival-Group/JiboAutoMod/releases/tag/offline-review-2026.11.04-preview.1)
+Use the [published Jibo Revival offline-review prerelease](https://github.com/Jibo-Revival-Group/JiboAutoMod/releases/tag/offline-review-2026.11.05-preview.2)
 to try the guided review on Windows, Linux or macOS. This is a separate download
 from the self-hosted server. The bundled demo needs Python 3.9 or newer and a
 writable folder; it needs no robot, Docker, USB driver, Python packages or network
@@ -8,38 +8,72 @@ connection after download. Python must already be installed.
 
 ## Download and check
 
-Download `OpenJibo-Offline-Review.zip`, its `.sha256` companion and
-`release-manifest.json` from that exact release. The ZIP is 4,645,332 bytes and
-its SHA-256 is:
+Download the [review ZIP](https://github.com/Jibo-Revival-Group/JiboAutoMod/releases/download/offline-review-2026.11.05-preview.2/JiboRevival-Offline-Review.zip).
+The same release provides the [checksum](https://github.com/Jibo-Revival-Group/JiboAutoMod/releases/download/offline-review-2026.11.05-preview.2/JiboRevival-Offline-Review.zip.sha256)
+and [release manifest](https://github.com/Jibo-Revival-Group/JiboAutoMod/releases/download/offline-review-2026.11.05-preview.2/release-manifest.json)
+for a separate integrity check. The ZIP is 4,646,449 bytes. Its SHA-256 is
 
 ```text
-dc10c6c2ef4877b8833c94279164bcbc9044591aba928a9e1878aef49fde8d60
+7bde6ff97c13d24abd9d4ef62c590c8aca28aa8053ad53aac528816faffa8ed3
 ```
 
-Check the downloaded ZIP before extracting:
+From the folder containing the downloaded ZIP, run the block for your OS.
+It checks the archive before extracting, creates a fresh output directory,
+and generates a local review without starting a server.
 
 ```powershell
-# Windows PowerShell, in the download folder
-Get-FileHash .\OpenJibo-Offline-Review.zip -Algorithm SHA256
+# Windows PowerShell
+& {
+    $ErrorActionPreference = 'Stop'
+    $zip = 'JiboRevival-Offline-Review.zip'
+    $expected = '7bde6ff97c13d24abd9d4ef62c590c8aca28aa8053ad53aac528816faffa8ed3'
+    if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ine $expected) {
+        throw 'Archive checksum mismatch. Download the ZIP again from the release.'
+    }
+    $output = New-Item -ItemType Directory -Path ('openjibo-conversion-demo-' + [guid]::NewGuid().ToString('N'))
+    Expand-Archive -LiteralPath $zip -DestinationPath $output.FullName
+    Push-Location -LiteralPath $output.FullName
+    try {
+        if (Get-Command py -ErrorAction SilentlyContinue) {
+            py -3 -I -B demo_review.py
+        } else {
+            python -I -B demo_review.py
+        }
+        if ($LASTEXITCODE -ne 0) { throw 'The offline demo failed.' }
+    } finally {
+        Pop-Location
+    }
+}
 ```
 
 ```bash
-# Linux
-sha256sum OpenJibo-Offline-Review.zip
-# macOS
-shasum -a 256 OpenJibo-Offline-Review.zip
+# Linux or macOS
+(
+  set -eu
+  zip=JiboRevival-Offline-Review.zip
+  expected=7bde6ff97c13d24abd9d4ef62c590c8aca28aa8053ad53aac528816faffa8ed3
+  actual=$(python3 -I -B -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$zip")
+  if [ "$actual" != "$expected" ]; then
+    printf '%s\n' 'Archive checksum mismatch. Download the ZIP again from the release.' >&2
+    exit 1
+  fi
+  output=$(mktemp -d ./openjibo-conversion-demo.XXXXXX)
+  python3 -I -B -m zipfile -e "$zip" "$output"
+  cd "$output"
+  python3 -I -B demo_review.py
+)
 ```
 
-Compare the complete hash with the published checksum and the value above.
-These are integrity checks, not a digital signature or proof of trustworthy
-acquisition. The release manifest binds the 52 payload files to source
-`2554f3ecde615c87e420953aa0489120cd51836b`. Keep older release evidence with its
-own archive; these values describe this release only.
+Open the `reviewFile` path printed by the command in your browser. The SHA-256
+check verifies archive integrity. The release manifest records the 53 payload
+hashes for source `e148736e75a1a22da22bbeea063042acbecf93e8`.
 
 ## Open the demo
 
-Extract the entire ZIP to a new writable local folder. On Windows, double-click
-`Run-Demo.cmd`, or run this from the extracted folder:
+To generate a fresh report after extraction and open it automatically, run the
+command from the extracted folder. On Windows, you can also double-click
+`Run-Demo.cmd`. If Windows has `python` and no `py` launcher, use `python`
+in place of `py -3` in the PowerShell examples below.
 
 ```powershell
 py -3 -I -B demo_review.py --open
@@ -93,20 +127,21 @@ a region. It does not prove factory/OOBE state or prepare a robot for apply.
 The credentialed combined review still requires its original region evidence.
 
 For your own retained inputs, follow the release's pinned
-[one-command review instructions](https://github.com/Jibo-Revival-Group/JiboAutoMod/blob/2554f3ecde615c87e420953aa0489120cd51836b/Docs/conversion-review-bundle.md#one-command-request-and-review),
-[recovery-table audit](https://github.com/Jibo-Revival-Group/JiboAutoMod/blob/2554f3ecde615c87e420953aa0489120cd51836b/Docs/gpt-recovery-audit.md)
-and [pre-provisioning intake contract](https://github.com/Jibo-Revival-Group/JiboAutoMod/blob/2554f3ecde615c87e420953aa0489120cd51836b/Docs/oobe-storage-intake.md).
+[one-command review instructions](https://github.com/Jibo-Revival-Group/JiboAutoMod/blob/e148736e75a1a22da22bbeea063042acbecf93e8/Docs/conversion-review-bundle.md#one-command-request-and-review),
+[recovery-table audit](https://github.com/Jibo-Revival-Group/JiboAutoMod/blob/e148736e75a1a22da22bbeea063042acbecf93e8/Docs/gpt-recovery-audit.md)
+and [pre-provisioning intake contract](https://github.com/Jibo-Revival-Group/JiboAutoMod/blob/e148736e75a1a22da22bbeea063042acbecf93e8/Docs/oobe-storage-intake.md).
 Keep real backups/reviews private. Do not copy synthetic partition names,
 geometry or example targets as a real robot profile.
 
 ## Evidence and limits
 
-The exact public download passed demo, launcher, blank-credential intake,
-standalone audit and damaged-backup refusal checks on Windows Python 3.14.6 and
-Ubuntu Python 3.12.3, with all 52 payload files unchanged. Cross-platform CI
-covered Python 3.9 and current Python on Windows, Linux and macOS. No Mac is
-available for native host acceptance; macOS CI does not establish physical
-conversion or self-hosting support. These checks did not access a robot.
+The published ZIP, checksum and release manifest were checked against GitHub's
+asset digests. All 53 payload hashes matched the manifest. Check the
+offline review and pre-provisioning intake by opening the generated
+`review.html` and `intake.html` respectively. Both demos generated their
+expected reports with networking disabled on Linux. Use the
+[community host support matrix](https://github.com/Jibo-Revival-Group/JiboAutoMod/blob/Dev/Docs/host-support.md)
+before choosing a tool computer for an attended robot conversion.
 
 Physical OOBE and repeat deployment remain separate items in the
 [device laboratory plan](oobe-and-repeat-deployment-test-plan.md).

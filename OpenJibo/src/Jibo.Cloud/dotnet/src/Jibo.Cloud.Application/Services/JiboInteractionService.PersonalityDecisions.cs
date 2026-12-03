@@ -877,9 +877,15 @@ public sealed partial class JiboInteractionService
             $"Well if we're talking about people in my Loop, I know {count} {person}.", speaker);
     }
 
+    private JiboInteractionDecision BuildRobotNameDecision(JiboExperienceCatalog catalog) =>
+        BuildPerformanceDecision(catalog, "robot_name", "My name is Jibo.", "CCWhatsYourName");
+
     private JiboInteractionDecision BuildRobotIdentityDecision(
-        TurnContext turn, JiboExperienceCatalog catalog, GreetingPresenceProfile presence)
+        TurnContext turn, JiboExperienceCatalog catalog, GreetingPresenceProfile presence, bool asksWhatJiboIs)
     {
+        if (asksWhatJiboIs)
+            return BuildPerformanceDecision(catalog, "robot_identity", "I'm a social robot.", "CCWhatAreYou");
+
         var loop = JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore);
         var members = loop is null || presence.SpeakerId is null ? [] : GetActiveLoopMembers(loop).ToArray();
         var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext();
@@ -1269,7 +1275,8 @@ public sealed partial class JiboInteractionService
         }
 
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
-            IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today");
+            IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today" or
+                "robot_identity" or "robot_name" or "robot_birthday");
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1280,7 +1287,7 @@ public sealed partial class JiboInteractionService
         // Give performances and silent animations their own playback sections.
         if (intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or
                 "seasonal_santa_tracker" or "user_birthday_today" or "robot_show_christmas_stockings" or
-                "robot_play_ping_pong" or "robot_ski_jump" ||
+                "robot_play_ping_pong" or "robot_ski_jump" or "robot_birthday" ||
                 IsPerformance(intent)) ||
             segments.Any(segment =>
                 (string.IsNullOrWhiteSpace(segment.Text) && segment.Playback.Descendants("anim").Any()) ||
@@ -1334,6 +1341,13 @@ public sealed partial class JiboInteractionService
             }
             if (intent == "classic_fun_fact")
                 return FromDecision(BuildLocalFunFactDecision(catalog, referenceLocalTime));
+
+            if (intent == "robot_identity")
+                return FromDecision(BuildRobotIdentityDecision(turn, catalog, greetingPresence, clause.AsksWhatJiboIs));
+            if (intent == "robot_name")
+                return FromDecision(BuildRobotNameDecision(catalog));
+            if (intent == "robot_birthday")
+                return FromDecision(BuildRobotBirthdayDecision(turn, catalog, referenceLocalTime));
 
             if (intent == "request_sneeze")
                 return FromDecision(BuildSneezeDecision(catalog));

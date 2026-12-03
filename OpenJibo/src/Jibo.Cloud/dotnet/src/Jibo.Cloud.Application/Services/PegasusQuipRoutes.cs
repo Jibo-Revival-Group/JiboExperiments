@@ -13975,7 +13975,8 @@ public static class PegasusQuipRoutes
             FindCompoundRequest(clause, sourceTranscript) is { Length: 2 };
     }
 
-    internal readonly record struct CompoundClause(string Intent, string? LoopBirthdayName = null);
+    internal readonly record struct CompoundClause(
+        string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false);
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {
@@ -14059,6 +14060,7 @@ public static class PegasusQuipRoutes
 
         static CompoundClause? ResolveDynamicClause(string clause)
         {
+            if (clause == "what are you") return new CompoundClause("robot_identity", AsksWhatJiboIs: true);
             if ((ResolveCompoundSpokenIntent(clause) ?? ResolveSupportedEvent(clause)) is { } intent)
                 return new CompoundClause(intent);
             return ResolveLoopBirthdayPhrase(clause) is { } birthday
@@ -14122,6 +14124,12 @@ public static class PegasusQuipRoutes
         "what is your cloud version" or "what's your cloud version" or "what s your cloud version" or
             "tell me your cloud version" => "cloud_version",
         "do you know me" => "memory_get_name",
+        "who are you" or "what is jibo" => "robot_identity",
+        "what is your name" or "what's your name" or "what s your name" or "what are you called" => "robot_name",
+        "when is your birthday" or "when was your birthday" or "when's your birthday" or "when s your birthday" or
+            "what's your birthday" or "what s your birthday" or "what is your birthday" or "when is your bday" or
+            "when's your bday" or "when s your bday" or "what's your bday" or "what s your bday" or
+            "what is your bday" or "when were you born" or "what day is your birthday" => "robot_birthday",
         _ when IsSpokenBirthdayAnnouncement(clause) => "user_birthday_today",
         _ when IsClassicFunFactRequest(clause) => "classic_fun_fact",
         "sneeze" or "please sneeze" or "do you sneeze" or "can you sneeze" => "request_sneeze",

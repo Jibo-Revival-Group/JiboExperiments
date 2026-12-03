@@ -437,6 +437,42 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What are you", "2027-12-07T23:55:00-06:00", false)]
+    [InlineData("Who are you", "2027-12-08T00:05:00-06:00", true)]
+    [InlineData("What are you", "2027-12-08T00:05:00-06:00", true)]
+    public async Task BuildDecisionAsync_CombinedRobotIdentityNameAndBirthday_MatchStandaloneReplies(
+        string identityQuestion, string iso, bool isBirthday)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = JsonSerializer.Serialize(new
+            {
+                runtime = new
+                {
+                    loop = new { jibo = new { birthdate = 1544234645598L } },
+                    location = new { iso }
+                }
+            })
+        };
+        var combined = await Ask($"{identityQuestion} and what's your name and when is your birthday?");
+        var standalone = new[] { await Ask(identityQuestion), await Ask("What's your name?"), await Ask("When is your birthday?") };
+
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "robot_identity", "robot_name", "robot_birthday" },
+            sections.Select(section => Assert.IsType<string>(section["kind"])));
+        Assert.Equal(standalone.Select(reply => reply.ReplyText), sections.Select(section => Assert.IsType<string>(section["text"])));
+        if (isBirthday)
+            Assert.Contains("filter=", Assert.IsType<string>(sections[2]["esml"]));
+        else
+            Assert.Equal("My birthday is December 8, 2018.", sections[2]["text"]);
+
+        Task<JiboInteractionDecision> Ask(string transcript) =>
+            service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+    }
+
+    [Theory]
     [InlineData("2027-12-07T23:55:00-06:00", false)]
     [InlineData("2027-12-08T00:05:00-06:00", true)]
     public async Task BuildDecisionAsync_ClientAsksRobotBirthday_UsesLocalDate(string localTime, bool isBirthday)

@@ -857,7 +857,8 @@ public sealed partial class JiboInteractionService
 
     private JiboInteractionDecision BuildHolidayListDecision(TurnContext turn, DateTimeOffset? referenceLocalTime)
     {
-        var holidays = ReadUpcomingLoopHolidays(turn, referenceLocalTime)
+        var today = DateOnly.FromDateTime(referenceLocalTime?.DateTime ?? DateTime.UtcNow);
+        var holidays = ReadUpcomingLoopHolidays(turn, today)
             .OrderBy(holiday => holiday.Date)
             .ThenBy(holiday => holiday.Name, StringComparer.OrdinalIgnoreCase)
             .Select(holiday => holiday.Name.Trim())
@@ -875,25 +876,25 @@ public sealed partial class JiboInteractionService
     private JiboInteractionDecision? TryBuildHolidayCelebrationDecision(
         TurnContext turn, DateTimeOffset? referenceLocalTime, string occasion)
     {
-        var holidays = ReadUpcomingLoopHolidays(turn, referenceLocalTime)
-            .Where(holiday => JiboHolidayGreeting.MatchesCelebrationName(occasion, holiday.Name))
-            .OrderBy(holiday => holiday.Date);
-        if (holidays.FirstOrDefault() is not { } holiday) return null;
+        var today = DateOnly.FromDateTime(referenceLocalTime?.DateTime ?? DateTime.UtcNow);
+        if (FindUpcomingLoopHoliday(turn, today, occasion) is not { } holiday) return null;
 
         return new JiboInteractionDecision("seasonal_loop_holiday", $"Yes, {holiday.Name.Trim()} is on our Loop calendar.",
             ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
     }
 
-    private IEnumerable<HolidayRecord> ReadUpcomingLoopHolidays(TurnContext turn, DateTimeOffset? referenceLocalTime)
-    {
-        var today = DateOnly.FromDateTime((referenceLocalTime ?? DateTimeOffset.UtcNow).DateTime);
-        return JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore)
+    private HolidayRecord? FindUpcomingLoopHoliday(TurnContext turn, DateOnly today, string occasion) =>
+        ReadUpcomingLoopHolidays(turn, today)
+            .Where(holiday => JiboHolidayGreeting.MatchesCelebrationName(occasion, holiday.Name))
+            .MinBy(holiday => holiday.Date);
+
+    private IEnumerable<HolidayRecord> ReadUpcomingLoopHolidays(TurnContext turn, DateOnly today) =>
+        JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore)
             is { } loop
             ? cloudStateStore!.GetHolidays(loop.LoopId)
                 .Where(holiday => holiday.IsEnabled && holiday.Category == "holiday" && holiday.MemberId is null &&
                                   (holiday.EndDate ?? holiday.Date) >= today && !string.IsNullOrWhiteSpace(holiday.Name))
             : [];
-    }
 
     private JiboInteractionDecision BuildPizzaDecision()
     {
@@ -1573,7 +1574,7 @@ public sealed partial class JiboInteractionService
                 return (SpellSpokenReplyFormatter.Format(spelling), null, null);
 
             if (clause.CountdownTarget is { } countdownTarget)
-                return FromDecision(BuildCountdownForTarget(countdownTarget, referenceLocalTime));
+                return FromDecision(BuildCountdownForTarget(turn, countdownTarget, referenceLocalTime));
 
             if (clause.Calculation is { } calculation)
                 return FromDecision(BuildMathDecision(calculation));

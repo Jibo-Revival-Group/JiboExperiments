@@ -1,27 +1,35 @@
+using Jibo.Runtime.Abstractions;
+
 namespace Jibo.Cloud.Application.Services;
 
 public sealed partial class JiboInteractionService
 {
-    private JiboInteractionDecision BuildCountdownDecision(string transcript, DateTimeOffset? referenceLocalTime)
+    private JiboInteractionDecision BuildCountdownDecision(TurnContext turn, string transcript, DateTimeOffset? referenceLocalTime)
     {
         HowLongUntilCommandParser.TryParse(transcript, out var targetPhrase);
-        return BuildCountdownForTarget(targetPhrase, referenceLocalTime);
+        return BuildCountdownForTarget(turn, targetPhrase, referenceLocalTime);
     }
 
-    private JiboInteractionDecision BuildCountdownForTarget(string? targetPhrase, DateTimeOffset? referenceLocalTime)
+    private JiboInteractionDecision BuildCountdownForTarget(TurnContext turn, string? targetPhrase, DateTimeOffset? referenceLocalTime)
     {
-        if (holidayCountdownCatalog is null)
-            return new JiboInteractionDecision("countdown", CountdownSpokenReplyFormatter.FormatUnresolvedTarget());
-
         var referenceDate = DateOnly.FromDateTime(referenceLocalTime?.DateTime ?? DateTime.UtcNow);
-        var resolver = new CountdownTargetResolver(holidayCountdownCatalog);
-        if (!resolver.TryResolve(targetPhrase, out var target))
-            return new JiboInteractionDecision("countdown", CountdownSpokenReplyFormatter.FormatUnresolvedTarget());
+        if (holidayCountdownCatalog is not null &&
+            new CountdownTargetResolver(holidayCountdownCatalog).TryResolve(targetPhrase, out var target))
+        {
+            var nextOccurrence = target.ResolveNextOccurrence(referenceDate);
+            return new JiboInteractionDecision("countdown", CountdownSpokenReplyFormatter.Format(
+                target.Label, HolidayDateCalculator.CountDaysUntil(referenceDate, nextOccurrence)));
+        }
 
-        var nextOccurrence = target.ResolveNextOccurrence(referenceDate);
-        var daysUntil = HolidayDateCalculator.CountDaysUntil(referenceDate, nextOccurrence);
-        return new JiboInteractionDecision(
-            "countdown",
-            CountdownSpokenReplyFormatter.Format(target.Label, daysUntil));
+        if (targetPhrase is not null && FindUpcomingLoopHoliday(turn, referenceDate, targetPhrase) is { } holiday)
+        {
+            var name = holiday.Name.Trim();
+            var daysUntil = HolidayDateCalculator.CountDaysUntil(referenceDate, holiday.Date);
+            return new JiboInteractionDecision("countdown", daysUntil < 0
+                ? $"{name} is happening now."
+                : CountdownSpokenReplyFormatter.Format(name, daysUntil));
+        }
+
+        return new JiboInteractionDecision("countdown", CountdownSpokenReplyFormatter.FormatUnresolvedTarget());
     }
 }

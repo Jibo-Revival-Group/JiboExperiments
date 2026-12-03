@@ -14288,6 +14288,21 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("You told me your birthday is april 12.", (await Ask("pat", "when is my birthday")).ReplyText);
         Assert.StartsWith("I do not know your birthday yet.", (await Ask("sam", "when is my birthday")).ReplyText);
 
+        foreach (var (speaker, name, expectedBirthday) in new[]
+        {
+            ("pat", "Pat", "You told me your birthday is april 12."),
+            ("sam", "Sam", "I do not know your birthday yet.")
+        })
+        {
+            var combined = await Ask(speaker, "Who am I, then when's my birthday, then tell me a riddle?");
+            Assert.Equal("compound_conversation", combined.IntentName);
+            Assert.Equal(new[] { "memory_get_name", "memory_get_birthday", "robot_tell_riddle" },
+                Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+            Assert.StartsWith($"I think you are {name}. {expectedBirthday}", combined.ReplyText);
+            if (speaker == "sam")
+                Assert.DoesNotContain("april 12", combined.ReplyText, StringComparison.OrdinalIgnoreCase);
+        }
+
         var birthday = await Ask("pat", "It's my birthday");
         Assert.Equal("user_birthday_today", birthday.IntentName);
         Assert.Equal("RN_TodayIsMyBirthday_AN_01", birthday.SkillPayload?["prompt_id"]);

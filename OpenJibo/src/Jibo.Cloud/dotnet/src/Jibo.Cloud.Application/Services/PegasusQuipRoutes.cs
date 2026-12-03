@@ -14171,7 +14171,10 @@ public static class PegasusQuipRoutes
         "what day is it" or "what day is today" or "what day of the week is it" => "day",
         "what is your cloud version" or "what's your cloud version" or "what s your cloud version" or
             "tell me your cloud version" => "cloud_version",
-        "do you know me" => "memory_get_name",
+        "do you know me" or "who am i" or "what is my name" or "what's my name" or "what s my name" or
+            "do you remember my name" or "do you remember me" or "who is this" or "can you recognize me" =>
+            "memory_get_name",
+        _ when JiboInteractionService.IsUserBirthdayRecallQuestion(clause, requireExact: true) => "memory_get_birthday",
         "who are you" or "what is jibo" => "robot_identity",
         "what color are you" or "what colour are you" => "robot_what_color_are_you",
         "how old are you" or "how old are ya" or "how old r you" or "what is your age" or

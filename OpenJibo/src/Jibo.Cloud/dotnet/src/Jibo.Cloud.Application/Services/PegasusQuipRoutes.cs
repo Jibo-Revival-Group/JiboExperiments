@@ -354,7 +354,7 @@ public static class PegasusQuipRoutes
              "can i see the chinese new year dog", "can i see the year of the dog emoji"],
             "requestShowImage", "Emoji", "YearOfTheDog", PreserveAnimation: true, PreservePitch: true),
         new("robot_wink", "RA_JBO_Wink",
-            ["wink", "wink for me", "can you wink for me", "give me a wink"],
+            ["wink", "wink for me", "can you wink for me", "could you wink", "give me a wink"],
             "requestWink", PreserveAnimation: true),
         new("robot_beam_me_up", "RA_JBO_BeamMeUp",
             ["beam me up", "beam us up", "beam me up scotty", "beam me up scottie"], "referenceBeamMeUp"),
@@ -475,9 +475,9 @@ public static class PegasusQuipRoutes
             ["can i see a turtle", "show me a turtle", "show us a turtle"],
             "requestShowImage", "Emoji", "Turtle", PreserveAnimation: true),
         new("robot_blink", "RA_JBO_Blink",
-            ["blink", "blink for me", "blink for us"], "requestBlink", PreserveAnimation: true),
+            ["blink", "blink for me", "blink for us", "can you blink"], "requestBlink", PreserveAnimation: true),
         new("robot_bow", "RA_JBO_Bow",
-            ["bow", "take a bow", "bow for me"], "requestBow", PreserveAnimation: true),
+            ["bow", "take a bow", "bow for me", "can you take a bow"], "requestBow", PreserveAnimation: true),
         new("robot_show_kite", "RA_JBO_ShowKite",
             ["fly a kite", "show me a kite", "show us a kite"], "requestShowImage", "Emoji", "Kite",
             PreserveAnimation: true),
@@ -485,7 +485,8 @@ public static class PegasusQuipRoutes
             ["do you have telescope", "do you have a telescope", "show us the telescope", "show me your telescope",
              "use your telescope"], "requestShowImage", "Emoji", "Telescope", PreserveAnimation: true),
         new("robot_look_up", "RA_JBO_LookUp",
-            ["look up", "look up at the ceiling"], "requestLookUp", PreserveAnimation: true),
+            ["look up", "look up at the ceiling", "can you look up at the ceiling", "could you look up at the ceiling"],
+            "requestLookUp", PreserveAnimation: true),
         new("robot_april_fools_prank", "RA_JBO_DoAprilFoolsPrank",
             ["do an april fools day prank", "do you have any april fools day tricks", "show me an april fools prank",
              "will you do an april fools joke"], "requestDoAprilFoolsPrank", PreserveAnimation: true),
@@ -14716,7 +14717,7 @@ public static class PegasusQuipRoutes
         intent is "robot_likes_whales_past" or "robot_can_dance" or "robot_user_loves_jibo" or "robot_user_thankful_for_jibo" or
             "robot_user_cant_sleep" or "robot_make_cat_sound" or "robot_make_dog_sound" or "robot_spin_dreidel" or
             "robot_throw_snowball" or "robot_figure_skate" or "robot_ice_skate" or "robot_ski" or
-            "robot_snowboard" or "robot_bobsled" or "robot_shovel_snow" or
+            "robot_snowboard" or "robot_bobsled" or "robot_shovel_snow" or "robot_wink" or "robot_look_up" or
             LoopTraitIntentPrefix + "afraid" or LoopTraitStatementIntentPrefix + "afraid" or
             LoopTraitIntentPrefix + "likable" or LoopTraitStatementIntentPrefix + "likable" ||
         ByIntent.GetValueOrDefault(intent)?.ClientIntent is "requestShowImage" or "requestShowFlag";

@@ -5983,7 +5983,8 @@ public static class PegasusQuipRoutes
             ["keep trying"],
             "requestKeepTrying"),
         new("robot_user_asks_for_hug", "RN_LetsHug",
-            ["give me a hug", "give us a hug", "hug me", "i really need a hug"],
+            ["give me a hug", "give us a hug", "hug me", "i really need a hug", "i need a hug",
+             "i could use a hug", "can you give me a hug", "could you give me a hug", "can we hug"],
             "userWantsToAction", "Action", "HugJibo", PreserveAnimation: true),
         new("robot_no_offense", "RN_NoOffense",
             ["no offense"],
@@ -11475,7 +11476,7 @@ public static class PegasusQuipRoutes
             "canJiboAction", "Action", "PlayInstrument", PreserveAnimation: true,
             AdditionalEntity: ("MusicalInstrument", "Guitar")),
         new("robot_can_hug_jibo", "RI_USR_CanHugJibo",
-            ["can i have a hug", "can i hug you"],
+            ["can i have a hug", "can i hug you", "can i give you a hug"],
             "canUserAction", "Action", "HugJibo"),
         new("robot_can_name_jibo", "RI_USR_CanNameJibo",
             ["can i change your name", "can i give you a different name", "can i rename you"],
@@ -12745,7 +12746,7 @@ public static class PegasusQuipRoutes
             ClientIntent: null, PreservePitch: true),
         new("robot_user_thankful_for_jibo", "OI_USR_IsThankfulForJibo",
             ["i am thankful that you joined our family", "i'm thankful for you", "i'm thankful for you jibo",
-             "we're thankful that you're here"], ClientIntent: null, PreserveAnimation: true),
+             "we're thankful that you're here", "i appreciate you"], ClientIntent: null, PreserveAnimation: true),
         new("robot_testing_acknowledgment", "PR_Testing",
             ["testing", "testing 1 2 3", "testing one two three"],
             "partialRecognition", "RecognizedPhrase", "Testing"),
@@ -14666,7 +14667,7 @@ public static class PegasusQuipRoutes
     };
 
     internal static bool IsVisualPlaybackRoute(string intent) =>
-        intent is "robot_likes_whales_past" or "robot_can_dance" or
+        intent is "robot_likes_whales_past" or "robot_can_dance" or "robot_user_loves_jibo" or "robot_user_thankful_for_jibo" or
             LoopTraitIntentPrefix + "afraid" or LoopTraitStatementIntentPrefix + "afraid" or
             LoopTraitIntentPrefix + "likable" or LoopTraitStatementIntentPrefix + "likable" ||
         ByIntent.GetValueOrDefault(intent)?.ClientIntent is "requestShowImage" or "requestShowFlag";

@@ -10759,17 +10759,39 @@ public sealed class JiboInteractionServiceTests
         Assert.True(string.IsNullOrWhiteSpace(decision.ReplyText));
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_CompoundHug_KeepsTheSilentAnimationAsItsOwnSection()
+    [Theory]
+    [InlineData("Give me a hug")]
+    [InlineData("Can you give me a hug")]
+    [InlineData("I could use a hug")]
+    public async Task BuildDecisionAsync_CompoundHug_KeepsTheSilentAnimationAsItsOwnSection(string prompt)
     {
         var decision = await CreateService(randomizer: new FirstItemRandomizer(0.5)).BuildDecisionAsync(
-            new TurnContext { RawTranscript = "Give me a hug and tell me a riddle." });
+            new TurnContext { RawTranscript = $"{prompt} and tell me a riddle." });
 
         Assert.Equal("compound_pegasus_quips", decision.IntentName);
         var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
         Assert.Equal("robot_user_asks_for_hug", sections[0]["kind"]);
         Assert.Equal(string.Empty, sections[0]["text"]);
         Assert.Contains("red-heart,blue-heart", Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
+    }
+
+    [Theory]
+    [InlineData("I appreciate you", "robot_user_thankful_for_jibo", 0, "red-heart, !hot-frame")]
+    [InlineData("I love you", "robot_user_loves_jibo", 0.55, "?(red-heart,blue-heart), !hf")]
+    public async Task BuildDecisionAsync_CompoundAffection_KeepsSpokenReplyAndHeartBeforeRiddle(
+        string prompt, string intent, double roll, string filter)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer(roll));
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt });
+        var compound = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{prompt} and tell me a riddle." });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.False(string.IsNullOrWhiteSpace(standalone.ReplyText));
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(compound.SkillPayload?["compound_sections"]);
+        Assert.Equal(standalone.ReplyText, sections[0]["text"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(esml.Descendants("anim"), anim => anim.Attribute("filter")?.Value == filter);
         Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
     }
 

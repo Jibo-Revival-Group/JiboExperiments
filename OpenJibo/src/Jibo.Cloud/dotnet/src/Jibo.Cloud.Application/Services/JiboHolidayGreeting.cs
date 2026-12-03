@@ -136,6 +136,19 @@ internal static class JiboHolidayGreeting
             .ToArray();
     }
 
+    internal static string? ReadCelebrationQuestion(string phrase)
+    {
+        var request = TranscriptTextNormalizer.StripTrailingCourtesyWords(phrase);
+        var occasion = TranscriptTextNormalizer.StripLeadingPhrases(request,
+            "do you celebrate", "do you observe", "are you celebrating", "will you celebrate");
+        return occasion.Length > 0 && occasion != request ? occasion : null;
+    }
+
+    internal static bool MatchesCelebrationName(string occasion, string holidayName) =>
+        NamesMatch(occasion, holidayName) ||
+        TranscriptTextNormalizer.StripLeadingPhrases(occasion, "the") ==
+        TranscriptTextNormalizer.StripLeadingPhrases(TranscriptTextNormalizer.NormalizeLooseText(holidayName), "the");
+
     internal static bool IsClaimedHolidayToday(string? holidayClaim, IReadOnlyList<string> todaysHolidayNames)
     {
         if (todaysHolidayNames.Count == 0) return false;

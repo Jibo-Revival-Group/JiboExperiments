@@ -13849,6 +13849,52 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("ScriptedResponse", decision.ContextUpdates![ChitchatRouteKey]);
     }
 
+    [Theory]
+    [InlineData("Do you celebrate the Winter Lights", "Yes, Winter Lights is on our Loop calendar.")]
+    [InlineData("Do you observe Arts and Crafts Day", "Yes, Arts and Crafts Day is on our Loop calendar.")]
+    [InlineData("Are you celebrating Winter Lights", "Yes, Winter Lights is on our Loop calendar.")]
+    public async Task BuildDecisionAsync_PegasusCelebrationQuestion_UsesTheRegisteredLoop(
+        string prompt, string expected)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Home", "home-account", "home-robot", "home-robot");
+        store.AddLoop("Other Home", "other-account", "other-robot", "other-robot");
+        store.UpsertHoliday(new HolidayRecord { LoopId = loop.LoopId, Name = "Winter Lights", Date = new(2090, 12, 3) });
+        store.UpsertHoliday(new HolidayRecord { LoopId = loop.LoopId, Name = "Arts and Crafts Day", Date = new(2090, 12, 4) });
+        store.UpsertHoliday(new HolidayRecord
+        {
+            LoopId = loop.LoopId, Name = "Founders Day", Date = new(2090, 12, 5), IsEnabled = false
+        });
+        var service = CreateService(cloudStateStore: store);
+        var attributes = new Dictionary<string, object?>
+        {
+            ["registeredRobotId"] = "home-robot",
+            ["context"] = """{"runtime":{"location":{"iso":"2090-12-01T12:00:00-06:00"}}}"""
+        };
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{prompt} and tell me a riddle",
+            Attributes = attributes
+        });
+        var disabled = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Are you celebrating Founders Day", Attributes = attributes
+        });
+        attributes["registeredRobotId"] = "other-robot";
+        attributes["loopId"] = loop.LoopId;
+        var foreign = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+
+        Assert.Equal("seasonal_loop_holiday", standalone.IntentName);
+        Assert.Equal(expected, standalone.ReplyText);
+        Assert.Equal(new[] { "seasonal_loop_holiday", "robot_tell_riddle" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.StartsWith(expected, compound.ReplyText);
+        Assert.NotEqual("seasonal_loop_holiday", disabled.IntentName);
+        Assert.NotEqual("seasonal_loop_holiday", foreign.IntentName);
+        Assert.DoesNotContain(expected, foreign.ReplyText);
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_HolidayList_UsesUpcomingPublicHolidaysInTheRegisteredLoop()
     {

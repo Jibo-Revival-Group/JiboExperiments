@@ -14202,7 +14202,8 @@ public static class PegasusQuipRoutes
     internal readonly record struct CompoundClause(
         string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false, string? EmotionMimId = null,
         string? LoopPersonQuestion = null, string? SpellingTarget = null, string? HolidayGreeting = null,
-        string? CountdownTarget = null, MathQuery? Calculation = null, HowManyUnitsQuery? Measurement = null);
+        string? CountdownTarget = null, MathQuery? Calculation = null, HowManyUnitsQuery? Measurement = null,
+        string? CelebrationOccasion = null);
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {
@@ -14311,6 +14312,9 @@ public static class PegasusQuipRoutes
 
         if (JiboHolidayGreeting.TryExtractHolidayClaim(clause, out _, allowEmbedded: false))
             return new CompoundClause("seasonal_holiday_greeting", HolidayGreeting: clause);
+
+        if (JiboHolidayGreeting.ReadCelebrationQuestion(clause) is { } occasion)
+            return new CompoundClause("seasonal_loop_holiday", CelebrationOccasion: occasion);
 
         return JiboInteractionService.ResolveSpokenLoopPersonIntent(clause) is { } personIntent
             ? new CompoundClause(personIntent, LoopPersonQuestion: clause)

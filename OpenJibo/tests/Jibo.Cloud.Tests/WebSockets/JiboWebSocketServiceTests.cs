@@ -6567,8 +6567,11 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("sing jingle bells and tell me a riddle", "robot_knows_song_jingle_bells")]
     [InlineData("sing the dreidel song and tell me a riddle", "robot_knows_song_dreidel")]
     [InlineData("beatbox and tell me a riddle", "robot_beatbox")]
+    [InlineData("could you beat box and tell me a riddle", "robot_beatbox")]
     [InlineData("tell me a classic fun fact then beat box for me", "classic_fun_fact", "robot_beatbox")]
     [InlineData("show off and tell me a riddle", "robot_show_off")]
+    [InlineData("let me see you show off and tell me a riddle", "robot_show_off")]
+    [InlineData("could you rap and tell me a riddle", "robot_rap")]
     public async Task ClientAsr_CompoundPerformances_PlayInSeparateSections(
         string transcript, string performance, string followUpIntent = "robot_tell_riddle")
     {

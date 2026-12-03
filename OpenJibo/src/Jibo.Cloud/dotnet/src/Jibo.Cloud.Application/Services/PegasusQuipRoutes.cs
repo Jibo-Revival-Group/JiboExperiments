@@ -193,7 +193,9 @@ public static class PegasusQuipRoutes
             ["do you get lonely", "can you get lonely", "do you ever get lonely"],
             "canJiboBeDescriptor", "Emotion", "Lonely"),
         new("robot_beatbox", "RA_JBO_Beatbox",
-            ["beatbox", "beat box", "can you beatbox", "can you beat box", "beatbox for me", "beat box for me"],
+            ["beatbox", "beat box", "can you beatbox", "can you beat box", "beatbox for me", "beat box for me",
+             "beatbox for us", "beat box for us", "could you beatbox", "could you beat box",
+             "let me see you beatbox", "let me see you beat box"],
             "requestBeatbox"),
         new("robot_magic_trick", "RA_JBO_MagicTrick",
             ["can you do magic", "do a magic trick", "can you do a magic trick", "show me a magic trick"],
@@ -234,10 +236,13 @@ public static class PegasusQuipRoutes
             ["ask me a question", "ask us a question", "can you ask a question", "can you ask me a question"],
             "requestAskQuestion"),
         new("robot_do_impression", "RA_JBO_DoImpression",
-            ["do an impression", "can you do an impression", "can you do an impression of tom hanks"],
+            ["do an impression", "can you do an impression", "would you do an impression",
+             "can you do an impression of tom hanks", "do an impression of tom hanks",
+             "impersonate tom hanks", "can you impersonate tom hanks", "can you mimic tom hanks"],
             "requestDoImpression"),
         new("robot_show_off", "RA_JBO_ShowOff",
-            ["show off", "showoff", "do something cool", "do something awesome", "do something epic"],
+            ["show off", "showoff", "can you show off", "could you show off", "let me see you show off",
+             "do something cool", "can you do something cool", "do something awesome", "do something epic"],
             "requestShowOff", PreserveAnimation: true),
         new("robot_count_to_ten", "RA_JBO_CountTo10",
             ["count to ten", "count to 10", "count up to ten", "count up to 10", "can you count to ten",
@@ -285,7 +290,9 @@ public static class PegasusQuipRoutes
             ["show me your sunglasses", "put on your sunglasses"],
             "requestShowImage", "Emoji", "Sunglasses", PreserveAnimation: true),
         new("robot_do_the_robot", "RA_JBO_DoTheRobot",
-            ["do the robot", "can you do the robot"], "requestDoTheRobot", PreservePitch: true),
+            ["do the robot", "can you do the robot", "do the robot dance", "can you do the robot dance",
+             "could you do the robot dance"],
+            "requestDoTheRobot", PreservePitch: true),
         new("robot_staring_contest", "RA_JBO_StaringContest",
             ["let's have a staring contest", "lets have a staring contest", "staring contest"],
             "requestStaringContest"),
@@ -14134,7 +14141,8 @@ public static class PegasusQuipRoutes
             "can you read a poem" or "can you recite a poem" => "robot_tell_poem",
         "did you dream" or "did you have a dream" or "did you have dream" or "tell me a dream" or
             "tell me about a dream" or "tell me about one of your dreams" => "robot_tell_dream",
-        "rap" or "rap for me" or "can you rap" or "be a rapper" => "robot_rap",
+        "rap" or "rap for me" or "rap for us" or "can you rap" or "could you rap" or
+            "let me see you rap" or "be a rapper" => "robot_rap",
         "can you sing a christmas song" or "can you sing christmas song" or
             "will you sing a christmas song" or "will you sing christmas song" or
             "sing a christmas song" or "sing christmas song" or "can you sing a holiday song" or

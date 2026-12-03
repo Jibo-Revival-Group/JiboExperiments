@@ -152,6 +152,17 @@ public static class PegasusQuipRoutes
         return subjects.SelectMany(subject => openings.Select(opening => $"{opening} {subject}")).ToArray();
     }
 
+    private static string[] OpinionQuestions(params string[] subjects)
+    {
+        string[] openings =
+        [
+            "what do you think of", "what do you think about", "what is your opinion on",
+            "what is your opinion of", "what's your opinion on", "what's your opinion of",
+            "what s your opinion on", "what s your opinion of"
+        ];
+        return subjects.SelectMany(subject => openings.Select(opening => $"{opening} {subject}")).ToArray();
+    }
+
     private static readonly Route[] Routes =
     [
         new("robot_turn_off_eye", "RA_JBO_TurnOffEye",
@@ -4699,48 +4710,45 @@ public static class PegasusQuipRoutes
                 "newt", "poison arrow frog", "tadpole"),
             "doesJiboLikeThing", "Amphibian", "SomeAmphibian", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_opinion_of_pets", "RI_JBO_HasOpinionAbout_SS_Pet",
-            ["what do you think of hamsters", "what do you think of kittens", "what do you think of puppies",
-             "what do you think of hamster"],
+            OpinionQuestions("hamsters", "kittens", "puppies", "hamster", "kitten", "puppy"),
             "doesJiboHaveOpinionAboutThing", "Pet", "SomePet"),
         new("robot_opinion_of_fruit", "RI_JBO_HasOpinionAbout_SS_Fruit",
-            ["what do you think of blueberries", "what do you think of plums", "what do you think of watermelon",
-             "what do you think of blueberry"],
+            OpinionQuestions("blueberries", "plums", "watermelon", "blueberry", "grape", "plum", "strawberries"),
             "doesJiboHaveOpinionAboutThing", "Fruit", "SomeFruit"),
         new("robot_opinion_of_cheese", "RI_JBO_HasOpinionAbout_SS_Cheese",
-            ["what do you think of brie", "what do you think of bree", "what do you think about brie",
-             "what do you think about bree", "what do you think of monterey jack", "what do you think of american cheese"],
+            ["what do you think of bree", "what do you think about bree",
+             .. OpinionQuestions("brie", "monterey jack", "american cheese", "blue cheese", "ricotta")],
             "doesJiboHaveOpinionAboutThing", "Cheese", "SomeCheese"),
         new("robot_opinion_of_vegetables", "RI_JBO_HasOpinionAbout_SS_Vegetable",
-            ["what do you think of carrots", "what do you think of tomatoes", "what is your opinion on eggplant"],
+            OpinionQuestions("carrots", "tomatoes", "eggplant", "carrot", "lettuce", "tomato"),
             "doesJiboHaveOpinionAboutThing", "Vegetable", "SomeVegetable"),
         new("robot_opinion_of_music_genres", "RI_JBO_HasOpinionAbout_SS_MusicType",
-            ["what do you think of hip hop", "what do you think of rap", "what is your opinion on folk",
-             "what do you think of folk music"],
+            OpinionQuestions("hip hop", "rap", "folk", "folk music", "heavy metal"),
             "doesJiboHaveOpinionAboutThing", "MusicType", "SomeMusicType", PreserveAnimation: true),
         new("robot_wants_to_visit_other_planets", "RI_JBO_WantsToTravelTo_SS_Planet",
             ["do you want to visit jupiter", "do you want to visit saturn", "do you want to visit venus",
              "would you like to visit saturn"],
             "doesJiboWantToAction", "Planet", "SomePlanet", AdditionalEntity: ("Action", "TravelToLocation")),
         new("robot_opinion_of_breakfast_food", "RI_JBO_HasOpinionAbout_SS_Breakfast",
-            ["what do you think of grits", "what do you think of english muffins", "what do you think of pancakes"],
+            OpinionQuestions("grits", "english muffins", "pancakes", "english muffin", "oatmeal", "pancake", "waffle"),
             "doesJiboHaveOpinionAboutThing", "Breakfast", "SomeBreakfast"),
         new("robot_opinion_of_condiments", "RI_JBO_HasOpinionAbout_SS_Condiment",
-            ["what do you think of salsa", "what do you think of jam", "what do you think of jelly"],
+            OpinionQuestions("salsa", "jam", "jelly", "cream cheese", "hot sauce"),
             "doesJiboHaveOpinionAboutThing", "Condiment", "SomeCondiment"),
         new("robot_opinion_of_food", "RI_JBO_HasOpinionAbout_SS_FoodGeneral",
-            ["what do you think of pretzels", "what do you think of chili", "what do you think of crackers"],
+            OpinionQuestions("pretzels", "chili", "crackers", "cracker", "hot dog", "meat", "pretzel", "spaghetti"),
             "doesJiboHaveOpinionAboutThing", "FoodGeneral", "SomeFoodGeneral"),
         new("robot_opinion_of_herbs_and_spices", "RI_JBO_HasOpinionAbout_SS_HerbAndSpice",
-            ["what do you think of basil", "what do you think of ginger", "what do you think of nutmeg"],
+            OpinionQuestions("basil", "ginger", "nutmeg", "parsley", "pepper", "salt", "sugar"),
             "doesJiboHaveOpinionAboutThing", "HerbAndSpice", "SomeHerbAndSpice"),
         new("robot_opinion_of_seafood", "RI_JBO_HasOpinionAbout_SS_Seafood",
-            ["what is your opinion on haddock", "what do you think of sardines", "what do you think of fried clams"],
+            OpinionQuestions("haddock", "sardines", "fried clams", "sardine"),
             "doesJiboHaveOpinionAboutThing", "Seafood", "SomeSeafood"),
         new("robot_opinion_of_sweets", "RI_JBO_HasOpinionAbout_SS_Sweet",
-            ["what do you think of brownies", "what do you think of apple pie", "what do you think of candy"],
+            OpinionQuestions("brownies", "apple pie", "candy", "brownie", "cupcake"),
             "doesJiboHaveOpinionAboutThing", "Sweet", "SomeSweet"),
         new("robot_opinion_of_clothing", "RI_JBO_HasOpinionAbout_SS_ThingYouWear",
-            ["what do you think of boots", "what do you think of shirts", "what is your opinion on blouses"],
+            OpinionQuestions("boots", "shirts", "blouses", "blouse", "boot", "shirt"),
             "doesJiboHaveOpinionAboutThing", "ThingYouWear", "SomeThingYouWear"),
         new("robot_likes_cheese_varieties", "RI_JBO_Likes_SS_Cheese",
             PreferenceQuestions("mozzarella", "parmesan", "romano", "brie", "cheddar", "feta", "gouda", "havarti"),

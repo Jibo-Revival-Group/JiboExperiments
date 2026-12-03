@@ -392,13 +392,25 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you like vampires", "robot_likes_scary_creatures", "ScaryCreature")]
     [InlineData("Did you love scallop", "robot_likes_seafood", "Seafood")]
     [InlineData("Did you like raincoat", "robot_likes_clothing", "ThingYouWear")]
-    public async Task BuildDecisionAsync_PegasusSubjectPreferences_UseOriginalMimInSingleAndCombinedTurns(
-        string question, string intent, string subject)
+    [InlineData("What is your opinion on puppy", "robot_opinion_of_pets", "Pet", "HasOpinionAbout")]
+    [InlineData("What is your opinion on strawberries", "robot_opinion_of_fruit", "Fruit", "HasOpinionAbout")]
+    [InlineData("What's your opinion of ricotta", "robot_opinion_of_cheese", "Cheese", "HasOpinionAbout")]
+    [InlineData("What do you think of lettuce", "robot_opinion_of_vegetables", "Vegetable", "HasOpinionAbout")]
+    [InlineData("What do you think of heavy metal", "robot_opinion_of_music_genres", "MusicType", "HasOpinionAbout")]
+    [InlineData("What is your opinion on waffle", "robot_opinion_of_breakfast_food", "Breakfast", "HasOpinionAbout")]
+    [InlineData("What's your opinion on cream cheese", "robot_opinion_of_condiments", "Condiment", "HasOpinionAbout")]
+    [InlineData("What is your opinion on spaghetti", "robot_opinion_of_food", "FoodGeneral", "HasOpinionAbout")]
+    [InlineData("What is your opinion on parsley", "robot_opinion_of_herbs_and_spices", "HerbAndSpice", "HasOpinionAbout")]
+    [InlineData("What do you think of sardine", "robot_opinion_of_seafood", "Seafood", "HasOpinionAbout")]
+    [InlineData("What do you think about cupcake", "robot_opinion_of_sweets", "Sweet", "HasOpinionAbout")]
+    [InlineData("What is your opinion on shirt", "robot_opinion_of_clothing", "ThingYouWear", "HasOpinionAbout")]
+    public async Task BuildDecisionAsync_PegasusSubjectQuestions_UseOriginalMimInSingleAndCombinedTurns(
+        string question, string intent, string subject, string mimFamily = "Likes")
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());
         var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question });
         Assert.Equal(intent, single.IntentName);
-        Assert.Equal($"RI_JBO_Likes_SS_{subject}", single.SkillPayload?["mim_id"]);
+        Assert.Equal($"RI_JBO_{mimFamily}_SS_{subject}", single.SkillPayload?["mim_id"]);
 
         var combined = await service.BuildDecisionAsync(
             new TurnContext { RawTranscript = $"{question} and tell me a riddle" });

@@ -2256,6 +2256,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What's a weird fact about humans?", "robot_tell_human_fact", "RA_JBO_TellHumanFact")]
     [InlineData("Could you rap?", "robot_rap", "RA_JBO_Rap")]
     [InlineData("Beam me up, Scotty.", "robot_beam_me_up", "RA_JBO_BeamMeUp")]
+    [InlineData("Scotty, beam me up.", "robot_beam_me_up", "RA_JBO_BeamMeUp")]
+    [InlineData("Open the podbay doors.", "robot_pod_bay_doors", "CCPodBayDoors")]
     [InlineData("Ask me a question.", "robot_ask_question", "RA_JBO_AskQuestion")]
     [InlineData("Can you do an impression of Tom Hanks?", "robot_do_impression", "RA_JBO_DoImpression")]
     [InlineData("Can you mimic Tom Hanks?", "robot_do_impression", "RA_JBO_DoImpression")]

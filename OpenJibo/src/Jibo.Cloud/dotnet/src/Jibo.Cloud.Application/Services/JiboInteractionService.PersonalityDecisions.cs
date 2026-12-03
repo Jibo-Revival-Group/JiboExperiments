@@ -1599,6 +1599,7 @@ public sealed partial class JiboInteractionService
                 "robot_rap" or "robot_tell_poem" or "robot_tell_dream" or "robot_beatbox" or "robot_count_to_ten" or
                 "robot_show_off" or "robot_magic_trick" or "request_sneeze" or "fun_fact" or "classic_fun_fact" or
                 "robot_make_fox_sound" or "robot_recite_night_before_christmas" or "robot_tell_scifi_quote" or
+                "robot_pod_bay_doors" or "robot_beam_me_up" or
                 "robot_flip_coin" or "robot_roll_one_die" or "robot_roll_two_dice" or
                 "dance" or "twerk" ||
             intent.StartsWith("robot_knows_song_", StringComparison.Ordinal);

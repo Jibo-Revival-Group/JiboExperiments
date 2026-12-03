@@ -6591,6 +6591,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("do a fox impression and tell me a riddle", "robot_make_fox_sound")]
     [InlineData("recite twas the night before christmas and tell me a riddle", "robot_recite_night_before_christmas")]
     [InlineData("tell me a riddle and give me a sci fi quote", "robot_tell_riddle", "robot_tell_scifi_quote")]
+    [InlineData("hal open the pod bay doors and tell me a riddle", "robot_pod_bay_doors")]
+    [InlineData("scotty beam me up and tell me a riddle", "robot_beam_me_up")]
     [InlineData("show off and tell me a riddle", "robot_show_off")]
     [InlineData("let me see you show off and tell me a riddle", "robot_show_off")]
     [InlineData("could you rap and tell me a riddle", "robot_rap")]

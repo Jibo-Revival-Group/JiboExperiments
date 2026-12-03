@@ -1228,6 +1228,17 @@ public sealed partial class JiboInteractionService
             "RI_JBO_KnowsHappyBirthdaySong", referenceLocalTime, speakerName: speakerName ?? "my friend");
     }
 
+    private JiboInteractionDecision BuildBirthdayGiftDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, GreetingPresenceProfile presence, DateTimeOffset? referenceLocalTime)
+    {
+        var speakerId = presence.SpeakerId;
+        var speakerName = speakerId is null ? null : presence.LoopUserFirstNames.GetValueOrDefault(speakerId);
+        return BuildPerformanceDecision(catalog, "robot_gives_speaker_birthday_gift", "Happy birthday!",
+            "RI_JBO_GivesUserGiftSpeakerBirthday", referenceLocalTime,
+            speakerName: speakerName,
+            speakerBirthdate: speakerName is null ? null : ReadSpeakerBirthdate(turn, speakerId));
+    }
+
     private async Task<JiboInteractionDecision?> TryBuildCompoundDecisionAsync(
         TurnContext turn, JiboExperienceCatalog catalog, string[] intents,
         DateTimeOffset? referenceLocalTime, GreetingPresenceProfile greetingPresence,
@@ -1333,6 +1344,12 @@ public sealed partial class JiboInteractionService
             {
                 var song = BuildBirthdaySongDecision(catalog, greetingPresence, referenceLocalTime);
                 return (song.ReplyText, song.SkillPayload?["esml"] as string, null);
+            }
+
+            if (intent == "robot_gives_speaker_birthday_gift")
+            {
+                var gift = BuildBirthdayGiftDecision(turn, catalog, greetingPresence, referenceLocalTime);
+                return (gift.ReplyText, gift.SkillPayload?["esml"] as string, null);
             }
 
             if (intent is "dance" or "twerk")

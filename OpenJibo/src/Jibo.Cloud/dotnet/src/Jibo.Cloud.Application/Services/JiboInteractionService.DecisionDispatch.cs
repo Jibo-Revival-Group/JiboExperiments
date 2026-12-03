@@ -177,14 +177,7 @@ public sealed partial class JiboInteractionService
             return BuildBirthdaySongDecision(catalog, greetingPresence, referenceLocalTime);
 
         if (semanticIntent == "robot_gives_speaker_birthday_gift")
-        {
-            var speakerId = greetingPresence.SpeakerId;
-            var speakerName = speakerId is null ? null : greetingPresence.LoopUserFirstNames.GetValueOrDefault(speakerId);
-            return BuildPerformanceDecision(catalog, semanticIntent, "Happy birthday!",
-                PegasusQuipRoutes.GetMimId(semanticIntent), referenceLocalTime,
-                speakerName: speakerName,
-                speakerBirthdate: speakerName is null ? null : ReadSpeakerBirthdate(turn, speakerId));
-        }
+            return BuildBirthdayGiftDecision(turn, catalog, greetingPresence, referenceLocalTime);
 
         if (PegasusQuipRoutes.GetMimId(semanticIntent) is { } quipMimId)
         {

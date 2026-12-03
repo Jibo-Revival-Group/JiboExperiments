@@ -18442,6 +18442,50 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("2026-03-14", "some socks")]
+    [InlineData("2026-03-15", "actual birthday")]
+    public async Task BuildDecisionAsync_CompoundBirthdayGift_UsesTheSpeakersBirthday(string date, string expected)
+    {
+        var memoryStore = new InMemoryPersonalMemoryStore();
+        memoryStore.SetBirthday(new PersonalMemoryTenantScope("acct-bday", "loop-bday", "device-bday", "person-7"),
+            "March 14");
+        var service = CreateService(memoryStore);
+        var turn = new TurnContext
+        {
+            DeviceId = "device-bday",
+            RawTranscript = "Did you get me anything for my birthday?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["accountId"] = "acct-bday",
+                ["loopId"] = "loop-bday",
+                ["context"] = JsonSerializer.Serialize(new
+                {
+                    runtime = new
+                    {
+                        location = new { iso = $"{date}T09:00:00-05:00" },
+                        perception = new { speaker = "person-7" },
+                        loop = new { users = new[] { new { id = "person-7", firstName = "Casey" } } }
+                    }
+                })
+            }
+        };
+        var standalone = await service.BuildDecisionAsync(turn);
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            DeviceId = turn.DeviceId,
+            Attributes = turn.Attributes,
+            RawTranscript = "Did you get me anything for my birthday and tell me a riddle?"
+        });
+
+        Assert.Equal("robot_gives_speaker_birthday_gift", standalone.IntentName);
+        Assert.Contains(expected, standalone.ReplyText);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        Assert.Equal(new[] { "robot_gives_speaker_birthday_gift", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
     [InlineData("2026-05-03", "the force will be with me")]
     [InlineData("2026-05-04", "the force is with me")]
     [InlineData("2026-05-05", "the force was with me")]

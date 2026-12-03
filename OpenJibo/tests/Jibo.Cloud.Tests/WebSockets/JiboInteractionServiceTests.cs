@@ -2041,6 +2041,27 @@ public sealed class JiboInteractionServiceTests
         Assert.False(string.IsNullOrWhiteSpace(decision.ReplyText));
     }
 
+    [Theory]
+    [InlineData("Tell us some fortunes", "robot_tell_fortune", "RA_JBO_TellFortune")]
+    [InlineData("Give me some riddles", "robot_tell_riddle", "RA_JBO_TellRiddle")]
+    [InlineData("Give us a haiku", "robot_tell_haiku", "RA_JBO_TellHaiku")]
+    [InlineData("Tell me another deep thought", "robot_tell_deep_thought", "RA_JBO_TellDeepThought")]
+    [InlineData("Tell us some palindromes", "robot_tell_palindrome", "RA_JBO_TellPalindrome")]
+    [InlineData("Tell us some funny words", "robot_tell_weird_word", "RA_JBO_TellWeirdWord")]
+    public async Task BuildDecisionAsync_PegasusContentRequestVariants_UseOriginalReplyInCombinedTurns(
+        string prompt, string intent, string mimId)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt });
+        var combined = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{prompt} and do you play games" });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
+        Assert.Equal(new[] { intent, "robot_what_games" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText + " ", combined.ReplyText);
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_ParsedPegasusJoke_RoutesToTheJokeSkill()
     {

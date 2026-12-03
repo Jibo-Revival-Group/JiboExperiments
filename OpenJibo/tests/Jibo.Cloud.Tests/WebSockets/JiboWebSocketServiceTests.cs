@@ -8938,6 +8938,19 @@ public sealed class JiboWebSocketServiceTests
     }
 
     [Theory]
+    [InlineData("that was a great movie tell me a haiku and tell me a riddle")]
+    [InlineData("that was a great movie tell me a haiku and turn off the lights")]
+    [InlineData("that was a different movie tell me a haiku")]
+    [InlineData("that was a great movie tell me a haiku", "that was a great movie \"tell me a haiku\"")]
+    public void RecoverClippedBackgroundRequest_PreservesChangedOrCompoundTranscripts(string completed, string? source = null)
+    {
+        const string partial = "that was a great movie tell me a hai";
+        var clipped = Assert.IsType<string>(PegasusQuipRoutes.FindClippedBackgroundRequest(partial, partial));
+
+        Assert.Null(PegasusQuipRoutes.RecoverClippedBackgroundRequest(clipped, completed, source ?? completed));
+    }
+
+    [Theory]
     [InlineData("so it's back to the future show me christmas", false, true, false, "show me Christmas stockings",
         "robot_show_christmas_stockings")]
     [InlineData("so what's your what's your show me a christmas stock", false, true, false, "show me Christmas stockings",
@@ -8964,6 +8977,10 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("tell me a rid", false, true, false, "tell me a riddle", "robot_tell_riddle")]
     [InlineData("can you recite a hai", false, true, false, "can you recite a haiku", "robot_tell_haiku")]
     [InlineData("that was a great movie tell me a hai", false, true, false, "tell me a haiku", "robot_tell_haiku")]
+    [InlineData("that was a great movie tell me a hai", false, true, false,
+        "that was a great movie tell me a haiku", "robot_tell_haiku", null, "tell me a haiku")]
+    [InlineData("we watched the whole thing give me a palin", false, true, false,
+        "we watched the whole thing give me a palindrome", "robot_tell_palindrome", null, "give me a palindrome")]
     [InlineData("we watched the whole thing give me a palin", false, true, false, "give me a palindrome", "robot_tell_palindrome")]
     [InlineData("please do not tell me a hai", false, false, false, null, "chat")]
     [InlineData("beatboxing", false, false, false, null, "robot_beatbox")]

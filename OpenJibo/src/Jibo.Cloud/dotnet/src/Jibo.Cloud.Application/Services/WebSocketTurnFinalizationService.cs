@@ -1152,6 +1152,7 @@ public sealed class WebSocketTurnFinalizationService(
         session.TurnState.DeferredIncompleteAudioBytes = 0;
         session.TurnState.IncompletePegasusDeferralCount = 0;
         session.TurnState.DeferredPegasusClauseTranscript = null;
+        session.TurnState.DeferredPegasusBackgroundTranscript = null;
         session.TurnState.BufferedAudioFrames.Clear();
         session.TurnState.FinalizeAttemptCount = 0;
         session.TurnState.AutoFinalizeBlockedUntilUtc = null;
@@ -1187,6 +1188,7 @@ public sealed class WebSocketTurnFinalizationService(
         turnState.DeferredIncompleteAudioBytes = 0;
         turnState.IncompletePegasusDeferralCount = 0;
         turnState.DeferredPegasusClauseTranscript = null;
+        turnState.DeferredPegasusBackgroundTranscript = null;
         turnState.ListenSosTimeout = null;
         turnState.ListenMaxSpeechTimeout = null;
         turnState.BufferedAudioChunkCount = 0;
@@ -1707,6 +1709,12 @@ public sealed class WebSocketTurnFinalizationService(
                 {
                     turnState.IncompletePegasusDeferralCount++;
                     turnState.DeferredIncompleteAudioBytes = ReadProbedAudioBytes(finalizedTurn, turnState);
+                    var transcript = finalizedTurn.NormalizedTranscript ?? finalizedTurn.RawTranscript;
+                    turnState.DeferredPegasusBackgroundTranscript =
+                        incompleteCommandReason == "pegasus_request_incomplete" && transcript is not null
+                            ? PegasusQuipRoutes.FindClippedBackgroundRequest(NormalizeLaunchCommand(transcript),
+                                finalizedTurn.RawTranscript ?? transcript)
+                            : null;
                     if (incompleteCommandReason == "pegasus_clause_incomplete")
                     {
                         turnState.DeferredPegasusClauseTranscript = finalizedTurn.NormalizedTranscript ??
@@ -1740,7 +1748,14 @@ public sealed class WebSocketTurnFinalizationService(
             }
 
             if (string.Equals(messageType, "AUTO_FINALIZE", StringComparison.OrdinalIgnoreCase))
+            {
                 finalizedTurn = ResolveDeferredPegasusClause(finalizedTurn, turnState);
+                if (turnState.DeferredPegasusBackgroundTranscript is { } clipped &&
+                    (finalizedTurn.NormalizedTranscript ?? finalizedTurn.RawTranscript) is { } transcript &&
+                    PegasusQuipRoutes.RecoverClippedBackgroundRequest(clipped, NormalizeLaunchCommand(transcript),
+                        finalizedTurn.RawTranscript ?? transcript) is { } completed)
+                    finalizedTurn = CloneTurnWithTranscript(finalizedTurn, completed);
+            }
 
             if (ShouldHandleUnexpectedYesNoAutoFinalizeTranscript(finalizedTurn, turnState, messageType,
                     allowFallbackOnMissingTranscript, out var unexpectedYesNoReason, out var closeYesNoAsNoInput,

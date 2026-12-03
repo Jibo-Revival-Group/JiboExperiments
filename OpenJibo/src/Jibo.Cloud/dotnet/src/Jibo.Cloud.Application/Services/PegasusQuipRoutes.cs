@@ -14038,21 +14038,52 @@ public static class PegasusQuipRoutes
         var request = SkipLeadingDisfluencies(NormalizeSpokenPhrase(transcript), sourceTranscript);
         if (LooksIncomplete(request)) return true;
 
+        var start = FindBackgroundRequestStart(request);
+        return start > 0 && LooksIncomplete(request[(start + 1)..]);
+    }
+
+    internal static string? FindClippedBackgroundRequest(string transcript, string sourceTranscript)
+    {
+        if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
+        var request = SkipLeadingDisfluencies(NormalizeSpokenPhrase(transcript), sourceTranscript);
+        var start = FindBackgroundRequestStart(request);
+        return start > 0 && LooksIncomplete(request[(start + 1)..]) ? request : null;
+    }
+
+    internal static string? RecoverClippedBackgroundRequest(string clipped, string transcript, string sourceTranscript)
+    {
+        if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
+        var request = SkipLeadingDisfluencies(NormalizeSpokenPhrase(transcript), sourceTranscript);
+        if (request.Length <= clipped.Length || !request.StartsWith(clipped, StringComparison.Ordinal)) return null;
+
+        var start = FindBackgroundRequestStart(clipped);
+        if (start <= 0) return null;
+
+        var completed = request[(start + 1)..];
+        return SpokenIntents[completed].Distinct(StringComparer.Ordinal).Take(2).Count() == 1 &&
+               FindCompoundRequest(request, sourceTranscript) is null
+            ? completed
+            : null;
+    }
+
+    private static bool LooksIncomplete(string candidate) =>
+        IncompleteRequests.Contains(candidate) ||
+        CollapseImmediateRepeats(candidate) is { } collapsed && IncompleteRequests.Contains(collapsed);
+
+    private static int FindBackgroundRequestStart(string request)
+    {
         // A clipped request can follow background audio. Leave explicit joiners to the compound parser.
         var start = Math.Max(request.LastIndexOf(" show me ", StringComparison.Ordinal),
             Math.Max(request.LastIndexOf(" tell me ", StringComparison.Ordinal),
                 request.LastIndexOf(" give me ", StringComparison.Ordinal)));
-        if (start <= 0) return false;
+        if (start <= 0) return -1;
 
         var lead = request.AsSpan(0, start);
         var previousWord = lead[(lead.LastIndexOf(' ') + 1)..];
         return previousWord is not ("and" or "or" or "then" or "but" or "don't" or "never") &&
-               !lead.EndsWith("do not", StringComparison.Ordinal) && !lead.EndsWith("don t", StringComparison.Ordinal) &&
-               LooksIncomplete(request[(start + 1)..]);
-
-        static bool LooksIncomplete(string candidate) =>
-            IncompleteRequests.Contains(candidate) ||
-            CollapseImmediateRepeats(candidate) is { } collapsed && IncompleteRequests.Contains(collapsed);
+               !lead.EndsWith("do not", StringComparison.Ordinal) && !lead.EndsWith("don t", StringComparison.Ordinal)
+            ? start
+            : -1;
     }
 
     internal static string? Resolve(

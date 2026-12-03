@@ -159,13 +159,19 @@ It restored the original routing and mode files byte-for-byte, removed the
 temporary credentials and Jetstream config, reverified the source image hash,
 and detached the loop device it opened.
 
-Record `baselineRestored: true`, `rollbackStarted: true`,
-`unexpectedChanges: false` and `pendingStagedFiles: 0` from the
-`final-status.json` in the private directory the runner prints. Also record
-`sourceBackupHashVerified: true` from `source-backup-status.json`. Keep
-`issued.json`, the journal and extracted files private. Firmware credential
-consumption, reconnect, speech, and the touchscreen dropdown check remain
-attended cases.
+On the updated kit, keep `rehearsal-receipt.json` from the private directory
+and record its printed `Rehearsal receipt SHA-256` separately. On transfer,
+run `sha256sum rehearsal-receipt.json` and compare it with that retained
+digest. Confirm the receipt lists your pinned backup and lab ZIP hashes,
+`candidateInstalled: true`, `baselineRestored: true`, and
+`sourceBackupHashVerified: true`. If transferring the optional
+`ssm-baseline.json`, compare its SHA-256 to `ssmInventorySha256` in the
+receipt. Older kits retain the individual `apply.json`, `final-status.json`,
+and `source-backup-status.json` instead.
+
+Keep the receipts, issued credentials, journal, and extracted files private.
+The rehearsal uses synthetic credentials. Firmware credential consumption,
+reconnect, speech, and the touchscreen dropdown check remain attended cases.
 
 ## Current implementation gaps
 

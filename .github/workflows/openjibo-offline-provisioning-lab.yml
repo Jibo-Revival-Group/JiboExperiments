@@ -78,7 +78,7 @@ jobs:
           sudo -n cmp "$copy/copy/var/jibo/mode.json" "$work/var/jibo/mode.json"
           sudo -n test ! -e "$copy/copy/usr/local/etc/jibo-jetstream-service.json"
           sudo -n test ! -e "$copy/copy/var/jibo/credentials.json"
-          python3 - "$copy" "$work/services/bin/jibo-ssm" "$image_sha" <<'PY'
+          python3 - "$copy" "$work/services/bin/jibo-ssm" "$image_sha" "$bundle_sha" "$work/transcript.txt" <<'PY'
           import hashlib
           import json
           from pathlib import Path
@@ -103,6 +103,18 @@ jobs:
               data = (Path(sys.argv[2]) / path).read_bytes()
               expected[name] = {'sizeBytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
           assert ssm['files'] == expected
+          receipt_path = root / 'rehearsal-receipt.json'
+          assert receipt_path.stat().st_mode & 0o777 == 0o600
+          assert read(receipt_path.name) == {
+              'schema': 'openjibo.detached-provisioning-rehearsal.v1',
+              'backupSha256': sys.argv[3], 'bundleSha256': sys.argv[4],
+              'syntheticCredentials': True, 'syntheticJetstream': True,
+              'candidateInstalled': True, 'baselineRestored': True,
+              'sourceBackupHashVerified': True, 'loopDisposition': 'owned-loop-detached',
+              'ssmInventorySha256': hashlib.sha256((root / 'ssm-baseline.json').read_bytes()).hexdigest(),
+          }
+          expected_line = 'Rehearsal receipt SHA-256 ' + hashlib.sha256(receipt_path.read_bytes()).hexdigest()
+          assert Path(sys.argv[5]).read_text().splitlines().count(expected_line) == 1
           print('SSM inventory matched the synthetic version and file hashes without copying source.')
           print('Synthetic GPT image unchanged, read-only loop detached, and baseline files restored.')
           PY

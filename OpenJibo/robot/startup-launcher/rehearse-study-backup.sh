@@ -15,13 +15,14 @@ fi
 image=$(realpath -e -- "$1")
 expected_image_sha=$2
 bundle=$(realpath -e -- "$3")
+bundle_sha=$4
 [[ -f $image && -f $bundle ]]
-printf '%s  %s\n' "$expected_image_sha" "$image" "$4" "$bundle" | sha256sum --strict -c -
+printf '%s  %s\n' "$expected_image_sha" "$image" "$bundle_sha" "$bundle" | sha256sum --strict -c -
 
 work=$(mktemp -d /tmp/openjibo-study-rehearsal.XXXXXX)
 echo "Private rehearsal directory is $work"
 printf '{"backupSha256":"%s","bundleSha256":"%s","syntheticCredentials":true}\n' \
-  "$expected_image_sha" "$4" > "$work/inputs.json"
+  "$expected_image_sha" "$bundle_sha" > "$work/inputs.json"
 mkdir "$work/tool"
 python3 -m zipfile -e "$bundle" "$work/tool"
 (
@@ -70,6 +71,57 @@ PY
     code=1
   fi
   if ! printf '{"sourceBackupHashVerified":%s}\n' "$source_verified" | tee "$work/source-backup-status.json"; then
+    code=1
+  fi
+  if [[ $code == 0 ]] && ! python3 -B - "$work" "$expected_image_sha" "$bundle_sha" "$created_loop" "$inspect_ssm" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+directory, backup_sha, bundle_sha, created_loop, inspect_ssm = sys.argv[1:]
+work = Path(directory)
+
+
+def read(name):
+    return json.loads((work / name).read_bytes())
+
+
+prepare = read("prepare.json")
+apply = read("apply.json")
+final = read("final-status.json")
+if not (prepare["prepared"] is True and prepare["syntheticJetstream"] is True
+        and apply["candidateInstalled"] is True and final["baselineRestored"] is True
+        and final["rollbackStarted"] is True and final["unexpectedChanges"] is False
+        and type(final["pendingStagedFiles"]) is int and final["pendingStagedFiles"] == 0
+        and read("source-backup-status.json")["sourceBackupHashVerified"] is True):
+    raise SystemExit("Incomplete detached rehearsal evidence.")
+
+ssm_sha = None
+if inspect_ssm == "true":
+    inventory = (work / "ssm-baseline.json").read_bytes()
+    if json.loads(inventory)["backupSha256"] != backup_sha:
+        raise SystemExit("SSM inventory belongs to a different backup.")
+    ssm_sha = hashlib.sha256(inventory).hexdigest()
+
+receipt = {
+    "schema": "openjibo.detached-provisioning-rehearsal.v1",
+    "backupSha256": backup_sha,
+    "bundleSha256": bundle_sha,
+    "syntheticCredentials": True,
+    "syntheticJetstream": True,
+    "candidateInstalled": True,
+    "baselineRestored": True,
+    "sourceBackupHashVerified": True,
+    "loopDisposition": "owned-loop-detached" if created_loop == "true" else "existing-loop-retained",
+    "ssmInventorySha256": ssm_sha,
+}
+payload = (json.dumps(receipt, sort_keys=True, indent=2) + "\n").encode("utf-8")
+with (work / "rehearsal-receipt.json").open("xb") as output:
+    output.write(payload)
+print("Rehearsal receipt SHA-256 " + hashlib.sha256(payload).hexdigest())
+PY
+  then
     code=1
   fi
   exit "$code"

@@ -1187,12 +1187,7 @@ public sealed partial class JiboInteractionService
             "robot_sing_christmas_song" => BuildPerformanceDecision(catalog, semanticIntent,
                 "I can try a couple of holiday songs, like Jingle Bells.", "RA_JBO_SingChristmasSongUnknown",
                 referenceLocalTime),
-            "robot_what_are_you_made_of" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_what_are_you_made_of",
-                "robot stuff",
-                "wires, motors, belts, gears, processors, cameras",
-                "baboon part"),
+            "robot_what_are_you_made_of" => BuildRobotConstructionDecision(catalog),
             "good_morning" => BuildReactiveGreetingDecision(turn, catalog, "good_morning", referenceLocalTime),
             "good_afternoon" => BuildReactiveGreetingDecision(turn, catalog, "good_afternoon", referenceLocalTime),
             "good_evening" => BuildReactiveGreetingDecision(turn, catalog, "good_evening", referenceLocalTime),

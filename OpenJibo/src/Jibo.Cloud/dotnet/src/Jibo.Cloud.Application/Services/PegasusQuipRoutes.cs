@@ -14505,6 +14505,12 @@ public static class PegasusQuipRoutes
         "can you play guitar" or "do you play guitar" => "robot_can_play_guitar",
         "can you swim" or "can you go swimming" or "do you swim" or "do you do swimming" => "robot_can_swim",
         "can you cry" or "do you cry" => "robot_can_cry",
+        "what do you drink" or "do you drink" or "what do you like to drink" or
+            "are you able to drink" => "robot_what_do_you_drink",
+        "who is your boss" or "who's your boss" or "who s your boss" or
+            "who is your manager" or "who is in charge of you" => "robot_who_is_your_boss",
+        "what are you made of" or "what are you made out of" or "what are you built from" or
+            "what are you built out of" or "what are you constructed from" => "robot_what_are_you_made_of",
         "how are you feeling" or "how are you feeling right now" or "how are you feeling today" or "how you feeling" or
             "how are you doing" or "how's it going" or "how s it going" => "how_are_you",
         "how's your morning going" or "how s your morning going" or "how is your morning going" or

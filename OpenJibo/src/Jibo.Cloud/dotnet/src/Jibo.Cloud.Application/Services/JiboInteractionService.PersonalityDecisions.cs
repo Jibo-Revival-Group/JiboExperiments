@@ -1364,6 +1364,10 @@ public sealed partial class JiboInteractionService
                 .Replace("{transcript}", transcript, StringComparison.Ordinal);
     }
 
+    private JiboInteractionDecision BuildRobotConstructionDecision(JiboExperienceCatalog catalog) =>
+        BuildScriptedPersonalityDecision(catalog, "robot_what_are_you_made_of", "robot stuff",
+            "wires, motors, belts, gears, processors, cameras", "baboon part");
+
     private JiboInteractionDecision BuildScriptedPersonalityDecision(
         JiboExperienceCatalog catalog,
         string intentName,
@@ -1538,7 +1542,8 @@ public sealed partial class JiboInteractionService
                 "good_morning" or "good_afternoon" or "good_evening" or "good_night" or "seasonal_holiday_greeting" or
                 "seasonal_holidays" or "seasonal_loop_holiday" or "seasonal_loop_holiday_date" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
-                "robot_what_color_are_you" or "robot_what_is_your_sign");
+                "robot_what_color_are_you" or "robot_what_is_your_sign" or
+                "robot_what_do_you_drink" or "robot_who_is_your_boss" or "robot_what_are_you_made_of");
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1691,7 +1696,11 @@ public sealed partial class JiboInteractionService
             if (intent == "request_sneeze")
                 return FromDecision(BuildSneezeDecision(catalog));
 
-            if (intent is "robot_can_play_guitar" or "robot_can_swim" or "robot_can_cry" or "robot_when_wakes_up")
+            if (intent == "robot_what_are_you_made_of")
+                return FromDecision(BuildRobotConstructionDecision(catalog));
+
+            if (intent is "robot_can_play_guitar" or "robot_can_swim" or "robot_can_cry" or "robot_when_wakes_up" or
+                "robot_what_do_you_drink" or "robot_who_is_your_boss")
                 return FromDecision(BuildScriptedPersonalityDecision(catalog, intent));
 
             if (intent == "memory_get_name") return (BuildRecallNameDecision(turn, greetingPresence).ReplyText, null, null);

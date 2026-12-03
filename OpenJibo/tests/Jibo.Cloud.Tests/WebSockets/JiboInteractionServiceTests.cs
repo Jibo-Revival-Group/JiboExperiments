@@ -12116,6 +12116,51 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("creative", null, "Morgan has a lot")]
+    [InlineData("creative", "female", "she has a lot")]
+    [InlineData("curious", null, "so much to learn")]
+    [InlineData("kind", null, "world likes kindness")]
+    public async Task BuildDecisionAsync_PegasusLoopTraitQuestion_UsesOnlyTheRegisteredLoop(
+        string trait, string? gender, string reply)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        store.AddLoopMember(ownLoop.LoopId, null, null, "Morgan", "De La Torres", gender, null, false, "member");
+        var service = CreateService(cloudStateStore: store);
+        var prompt = $"Is Morgan De La Torres {trait}";
+        var intent = $"robot_loop_member_is_{trait}";
+
+        var standalone = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = prompt,
+            Attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "own-robot" }
+        });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{prompt} and tell me a riddle",
+            Attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "own-robot" }
+        });
+        var foreign = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{prompt} and tell me a riddle",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = "other-robot",
+                ["loopId"] = ownLoop.LoopId
+            }
+        });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Contains(reply, standalone.ReplyText);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, compound.ReplyText);
+        Assert.False(foreign.SkillPayload?.ContainsKey("component_intents") == true);
+        Assert.DoesNotContain(reply, foreign.ReplyText);
+    }
+
+    [Theory]
     [InlineData("Do you like Morgan", "robot_likes_loop_member", "RI_JBO_LikesLM")]
     [InlineData("Who is Morgan", "robot_knows_loop_member", "USR_WhoIsLoopMember")]
     [InlineData("Where's Morgan", "robot_where_is_loop_member", "RN_WhereIsLoopMember")]

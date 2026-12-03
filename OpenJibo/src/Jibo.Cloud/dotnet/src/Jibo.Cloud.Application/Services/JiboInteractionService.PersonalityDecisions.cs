@@ -609,7 +609,26 @@ public sealed partial class JiboInteractionService
             if (IsSingleLoopPersonName(phrase[lead.Length..]))
                 return intent;
         }
+        if (ReadSpokenLoopTraitQuestion(phrase) is { } trait) return trait.Intent;
         return ReadSpokenFriendName(phrase) is null ? null : "robot_has_friends";
+    }
+
+    private static (string Intent, string MimId, string Name)? ReadSpokenLoopTraitQuestion(string phrase)
+    {
+        if (!phrase.StartsWith("is ", StringComparison.Ordinal)) return null;
+
+        var lastSpace = phrase.LastIndexOf(' ');
+        if (lastSpace <= 3) return null;
+        var name = phrase[3..lastSpace];
+        if (!IsSingleLoopPersonName(name)) return null;
+
+        return phrase[(lastSpace + 1)..] switch
+        {
+            "creative" => ("robot_loop_member_is_creative", "RI_LM_IsCreative", name),
+            "curious" => ("robot_loop_member_is_curious", "RI_LM_IsCurious", name),
+            "kind" => ("robot_loop_member_is_kind", "RI_LM_IsKind", name),
+            _ => null
+        };
     }
 
     private static bool IsSingleLoopPersonName(string name)
@@ -635,6 +654,9 @@ public sealed partial class JiboInteractionService
         IReadOnlyDictionary<string, string> entities, DateTimeOffset? localTime)
     {
         var phrase = TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(transcript));
+        if (ReadSpokenLoopTraitQuestion(phrase) is { } trait)
+            return FindMember(trait.Name, null) is { } subject ? BuildReply(trait.Intent, trait.MimId, subject) : null;
+
         foreach (var (intent, mimId, spokenLeads, clientIntents) in LoopPersonQuestions)
         {
             var lead = spokenLeads.FirstOrDefault(prefix => phrase.StartsWith(prefix, StringComparison.Ordinal));
@@ -651,9 +673,7 @@ public sealed partial class JiboInteractionService
             if (guest is { Success: true })
                 name = guest.Groups["name"].Value;
 
-            if (JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore)
-                    is not { } loop ||
-                JiboIdentityResolver.FindLoopMember(cloudStateStore!, loop.LoopId, name, memberId) is not { } member)
+            if (FindMember(name, memberId) is not { } member)
                 return isMeetingQuestion &&
                        (parsed || guest is { Success: true }) &&
                        name is not ("" or "me" or "us" or "him" or "her" or "them" or "someone" or "anyone" or
@@ -662,10 +682,24 @@ public sealed partial class JiboInteractionService
                         "KU_HaveYouMetNotLM")
                     : null;
 
+            return BuildReply(intent, mimId, member);
+        }
+
+        return null;
+
+        LoopMemberRecord? FindMember(string name, string? memberId) =>
+            JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore)
+                is { } loop
+                ? JiboIdentityResolver.FindLoopMember(cloudStateStore!, loop.LoopId, name, memberId)
+                : null;
+
+        JiboInteractionDecision? BuildReply(string intent, string mimId, LoopMemberRecord member)
+        {
             var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(localTime) with
             {
                 HasReferent = true,
-                ReferentName = member.FirstName
+                ReferentName = member.FirstName,
+                ReferentGender = member.Gender
             };
             return LegacyMimScriptedReplyBuilder.TrySelectMimReply(catalog, randomizer, intent, context, null,
                     mimId, [], out var reply) && reply is not null
@@ -674,8 +708,6 @@ public sealed partial class JiboInteractionService
                     ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates())
                 : null;
         }
-
-        return null;
     }
 
     private SpecialGreetingPrefix? ResolveHolidayGreeting(TurnContext turn, DateOnly today)
@@ -1321,6 +1353,7 @@ public sealed partial class JiboInteractionService
                 "robot_what_is_the_loop" or "robot_lists_loop_members" or "robot_how_many_people_do_you_know" or
                 "robot_who_is_loop_owner" or "robot_likes_loop_member" or "robot_knows_loop_member" or
                 "robot_where_is_loop_member" or "robot_has_friends" or
+                "robot_loop_member_is_creative" or "robot_loop_member_is_curious" or "robot_loop_member_is_kind" or
                 "good_morning" or "good_afternoon" or "good_evening" or "good_night" or "seasonal_holiday_greeting" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign");

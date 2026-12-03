@@ -28,7 +28,8 @@ internal static class LegacyMimConditionEvaluator
         bool IsSongPerformance = false,
         int? LocalHour = null,
         IReadOnlyList<string>? ActiveHolidays = null,
-        int? LoopMemberCount = null);
+        int? LoopMemberCount = null,
+        string? ReferentGender = null);
 
     internal static bool Matches(string? condition, Context context)
     {
@@ -183,6 +184,9 @@ internal static class LegacyMimConditionEvaluator
 
         if (TryMatchEquality(atom, "jibo.color", out var colorExpected))
             return StringEquals(colorExpected, context.RobotColor);
+
+        if (TryMatchEquality(atom, "referent.gender", out var genderExpected))
+            return StringEquals(genderExpected, context.ReferentGender);
 
         if (TryMatchEquality(atom, "holidayclaim", out var holidayClaimExpected))
             return StringEquals(holidayClaimExpected, context.HolidayClaim);

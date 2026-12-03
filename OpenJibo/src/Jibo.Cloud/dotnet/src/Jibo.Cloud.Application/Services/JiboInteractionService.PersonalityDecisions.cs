@@ -1435,6 +1435,9 @@ public sealed partial class JiboInteractionService
                 return ($"Today is {localTime.ToString(format, CultureInfo.InvariantCulture)}.", null, null);
             }
 
+            if (intent == "current_location")
+                return FromDecision(BuildCurrentLocationDecision(turn, catalog, referenceLocalTime));
+
             if (intent == "joke")
             {
                 var joke = BuildJokeDecision(catalog, referenceLocalTime);

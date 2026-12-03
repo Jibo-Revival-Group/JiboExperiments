@@ -12517,6 +12517,27 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
+    public async Task BuildDecisionAsync_CompoundCurrentLocation_PlaysPegasusCityReplyBeforeTheRiddle()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What city are we in and tell me a riddle?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"city":"R&D <West>"}}}"""
+            }
+        });
+
+        Assert.Equal("compound_conversation", decision.IntentName);
+        Assert.Equal(new[] { "current_location", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"), animation => animation.Attribute("name")?.Value == "Checking_02");
+        Assert.Contains("R&D <West>", esml.Value);
+        Assert.Empty(esml.Descendants("West"));
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_CurrentLocation_UsesPegasusCityAnimationWithEscapedCity()
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext

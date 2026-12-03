@@ -14332,6 +14332,9 @@ public static class PegasusQuipRoutes
         "what is the date" or "what's the date" or "what s the date" or "what date is it" or
             "tell me the date" or "what is today's date" or "what is today s date" => "date",
         "what day is it" or "what day is today" or "what day of the week is it" => "day",
+        "where am i" or "where are we" or "where are you" or "what city are we in" or "what town are we in" or
+            "what is our current location" or "what is the current location" or "what's the current location" or
+            "what s the current location" or "what is current location" or "current location" => "current_location",
         "what is your cloud version" or "what's your cloud version" or "what s your cloud version" or
             "tell me your cloud version" => "cloud_version",
         "do you know me" or "who am i" or "what is my name" or "what's my name" or "what s my name" or

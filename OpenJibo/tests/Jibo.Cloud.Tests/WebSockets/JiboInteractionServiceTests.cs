@@ -11924,6 +11924,39 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Are you friends with Morgan", "RI_JBO_IsFriendsWithLM")]
+    [InlineData("Are you and Morgan friends", "RI_JBO_IsFriendsWithLM")]
+    [InlineData("Are you friends with Former", "RI_JBO_IsFriendsWithNonLM")]
+    [InlineData("Are you friends with SomeoneElse", "RI_JBO_IsFriendsWithNonLM")]
+    public async Task BuildDecisionAsync_CompoundPegasusFriendship_UsesTheCurrentLoop(
+        string question, string mimId)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        var other = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        store.AddLoopMember(loop.LoopId, null, null, "Morgan", null, null, null, false, "member");
+        var former = store.AddLoopMember(loop.LoopId, null, null, "Former", null, null, null, false, "member");
+        Assert.True(store.RemoveLoopMember(loop.LoopId, former.Id));
+        store.AddLoopMember(other.LoopId, null, null, "SomeoneElse", null, null, null, false, "member");
+        var attributes = new Dictionary<string, object?>
+        {
+            ["registeredRobotId"] = "own-robot",
+            ["loopId"] = other.LoopId
+        };
+        var service = CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer());
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question, Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = $"{question} and tell me a riddle?", Attributes = attributes });
+
+        Assert.Equal(mimId, single.SkillPayload?["mim_id"]);
+        Assert.Equal(new[] { "robot_has_friends", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(single.ReplyText, combined.ReplyText);
+        var esml = Assert.IsType<string>(combined.SkillPayload?["esml"]);
+        Assert.Equal(mimId == "RI_JBO_IsFriendsWithLM", esml.Contains("blue-heart", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("own-robot", "AN_02")]
     [InlineData("unknown-robot", "AN_01")]
     public async Task BuildDecisionAsync_PegasusLoopExplanation_UsesTheRegisteredRoster(string robotId, string prompt)

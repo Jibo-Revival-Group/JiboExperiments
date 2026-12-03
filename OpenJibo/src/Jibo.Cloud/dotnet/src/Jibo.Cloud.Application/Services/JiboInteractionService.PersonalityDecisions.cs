@@ -603,11 +603,28 @@ public sealed partial class JiboInteractionService
             var lead = spokenLeads.FirstOrDefault(prefix => phrase.StartsWith(prefix, StringComparison.Ordinal));
             if (lead is null) continue;
 
-            var words = phrase[lead.Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (words.Length > 0 && !words.Any(word => word is "and" or "then" or "or" or "but"))
+            if (IsSingleLoopPersonName(phrase[lead.Length..]))
                 return intent;
         }
-        return null;
+        return ReadSpokenFriendName(phrase) is null ? null : "robot_has_friends";
+    }
+
+    private static bool IsSingleLoopPersonName(string name)
+    {
+        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length > 0 && !words.Any(word => word is "and" or "then" or "or" or "but");
+    }
+
+    private static string? ReadSpokenFriendName(string phrase)
+    {
+        const string withPrefix = "are you friends with ";
+        const string andPrefix = "are you and ";
+        const string suffix = " friends";
+        var name = phrase.StartsWith(withPrefix, StringComparison.Ordinal) ? phrase[withPrefix.Length..] :
+            phrase.StartsWith(andPrefix, StringComparison.Ordinal) && phrase.EndsWith(suffix, StringComparison.Ordinal) &&
+            phrase.Length > andPrefix.Length + suffix.Length
+                ? phrase[andPrefix.Length..^suffix.Length] : null;
+        return name is not (null or "i" or "me" or "we" or "us") && IsSingleLoopPersonName(name) ? name : null;
     }
 
     private JiboInteractionDecision? TryBuildLoopPersonDecision(
@@ -823,10 +840,9 @@ public sealed partial class JiboInteractionService
         TurnContext turn, JiboExperienceCatalog catalog, string transcript, IReadOnlyDictionary<string, string> entities)
     {
         const string intent = "robot_has_friends";
-        const string prefix = "are you friends with ";
         var parsed = HasParsedFriendReferent(ReadTenantAttribute(turn, "clientIntent"), entities);
         var phrase = TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(transcript));
-        var spokenName = phrase.StartsWith(prefix, StringComparison.Ordinal) ? phrase[prefix.Length..] : null;
+        var spokenName = ReadSpokenFriendName(phrase);
         var name = spokenName ?? (parsed
             ? string.Join(" ", new[] { entities.GetValueOrDefault("given-name") ?? entities.GetValueOrDefault("GivenName"),
                 entities.GetValueOrDefault("last-name") }.Where(value => !string.IsNullOrWhiteSpace(value)))
@@ -848,6 +864,8 @@ public sealed partial class JiboInteractionService
                 .Take(2).ToArray();
             if (matches.Length == 1)
                 return BuildPerformanceDecision(catalog, intent, "I sure am.", "RI_JBO_IsFriendsWithLM");
+            if (spokenName is not null)
+                return BuildPerformanceDecision(catalog, intent, "I'm always up for making new friends.", "RI_JBO_IsFriendsWithNonLM");
         }
 
         return parsed
@@ -1293,7 +1311,7 @@ public sealed partial class JiboInteractionService
                 SeasonalHolidayRouteBuilder.BlackHistoryMonthFactIntent or
                 "robot_what_is_the_loop" or "robot_lists_loop_members" or "robot_how_many_people_do_you_know" or
                 "robot_who_is_loop_owner" or "robot_likes_loop_member" or "robot_knows_loop_member" or
-                "robot_where_is_loop_member" or
+                "robot_where_is_loop_member" or "robot_has_friends" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign");
         var payload = new Dictionary<string, object?>
@@ -1341,10 +1359,16 @@ public sealed partial class JiboInteractionService
         {
             var intent = clause.Intent;
             if (clause.LoopPersonQuestion is { } personQuestion)
+            {
+                if (intent == "robot_has_friends")
+                    return FromDecision(BuildFriendQuestionDecision(turn, catalog, personQuestion,
+                        new Dictionary<string, string>()));
+
                 return TryBuildLoopPersonDecision(turn, catalog, personQuestion, null,
                     new Dictionary<string, string>(), referenceLocalTime) is { } person && person.IntentName == intent
                     ? FromDecision(person)
                     : null;
+            }
 
             if (clause.EmotionMimId is { } emotionMim)
                 return ChitchatStateMachine.TryBuildAuthoredEmotionDecision(

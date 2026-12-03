@@ -856,6 +856,53 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
+    public async Task BuildDecisionAsync_CompoundHolidayGreeting_UsesTheCalendarAndKeepsTheOtherRequests()
+    {
+        var service = CreateService(cloudStateStore: new InMemoryCloudStateStore(), randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = """{"runtime":{"location":{"iso":"2026-12-25T12:00:00-05:00"}}}"""
+        };
+        var single = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = "Merry Christmas", Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me a riddle, then Merry Christmas, then tell me a poem",
+            Attributes = attributes
+        });
+
+        Assert.Equal("HolidayResponse", combined.ContextUpdates![ChitchatRouteKey]);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "robot_tell_riddle", "seasonal_holiday_greeting", "robot_tell_poem" },
+            sections.Select(section => Assert.IsType<string>(section["kind"])));
+        Assert.Equal(single.ReplyText, sections[1]["text"]);
+    }
+
+    [Theory]
+    [InlineData("Merry Christmas", "NotHoliday")]
+    [InlineData("Happy Lunar New Year", "NotHoliday")]
+    [InlineData("Happy holidays", "HolidayGreeting")]
+    public async Task BuildDecisionAsync_CompoundHolidayGreeting_ReusesTheStandaloneGreeting(
+        string prompt, string route)
+    {
+        var service = CreateService(cloudStateStore: new InMemoryCloudStateStore(), randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = """{"runtime":{"location":{"iso":"2026-07-27T12:00:00-04:00"}}}"""
+        };
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = $"{prompt} and tell me a riddle", Attributes = attributes });
+
+        Assert.Equal(route, single.ContextUpdates![ChitchatRouteKey]);
+        Assert.Equal(route, combined.ContextUpdates![ChitchatRouteKey]);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "seasonal_holiday_greeting", "robot_tell_riddle" },
+            sections.Select(section => Assert.IsType<string>(section["kind"])));
+        Assert.Equal(single.ReplyText, sections[0]["text"]);
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_HappyHolidays_CanPlayRareJingleBellsReply()
     {
         var service = CreateService(randomizer: new LastItemRandomizer());

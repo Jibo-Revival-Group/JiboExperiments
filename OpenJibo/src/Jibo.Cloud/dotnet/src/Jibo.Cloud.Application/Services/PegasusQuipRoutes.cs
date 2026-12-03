@@ -14095,6 +14095,7 @@ public static class PegasusQuipRoutes
             SpokenIntents.Contains(clause) || ResolveCompoundSpokenIntent(clause) is not null ||
             PegasusEmotionReplies.ResolveAuthoredQuestion(clause) is not null ||
             SpellCommandParser.ParseCompoundTarget(clause) is not null ||
+            JiboHolidayGreeting.TryExtractHolidayClaim(clause, out _, allowEmbedded: false) ||
             ResolveLoopBirthdayPhrase(clause) is not null || ResolveSupportedEvent(clause) is not null ||
             FindCompoundRequest(clause, sourceTranscript) is { Length: 2 };
 
@@ -14121,7 +14122,7 @@ public static class PegasusQuipRoutes
 
     internal readonly record struct CompoundClause(
         string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false, string? EmotionMimId = null,
-        string? LoopPersonQuestion = null, string? SpellingTarget = null);
+        string? LoopPersonQuestion = null, string? SpellingTarget = null, string? HolidayGreeting = null);
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {
@@ -14217,6 +14218,9 @@ public static class PegasusQuipRoutes
 
             if (SpellCommandParser.ParseCompoundTarget(clause) is { } spelling)
                 return new CompoundClause("spell_word", SpellingTarget: spelling);
+
+            if (JiboHolidayGreeting.TryExtractHolidayClaim(clause, out _, allowEmbedded: false))
+                return new CompoundClause("seasonal_holiday_greeting", HolidayGreeting: clause);
 
             return JiboInteractionService.ResolveSpokenLoopPersonIntent(clause) is { } personIntent
                 ? new CompoundClause(personIntent, LoopPersonQuestion: clause)

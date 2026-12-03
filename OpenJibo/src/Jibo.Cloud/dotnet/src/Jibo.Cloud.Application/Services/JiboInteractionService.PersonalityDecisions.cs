@@ -1316,7 +1316,7 @@ public sealed partial class JiboInteractionService
                 "robot_what_is_the_loop" or "robot_lists_loop_members" or "robot_how_many_people_do_you_know" or
                 "robot_who_is_loop_owner" or "robot_likes_loop_member" or "robot_knows_loop_member" or
                 "robot_where_is_loop_member" or "robot_has_friends" or
-                "good_morning" or "good_afternoon" or "good_evening" or "good_night" or
+                "good_morning" or "good_afternoon" or "good_evening" or "good_night" or "seasonal_holiday_greeting" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign");
         var payload = new Dictionary<string, object?>
@@ -1396,6 +1396,14 @@ public sealed partial class JiboInteractionService
             if (intent is "good_morning" or "good_afternoon" or "good_evening" or "good_night")
             {
                 greeting = BuildReactiveGreetingDecision(turn, catalog, intent, referenceLocalTime, recordPresence: false);
+                return FromDecision(greeting);
+            }
+
+            if (clause.HolidayGreeting is { } holidayGreeting)
+            {
+                greeting = ReactiveHolidayReplyBuilder.BuildDecision(catalog, randomizer, holidayGreeting,
+                    referenceLocalTime, ResolveTodaysHolidayNames(turn, referenceLocalTime), intent,
+                    ResolvePreferredGreetingName(turn, greetingPresence));
                 return FromDecision(greeting);
             }
 

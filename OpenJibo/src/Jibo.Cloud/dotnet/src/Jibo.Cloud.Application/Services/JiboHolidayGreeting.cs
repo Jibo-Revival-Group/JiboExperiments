@@ -63,6 +63,7 @@ internal static class JiboHolidayGreeting
         ("april fools day", "April Fool's Day"),
         ("cinco de mayo", "Cinco de Mayo"),
         ("chinese new year", "Chinese New Year"),
+        ("lunar new year", "Chinese New Year"),
         ("mardi gras", "Mardi Gras"),
         ("columbus day", "Columbus Day"),
         ("canadian thanksgiving", "Canadian Thanksgiving"),
@@ -83,10 +84,12 @@ internal static class JiboHolidayGreeting
             ["Independence Day"] = ["July 4th", "Fourth of July"],
             ["Christmas"] = ["Christmas Day"],
             ["Thanksgiving"] = ["Thanksgiving Day"],
-            ["Hanukkah"] = ["Hannukah", "Chanukah"]
+            ["Hanukkah"] = ["Hannukah", "Chanukah"],
+            ["Chinese New Year"] = ["Lunar New Year"]
         };
 
-    internal static bool TryExtractHolidayClaim(string loweredTranscript, out string? holidayClaim)
+    internal static bool TryExtractHolidayClaim(
+        string loweredTranscript, out string? holidayClaim, bool allowEmbedded = true)
     {
         holidayClaim = null;
         if (string.IsNullOrWhiteSpace(loweredTranscript)) return false;
@@ -95,17 +98,20 @@ internal static class JiboHolidayGreeting
 
         foreach (var (phrase, claim) in ExplicitGreetingPhrases)
         {
-            if (!normalized.Contains(phrase, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!Matches(phrase)) continue;
 
             holidayClaim = claim;
             return true;
         }
 
+        if (!allowEmbedded && !GreetingPrefixes.Any(prefix => normalized.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
         foreach (var (holidayPhrase, claim) in HolidayNamePhrases)
         {
             foreach (var prefix in GreetingPrefixes)
             {
-                if (!normalized.Contains(prefix + holidayPhrase, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!Matches(prefix + holidayPhrase)) continue;
 
                 holidayClaim = claim;
                 return true;
@@ -113,6 +119,10 @@ internal static class JiboHolidayGreeting
         }
 
         return false;
+
+        bool Matches(string phrase) => allowEmbedded
+            ? normalized.Contains(phrase, StringComparison.OrdinalIgnoreCase)
+            : normalized.Equals(phrase, StringComparison.OrdinalIgnoreCase);
     }
 
     internal static IReadOnlyList<string> GetTodaysHolidayNames(

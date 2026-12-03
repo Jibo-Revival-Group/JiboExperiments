@@ -823,6 +823,39 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("How should I celebrate Labour Day", "2026-09-07T12:00:00-05:00",
+        "robot_advice_for_labor_day", "RI_USR_WhatShouldDoForLaborDay_AN_01", "try not to labor too much")]
+    [InlineData("How should I celebrate Labour Day", "2026-09-08T12:00:00-05:00",
+        "robot_advice_for_labor_day", "RI_USR_WhatShouldDoForLaborDay_AN_02", "one last summer adventure")]
+    [InlineData("What should I do for the fourth of July", "2026-07-04T12:00:00-05:00",
+        "robot_advice_for_independence_day", "RI_USR_WhatShouldDoForIndependenceDay_AN_01", "stay safe around fireworks")]
+    [InlineData("What should I do for Independence Day", "2026-07-09T12:00:00-05:00",
+        "robot_advice_for_independence_day", "RI_USR_WhatShouldDoForIndependenceDay_AN_02", "a good view of the fireworks")]
+    public async Task BuildDecisionAsync_PegasusHolidaySuggestions_KeepAuthoredDateVariantsInCombinedTurns(
+        string prompt, string localIsoTime, string intent, string promptId, string expectedText)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localIsoTime } } })
+        };
+
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{prompt} and tell me a riddle", Attributes = attributes
+        });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal(promptId, standalone.SkillPayload?["prompt_id"]);
+        Assert.Contains(expectedText, standalone.ReplyText);
+        Assert.Equal("compound_pegasus_quips", compound.IntentName);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText + " ", compound.ReplyText);
+    }
+
+    [Theory]
     [InlineData("merry christmas", "2026-07-27T12:00:00-04:00", "NotHoliday", "isn't Christmastime")]
     [InlineData("happy holidays", "2026-07-27T12:00:00-04:00", "HolidayGreeting", "official holiday season")]
     [InlineData("", "2026-07-27T12:00:00-04:00", "HolidayGreeting", "official holiday season", true)]
@@ -5207,6 +5240,12 @@ public sealed class JiboInteractionServiceTests
         "OI_USR_LooksForwardToWorldSeries", "userLooksForwardToThing", "Event", "WorldSeries")]
     [InlineData("I'm looking forward to world sleep day", "user_looks_forward_to_world_sleep_day",
         "OI_USR_LooksForwardToWorldSleepDay", "userLooksForwardToThing", "Holiday", "WorldSleepDay")]
+    [InlineData("How should I celebrate Labour Day", "advice_for_labor_day",
+        "RI_USR_WhatShouldDoForLaborDay", "whatShouldUserDoForEvent", "Holiday", "LaborDay")]
+    [InlineData("What should I do for the fourth of July", "advice_for_independence_day",
+        "RI_USR_WhatShouldDoForIndependenceDay", "whatShouldUserDoForEvent", "Holiday", "FourthOfJuly")]
+    [InlineData("What should I do for Independence Day", "advice_for_independence_day",
+        "RI_USR_WhatShouldDoForIndependenceDay", "whatShouldUserDoForEvent", "Holiday", "IndependenceDay")]
     [InlineData("How should i celebrate abraham lincoln's birthday", "advice_for_abraham_lincoln_birthday",
         "RI_USR_WhatShouldDoForAbrahamLincolnBirthday", "whatShouldUserDoForEvent", "Holiday", "AbrahamLincolnBirthday")]
     [InlineData("How should i celebrate the academy awards", "advice_for_academy_awards",

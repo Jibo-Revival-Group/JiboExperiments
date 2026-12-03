@@ -113,7 +113,8 @@ internal static class SeasonalHolidayRouteBuilder
                 loweredTranscript,
                 "what holidays do you celebrate",
                 "what holidays are you celebrating",
-                "what holidays do you observe"))
+                "what holidays do you observe",
+                "which holidays do you celebrate"))
         {
             semanticIntent = "seasonal_holidays";
             return true;
@@ -481,13 +482,6 @@ internal static class SeasonalHolidayRouteBuilder
                 resolveTodaysHolidayNames(),
                 semanticIntent,
                 speakerName),
-            "seasonal_holidays" when catalog.MimReplies.ContainsKey("JBO_WhatHolidaysDoYouCelebrate") =>
-                LegacyMimScriptedReplyBuilder.BuildScriptedDecision(catalog, randomizer, semanticIntent,
-                    LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime),
-                    displayName: null, explicitMimId: "JBO_WhatHolidaysDoYouCelebrate"),
-            "seasonal_holidays" => new JiboInteractionDecision(semanticIntent,
-                "I'm always up for holidays. You can ask me about Christmas, Hanukkah, or Lunar New Year.",
-                ContextUpdates: BuildContextUpdates()),
             "seasonal_holiday_season" => BuildHolidayDecision(
                 catalog.HolidaySeasonReplies,
                 randomizer,

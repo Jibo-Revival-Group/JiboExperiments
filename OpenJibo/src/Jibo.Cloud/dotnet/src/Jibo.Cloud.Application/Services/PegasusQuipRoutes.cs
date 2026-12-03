@@ -14408,6 +14408,8 @@ public static class PegasusQuipRoutes
         "what is the date" or "what's the date" or "what s the date" or "what date is it" or
             "tell me the date" or "what is today's date" or "what is today s date" => "date",
         "what day is it" or "what day is today" or "what day of the week is it" => "day",
+        "what holidays do you celebrate" or "what holidays are you celebrating" or
+            "what holidays do you observe" or "which holidays do you celebrate" => "seasonal_holidays",
         "where am i" or "where are we" or "where are you" or "what city are we in" or "what town are we in" or
             "what is our current location" or "what is the current location" or "what's the current location" or
             "what s the current location" or "what is current location" or "current location" => "current_location",

@@ -13849,9 +13849,58 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("ScriptedResponse", decision.ContextUpdates![ChitchatRouteKey]);
     }
 
+    [Fact]
+    public async Task BuildDecisionAsync_HolidayList_UsesUpcomingPublicHolidaysInTheRegisteredLoop()
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Home", "home-account", "home-robot", "home-robot");
+        var otherLoop = store.AddLoop("Other Home", "other-account", "other-robot", "other-robot");
+        store.UpsertHoliday(new HolidayRecord { LoopId = ownLoop.LoopId, Name = "Town Day", Date = new(2090, 11, 30) });
+        store.UpsertHoliday(new HolidayRecord
+        {
+            LoopId = ownLoop.LoopId, Name = "Winter Lights", Date = new(2090, 11, 30), EndDate = new(2090, 12, 3)
+        });
+        store.UpsertHoliday(new HolidayRecord { LoopId = ownLoop.LoopId, Name = "Founders Day", Date = new(2090, 12, 5) });
+        store.UpsertHoliday(new HolidayRecord
+        {
+            LoopId = ownLoop.LoopId, Name = "Disabled Day", Date = new(2090, 12, 2), IsEnabled = false
+        });
+        store.UpsertHoliday(new HolidayRecord
+        {
+            LoopId = ownLoop.LoopId, Name = "Morgan's birthday", Date = new(2090, 12, 2), Category = "birthday"
+        });
+        store.UpsertHoliday(new HolidayRecord { LoopId = otherLoop.LoopId, Name = "Other Day", Date = new(2090, 12, 2) });
+        var service = CreateService(cloudStateStore: store);
+        var attributes = new Dictionary<string, object?>
+        {
+            ["registeredRobotId"] = "home-robot",
+            ["loopId"] = otherLoop.LoopId,
+            ["context"] = """{"runtime":{"location":{"iso":"2090-12-01T12:00:00-06:00"}}}"""
+        };
+
+        var standalone = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Which holidays do you celebrate?", Attributes = attributes
+        });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What holidays do you celebrate and tell me a riddle?", Attributes = attributes
+        });
+        var unscoped = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What holidays do you celebrate?",
+            Attributes = new Dictionary<string, object?> { ["loopId"] = ownLoop.LoopId }
+        });
+
+        Assert.Equal("seasonal_holidays", standalone.IntentName);
+        Assert.Equal("Our Loop calendar includes Winter Lights and Founders Day.", standalone.ReplyText);
+        Assert.Equal(new[] { "seasonal_holidays", "robot_tell_riddle" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, compound.ReplyText);
+        Assert.Contains("You can ask me about Christmas, Hanukkah, or Lunar New Year", unscoped.ReplyText);
+    }
+
     [Theory]
-    [InlineData("what holidays do you celebrate", "seasonal_holidays",
-        "You can ask me about Christmas, Hanukkah, or Lunar New Year")]
     [InlineData("how is holiday season", "seasonal_holiday_season", "festive times")]
     [InlineData("do you like holiday season", "seasonal_holiday_season", "festive times")]
     [InlineData("what is your new year's resolution", "seasonal_new_years_resolution",

@@ -855,6 +855,29 @@ public sealed partial class JiboInteractionService
         return JiboHolidayGreeting.GetTodaysHolidayNames(cloudStateStore.GetHolidays(loopId), today);
     }
 
+    private JiboInteractionDecision BuildHolidayListDecision(TurnContext turn, DateTimeOffset? referenceLocalTime)
+    {
+        var today = DateOnly.FromDateTime((referenceLocalTime ?? DateTimeOffset.UtcNow).DateTime);
+        var holidays = JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore)
+            is { } loop
+            ? cloudStateStore!.GetHolidays(loop.LoopId)
+                .Where(holiday => holiday.IsEnabled && holiday.Category == "holiday" && holiday.MemberId is null &&
+                                  (holiday.EndDate ?? holiday.Date) >= today && !string.IsNullOrWhiteSpace(holiday.Name))
+                .OrderBy(holiday => holiday.Date)
+                .ThenBy(holiday => holiday.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(holiday => holiday.Name.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(3)
+                .ToArray()
+            : [];
+
+        var reply = holidays.Length > 0
+            ? $"Our Loop calendar includes {JoinWithAnd(holidays)}."
+            : "I'm always up for holidays. You can ask me about Christmas, Hanukkah, or Lunar New Year.";
+        return new JiboInteractionDecision("seasonal_holidays", reply,
+            ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+    }
+
     private JiboInteractionDecision BuildPizzaDecision()
     {
         return BuildPizzaAnimationDecision("pizza", "One pizza, coming right up.");
@@ -1476,7 +1499,7 @@ public sealed partial class JiboInteractionService
                 "robot_who_is_loop_owner" or "robot_likes_loop_member" or "robot_knows_loop_member" or
                 "robot_where_is_loop_member" or "robot_has_friends" or LoopAdviceIntent or
                 "robot_seen_loop_member_belonging" or "robot_looking_for_loop_member_belonging" or "robot_where_is_loop_member_belonging" or
-                "good_morning" or "good_afternoon" or "good_evening" or "good_night" or "seasonal_holiday_greeting" or
+                "good_morning" or "good_afternoon" or "good_evening" or "good_night" or "seasonal_holiday_greeting" or "seasonal_holidays" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign");
         var payload = new Dictionary<string, object?>
@@ -1575,6 +1598,9 @@ public sealed partial class JiboInteractionService
                     ResolvePreferredGreetingName(turn, greetingPresence));
                 return FromDecision(greeting);
             }
+
+            if (intent == "seasonal_holidays")
+                return FromDecision(BuildHolidayListDecision(turn, referenceLocalTime));
 
             if (intent == "time")
             {

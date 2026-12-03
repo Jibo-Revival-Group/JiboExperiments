@@ -215,6 +215,9 @@ public sealed partial class JiboInteractionService
         if (semanticIntent == "robot_name")
             return BuildRobotNameDecision(catalog);
 
+        if (semanticIntent == "seasonal_holidays")
+            return BuildHolidayListDecision(turn, referenceLocalTime);
+
         var chitchatDecision = ChitchatStateMachine.TryBuildDecision(
             semanticIntent,
             lowered,

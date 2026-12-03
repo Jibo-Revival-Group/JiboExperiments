@@ -20,6 +20,8 @@ public sealed class RepeatLastCommandParserTests
     [InlineData("repeat the last command")]
     [InlineData("same thing again")]
     [InlineData("one more time")]
+    [InlineData("Once more, please.")]
+    [InlineData("Can you do that once more?")]
     [InlineData("again")]
     public void IsRepeatRequest_RepeatPhrases_ReturnsTrue(string transcript)
     {
@@ -33,6 +35,8 @@ public sealed class RepeatLastCommandParserTests
     [InlineData("roll a dice again")]
     [InlineData("what time is it")]
     [InlineData("say that again")]
+    [InlineData("come again")]
+    [InlineData("another one")]
     [InlineData("do that dance")]
     [InlineData("play it again sam")]
     public void IsRepeatRequest_OtherPhrases_ReturnsFalse(string transcript)

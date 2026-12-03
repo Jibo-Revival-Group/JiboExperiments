@@ -7,8 +7,10 @@ namespace Jibo.Cloud.Tests.Application;
 
 public sealed class RepeatLastCommandInteractionServiceTests
 {
-    [Fact]
-    public async Task BuildDecisionAsync_DoThatAgain_ReplaysLastCommand()
+    [Theory]
+    [InlineData("hey jibo do that again")]
+    [InlineData("Hey Jibo, once more, please.")]
+    public async Task BuildDecisionAsync_RepeatRequest_ReplaysLastCommand(string transcript)
     {
         var store = new RepeatLastCommandStore();
         var service = CreateService(store, new FixedIndexRandomizer(3));
@@ -16,13 +18,15 @@ public sealed class RepeatLastCommandInteractionServiceTests
         var first = await service.BuildDecisionAsync(CreateTurn("hey jibo roll a dice", "robot-a"));
         Assert.Equal("roll_dice", first.IntentName);
 
-        var repeat = await service.BuildDecisionAsync(CreateTurn("hey jibo do that again", "robot-a"));
+        var repeat = await service.BuildDecisionAsync(CreateTurn(transcript, "robot-a"));
         Assert.Equal("roll_dice", repeat.IntentName);
         Assert.Equal("It landed on 4.", repeat.ReplyText);
     }
 
     [Theory]
     [InlineData("repeat", "robot_idle_repeat")]
+    [InlineData("Come again?", "robot_idle_repeat")]
+    [InlineData("Could you say that again?", "robot_idle_repeat")]
     [InlineData("Say what?", "robot_partial_say_what")]
     [InlineData("Nothing.", "robot_partial_nevermind")]
     [InlineData("You got that wrong.", "robot_acknowledges_wrong_answer")]

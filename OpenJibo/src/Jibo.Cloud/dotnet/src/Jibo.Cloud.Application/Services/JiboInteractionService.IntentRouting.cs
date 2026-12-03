@@ -670,7 +670,8 @@ public sealed partial class JiboInteractionService
             if (followUp == "continue" ||
                 string.Equals(clientIntent, "requestContinue", StringComparison.OrdinalIgnoreCase))
                 return "robot_idle_continue";
-            if (followUp is "repeat" or "what did you just say" or "what did you say" ||
+            if (followUp is "repeat" or "what did you just say" or "what did you say" or "come again" or
+                "say that again" or "say it again" or "can you say that again" or "could you say that again" ||
                 string.Equals(clientIntent, "requestRepeat", StringComparison.OrdinalIgnoreCase))
                 return "robot_idle_repeat";
             if (followUp == "say what" ||

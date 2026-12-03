@@ -381,6 +381,17 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you love pine tree", "robot_likes_trees", "Tree")]
     [InlineData("Did you like asparagus", "robot_likes_vegetable_varieties", "Vegetable")]
     [InlineData("Did you like rain", "robot_likes_weather", "Weather")]
+    [InlineData("Did you love parsley", "robot_likes_herbs_and_spices", "HerbAndSpice")]
+    [InlineData("Did you love dragon", "robot_likes_fantasy_creatures", "FantasyCreature")]
+    [InlineData("Did you love Antarctica", "robot_likes_continents", "Continent")]
+    [InlineData("Did you like Scorpio", "robot_likes_zodiac_signs", "Zodiac")]
+    [InlineData("Did you like to drink lemonade", "robot_likes_drinks", "Drink")]
+    [InlineData("Did you love short hair", "robot_likes_hairstyles", "HairType")]
+    [InlineData("Did you love dance parties", "robot_likes_party_types", "KindOfParty")]
+    [InlineData("Did you like goldfish", "robot_likes_pet_varieties", "Pet")]
+    [InlineData("Did you like vampires", "robot_likes_scary_creatures", "ScaryCreature")]
+    [InlineData("Did you love scallop", "robot_likes_seafood", "Seafood")]
+    [InlineData("Did you like raincoat", "robot_likes_clothing", "ThingYouWear")]
     public async Task BuildDecisionAsync_PegasusSubjectPreferences_UseOriginalMimInSingleAndCombinedTurns(
         string question, string intent, string subject)
     {

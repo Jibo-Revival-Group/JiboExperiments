@@ -2105,6 +2105,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Are you alive?", "robot_is_alive", "RI_JBO_IsAlive")]
     [InlineData("Do you get lonely?", "robot_can_get_lonely", "RI_JBO_CanGetLonely")]
     [InlineData("Can you beatbox?", "robot_beatbox", "RA_JBO_Beatbox")]
+    [InlineData("Beat box for me", "robot_beatbox", "RA_JBO_Beatbox")]
     [InlineData("Beam me up, Scotty.", "robot_beam_me_up", "RA_JBO_BeamMeUp")]
     [InlineData("Ask me a question.", "robot_ask_question", "RA_JBO_AskQuestion")]
     [InlineData("Can you do an impression of Tom Hanks?", "robot_do_impression", "RA_JBO_DoImpression")]

@@ -6567,8 +6567,10 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("sing jingle bells and tell me a riddle", "robot_knows_song_jingle_bells")]
     [InlineData("sing the dreidel song and tell me a riddle", "robot_knows_song_dreidel")]
     [InlineData("beatbox and tell me a riddle", "robot_beatbox")]
+    [InlineData("tell me a classic fun fact then beat box for me", "classic_fun_fact", "robot_beatbox")]
     [InlineData("show off and tell me a riddle", "robot_show_off")]
-    public async Task ClientAsr_CompoundPerformances_PlayInSeparateSections(string transcript, string performance)
+    public async Task ClientAsr_CompoundPerformances_PlayInSeparateSections(
+        string transcript, string performance, string followUpIntent = "robot_tell_riddle")
     {
         var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
         {
@@ -6590,7 +6592,8 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal($"Compound{performance.Replace("_", "", StringComparison.Ordinal)}_AN_01",
             play.GetProperty("meta").GetProperty("prompt_id").GetString());
         var followUp = children[1].GetProperty("config").GetProperty("play");
-        Assert.Equal("Compoundrobottellriddle_AN_01", followUp.GetProperty("meta").GetProperty("prompt_id").GetString());
+        Assert.Equal($"Compound{followUpIntent.Replace("_", "", StringComparison.Ordinal)}_AN_01",
+            followUp.GetProperty("meta").GetProperty("prompt_id").GetString());
     }
 
     [Theory]

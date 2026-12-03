@@ -230,6 +230,9 @@ jobs:
         env:
           OPENJIBO_TEST_COMPOSE_CONFIG: "1"
 
+      - name: Validate self-hosted watchdog with local command stubs
+        run: python3 -B -m unittest discover -s tests -p test_self_hosted_watchdog.py
+
       - name: Validate offline standalone starter verification
         run: python3 -B -m unittest discover -s tests -p test_verify_openjibo_starter_bundle.py
 

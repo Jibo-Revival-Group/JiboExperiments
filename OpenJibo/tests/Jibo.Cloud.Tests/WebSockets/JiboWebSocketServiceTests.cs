@@ -6722,8 +6722,10 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("tell me the weather and what time is it", 1, 0, null)]
     [InlineData("what time is it and tell me the weather and then are you friends with the toaster", 0, 1, "toaster")]
     [InlineData("what time is it and tell me the weather and show me your mustache", 0, 1, "mustache")]
-    public async Task ClientAsr_CompoundTimeAndWeather_PlaysClockAnimationAndWeatherCardInOrder(
-        string transcript, int clockIndex, int weatherIndex, string? thirdAnimation)
+    [InlineData("what time is it and tell me a riddle", 0, 1, null, false)]
+    [InlineData("tell me a riddle and what time is it", 1, 0, null, false)]
+    public async Task ClientAsr_CompoundTime_PlaysClockAnimationInItsOwnSection(
+        string transcript, int clockIndex, int otherIndex, string? thirdAnimation, bool hasWeather = true)
     {
         var service = CreateService(new InMemoryCloudStateStore(), new StubWeatherReportProvider(
             new WeatherReportSnapshot("Boston, US", "light rain", 61, 65, 54, "rain", false)));
@@ -6749,15 +6751,25 @@ public sealed class JiboWebSocketServiceTests
         var children = jcp.GetProperty("children");
         Assert.Equal(thirdAnimation is null ? 2 : 3, children.GetArrayLength());
         var clock = children[clockIndex].GetProperty("config");
-        var weather = children[weatherIndex].GetProperty("config");
-        var clockEsml = clock.GetProperty("play").GetProperty("esml").GetString();
-        Assert.Contains("Emoji_Clock", clockEsml);
-        Assert.Contains("1:45 PM", clockEsml);
+        var animation = Assert.Single(ReadEsml(children[clockIndex]).Descendants("anim"));
+        Assert.Equal("emoji", (string?)animation.Attribute("cat"));
+        Assert.Equal("clock, !hot-frame", (string?)animation.Attribute("filter"));
+        Assert.Null(animation.Attribute("nonBlocking"));
+        Assert.Contains("1:45 PM", animation.Value);
         Assert.False(clock.TryGetProperty("display", out _));
-        var weatherEsml = weather.GetProperty("play").GetProperty("esml").GetString();
+
+        var other = children[otherIndex].GetProperty("config");
+        if (!hasWeather)
+        {
+            Assert.Equal("Compoundrobottellriddle_AN_01",
+                other.GetProperty("play").GetProperty("meta").GetProperty("prompt_id").GetString());
+            return;
+        }
+
+        var weatherEsml = other.GetProperty("play").GetProperty("esml").GetString();
         Assert.Contains("weather", weatherEsml);
         Assert.Contains("light rain", weatherEsml, StringComparison.OrdinalIgnoreCase);
-        var view = weather.GetProperty("display").GetProperty("view").GetProperty("context");
+        var view = other.GetProperty("display").GetProperty("view").GetProperty("context");
         Assert.True(view.GetProperty("pause").GetBoolean());
         Assert.Equal("weatherTempView", view.GetProperty("data").GetProperty("viewConfig").GetProperty("id").GetString());
         if (thirdAnimation is not null)

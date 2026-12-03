@@ -1668,7 +1668,7 @@ public sealed partial class JiboInteractionService
             {
                 if (referenceLocalTime is not { } localTime) return ("I couldn't get the local time.", null, null);
                 var text = $"It's {localTime.ToString("h:mm tt", CultureInfo.InvariantCulture)}.";
-                return (text, $"<speak><anim name='Emoji_Clock' nonBlocking='true'/>{EscapeForEsml(text)}</speak>", null);
+                return (text, $"<speak><anim cat='emoji' filter='clock, !hot-frame'>{EscapeForEsml(text)}</anim></speak>", null);
             }
 
             if (intent is "date" or "day")

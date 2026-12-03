@@ -4451,6 +4451,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Tell me a riddle and are you growing a moustache", "robot_tell_riddle", "robot_is_growing_mustache")]
     [InlineData("What do you drink and who is your boss", "robot_what_do_you_drink", "robot_who_is_your_boss")]
     [InlineData("What are you made of and tell me a riddle", "robot_what_are_you_made_of", "robot_tell_riddle")]
+    [InlineData("Where were you born and what's your job", "robot_where_were_you_born", "robot_job")]
+    [InlineData("How do you work and what do you like to do", "robot_how_do_you_work", "robot_what_do_you_like_to_do")]
     [InlineData("What should I do for the US Open for tennis and tell me a riddle", "robot_advice_for_us_open_tennis", "robot_tell_riddle")]
     public async Task BuildDecisionAsync_PegasusQuips_KeepCompoundIntentsInOrder(
         string transcript, string first, string second)

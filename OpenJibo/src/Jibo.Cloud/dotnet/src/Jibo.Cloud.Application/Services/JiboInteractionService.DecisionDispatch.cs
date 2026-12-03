@@ -461,13 +461,7 @@ public sealed partial class JiboInteractionService
             "request_sneeze" => BuildSneezeDecision(catalog),
             "robot_age" => BuildRobotAgeDecision(turn, catalog, referenceLocalTime, "robot_age"),
             "robot_birthday" => BuildRobotBirthdayDecision(turn, catalog, referenceLocalTime),
-            "robot_how_do_you_work" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_how_do_you_work",
-                "community's work",
-                "care for me",
-                "catch up",
-                "seven years"),
+            "robot_how_do_you_work" => BuildRobotWorkingsDecision(catalog),
             "robot_what_do_you_eat" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_what_do_you_eat",
@@ -477,11 +471,7 @@ public sealed partial class JiboInteractionService
                 "non-eating robot",
                 "I don't eat or drink"),
             "robot_what_do_you_drink" => BuildScriptedPersonalityDecision(catalog, "robot_what_do_you_drink"),
-            "robot_where_were_you_born" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_where_were_you_born",
-                "factory piece by piece",
-                "put together in a factory"),
+            "robot_where_were_you_born" => BuildRobotOriginDecision(catalog),
             "robot_how_old_are_you" => BuildRobotAgeDecision(
                 turn,
                 catalog,
@@ -899,8 +889,7 @@ public sealed partial class JiboInteractionService
                 "any song I can dance to",
                 "one of my favorites",
                 "not sure I have a favorite yet"),
-            "robot_what_do_you_like_to_do" => BuildPerformanceDecision(
-                catalog, semanticIntent, "I like being helpful and making people smile.", "CCWhatDoYouLikeToDo"),
+            "robot_what_do_you_like_to_do" => BuildRobotHobbiesDecision(catalog),
             "robot_what_is_your_religion" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_what_is_your_religion",

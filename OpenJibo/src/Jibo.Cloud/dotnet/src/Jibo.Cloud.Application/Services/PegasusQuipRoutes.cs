@@ -14509,6 +14509,15 @@ public static class PegasusQuipRoutes
             "are you able to drink" => "robot_what_do_you_drink",
         "who is your boss" or "who's your boss" or "who s your boss" or
             "who is your manager" or "who is in charge of you" => "robot_who_is_your_boss",
+        "what is your job" or "what's your job" or "what s your job" or "what do you do" or
+            "what is your work" or "what's your work" or "what s your work" => "robot_job",
+        "how do you work" or "how does jibo work" or "how does jeebo work" or "what does jibo do" or
+            "how are you built" or "how are you put together" => "robot_how_do_you_work",
+        "where were you born" or "where were you made" or "where were you put together" => "robot_where_were_you_born",
+        "what do you like to do" or "what do you like doing" or "what are you up to" or "what are you doing" or
+            "what have you been up to" or "what are you into" or "what is your favorite thing to do" or
+            "what's your favorite thing to do" or "what s your favorite thing to do" or "what is your favourite thing to do" or
+            "what's your favourite thing to do" or "what s your favourite thing to do" => "robot_what_do_you_like_to_do",
         "what are you made of" or "what are you made out of" or "what are you built from" or
             "what are you built out of" or "what are you constructed from" => "robot_what_are_you_made_of",
         "how are you feeling" or "how are you feeling right now" or "how are you feeling today" or "how you feeling" or

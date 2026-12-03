@@ -197,11 +197,7 @@ internal static class ChitchatStateMachine
             case "how_are_you":
                 return BuildCurrentEmotionReply("how_are_you", catalog, randomizer, currentEmotion, preferredName);
             case "robot_job":
-                return BuildScriptedResponseDecision(
-                    catalog,
-                    randomizer,
-                    "robot_job",
-                    "more fun than a job", "here to help you out");
+                return BuildRobotJobDecision(catalog, randomizer);
             case "robot_identity":
                 return BuildScriptedResponseDecision(
                     catalog,
@@ -385,6 +381,9 @@ internal static class ChitchatStateMachine
                IsEmotionQuery(normalizedLoweredTranscript) ||
                TryResolveEmotionCommand(normalizedLoweredTranscript, out _);
     }
+
+    internal static JiboInteractionDecision BuildRobotJobDecision(JiboExperienceCatalog catalog, IJiboRandomizer randomizer) =>
+        BuildScriptedResponseDecision(catalog, randomizer, "robot_job", "more fun than a job", "here to help you out");
 
     private static JiboInteractionDecision BuildScriptedResponseDecision(
         JiboExperienceCatalog catalog,

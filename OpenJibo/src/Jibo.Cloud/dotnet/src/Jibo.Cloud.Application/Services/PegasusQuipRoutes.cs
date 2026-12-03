@@ -9983,7 +9983,7 @@ public static class PegasusQuipRoutes
              "thank you for keeping me company", "thanks for keeping me company"],
             "thankJiboForAction", "Action", "*", PreserveAnimation: true),
         new("robot_user_thanks_jibo", "RN_ThanksJibo",
-            ["thank you very much", "thanks for that"],
+            ["thank you", "thanks", "thank you jibo", "thanks jibo", "thank you very much", "thanks for that"],
             "thankJiboForAction"),
         new("robot_user_says_thats_annoying", "RN_ThatIsAnnoying",
             ["that is annoying", "that's annoying", "that s annoying"],
@@ -14265,7 +14265,8 @@ public static class PegasusQuipRoutes
 
         static CompoundClause? ResolveClause(string clause)
         {
-            clause = TranscriptTextNormalizer.StripTrailingCourtesyWords(clause);
+            if (clause is not ("thanks" or "thank you"))
+                clause = TranscriptTextNormalizer.StripTrailingCourtesyWords(clause);
             // A speaker can restart "do you" as "would you" within a clause.
             if (clause.StartsWith("do you would you ", StringComparison.Ordinal))
                 clause = clause["do you ".Length..];

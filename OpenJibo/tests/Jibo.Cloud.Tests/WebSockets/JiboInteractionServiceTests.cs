@@ -13605,6 +13605,27 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Thank you and tell me a riddle", true)]
+    [InlineData("Thanks, Jibo, then tell me a riddle", true)]
+    [InlineData("Tell me a riddle and thanks", false)]
+    [InlineData("Tell me a riddle then thank you", false)]
+    public async Task BuildDecisionAsync_PegasusThanks_KeepsTheOriginalReplyInCombinedTurns(string transcript, bool thanksFirst)
+    {
+        var service = CreateService();
+        var thanks = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Thank you very much" });
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        const string intent = "robot_user_thanks_jibo";
+        const string riddle = "robot_tell_riddle";
+        Assert.Equal(intent, thanks.IntentName);
+        Assert.Equal("RN_ThanksJibo", thanks.SkillPayload?["mim_id"]);
+        Assert.Equal(thanksFirst ? new[] { intent, riddle } : [riddle, intent],
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        if (thanksFirst) Assert.StartsWith(thanks.ReplyText, decision.ReplyText);
+        else Assert.EndsWith(thanks.ReplyText, decision.ReplyText);
+    }
+
+    [Theory]
     [InlineData("Are you feeling really nervous", "emotion_query", "ANXIOUS", -0.5)]
     [InlineData("Are you feeling really nervous", "emotion_query", "NEUTRAL", 0)]
     [InlineData("How are you feeling right now", "how_are_you", "HAPPY", 0.7)]

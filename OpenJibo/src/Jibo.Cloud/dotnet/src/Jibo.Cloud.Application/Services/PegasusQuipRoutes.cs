@@ -14099,6 +14099,9 @@ public static class PegasusQuipRoutes
         phrase is "it's my birthday" or "it s my birthday" or "it is my birthday" or
             "today is my birthday" or "today's my birthday" or "today s my birthday";
 
+    internal static bool IsClassicFunFactRequest(string phrase) =>
+        phrase is "tell me a classic fun fact" or "give me a classic fun fact" or "share a classic fun fact";
+
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
@@ -14117,6 +14120,7 @@ public static class PegasusQuipRoutes
             "tell me your cloud version" => "cloud_version",
         "do you know me" => "memory_get_name",
         _ when IsSpokenBirthdayAnnouncement(clause) => "user_birthday_today",
+        _ when IsClassicFunFactRequest(clause) => "classic_fun_fact",
         _ when IsSpokenJokeRequest(clause) => "joke",
         _ when SeasonalHolidayRouteBuilder.IsSantaTrackerRequest(clause) => "seasonal_santa_tracker",
         _ when JiboInteractionService.IsDanceCommand(clause, allowTrailingWords: false) => "dance",
@@ -14343,14 +14347,14 @@ public static class PegasusQuipRoutes
             "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "SUP_LOOP_WhoIsYourOwner" or "JBO_WhatIsTheLoop" or
             "KU_HaveYouMetNotLM" or "CCHowDoYouWork" or "RI_JBO_WhatWantsToDo" or
             "CCWhoAreYou" or "CCWhatAreYou" or "CCWhatsYourName" or "GoodbyeRespCM" or "RA_JBO_SingChristmasSongUnknown" or
-            "RA_JBO_TellAJoke" or "RA_JBO_Sneeze" or "RA_JBO_Dance" or "RA_JBO_Twerk" ||
+            "RA_JBO_TellAJoke" or "RA_JBO_TellFunFact" or "RA_JBO_Sneeze" or "RA_JBO_Dance" or "RA_JBO_Twerk" ||
         UsesLoopPersonReferent(mimId) || ByMimId.ContainsKey(mimId);
 
     public static bool PreservesAnimation(string? mimId) =>
         mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or "RN_HappyHolidays" or "USR_HowOldAmI" or "RI_JBO_IsHappy" ||
         mimId is "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "JBO_WhatIsTheLoop" or "CCHowDoYouWork" ||
         mimId is "CCWhoAreYou" or "CCWhatAreYou" or "CCWhatsYourName" or "RA_JBO_Sing" or "GoodbyeRespCM" or "RA_JBO_TellAJoke" or
-            "RA_JBO_Sneeze" or "RA_JBO_Dance" or "RA_JBO_Twerk" or "RA_JBO_ShowSantaTracker" ||
+            "RA_JBO_Sneeze" or "RA_JBO_Dance" or "RA_JBO_Twerk" or "RA_JBO_ShowSantaTracker" or "RA_JBO_TellFunFact" ||
         UsesLoopPersonReferent(mimId) || PegasusEmotionReplies.HasAuthoredAnimation(mimId) ||
         (mimId is not null && ByMimId.GetValueOrDefault(mimId)?.PreserveAnimation == true);
 

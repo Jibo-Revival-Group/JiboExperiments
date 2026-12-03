@@ -1274,7 +1274,7 @@ public sealed partial class JiboInteractionService
         }
 
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
-            IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today");
+            IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today" or "classic_fun_fact");
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1336,6 +1336,9 @@ public sealed partial class JiboInteractionService
                 var joke = BuildJokeDecision(catalog, referenceLocalTime);
                 return FromDecision(joke);
             }
+            if (intent == "classic_fun_fact")
+                return FromDecision(BuildLocalFunFactDecision(catalog, referenceLocalTime));
+
             if (intent == "memory_get_name") return (BuildRecallNameDecision(turn, greetingPresence).ReplyText, null, null);
             if (intent == "cloud_version") return (BuildCloudVersionDecision().ReplyText, null, null);
 

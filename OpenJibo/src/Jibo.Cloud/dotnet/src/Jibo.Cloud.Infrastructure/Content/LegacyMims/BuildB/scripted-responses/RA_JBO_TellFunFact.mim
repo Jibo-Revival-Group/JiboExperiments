@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "A <anim cat='emoji' filter='lightning-bolt'>bolt of lightning is six times hotter than the sun.</anim>",
+			"prompt": "A <anim cat='emoji' filter='lightning-bolt'>lightning bolt can heat the air to fifty thousand degrees Fahrenheit.</anim>",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_TellFunFact_AN_01",
 			"weight": 1
@@ -272,7 +272,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "dt.now.isInRange('12/26', '12/31')",
-			"prompt": "The first New Year's Eve ball drop in Times Square, happened on December 31, 1907.",
+			"prompt": "The first New Year's Eve ball drop in Times Square happened on December 31, 1907.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_TellFunFact_AN_27",
 			"weight": 2,

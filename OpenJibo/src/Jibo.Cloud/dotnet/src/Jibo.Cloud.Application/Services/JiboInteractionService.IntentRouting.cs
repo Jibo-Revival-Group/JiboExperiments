@@ -442,6 +442,9 @@ public sealed partial class JiboInteractionService
                 "what joke do you like best"))
             return "robot_favorite_joke";
 
+        if (PegasusQuipRoutes.IsClassicFunFactRequest(quipPhrase))
+            return "classic_fun_fact";
+
         if (spokenRequest == "tell me a fact" ||
             (string.Equals(clientIntent, "requestTellJiboContent", StringComparison.OrdinalIgnoreCase) &&
              clientEntities.TryGetValue("JiboContent", out var factContent) &&

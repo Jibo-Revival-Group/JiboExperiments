@@ -219,7 +219,38 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("fun_fact", decision.IntentName);
-        Assert.Equal("A shrimp's heart is in its head.", decision.ReplyText);
+        Assert.Contains("fifty thousand degrees Fahrenheit", decision.ReplyText);
+        Assert.Equal("RA_JBO_TellFunFact_AN_01", decision.SkillPayload?["prompt_id"]);
+        Assert.Contains("lightning-bolt", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+    }
+
+    [Theory]
+    [InlineData("2026-12-25T23:59:00-06:00", "RA_JBO_TellFunFact_AN_01")]
+    [InlineData("2026-12-26T00:01:00-06:00", "RA_JBO_TellFunFact_AN_27")]
+    public async Task BuildDecisionAsync_ClassicFunFact_UsesTheRobotLocalDate(string iso, string promptId)
+    {
+        var service = CreateService(funFactProvider: new StubFunFactProvider("A fact from the provider."));
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso } } })
+        };
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me a classic fun fact.",
+            Attributes = attributes
+        });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me a classic fun fact and tell me a riddle.",
+            Attributes = attributes
+        });
+
+        Assert.Equal("fun_fact", decision.IntentName);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        Assert.StartsWith(decision.ReplyText, combined.ReplyText);
+        Assert.Equal(new[] { "classic_fun_fact", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
     }
 
     [Theory]

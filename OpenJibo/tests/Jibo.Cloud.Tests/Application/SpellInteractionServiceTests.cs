@@ -52,5 +52,7 @@ public sealed class SpellInteractionServiceTests
     private sealed class FirstItemRandomizer : IJiboRandomizer
     {
         public T Choose<T>(IReadOnlyList<T> items) => items[0];
+
+        public double NextUnitInterval() => 0;
     }
 }

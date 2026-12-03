@@ -161,6 +161,62 @@ class LauncherTests(unittest.TestCase):
                 self.assertEqual(result["preflight_passed"], expected)
                 self.assertEqual(result["host"]["memory_available_bytes"], 2 * 1024**3)
 
+    def test_lifecycle_stops_only_verified_full_ids_and_preserves_the_environment(self):
+        project, port = "openjibo-lifecycle", 19997
+        environment = self.target / ".env"
+        environment.write_text("private")
+        (self.target / ".preview-launch.lock").write_text("Original launch")
+        override = self.target / "preview-launch.compose.yaml"
+        override.write_text(launcher.preview_override(port))
+        config = ",".join(str(self.target / name) for name in ("docker-compose.yml", override.name))
+        identifier = "a" * 64
+        state = {identifier: [identifier, True, launcher.IMAGE, project, "api", "False", str(self.target), config]}
+        stopped = []
+
+        def docker(args, env, timeout=15):
+            if args[1:3] == ["context", "inspect"]:
+                return "unix:///var/run/docker.sock"
+            self.assertEqual(args[:3], ["docker", "--host", "unix:///var/run/docker.sock"])
+            if args[3] == "info":
+                return "linux/Ubuntu"
+            if args[3] == "ps":
+                self.assertIn(f"label=com.docker.compose.project={project}", args)
+                return "\n".join(state)
+            if args[3] == "inspect":
+                return "\n".join(json.dumps(row) for row in state.values())
+            self.assertEqual(args[3:], ["stop", "--time", "45", identifier])
+            state[identifier][1] = False
+            stopped.append(identifier)
+            return identifier
+
+        with patch.object(launcher.platform, "system", return_value="Linux"), \
+             patch.object(launcher, "run", side_effect=docker):
+            status = launcher.preview_lifecycle(self.target, project, port, ["docker"], {})
+            self.assertEqual(status["services"], {"api": {"running": True}})
+            self.assertFalse(status["stopped"])
+            self.assertEqual(stopped, [])
+            with self.assertRaisesRegex(launcher.LaunchCheckError, "original preview port"):
+                launcher.preview_lifecycle(self.target, project, port + 1, ["docker"], {}, stop=True)
+            state[identifier][5] = "True"
+            with self.assertRaisesRegex(launcher.LaunchCheckError, "identity differs"):
+                launcher.preview_lifecycle(self.target, project, port, ["docker"], {}, stop=True)
+            state[identifier][5] = "False"
+            state[identifier][6] = str(self.base / "other-install")
+            with self.assertRaisesRegex(launcher.LaunchCheckError, "identity differs"):
+                launcher.preview_lifecycle(self.target, project, port, ["docker"], {}, stop=True)
+            self.assertEqual(stopped, [])
+            state[identifier][6] = str(self.target)
+            for _ in range(2):
+                result = launcher.preview_lifecycle(self.target, project, port, ["docker"], {}, stop=True)
+                self.assertTrue(result["stopped"])
+                self.assertEqual(result["services"], {"api": {"running": False}})
+            self.assertEqual(launcher.preview_lifecycle(self.target, project, port, ["docker"], {}), result)
+            self.assertEqual(stopped, [identifier])
+            state.clear()
+            with self.assertRaisesRegex(launcher.LaunchCheckError, "No containers match"):
+                launcher.preview_lifecycle(self.target, project, port, ["docker"], {}, stop=True)
+        self.assertEqual(environment.read_text(), "private")
+
     def test_windows_avx2_refused_before_any_initialization(self):
         archive = ROOT / "OpenJibo/tests/fixtures/published-starters/runtime-preview-41768412801/starter-avx2-preview.zip"
         target = self.base / "windows-avx2"

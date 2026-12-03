@@ -64,18 +64,18 @@ Preserve them after a failed attempt. Use the original project/environment/files
 for normal stop/restart and recovery; do not delete keys or volumes to make a
 fresh-only check pass. Follow the [recovery guide](self-hosted-recovery.md).
 
-When stopping a rehearsal, name the services explicitly so Compose stops
-services started from a profile. Use the original installation directory,
-project, and both Compose files:
+From `OpenJibo` in the trusted checkout, use the original installation directory,
+project, and port to inspect or stop the rehearsal:
 
 ```powershell
-Set-Location C:\Jibo\transfer-preview
-docker compose --env-file .env -p openjibo-transfer-preview -f docker-compose.yml -f preview-launch.compose.yaml stop --timeout 45 api migrate postgres
-docker ps --filter label=com.docker.compose.project=openjibo-transfer-preview
+py -3 -I -B scripts/cloud/launch-published-starter.py --directory C:\Jibo\transfer-preview --project openjibo-transfer-preview --port 8099 --status
+py -3 -I -B scripts/cloud/launch-published-starter.py --directory C:\Jibo\transfer-preview --project openjibo-transfer-preview --port 8099 --stop
 ```
 
-Expect no running containers for that project. The environment and volumes
-remain available for restart or recovery.
+After stopping, expect `"stopped": true` and `"running": false` for each
+listed service. The launcher verifies the original installation identity
+before stopping its containers, and preserves their environment and volumes
+for restart or recovery.
 
 ## Recorded Windows acceptance
 

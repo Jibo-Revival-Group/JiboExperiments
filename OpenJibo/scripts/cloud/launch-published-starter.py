@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check, then explicitly launch a reviewed preview on Linux or Windows Desktop."""
+"""Check, launch, inspect, or stop a reviewed preview on Linux or Windows Desktop."""
 import argparse
 import hashlib
 import importlib.util
@@ -84,7 +84,7 @@ def run(command, env, timeout=15):
     return result.stdout.strip()
 
 
-def checked_files(directory):
+def checked_files(directory, launched=False):
     directory = Path(directory).absolute()
     if not directory.is_dir() or any(p.is_symlink() for p in (directory, *directory.parents)):
         raise ValueError("Prepared directory must not contain symlink ancestors")
@@ -105,6 +105,10 @@ def checked_files(directory):
             if not entry.is_file():
                 raise ValueError("Non-regular prepared file")
             found.add(entry.relative_to(directory).as_posix())
+    if launched:
+        expected.update((".env", ".preview-launch.lock", "preview-launch.compose.yaml"))
+    if found != expected and launched:
+        raise LaunchCheckError("Use the original preview directory with its generated launch files")
     if found != expected:
         raise LaunchCheckError("Fresh prepared directory required; existing environment or extra files refused")
     for name, digest in record["sha256"].items():
@@ -246,6 +250,12 @@ def wait_health(port):
     raise ValueError("Health deadline exceeded; retain files and volumes")
 
 
+def preview_override(port):
+    return (f'services:\n  api:\n    ports: !override\n      - "127.0.0.1:{port}:8080"\n'
+            '    environment:\n      OpenJibo__Stt__EnableAzureSpeech: "false"\n'
+            '      OpenJibo__Stt__WhisperThreads: "4"\n')
+
+
 def start(directory, project, port, docker, env, avx2_local_daemon=False):
     # Recheck immediately before any mutation. Failed attempts are retained and
     # cannot be silently reinitialized or upgraded by this fresh-only launcher.
@@ -262,7 +272,7 @@ def start(directory, project, port, docker, env, avx2_local_daemon=False):
     (directory / ".env").chmod(0o600)
     override = directory / "preview-launch.compose.yaml"
     with override.open("x") as stream:
-        stream.write(f'services:\n  api:\n    ports: !override\n      - "127.0.0.1:{port}:8080"\n    environment:\n      OpenJibo__Stt__EnableAzureSpeech: "false"\n      OpenJibo__Stt__WhisperThreads: "4"\n')
+        stream.write(preview_override(port))
     compose = docker + ["compose", "--project-directory", str(directory),
                         "--env-file", str(directory / ".env"), "-p", project,
                         "-f", str(directory / "docker-compose.yml"), "-f", str(override)]
@@ -273,13 +283,91 @@ def start(directory, project, port, docker, env, avx2_local_daemon=False):
                 scope="Health passed; socket/audio acceptance still required. Preserve the private .env and all volumes.")
 
 
+def preview_containers(docker, env, directory, project, image):
+    ids = run(docker + ["ps", "--all", "--quiet", "--no-trunc", "--filter",
+                        f"label=com.docker.compose.project={project}"], env).splitlines()
+    if not ids:
+        return {}
+    if len(ids) > 3 or len(set(ids)) != len(ids) or any(not re.fullmatch(r"[0-9a-f]{64}", value) for value in ids):
+        raise LaunchCheckError("Unexpected containers share the requested Compose project")
+    # Select non-secret fields. Inspect by full ID so a replaced container cannot become a stop target.
+    template = ('[{{json .Id}},{{json .State.Running}},{{json .Config.Image}},'
+                '{{json (index .Config.Labels "com.docker.compose.project")}},'
+                '{{json (index .Config.Labels "com.docker.compose.service")}},'
+                '{{json (index .Config.Labels "com.docker.compose.oneoff")}},'
+                '{{json (index .Config.Labels "com.docker.compose.project.working_dir")}},'
+                '{{json (index .Config.Labels "com.docker.compose.project.config_files")}}]')
+    rows = run(docker + ["inspect", "--type", "container", "--format", template, *ids], env).splitlines()
+
+    def normalize(path):
+        return os.path.normcase(os.path.normpath(path)) if isinstance(path, str) else None
+
+    expected_config = normalize(",".join(str(directory / name) for name in
+                                         ("docker-compose.yml", "preview-launch.compose.yaml")))
+    result = {}
+    seen = set()
+    for row in rows:
+        container_id, running, container_image, label, service, oneoff, working_dir, config = json.loads(row)
+        if (container_id not in ids or container_id in seen or type(running) is not bool
+                or label != project or service not in ("api", "migrate", "postgres") or service in result
+                or oneoff != "False"
+                or normalize(working_dir) != normalize(str(directory)) or normalize(config) != expected_config
+                or (service in ("api", "migrate") and container_image != image)):
+            raise LaunchCheckError("Compose container identity differs from the requested preview installation")
+        seen.add(container_id)
+        result[service] = (container_id, running)
+    if seen != set(ids):
+        raise LaunchCheckError("Compose container membership changed during inspection")
+    return result
+
+
+def preview_lifecycle(directory, project, port, docker, env, stop=False):
+    parameters(project, port)
+    directory = checked_files(directory, launched=True)
+    version, image = manifest_identity((directory / "MANIFEST.json").read_bytes())
+    override = directory / "preview-launch.compose.yaml"
+    if override.stat().st_size > 4096 or override.read_text(encoding="utf-8") != preview_override(port):
+        raise LaunchCheckError("Use the original preview port and launch override")
+    system = platform.system()
+    if system not in ("Linux", "Windows"):
+        raise LaunchCheckError("Preview status and stop require Linux or Windows Docker Desktop")
+    endpoint = run(docker + ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], env)
+    prefix = "npipe:////./pipe/" if system == "Windows" else "unix:///"
+    if not endpoint.lower().startswith(prefix):
+        raise LaunchCheckError("Preview status and stop require a local Docker endpoint")
+    docker = docker + ["--host", endpoint]
+    server = run(docker + ["info", "--format", "{{.OSType}}/{{.OperatingSystem}}"], env)
+    if not server.startswith("linux/") or (system == "Windows" and "docker desktop" not in server.lower()):
+        raise LaunchCheckError("Preview status and stop require the local Linux Docker engine")
+    containers = preview_containers(docker, env, directory, project, image)
+    if not containers:
+        raise LaunchCheckError("No containers match this preview project; check the original project name")
+    if stop:
+        for service in ("api", "migrate", "postgres"):
+            if service in containers and containers[service][1]:
+                run(docker + ["stop", "--time", "45", containers[service][0]], env, timeout=60)
+        after = preview_containers(docker, env, directory, project, image)
+        if {name: entry[0] for name, entry in after.items()} != {
+                name: entry[0] for name, entry in containers.items()}:
+            raise LaunchCheckError("Compose container membership changed while stopping")
+        if any(running for _, running in after.values()):
+            raise LaunchCheckError("A preview container is still running")
+        containers = after
+    return {"project": project, "port": port, "version": version,
+            "stopped": not any(running for _, running in containers.values()),
+            "services": {name: {"running": entry[1]} for name, entry in sorted(containers.items())}}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", required=True, type=Path)
     parser.add_argument("--project", required=True)
     parser.add_argument("--port", required=True, type=int)
     parser.add_argument("--sudo-docker", action="store_true", help="Use preauthorized sudo -n for Docker only; do not run Python as root")
-    parser.add_argument("--start", action="store_true", help="Explicitly initialize secrets and launch; default is read-only check")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--start", action="store_true", help="Explicitly initialize secrets and launch; default is read-only check")
+    action.add_argument("--status", action="store_true", help="Report services in this existing preview")
+    action.add_argument("--stop", action="store_true", help="Stop services in this preview and keep the installation")
     parser.add_argument("--avx2-local-daemon", action="store_true",
                         help="Confirm Docker daemon runs on this same native Linux host; required for AVX2, never selects a profile")
     args = parser.parse_args()
@@ -287,15 +375,24 @@ def main():
     try:
         if hasattr(os, "geteuid") and os.geteuid() == 0:
             raise ValueError("Run Python as your normal user; use --sudo-docker for Docker access")
-        operation = start if args.start else check
-        result = operation(args.directory, args.project, args.port, docker, clean_environment(), args.avx2_local_daemon)
-        if not args.start:
-            _, result = result
+        env = clean_environment()
+        if args.status or args.stop:
+            result = preview_lifecycle(args.directory, args.project, args.port, docker, env, stop=args.stop)
+        else:
+            operation = start if args.start else check
+            result = operation(args.directory, args.project, args.port, docker, env, args.avx2_local_daemon)
+            if not args.start:
+                _, result = result
         print(json.dumps(result, sort_keys=True))
         return 0
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
-        detail = str(error) if isinstance(error, LaunchCheckError) else "Check prerequisites, unchanged prepared files, unused project/port and Docker access"
-        print(f"Launch failed ({type(error).__name__}): {detail}. Any created files/volumes are retained; never delete keys to retry.", file=sys.stderr)
+        if isinstance(error, LaunchCheckError):
+            detail = str(error)
+        elif args.status or args.stop:
+            detail = "Check Docker access and the original preview directory, project and port"
+        else:
+            detail = "Check prerequisites, unchanged prepared files, unused project/port and Docker access"
+        print(f"Preview command failed ({type(error).__name__}): {detail}. Any created files/volumes are retained; never delete keys to retry.", file=sys.stderr)
         return 1
 
 

@@ -200,7 +200,9 @@ class PublicSiteTests(unittest.TestCase):
         self.assertIn("http://127.0.0.1:%s/health", launch)
         self.assertIn('http://127.0.0.1:${preview_port:?Run step 3 in this terminal first}/health', health)
         self.assertIn('${preview_dir:?Run step 2 in this terminal first}', launch)
-        self.assertIn('preview-launch.compose.yaml" stop --timeout 45 api migrate postgres', stop)
+        self.assertIn('OpenJibo/scripts/cloud/launch-published-starter.py', stop)
+        self.assertIn('--directory "$preview_dir" --project "$preview_project"', stop)
+        self.assertIn('--port "${preview_port:?Use the original preview port}" --sudo-docker --stop', stop)
         for command in page.commands.values():
             self.assertNotRegex(command, r'\b(?:rm|prune)\b|down\s+-v|curl[^\n]*\|\s*(?:sh|bash)')
 

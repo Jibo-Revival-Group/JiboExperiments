@@ -257,6 +257,41 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Tell me a fun fact and tell me a riddle", "A fact from the provider.", 0)]
+    [InlineData("Tell me a riddle and give me a random fact", "A fact from the provider.", 1)]
+    [InlineData("Tell me a joke, then give me a useless fact, then tell me a riddle", "A fact from the provider.", 1, true)]
+    [InlineData("Tell me a fact and tell me a riddle", null, 0)]
+    public async Task BuildDecisionAsync_CompoundFunFact_UsesTheProviderOrAuthoredFallback(
+        string transcript, string? providerFact, int factIndex, bool includesJoke = false)
+    {
+        var provider = new StubFunFactProvider(providerFact);
+        var service = CreateService(randomizer: new FirstItemRandomizer(), funFactProvider: provider);
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"iso":"2026-06-01T12:00:00-05:00"}}}"""
+            }
+        });
+
+        Assert.Equal(1, provider.Calls);
+        Assert.Equal(includesJoke ? "compound_conversation" : "compound_pegasus_quips", decision.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal(includesJoke ? 3 : 2, sections.Length);
+        var riddleIndex = includesJoke ? 2 : 1 - factIndex;
+        Assert.Equal("fun_fact", sections[factIndex]["kind"]);
+        Assert.Equal("robot_tell_riddle", sections[riddleIndex]["kind"]);
+        if (includesJoke)
+            Assert.Equal("joke", sections[0]["kind"]);
+
+        if (providerFact is null)
+            Assert.Contains("lightning-bolt", Assert.IsType<string>(sections[factIndex]["esml"]));
+        else
+            Assert.Equal(providerFact, sections[factIndex]["text"]);
+    }
+
+    [Theory]
     [InlineData("Do you want to dance?")]
     [InlineData("Give us a dance.")]
     [InlineData("Why don't you dance?")]
@@ -20835,8 +20870,11 @@ public sealed class JiboInteractionServiceTests
 
     private sealed class StubFunFactProvider(string? fact) : IFunFactProvider
     {
+        public int Calls { get; private set; }
+
         public Task<string?> GetRandomFactAsync(CancellationToken cancellationToken = default)
         {
+            Calls++;
             return Task.FromResult(fact);
         }
     }

@@ -8975,6 +8975,14 @@ public sealed class JiboWebSocketServiceTests
         "compound_request_incomplete", null, "what are your plans for nascar and tell me")]
     [InlineData("what are your plans for nascar and tell me a rid", false, true, false,
         "tell me a riddle", "compound_pegasus_quips", null, "what are your plans for nascar and tell me a riddle")]
+    [InlineData("is morgan creative and tell me a rid", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "is morgan creative and tell me a riddle",
+        false, true, "Morgan")]
+    [InlineData("morgan is kind and then", false, true, false,
+        "morgan is kind and then tell me a riddle", "compound_pegasus_quips",
+        null, "morgan is kind and then tell me a riddle", false, true, "Morgan")]
+    [InlineData("do you think morgan is funny and tell me", true, false, false, null,
+        "compound_request_incomplete", null, "do you think morgan is funny and tell me", false, true, "Morgan")]
     [InlineData("show me christmas lights and um show me christmas stock", false, true, false,
         "show me christmas stockings", "compound_pegasus_quips", null, "show me christmas lights and show me christmas stockings")]
     [InlineData("tell me a riddle and what did you do last", false, true, false,
@@ -8990,7 +8998,7 @@ public sealed class JiboWebSocketServiceTests
     public async Task BufferedHotphraseOggAudio_PegasusRequestDefersOnlyWhileMoreAudioMayHelp(
         string initialTranscript, bool endOfStream, bool shouldDefer, bool slowProbe, string? continuation,
         string expectedIntent, string? finalTranscript = null, string? expectedTranscript = null,
-        bool appendDuringFirstProbe = false, bool appendDuringSecondProbe = true)
+        bool appendDuringFirstProbe = false, bool appendDuringSecondProbe = true, string? loopMemberName = null)
     {
         var stateStore = new InMemoryCloudStateStore();
         var blockingStt = slowProbe ? new BlockingBufferedAudioSttStrategy(initialTranscript) : null;
@@ -9002,7 +9010,7 @@ public sealed class JiboWebSocketServiceTests
         var service = CreateService(stateStore, sttStrategies:
         [
             stt
-        ]);
+        ], useCloudStateForInteraction: loopMemberName is not null);
         const string token = "hub-incomplete-visual-request";
         WebSocketMessageEnvelope Envelope(string? text = null, byte[]? binary = null) => new()
         {
@@ -9037,6 +9045,13 @@ public sealed class JiboWebSocketServiceTests
         var envelope = Envelope();
         var session = stateStore.FindSessionByToken(token);
         Assert.NotNull(session);
+        if (loopMemberName is not null)
+        {
+            const string robotId = "robot-compound-loop-voice";
+            var loop = stateStore.AddLoop("Compound Loop", stateStore.GetAccount().AccountId, robotId, robotId);
+            stateStore.AddLoopMember(loop.LoopId, null, null, loopMemberName, null, null, null, false, "member");
+            session.Metadata["registeredRobotId"] = robotId;
+        }
         session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddMilliseconds(-3100);
         session.TurnState.LastAudioReceivedUtc = DateTimeOffset.UtcNow;
 
@@ -11352,7 +11367,8 @@ public sealed class JiboWebSocketServiceTests
         ICommuteReportProvider? commuteReportProvider = null,
         INewsBriefingProvider? newsBriefingProvider = null,
         IReadOnlyList<ISttStrategy>? sttStrategies = null,
-        IJiboRandomizer? randomizer = null)
+        IJiboRandomizer? randomizer = null,
+        bool useCloudStateForInteraction = false)
     {
         var contentRepository = new InMemoryJiboExperienceContentRepository();
         var contentCache = new JiboExperienceContentCache(contentRepository);
@@ -11363,7 +11379,8 @@ public sealed class JiboWebSocketServiceTests
             weatherReportProvider,
             calendarReportProvider,
             commuteReportProvider,
-            newsBriefingProvider);
+            newsBriefingProvider,
+            cloudStateStore: useCloudStateForInteraction ? stateStore : null);
         var conversationBroker = new DemoConversationBroker(interactionService);
         var sttSelector = new DefaultSttStrategySelector(sttStrategies ?? [new SyntheticBufferedAudioSttStrategy()]);
         var sink = new NullTurnTelemetrySink();

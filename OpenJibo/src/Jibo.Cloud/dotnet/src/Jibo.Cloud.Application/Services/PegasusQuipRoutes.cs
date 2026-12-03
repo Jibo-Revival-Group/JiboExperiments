@@ -14142,13 +14142,7 @@ public static class PegasusQuipRoutes
         return null;
 
         bool IsCompleteClause(string clause) =>
-            SpokenIntents.Contains(clause) || ResolveCompoundSpokenIntent(clause) is not null ||
-            PegasusEmotionReplies.ResolveAuthoredQuestion(clause) is not null ||
-            SpellCommandParser.ParseCompoundTarget(clause) is not null ||
-            HowLongUntilCommandParser.ParseCompoundTarget(clause) is not null ||
-            MathCommandParser.TryParse(clause, out _) || HowManyUnitsCommandParser.TryParseCompoundClause(clause, out _) ||
-            JiboHolidayGreeting.TryExtractHolidayClaim(clause, out _, allowEmbedded: false) ||
-            ResolveLoopBirthdayPhrase(clause) is not null || ResolveSupportedEvent(clause) is not null ||
+            SpokenIntents.Contains(clause) || ResolveDynamicClause(clause) is not null ||
             FindCompoundRequest(clause, sourceTranscript) is { Length: 2 };
 
         static bool IsClippedRequest(string phrase)
@@ -14258,37 +14252,37 @@ public static class PegasusQuipRoutes
             var distinct = matches.Distinct(StringComparer.Ordinal).Take(2).ToArray();
             return distinct is [var intent] && intent != "robot_turn_off_eye" ? new CompoundClause(intent) : null;
         }
+    }
 
-        static CompoundClause? ResolveDynamicClause(string clause)
-        {
-            if (clause == "what are you") return new CompoundClause("robot_identity", AsksWhatJiboIs: true);
-            if ((ResolveCompoundSpokenIntent(clause) ?? ResolveSupportedEvent(clause)) is { } intent)
-                return new CompoundClause(intent);
-            if (PegasusEmotionReplies.ResolveAuthoredQuestion(clause) is { } emotionMim)
-                return new CompoundClause("emotion_query", EmotionMimId: emotionMim);
+    private static CompoundClause? ResolveDynamicClause(string clause)
+    {
+        if (clause == "what are you") return new CompoundClause("robot_identity", AsksWhatJiboIs: true);
+        if ((ResolveCompoundSpokenIntent(clause) ?? ResolveSupportedEvent(clause)) is { } intent)
+            return new CompoundClause(intent);
+        if (PegasusEmotionReplies.ResolveAuthoredQuestion(clause) is { } emotionMim)
+            return new CompoundClause("emotion_query", EmotionMimId: emotionMim);
 
-            if (ResolveLoopBirthdayPhrase(clause) is { } birthday)
-                return new CompoundClause(birthday.Intent, birthday.Name);
+        if (ResolveLoopBirthdayPhrase(clause) is { } birthday)
+            return new CompoundClause(birthday.Intent, birthday.Name);
 
-            if (SpellCommandParser.ParseCompoundTarget(clause) is { } spelling)
-                return new CompoundClause("spell_word", SpellingTarget: spelling);
+        if (SpellCommandParser.ParseCompoundTarget(clause) is { } spelling)
+            return new CompoundClause("spell_word", SpellingTarget: spelling);
 
-            if (HowLongUntilCommandParser.ParseCompoundTarget(clause) is { } countdownTarget)
-                return new CompoundClause("countdown", CountdownTarget: countdownTarget);
+        if (HowLongUntilCommandParser.ParseCompoundTarget(clause) is { } countdownTarget)
+            return new CompoundClause("countdown", CountdownTarget: countdownTarget);
 
-            if (MathCommandParser.TryParse(clause, out var calculation))
-                return new CompoundClause("math_query", Calculation: calculation);
+        if (MathCommandParser.TryParse(clause, out var calculation))
+            return new CompoundClause("math_query", Calculation: calculation);
 
-            if (HowManyUnitsCommandParser.TryParseCompoundClause(clause, out var measurement))
-                return new CompoundClause("measurement_conversion", Measurement: measurement);
+        if (HowManyUnitsCommandParser.TryParseCompoundClause(clause, out var measurement))
+            return new CompoundClause("measurement_conversion", Measurement: measurement);
 
-            if (JiboHolidayGreeting.TryExtractHolidayClaim(clause, out _, allowEmbedded: false))
-                return new CompoundClause("seasonal_holiday_greeting", HolidayGreeting: clause);
+        if (JiboHolidayGreeting.TryExtractHolidayClaim(clause, out _, allowEmbedded: false))
+            return new CompoundClause("seasonal_holiday_greeting", HolidayGreeting: clause);
 
-            return JiboInteractionService.ResolveSpokenLoopPersonIntent(clause) is { } personIntent
-                ? new CompoundClause(personIntent, LoopPersonQuestion: clause)
-                : null;
-        }
+        return JiboInteractionService.ResolveSpokenLoopPersonIntent(clause) is { } personIntent
+            ? new CompoundClause(personIntent, LoopPersonQuestion: clause)
+            : null;
     }
 
     private static string TrimClausePauses(string clause)

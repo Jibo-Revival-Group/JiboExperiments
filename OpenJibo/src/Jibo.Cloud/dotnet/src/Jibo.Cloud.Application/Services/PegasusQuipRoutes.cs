@@ -14061,12 +14061,15 @@ public static class PegasusQuipRoutes
 
         bool IsCompleteClause(string clause) =>
             SpokenIntents.Contains(clause) || ResolveCompoundSpokenIntent(clause) is not null ||
+            PegasusEmotionReplies.ResolveAuthoredQuestion(clause) is not null ||
             ResolveLoopBirthdayPhrase(clause) is not null || ResolveSupportedEvent(clause) is not null ||
             FindCompoundRequest(clause, sourceTranscript) is { Length: 2 };
 
         static bool IsClippedRequest(string phrase)
         {
-            if (SpokenIntents.Contains(phrase) || ResolveCompoundSpokenIntent(phrase) is not null) return false;
+            if (SpokenIntents.Contains(phrase) || ResolveCompoundSpokenIntent(phrase) is not null ||
+                PegasusEmotionReplies.ResolveAuthoredQuestion(phrase) is not null)
+                return false;
 
             return phrase is "tell" or "tell me" or "tell me your" or "tell me your cloud" or
                 "show me" or "give me" or "can you show me" or "can you tell me" or "can you give me" ||
@@ -14083,7 +14086,7 @@ public static class PegasusQuipRoutes
     }
 
     internal readonly record struct CompoundClause(
-        string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false);
+        string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false, string? EmotionMimId = null);
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {
@@ -14171,6 +14174,9 @@ public static class PegasusQuipRoutes
             if (clause == "what are you") return new CompoundClause("robot_identity", AsksWhatJiboIs: true);
             if ((ResolveCompoundSpokenIntent(clause) ?? ResolveSupportedEvent(clause)) is { } intent)
                 return new CompoundClause(intent);
+            if (PegasusEmotionReplies.ResolveAuthoredQuestion(clause) is { } emotionMim)
+                return new CompoundClause("emotion_query", EmotionMimId: emotionMim);
+
             return ResolveLoopBirthdayPhrase(clause) is { } birthday
                 ? new CompoundClause(birthday.Intent, birthday.Name)
                 : null;
@@ -14297,6 +14303,7 @@ public static class PegasusQuipRoutes
         "can you play guitar" or "do you play guitar" => "robot_can_play_guitar",
         "can you swim" or "can you go swimming" or "do you swim" or "do you do swimming" => "robot_can_swim",
         "can you cry" or "do you cry" => "robot_can_cry",
+        "how are you feeling" or "how are you feeling right now" or "how are you feeling today" => "how_are_you",
         _ when IsWakeUpTimeQuestion(clause) => "robot_when_wakes_up",
         _ when IsSpokenBlueFavoriteQuestion(clause) => "robot_favorite_color",
         _ when IsSpokenColorPreference(clause) => "robot_likes_color",

@@ -111,6 +111,12 @@ public static class PegasusEmotionReplies
 
     public static bool HasAuthoredAnimation(string? mimId) => mimId is HowJiboFeelsMim or HappyEncouragementMim;
 
+    internal static string? ResolveAuthoredQuestion(string phrase)
+    {
+        var mimId = ResolvePhrase(phrase);
+        return mimId == HowJiboFeelsMim || mimId?.StartsWith("RI_JBO_Is", StringComparison.Ordinal) == true ? mimId : null;
+    }
+
     internal static string? ResolvePhrase(string transcript)
     {
         var phrase = TranscriptTextNormalizer.StripTrailingCourtesyWords(

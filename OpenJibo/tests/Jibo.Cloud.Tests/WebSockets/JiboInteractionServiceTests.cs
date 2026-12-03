@@ -12919,6 +12919,43 @@ public sealed class JiboInteractionServiceTests
             Assert.Contains("lincoln-beard", Assert.IsType<string>(decision.SkillPayload?["esml"]));
         else
             Assert.DoesNotContain("lincolney", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+
+        var combined = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What are you feeling and tell me a riddle?",
+            Attributes = new Dictionary<string, object?> { ["context"] = runtime }
+        });
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "emotion_query", "robot_tell_riddle" },
+            sections.Select(section => Assert.IsType<string>(section["kind"])));
+        Assert.Equal(decision.ReplyText, sections[0]["text"]);
+        if (isLincolnBirthday)
+            Assert.Contains("lincoln-beard", Assert.IsType<string>(sections[0]["esml"]));
+    }
+
+    [Theory]
+    [InlineData("Are you feeling really nervous", "emotion_query", "ANXIOUS", -0.5)]
+    [InlineData("Are you feeling really nervous", "emotion_query", "NEUTRAL", 0)]
+    [InlineData("How are you feeling right now", "how_are_you", "HAPPY", 0.7)]
+    public async Task BuildDecisionAsync_CompoundFeelingQuestion_UsesTheCurrentEmotion(
+        string question, string intent, string emotion, double valence)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = JsonSerializer.Serialize(new { runtime = new { character = new { emotion = new { name = emotion, valence } } } })
+        };
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question, Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"Tell me a riddle, then {question}",
+            Attributes = attributes
+        });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal(new[] { "robot_tell_riddle", intent },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.EndsWith(standalone.ReplyText, combined.ReplyText);
     }
 
     [Fact]

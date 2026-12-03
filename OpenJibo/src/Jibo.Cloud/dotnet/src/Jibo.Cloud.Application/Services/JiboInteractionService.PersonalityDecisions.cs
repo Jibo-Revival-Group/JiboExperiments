@@ -1251,7 +1251,7 @@ public sealed partial class JiboInteractionService
     private async Task<JiboInteractionDecision?> TryBuildCompoundDecisionAsync(
         TurnContext turn, JiboExperienceCatalog catalog, PegasusQuipRoutes.CompoundClause[] clauses,
         DateTimeOffset? referenceLocalTime, GreetingPresenceProfile greetingPresence,
-        CancellationToken cancellationToken)
+        (string? Name, double? Valence) emotion, CancellationToken cancellationToken)
     {
         var intents = clauses.Select(clause => clause.Intent).ToArray();
         if (intents.Where(intent => intent is "weather" or "weather_tomorrow" or "time")
@@ -1277,7 +1277,7 @@ public sealed partial class JiboInteractionService
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
             IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today" or
                 SeasonalHolidayRouteBuilder.BlackHistoryMonthFactIntent or
-                "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
+                "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign");
         var payload = new Dictionary<string, object?>
         {
@@ -1290,7 +1290,7 @@ public sealed partial class JiboInteractionService
         if (intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or
                 "seasonal_santa_tracker" or "user_birthday_today" or "robot_show_christmas_stockings" or
                 "robot_play_ping_pong" or "robot_ski_jump" or "robot_birthday" ||
-                IsPerformance(intent)) ||
+                IsPerformance(intent)) || clauses.Any(clause => PegasusEmotionReplies.HasAuthoredAnimation(clause.EmotionMimId)) ||
             segments.Any(segment =>
                 (string.IsNullOrWhiteSpace(segment.Text) && segment.Playback.Descendants("anim").Any()) ||
                 (segment.Weather?.TryGetValue("weather_view_enabled", out var enabled) == true && enabled is true)))
@@ -1322,6 +1322,18 @@ public sealed partial class JiboInteractionService
             PegasusQuipRoutes.CompoundClause clause)
         {
             var intent = clause.Intent;
+            if (clause.EmotionMimId is { } emotionMim)
+                return ChitchatStateMachine.TryBuildAuthoredEmotionDecision(
+                    catalog, randomizer, emotion.Name, emotionMim, referenceLocalTime, emotion.Valence) is { } feeling
+                    ? FromDecision(feeling)
+                    : null;
+
+            if (intent == "how_are_you")
+                return ChitchatStateMachine.TryBuildDecision(intent, string.Empty, catalog, randomizer, emotion.Name,
+                    ResolvePreferredGreetingName(turn, greetingPresence)) is { } greeting
+                    ? FromDecision(greeting)
+                    : null;
+
             if (intent == "time")
             {
                 if (referenceLocalTime is not { } localTime) return ("I couldn't get the local time.", null, null);

@@ -143,6 +143,15 @@ public static class PegasusQuipRoutes
     private sealed record ClientBinding(
         string Intent, string Entity, string Value, (string Entity, string Value)? AdditionalEntity = null);
 
+    private static string[] PreferenceQuestions(params string[] subjects)
+    {
+        string[] openings =
+        [
+            "do you like", "did you like", "do you love", "did you love", "do you enjoy", "did you enjoy"
+        ];
+        return subjects.SelectMany(subject => openings.Select(opening => $"{opening} {subject}")).ToArray();
+    }
+
     private static readonly Route[] Routes =
     [
         new("robot_turn_off_eye", "RA_JBO_TurnOffEye",
@@ -4743,22 +4752,26 @@ public static class PegasusQuipRoutes
             ["do you like werewolves", "do you like unicorns", "did you like dracula"],
             "doesJiboLikeThing", "FantasyCreature", "SomeFantasyCreature", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_mammals", "RI_JBO_Likes_SS_Mammal",
-            ["do you like hedgehogs", "do you like otters", "did you like porcupines"],
+            PreferenceQuestions("hedgehogs", "otters", "porcupines", "aardvark", "apes", "bear",
+                "chimpanzee", "donkey", "elephant", "mice"),
             "doesJiboLikeThing", "Mammal", "SomeMammal", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_reptiles", "RI_JBO_Likes_SS_Reptile",
             ["do you like iguanas", "do you like geckos", "did you like lizards"],
             "doesJiboLikeThing", "Reptile", "SomeReptile", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_sea_life", "RI_JBO_Likes_SS_Sealife",
-            ["do you like seahorses", "do you like clams", "did you like sea horses"],
+            PreferenceQuestions("seahorses", "clams", "sea horses", "sea horse", "anemones", "crayfish",
+                "gastropods", "octopi", "oyster"),
             "doesJiboLikeThing", "Sealife", "SomeSealife", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_days_of_week", "RI_JBO_Likes_SS_DayOfWeek",
             ["do you like thursdays", "do you like wednesdays", "did you like monday"],
             "doesJiboLikeThing", "DayOfWeek", "SomeDayOfWeek", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_school_subjects", "RI_JBO_Likes_SS_SchoolSubject",
-            ["do you like geometry", "do you like geography", "did you like algebra"],
+            PreferenceQuestions("geometry", "geography", "algebra", "botany", "calculus", "creative writing",
+                "history", "math"),
             "doesJiboLikeThing", "SchoolSubject", "SomeSchoolSubject", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_musical_instruments", "RI_JBO_Likes_SS_MusicalInstrument",
-            ["do you like the saxophone", "do you like trombones", "did you like the violin"],
+            PreferenceQuestions("the saxophone", "trombones", "the violin", "accordions", "clarinet", "drum",
+                "piano", "theramin", "theremin", "trumpet"),
             "doesJiboLikeThing", "MusicalInstrument", "SomeMusicalInstrument", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_can_laugh", "RI_JBO_CanLaugh",
             ["are you capable of laughing", "are you able to laugh"],
@@ -4905,10 +4918,11 @@ public static class PegasusQuipRoutes
             ["do you like october", "do you like february", "did you like june"],
             "doesJiboLikeThing", "Month", "SomeMonth", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_planets", "RI_JBO_Likes_SS_Planet",
-            ["do you like neptune", "do you like saturn", "did you like jupiter"],
+            PreferenceQuestions("neptune", "saturn", "jupiter", "uranus"),
             "doesJiboLikeThing", "Planet", "SomePlanet", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_rooms_in_house", "RI_JBO_Likes_SS_RoomInHouse",
-            ["do you like the kitchen", "do you like the living room", "did you like the dining room"],
+            PreferenceQuestions("the kitchen", "the living room", "the dining room", "bedroom", "cellars",
+                "family room", "lofts", "nurseries", "nursery", "porch"),
             "doesJiboLikeThing", "RoomInHouse", "SomeRoomInHouse", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_zodiac_signs", "RI_JBO_Likes_SS_Zodiac",
             ["do you like geminis", "do you like virgos", "do you like leos"],
@@ -4926,7 +4940,8 @@ public static class PegasusQuipRoutes
             ["do you like costume parties", "do you like dinner parties", "do you like surprise parties"],
             "doesJiboLikeThing", "KindOfParty", "SomeKindOfParty", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_music_genres", "RI_JBO_Likes_SS_MusicType",
-            ["do you like reggae", "do you like jazz music", "do you like blues music"],
+            PreferenceQuestions("reggae", "jazz music", "blues music", "alternative music", "country music",
+                "disco", "heavy metal", "hip hop", "rock and roll"),
             "doesJiboLikeThing", "MusicType", "SomeMusicType", PreserveAnimation: true, AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_pet_varieties", "RI_JBO_Likes_SS_Pet",
             ["do you like hamsters", "do you like kittens", "did you like puppies"],
@@ -4938,7 +4953,8 @@ public static class PegasusQuipRoutes
             ["do you like sardines", "do you like haddock", "did you like fried clams"],
             "doesJiboLikeThing", "Seafood", "SomeSeafood", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_shapes", "RI_JBO_Likes_SS_Shape",
-            ["do you like triangles", "do you like hexagons", "did you like octagons"],
+            PreferenceQuestions("triangles", "hexagons", "octagons", "cubes", "ellipsoids", "hexagon",
+                "rectangle", "sphere", "square", "triangle"),
             "doesJiboLikeThing", "Shape", "SomeShape", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_ham", "RI_JBO_LikesHam",
             ["do you like ham", "did you like ham"],

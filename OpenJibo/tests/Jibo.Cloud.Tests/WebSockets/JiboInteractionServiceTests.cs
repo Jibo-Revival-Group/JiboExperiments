@@ -351,6 +351,30 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Did you like chimpanzee", "robot_likes_mammals", "Mammal")]
+    [InlineData("Did you love octopi", "robot_likes_sea_life", "Sealife")]
+    [InlineData("Did you like calculus", "robot_likes_school_subjects", "SchoolSubject")]
+    [InlineData("Did you love trumpet", "robot_likes_musical_instruments", "MusicalInstrument")]
+    [InlineData("Did you like Uranus", "robot_likes_planets", "Planet")]
+    [InlineData("Did you love family room", "robot_likes_rooms_in_house", "RoomInHouse")]
+    [InlineData("Do you like rock and roll", "robot_likes_music_genres", "MusicType")]
+    [InlineData("Did you love square", "robot_likes_shapes", "Shape")]
+    public async Task BuildDecisionAsync_PegasusSubjectPreferences_UseOriginalMimInSingleAndCombinedTurns(
+        string question, string intent, string subject)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question });
+        Assert.Equal(intent, single.IntentName);
+        Assert.Equal($"RI_JBO_Likes_SS_{subject}", single.SkillPayload?["mim_id"]);
+
+        var combined = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = $"{question} and tell me a riddle" });
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(single.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
     [InlineData("Do you want to dance?")]
     [InlineData("Give us a dance.")]
     [InlineData("Why don't you dance?")]

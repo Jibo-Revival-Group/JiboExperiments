@@ -13914,10 +13914,6 @@ public static class PegasusQuipRoutes
         return null;
     }
 
-    private static readonly Regex PauseBeforeUnfinishedClause = new(
-        @" (and then|and|then|but|or)(?: (?:um|uh|er|hmm)){1,3}(?= tell(?: me(?: your(?: cloud)?)?)?\z|\z)",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
     internal static (string Request, bool HasSecondCommandWords)? FindUnfinishedClause(
         string phrase, string sourceTranscript)
     {
@@ -13932,19 +13928,20 @@ public static class PegasusQuipRoutes
                 return (TriceratopsQuestion, true);
         }
 
-        phrase = PauseBeforeUnfinishedClause.Replace(phrase, " $1");
-        foreach (var suffix in new[] { " and then tell me", " and tell me", " but tell me", " then tell me",
-                     " or tell me", " and then tell", " and tell", " then tell",
-                     " and then tell me your", " and tell me your", " then tell me your",
-                     " and then tell me your cloud", " and tell me your cloud", " then tell me your cloud",
-                     " and then", " and", " but", " then", " or" })
+        for (var boundary = phrase.LastIndexOf(' '); boundary > 0;
+             boundary = phrase.LastIndexOf(' ', boundary - 1))
         {
-            if (!phrase.EndsWith(suffix, StringComparison.Ordinal)) continue;
+            var tail = phrase[(boundary + 1)..];
+            var joinerLength = ReadUnfinishedClauseJoinerLength(tail);
+            if (joinerLength == 0) continue;
 
-            var request = TrimClausePauses(phrase[..^suffix.Length]);
+            var followUp = TrimClausePauses(tail[joinerLength..]);
+            if (followUp.Length > 0 && !IsClippedRequest(followUp)) continue;
+
+            var request = TrimClausePauses(phrase[..boundary]);
             var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
             if (command is not null && IsCompleteClause(command))
-                return (command, suffix.Contains(" tell", StringComparison.Ordinal));
+                return (command, followUp.Length > 0);
         }
 
         // Treat a clipped hot chocolate offer as an unfinished clause so the
@@ -13977,7 +13974,25 @@ public static class PegasusQuipRoutes
 
         bool IsCompleteClause(string clause) =>
             SpokenIntents.Contains(clause) || ResolveCompoundSpokenIntent(clause) is not null ||
+            ResolveLoopBirthdayPhrase(clause) is not null || ResolveSupportedEvent(clause) is not null ||
             FindCompoundRequest(clause, sourceTranscript) is { Length: 2 };
+
+        static bool IsClippedRequest(string phrase)
+        {
+            if (SpokenIntents.Contains(phrase) || ResolveCompoundSpokenIntent(phrase) is not null) return false;
+
+            return phrase is "tell" or "tell me" or "tell me your" or "tell me your cloud" or
+                "show me" or "give me" or "can you show me" or "can you tell me" or "can you give me" ||
+                IncompleteRequests.Contains(phrase);
+        }
+    }
+
+    private static int ReadUnfinishedClauseJoinerLength(string tail)
+    {
+        if (tail is "and" or "and then" or "then" or "but" or "or") return tail.Length;
+        if (tail.StartsWith("but ", StringComparison.Ordinal)) return 4;
+        if (tail.StartsWith("or ", StringComparison.Ordinal)) return 3;
+        return ReadCompoundJoinerLength(tail);
     }
 
     internal readonly record struct CompoundClause(
@@ -14077,6 +14092,8 @@ public static class PegasusQuipRoutes
 
     private static string TrimClausePauses(string clause)
     {
+        if (clause is "uh" or "um" or "er" or "hmm") return string.Empty;
+
         for (var i = 0; i < 3; i++)
         {
             var boundary = clause.IndexOf(' ');
@@ -14091,7 +14108,7 @@ public static class PegasusQuipRoutes
             clause = clause[..boundary];
         }
 
-        return clause;
+        return clause is "uh" or "um" or "er" or "hmm" ? string.Empty : clause;
     }
 
     private static int ReadCompoundJoinerLength(ReadOnlySpan<char> text) =>

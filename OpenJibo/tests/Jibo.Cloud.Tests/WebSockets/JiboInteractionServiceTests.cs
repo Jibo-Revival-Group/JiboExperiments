@@ -2020,6 +2020,11 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Sing me a song and tell me.")]
     [InlineData("Sing me a song and um tell me.")]
     [InlineData("Sing me a song uh and then hmm tell me your cloud.")]
+    [InlineData("Tell me a riddle and um show me.")]
+    [InlineData("Tell me a riddle and show me Christmas stock.")]
+    [InlineData("Tell me a poem and then give me.")]
+    [InlineData("Tell me a riddle and sing happy birth.")]
+    [InlineData("Tell me a poem and tell me a riddle and show me Christmas stock.")]
     public async Task BuildDecisionAsync_CompoundPerformances_RecognizesAnUnfinishedSecondRequest(string transcript)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });

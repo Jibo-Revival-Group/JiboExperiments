@@ -8884,8 +8884,15 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("tell me a rid", false, true, false, "tell me a riddle", "robot_tell_riddle")]
     [InlineData("we went to the store make me break", false, true, false,
         "we went to the store make me breakfast", "robot_make_breakfast")]
-    [InlineData("show me christmas lights and tell me a rid", false, false, false, null, "not_understood")]
-    [InlineData("show me christmas lights and show me christmas", false, false, false, null, "not_understood")]
+    [InlineData("show me christmas lights and tell me a rid", false, true, false,
+        "show me christmas lights and tell me a riddle", "compound_pegasus_quips",
+        null, "show me christmas lights and tell me a riddle")]
+    [InlineData("show me christmas lights and show me christmas", false, true, false,
+        "show me christmas lights and show me christmas stockings", "compound_pegasus_quips",
+        null, "show me christmas lights and show me christmas stockings")]
+    [InlineData("show me christmas lights and show me christmas", true, false, false, null,
+        "compound_request_incomplete", null, "show me christmas lights and show me christmas")]
+    [InlineData("show me christmas lights and chess", false, false, false, null, "not_understood")]
     [InlineData("what what are your plans for nascar but", false, true, false, null,
         "robot_plans_for_nascar", null, "what are your plans for nascar")]
     [InlineData("what are your plans for nascar and tell me", false, true, false,

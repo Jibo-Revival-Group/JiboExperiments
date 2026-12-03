@@ -12937,6 +12937,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Are you feeling really nervous", "emotion_query", "ANXIOUS", -0.5)]
     [InlineData("Are you feeling really nervous", "emotion_query", "NEUTRAL", 0)]
     [InlineData("How are you feeling right now", "how_are_you", "HAPPY", 0.7)]
+    [InlineData("How are you doing", "how_are_you", "NEUTRAL", 0)]
+    [InlineData("How you feeling", "how_are_you", "HAPPY", 0.7)]
     public async Task BuildDecisionAsync_CompoundFeelingQuestion_UsesTheCurrentEmotion(
         string question, string intent, string emotion, double valence)
     {
@@ -12956,6 +12958,28 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(new[] { "robot_tell_riddle", intent },
             Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
         Assert.EndsWith(standalone.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Does hail scare you", "robot_afraid_of_weather", "RI_JBO_FeelsAfraidAbout_SS_Weather")]
+    [InlineData("Do you think thunderstorms are scary", "robot_afraid_of_weather", "RI_JBO_FeelsAfraidAbout_SS_Weather")]
+    [InlineData("Are ghouls frightening", "robot_afraid_of_scary_creatures", "RI_JBO_FeelsAfraidAbout_SS_ScaryCreature")]
+    [InlineData("Do you think darkness is scary", "robot_afraid_of_dark", "RI_JBO_FeelsAfraidAboutDark")]
+    [InlineData("Are you sad because you don't have arms", "robot_feels_about_no_arms", "RI_JBO_FeelsSadAboutNoArms")]
+    [InlineData("Are you ever sad about having no legs", "robot_feels_about_no_legs", "RI_JBO_FeelsSadAboutNoLegs")]
+    public async Task BuildDecisionAsync_PegasusFeelingsAboutThings_KeepTheOriginalSubjectInCombinedTurns(
+        string question, string intent, string mimId)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question });
+        Assert.Equal(intent, single.IntentName);
+        Assert.Equal(mimId, single.SkillPayload?["mim_id"]);
+
+        var combined = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = $"{question} and tell me a riddle" });
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(single.ReplyText, combined.ReplyText);
     }
 
     [Fact]

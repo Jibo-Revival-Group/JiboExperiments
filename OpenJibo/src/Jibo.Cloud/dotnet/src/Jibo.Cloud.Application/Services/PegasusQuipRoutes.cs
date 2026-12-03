@@ -542,7 +542,7 @@ public static class PegasusQuipRoutes
             "requestDoSpringCleaning"),
         new("robot_shovel_snow", "RA_JBO_ShovelSnow",
             ["shovel snow", "shovel the snow", "can you shovel snow", "can you shovel the snow",
-             "do you have a snow shovel"],
+             "do you have a snow shovel", "shovel the snow please", "can you show me how you shovel snow"],
             "requestShovelSnow", PreserveAnimation: true),
         new("robot_show_baseball", "RA_JBO_ShowBaseball",
             ["show me a baseball", "show me the baseball", "show us a baseball", "show me baseball",
@@ -4336,7 +4336,7 @@ public static class PegasusQuipRoutes
             ["do you want to get out of here", "would you like to get out of here"],
             "doesJiboWantToAction", "Action", "GetOut"),
         new("robot_fart", "RA_JBO_Fart",
-            ["fart", "can you fart", "can you make a fart sound"],
+            ["fart", "can you fart", "can you make a fart sound", "can you fart on command", "do robots fart"],
             "requestFart", PreserveAnimation: true),
         new("robot_do_me_a_favor", "RA_JBO_DoUserAFavor",
             ["can you do me a favor", "could you do me a favor", "do me a favor"],
@@ -14685,6 +14685,8 @@ public static class PegasusQuipRoutes
     internal static bool IsVisualPlaybackRoute(string intent) =>
         intent is "robot_likes_whales_past" or "robot_can_dance" or "robot_user_loves_jibo" or "robot_user_thankful_for_jibo" or
             "robot_user_cant_sleep" or "robot_make_cat_sound" or "robot_make_dog_sound" or "robot_spin_dreidel" or
+            "robot_throw_snowball" or "robot_figure_skate" or "robot_ice_skate" or "robot_ski" or
+            "robot_snowboard" or "robot_bobsled" or "robot_shovel_snow" or
             LoopTraitIntentPrefix + "afraid" or LoopTraitStatementIntentPrefix + "afraid" or
             LoopTraitIntentPrefix + "likable" or LoopTraitStatementIntentPrefix + "likable" ||
         ByIntent.GetValueOrDefault(intent)?.ClientIntent is "requestShowImage" or "requestShowFlag";

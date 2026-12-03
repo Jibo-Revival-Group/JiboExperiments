@@ -2339,6 +2339,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you believe in the afterlife?", "robot_believes_in_afterlife", "RI_JBO_BelievesInAfterlife")]
     [InlineData("Would you like to get out of here?", "robot_wants_to_get_out", "RI_JBO_WantsToGetOut")]
     [InlineData("Can you fart?", "robot_fart", "RA_JBO_Fart")]
+    [InlineData("Can you fart on command?", "robot_fart", "RA_JBO_Fart")]
+    [InlineData("Do robots fart?", "robot_fart", "RA_JBO_Fart")]
     [InlineData("Could you do me a favor?", "robot_do_me_a_favor", "RA_JBO_DoUserAFavor")]
     [InlineData("Can you stand up?", "robot_stand_up", "RA_JBO_StandUp")]
     [InlineData("Say cheese.", "robot_say_cheese", "RA_JBO_SayCheese")]

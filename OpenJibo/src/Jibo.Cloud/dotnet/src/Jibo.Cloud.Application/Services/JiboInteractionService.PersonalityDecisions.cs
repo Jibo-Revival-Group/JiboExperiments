@@ -1308,7 +1308,8 @@ public sealed partial class JiboInteractionService
 
         static bool IsPerformance(string intent) =>
             intent is "robot_sing" or "robot_sing_christmas_song" or "robot_knows_birthday_song" or
-                "robot_rap" or "robot_tell_poem" or "robot_tell_dream" or "dance" or "twerk" ||
+                "robot_rap" or "robot_tell_poem" or "robot_tell_dream" or "robot_beatbox" or "robot_count_to_ten" or
+                "robot_show_off" or "dance" or "twerk" ||
             intent.StartsWith("robot_knows_song_", StringComparison.Ordinal);
 
         async Task<(string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload)?> SelectAsync(

@@ -12965,6 +12965,15 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Would you like some champagne?", "2026-12-31", 0.99, "RI_JBO_WantsChampagne_AN_06", "new-years", true)]
     [InlineData("I'm going to a New Year's Eve party", "2026-12-31", 0.99, "OI_USR_IsGoingToNewYearsParty_AN_07", null, true)]
     [InlineData("I like New Year's Eve", "2026-12-31", 0.99, "OI_USR_LikesNewYears_AN_06", null, true)]
+    [InlineData("I can't wait for Christmas", "2026-12-20", 0.99, "OI_USR_LooksForwardToChristmas_AN_06_FnL", "santa, !hot-frame", true)]
+    [InlineData("I can't wait for Christmas", "2026-12-26", 0.99, "OI_USR_LooksForwardToChristmas_AN_08_FnL", null, false)]
+    [InlineData("I can't wait for Halloween", "2026-10-30", 0.99, "OI_USR_LooksForwardToHalloween_AN_03_FnL", "jiboji_jackolantern_01", true)]
+    [InlineData("I love the holiday season", "2026-12-20", 0.99, "OI_USR_LikesHolidaySeason_AN_04", null, true)]
+    [InlineData("My New Year's resolution is to read more", "2026-12-31", 0.99, "OI_USR_NewYearResolutions_AN_04", null, true)]
+    [InlineData("I didn't get you a gift for Christmas", "2026-12-20", 0.99, "OI_USR_DoesNotGiveJiboGiftChristmas_AN_02_FnL", null, true)]
+    [InlineData("I didn't get you a gift for Hanukkah", "2026-12-20", 0.99, "OI_USR_DoesNotGiveJiboGiftHanukkah_AN_02_FnL", null, true)]
+    [InlineData("I didn't get you a gift for Kwanzaa", "2026-12-29", 0.99, "OI_USR_DoesNotGiveJiboGiftKwanzaa_AN_02_FnL", null, true)]
+    [InlineData("I didn't get you a gift for Valentine's Day", "2027-02-14", 0.99, "OI_USR_DoesNotGiveJiboGiftValentinesDay_AN_02_FnL", null, true)]
     public async Task BuildDecisionAsync_PegasusSeasonalQuips_PreserveSeasonAndSpeaker(
         string transcript, string date, double roll, string promptId, string? animation, bool usesName)
     {

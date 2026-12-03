@@ -1269,7 +1269,7 @@ public sealed partial class JiboInteractionService
         }
 
         var onlyQuips = intents.All(intent => PegasusQuipRoutes.GetMimId(intent) is not null ||
-            IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today" or "classic_fun_fact");
+            IsPerformance(intent) || intent is "seasonal_santa_tracker" or "user_birthday_today");
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1277,13 +1277,14 @@ public sealed partial class JiboInteractionService
             ["mim_id"] = onlyQuips ? "runtime-compound-quip" : "runtime-compound-conversation",
             ["component_intents"] = intents
         };
-        // Give full-length performances their own playback sections.
+        // Give performances and silent animations their own playback sections.
         if (intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or
                 "seasonal_santa_tracker" or "user_birthday_today" or "robot_show_christmas_stockings" or
                 "robot_play_ping_pong" or "robot_ski_jump" ||
                 IsPerformance(intent)) ||
             segments.Any(segment =>
-                segment.Weather?.TryGetValue("weather_view_enabled", out var enabled) == true && enabled is true))
+                (string.IsNullOrWhiteSpace(segment.Text) && segment.Playback.Descendants("anim").Any()) ||
+                (segment.Weather?.TryGetValue("weather_view_enabled", out var enabled) == true && enabled is true)))
         {
             payload["compound_sections"] = segments.Select((segment, index) => new Dictionary<string, object?>
             {
@@ -1304,7 +1305,7 @@ public sealed partial class JiboInteractionService
         static bool IsPerformance(string intent) =>
             intent is "robot_sing" or "robot_sing_christmas_song" or "robot_knows_birthday_song" or
                 "robot_rap" or "robot_tell_poem" or "robot_tell_dream" or "robot_beatbox" or "robot_count_to_ten" or
-                "robot_show_off" or "dance" or "twerk" ||
+                "robot_show_off" or "robot_magic_trick" or "request_sneeze" or "classic_fun_fact" or "dance" or "twerk" ||
             intent.StartsWith("robot_knows_song_", StringComparison.Ordinal);
 
         async Task<(string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload)?> SelectAsync(
@@ -1333,6 +1334,9 @@ public sealed partial class JiboInteractionService
             }
             if (intent == "classic_fun_fact")
                 return FromDecision(BuildLocalFunFactDecision(catalog, referenceLocalTime));
+
+            if (intent == "request_sneeze")
+                return FromDecision(BuildSneezeDecision(catalog));
 
             if (intent == "memory_get_name") return (BuildRecallNameDecision(turn, greetingPresence).ReplyText, null, null);
             if (intent == "cloud_version") return (BuildCloudVersionDecision().ReplyText, null, null);

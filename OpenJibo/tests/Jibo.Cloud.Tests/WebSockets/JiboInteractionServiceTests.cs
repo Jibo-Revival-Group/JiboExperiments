@@ -249,6 +249,9 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
         Assert.Equal("compound_pegasus_quips", combined.IntentName);
         Assert.StartsWith(decision.ReplyText, combined.ReplyText);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal("classic_fun_fact", sections[0]["kind"]);
+        Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
         Assert.Equal(new[] { "classic_fun_fact", "robot_tell_riddle" },
             Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
     }
@@ -10412,6 +10415,20 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("RN_LetsHug", decision.SkillPayload?["mim_id"]);
         Assert.Contains("red-heart,blue-heart", Assert.IsType<string>(decision.SkillPayload?["esml"]));
         Assert.True(string.IsNullOrWhiteSpace(decision.ReplyText));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundHug_KeepsTheSilentAnimationAsItsOwnSection()
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(0.5)).BuildDecisionAsync(
+            new TurnContext { RawTranscript = "Give me a hug and tell me a riddle." });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal("robot_user_asks_for_hug", sections[0]["kind"]);
+        Assert.Equal(string.Empty, sections[0]["text"]);
+        Assert.Contains("red-heart,blue-heart", Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
     }
 
     [Theory]

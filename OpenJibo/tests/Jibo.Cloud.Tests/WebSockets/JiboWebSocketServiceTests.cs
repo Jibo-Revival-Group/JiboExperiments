@@ -6595,6 +6595,8 @@ public sealed class JiboWebSocketServiceTests
 
     [Theory]
     [InlineData("count to ten and tell me a riddle", "school, !hf")]
+    [InlineData("do a magic trick and tell me a riddle", "magic, !hot-frame")]
+    [InlineData("can you sneeze and tell me a riddle", "sneeze")]
     [InlineData("show me ping-pong and tell me a riddle", "paddleball")]
     [InlineData("do a ski jump and tell me a riddle", "ski-jumping")]
     [InlineData("show me Christmas stockings and tell me a riddle", "christmas-fireplace")]

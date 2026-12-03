@@ -14121,6 +14121,7 @@ public static class PegasusQuipRoutes
         "do you know me" => "memory_get_name",
         _ when IsSpokenBirthdayAnnouncement(clause) => "user_birthday_today",
         _ when IsClassicFunFactRequest(clause) => "classic_fun_fact",
+        "sneeze" or "please sneeze" or "do you sneeze" or "can you sneeze" => "request_sneeze",
         _ when IsSpokenJokeRequest(clause) => "joke",
         _ when SeasonalHolidayRouteBuilder.IsSantaTrackerRequest(clause) => "seasonal_santa_tracker",
         _ when JiboInteractionService.IsDanceCommand(clause, allowTrailingWords: false) => "dance",

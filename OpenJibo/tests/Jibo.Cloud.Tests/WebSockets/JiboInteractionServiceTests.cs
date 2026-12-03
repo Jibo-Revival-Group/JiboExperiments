@@ -13637,6 +13637,26 @@ public sealed class JiboInteractionServiceTests
         Assert.EndsWith(standalone.ReplyText, combined.ReplyText);
     }
 
+    [Theory]
+    [InlineData("What do you do when you're alone", 0.70, "dance", "&(music, short),!(robotic)")]
+    [InlineData("What do you do when nobody is around", 0.82, "ib", "drawing")]
+    [InlineData("What do you do when no one is home", 0.99, "ib", "pong")]
+    public async Task BuildDecisionAsync_CompoundSolitudeReply_KeepsTheAuthoredClipBeforeTheRiddle(
+        string prompt, double roll, string category, string filter)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer(roll));
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt });
+        var compound = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{prompt} and tell me a riddle" });
+
+        Assert.Equal("robot_what_you_do_when_alone", standalone.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(compound.SkillPayload?["compound_sections"]);
+        Assert.Equal(standalone.ReplyText, sections[0]["text"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(esml.Descendants("anim"), animation =>
+            (string?)animation.Attribute("cat") == category && (string?)animation.Attribute("filter") == filter);
+        Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_CompoundHappyEncouragement_LeavesTimeForThePegasusDance()
     {

@@ -1451,9 +1451,11 @@ public sealed partial class JiboInteractionService
         {
             if (await SelectAsync(clauses[index]) is not { } selection) return null;
             var playback = new XElement("speak", PlaybackNodes(selection));
-            var hasAnimation = playback.Descendants("anim").Any();
+            var animations = playback.Descendants("anim");
+            var hasAnimation = animations.Any();
             hasAnimatedVisual |= hasAnimation && (string.IsNullOrWhiteSpace(selection.ReplyText) ||
-                                                  PegasusQuipRoutes.IsVisualPlaybackRoute(intents[index]));
+                                                  PegasusQuipRoutes.IsVisualPlaybackRoute(intents[index]) ||
+                                                  animations.Any(animation => (string?)animation.Attribute("cat") is "dance" or "ib"));
             if (index < intents.Length - 1)
             {
                 // Leave more time for a non-blocking animation between replies.
@@ -1484,7 +1486,7 @@ public sealed partial class JiboInteractionService
             ["mim_id"] = onlyQuips ? "runtime-compound-quip" : "runtime-compound-conversation",
             ["component_intents"] = intents
         };
-        // Give performances and silent animations their own playback sections.
+        // Give performances and visual clips their own playback sections.
         if (greeting is not null || hasAnimatedVisual ||
             intents.Any(intent => intent is "robot_wants_gloves_or_mittens" or "robot_show_mittens" or
                 "seasonal_santa_tracker" or "user_birthday_today" or "robot_show_christmas_stockings" or

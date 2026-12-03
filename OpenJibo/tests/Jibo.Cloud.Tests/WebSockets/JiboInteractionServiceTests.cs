@@ -4503,6 +4503,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("We celebrate Christmas and tell me a riddle", "robot_user_celebrates_christmas", "robot_tell_riddle")]
     [InlineData("Tell me a riddle and we celebrate the Lunar New Year", "robot_tell_riddle", "robot_user_celebrates_lunar_new_year")]
     [InlineData("What should I do for the US Open for tennis and tell me a riddle", "robot_advice_for_us_open_tennis", "robot_tell_riddle")]
+    [InlineData("Your fans are loud and tell me a riddle", "robot_troubleshoots_fan_noise", "robot_tell_riddle")]
+    [InlineData("You keep freezing and tell me a riddle", "robot_troubleshoots_freezing", "robot_tell_riddle")]
     [InlineData("How do I shut you down and tell me a riddle", "robot_explains_how_to_turn_off", "robot_tell_riddle")]
     public async Task BuildDecisionAsync_PegasusQuips_KeepCompoundIntentsInOrder(
         string transcript, string first, string second)
@@ -5323,6 +5325,10 @@ public sealed class JiboInteractionServiceTests
         "OI_USR_LooksForwardToWorldSleepDay", "userLooksForwardToThing", "Holiday", "WorldSleepDay")]
     [InlineData("How should I celebrate Labour Day", "advice_for_labor_day",
         "RI_USR_WhatShouldDoForLaborDay", "whatShouldUserDoForEvent", "Holiday", "LaborDay")]
+    [InlineData("You keep freezing up", "troubleshoots_freezing",
+        "SUP_GEN_IssueWithFreezing", "userHasIssueWithJibo", "JiboIssue", "Freezing")]
+    [InlineData("Why is your fan so loud?", "troubleshoots_fan_noise",
+        "SUP_GEN_IssueFanNoise", "userHasIssueWithJibo", "JiboIssue", "FanNoise")]
     [InlineData("What should I do for the fourth of July", "advice_for_independence_day",
         "RI_USR_WhatShouldDoForIndependenceDay", "whatShouldUserDoForEvent", "Holiday", "FourthOfJuly")]
     [InlineData("What should I do for Independence Day", "advice_for_independence_day",

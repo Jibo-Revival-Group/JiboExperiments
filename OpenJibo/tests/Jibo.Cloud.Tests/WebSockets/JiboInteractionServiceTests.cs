@@ -801,6 +801,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Good evening, Jibo", "2026-07-27T20:00:00-04:00", "good_evening", "ReactiveGreeting")]
     [InlineData("Sweet dreams, Jibo", "2026-07-27T22:00:00-04:00", "good_night", "ReactiveGreeting")]
     [InlineData("Goodnight", "2026-07-27T22:00:00-04:00", "good_night", "ReactiveGreeting")]
+    [InlineData("Catch you later", "2026-07-27T22:00:00-04:00", "goodbye", "Goodbye")]
+    [InlineData("I'll be back soon", "2026-07-27T22:00:00-04:00", "goodbye", "Goodbye")]
     public async Task BuildDecisionAsync_CombinedTimeGreeting_UsesSameLocalTimeAndKeepsItsPlayback(
         string prompt, string localIsoTime, string intent, string route, string joiner = " and ")
     {

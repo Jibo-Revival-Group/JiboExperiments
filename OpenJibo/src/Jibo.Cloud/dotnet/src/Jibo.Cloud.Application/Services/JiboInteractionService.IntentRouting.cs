@@ -3311,7 +3311,7 @@ public sealed partial class JiboInteractionService
             Regex.IsMatch(spokenRequest, @"\bsup\b"))
             return "whats_up";
 
-        if (MatchesAny(
+        if (PegasusQuipRoutes.IsSpokenFarewell(spokenRequest) || MatchesAny(
                 loweredTranscript,
                 "goodbye",
                 "good bye",

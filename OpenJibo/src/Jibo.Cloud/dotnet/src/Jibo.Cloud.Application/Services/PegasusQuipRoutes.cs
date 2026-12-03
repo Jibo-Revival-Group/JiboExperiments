@@ -14498,6 +14498,11 @@ public static class PegasusQuipRoutes
         _ => null
     };
 
+    internal static bool IsSpokenFarewell(string phrase) => phrase is
+        "goodbye" or "good bye" or "goodbye jibo" or "good bye jibo" or "bye" or "bye jibo" or "bye bye" or
+        "adios" or "adiós" or "see you later" or "see ya later" or "see ya" or "catch you later" or "catch ya later" or
+        "have a good one" or "have a good day" or "i'll be back soon" or "i ll be back soon" or "i will be back soon";
+
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
@@ -14574,6 +14579,7 @@ public static class PegasusQuipRoutes
             "how's your afternoon going" or "how s your afternoon going" or "how is your afternoon going" or
             "how's your evening going" or "how s your evening going" or "how is your evening going" => "emotion_query",
         _ when ResolveSpokenPartOfDayGreeting(clause) is { } greeting => greeting,
+        _ when IsSpokenFarewell(clause) => "goodbye",
         "what is the loop" or "what's the loop" or "what s the loop" or "tell me about the loop" => "robot_what_is_the_loop",
         "can i see your loop" or "show your loop" or "show me your loop" or "who do you know" or
             "who is in my loop" or "who's in my loop" or "who s in my loop" or

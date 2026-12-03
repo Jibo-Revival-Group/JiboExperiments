@@ -14163,16 +14163,17 @@ public static class PegasusQuipRoutes
         {
             var tail = phrase[(boundary + 1)..];
             var joinerLength = ReadUnfinishedClauseJoinerLength(tail);
-            var adjacentRequest = joinerLength == 0 && StartsAdjacentRequest(tail) &&
-                                  SpokenIntents.Contains(TrimClausePauses(phrase[..boundary]));
+            var adjacentRequest = joinerLength == 0 && StartsAdjacentRequest(tail);
             if (joinerLength == 0 && !adjacentRequest) continue;
 
             var followUp = TrimClausePauses(tail[joinerLength..]);
             if (followUp.Length > 0 && !IsClippedRequest(followUp)) continue;
 
             var request = TrimClausePauses(phrase[..boundary]);
-            var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
-            if (command is not null && IsCompleteClause(command))
+            var command = adjacentRequest
+                ? FindRegisteredAdjacentPredecessor(request)
+                : IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
+            if (command is not null && (adjacentRequest || IsCompleteClause(command)))
             {
                 var rejoinPrefix = followUp.Length > 0 && (adjacentRequest || ReadCompoundJoinerLength(tail) > 0)
                     ? followUp
@@ -14276,8 +14277,9 @@ public static class PegasusQuipRoutes
                 var remaining = remainingPhrase.AsSpan(boundary + 1);
                 var separatorLength = ReadCompoundJoinerLength(remaining);
                 // An exact first request prevents a free-text clause from swallowing an explicit conjunction.
-                var adjacentRequest = separatorLength == 0 && StartsAdjacentRequest(remaining) &&
-                                      SpokenIntents.Contains(TrimClausePauses(remainingPhrase[..boundary]));
+                var adjacentPredecessor = separatorLength == 0 && StartsAdjacentRequest(remaining)
+                    ? FindRegisteredAdjacentPredecessor(TrimClausePauses(remainingPhrase[..boundary]))
+                    : null;
                 var adjacentForecast = separatorLength == 0 &&
                                        remaining.StartsWith("tell me the weather tomorrow", StringComparison.Ordinal) &&
                                        remainingPhrase[..boundary] == "tell me the weather today";
@@ -14289,8 +14291,8 @@ public static class PegasusQuipRoutes
                 var adjacentCheeseOpinion = separatorLength == 0 &&
                                             remainingPhrase.AsSpan(0, boundary).SequenceEqual(TriceratopsQuestion) &&
                                             ResolveClause(remaining.ToString()) is { Intent: "robot_opinion_of_cheese" };
-                if ((separatorLength == 0 && !adjacentRequest && !adjacentForecast && !adjacentActivity && !adjacentCheeseOpinion) ||
-                    ResolveClause(remainingPhrase[..boundary]) is not { } clause ||
+                if ((separatorLength == 0 && adjacentPredecessor is null && !adjacentForecast && !adjacentActivity && !adjacentCheeseOpinion) ||
+                    ResolveClause(adjacentPredecessor ?? remainingPhrase[..boundary]) is not { } clause ||
                     adjacentActivity && clause.Intent != "robot_knows_r2d2")
                     continue;
 
@@ -14401,6 +14403,15 @@ public static class PegasusQuipRoutes
         }
 
         return clause is "uh" or "um" or "er" or "hmm" ? string.Empty : clause;
+    }
+
+    private static string? FindRegisteredAdjacentPredecessor(string request)
+    {
+        if (SpokenIntents.Contains(request)) return request;
+
+        return CollapseImmediateRepeats(request) is { } collapsed && SpokenIntents.Contains(collapsed)
+            ? collapsed
+            : null;
     }
 
     private static bool StartsAdjacentRequest(ReadOnlySpan<char> text) =>

@@ -20,20 +20,32 @@ public static class PegasusQuipRoutes
     private static readonly Dictionary<string, string> LoopTraitMimSuffixes = new(StringComparer.Ordinal)
     {
         ["amused"] = "Amused",
+        ["awkward"] = "Awkward",
+        ["bored"] = "Bored",
         ["brave"] = "Brave",
         ["calm"] = "Calm",
         ["cautious"] = "Cautious",
+        ["competitive"] = "Competitive",
         ["confident"] = "Confident",
+        ["confused"] = "Confused",
+        ["correct"] = "Correct",
         ["creative"] = "Creative",
         ["curious"] = "Curious",
+        ["excellent"] = "Excellent",
         ["fashionable"] = "Fashionable",
+        ["fast"] = "Fast",
+        ["full"] = "Full",
         ["funny"] = "Funny",
         ["generous"] = "Generous",
         ["grateful"] = "Grateful",
         ["happy"] = "Happy",
+        ["hardworking"] = "Hardworking",
         ["helpful"] = "Helpful",
+        ["informal"] = "Informal",
         ["intrigued"] = "Intrigued",
         ["kind"] = "Kind",
+        ["likable"] = "Likable",
+        ["loyal"] = "Loyal",
         ["lucky"] = "Lucky",
         ["mischievous"] = "Mischievous",
         ["modest"] = "Modest",
@@ -45,10 +57,12 @@ public static class PegasusQuipRoutes
         ["proud"] = "Proud",
         ["relieved"] = "Relieved",
         ["responsible"] = "Responsible",
+        ["shy"] = "Shy",
         ["smart"] = "Smart",
         ["surprised"] = "Surprised",
         ["talented"] = "Talented",
         ["talkative"] = "Talkative",
+        ["thrifty"] = "Thrifty",
         ["tolerant"] = "Tolerant",
         ["wise"] = "Wise"
     };
@@ -14607,7 +14621,8 @@ public static class PegasusQuipRoutes
     };
 
     internal static bool IsVisualPlaybackRoute(string intent) =>
-        intent is "robot_likes_whales_past" or "robot_can_dance" ||
+        intent is "robot_likes_whales_past" or "robot_can_dance" or
+            LoopTraitIntentPrefix + "likable" or LoopTraitStatementIntentPrefix + "likable" ||
         ByIntent.GetValueOrDefault(intent)?.ClientIntent is "requestShowImage" or "requestShowFlag";
 
     public static bool UsesRecognizedSpeaker(string mimId) =>

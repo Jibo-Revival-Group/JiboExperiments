@@ -12149,6 +12149,20 @@ public sealed class JiboInteractionServiceTests
     [InlineData("surprised", null, "wouldn't be surprised")]
     [InlineData("talkative", null, "up for talking to Morgan")]
     [InlineData("tolerant", null, "An open mind")]
+    [InlineData("awkward", null, "Not compared to a robot")]
+    [InlineData("bored", null, "play a game")]
+    [InlineData("competitive", null, "Morgan wins")]
+    [InlineData("confused", null, "I'm not the cause")]
+    [InlineData("correct", null, "Morgan might be right about")]
+    [InlineData("excellent", null, "Morgan is one of a kind")]
+    [InlineData("fast", null, "challenge Morgan to a race")]
+    [InlineData("full", null, "meal was tasty")]
+    [InlineData("hardworking", null, "success and achieving dreams")]
+    [InlineData("informal", null, "a pretty informal robot")]
+    [InlineData("likable", null, "Definitely yes")]
+    [InlineData("loyal", null, "people like counting on people")]
+    [InlineData("shy", null, "they almost never bite")]
+    [InlineData("thrifty", null, "save up for a rainy day")]
     public async Task BuildDecisionAsync_PegasusLoopTraitQuestion_UsesOnlyTheRegisteredLoop(
         string trait, string? gender, string reply)
     {
@@ -12262,6 +12276,20 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Morgan is surprised", "Surprised", "wouldn't be surprised")]
     [InlineData("Morgan is talkative", "Talkative", "up for talking to Morgan")]
     [InlineData("Morgan is tolerant", "Tolerant", "An open mind")]
+    [InlineData("Morgan is awkward", "Awkward", "Not compared to a robot")]
+    [InlineData("Morgan is bored", "Bored", "play a game")]
+    [InlineData("Morgan is competitive", "Competitive", "Morgan wins")]
+    [InlineData("Morgan is confused", "Confused", "I'm not the cause")]
+    [InlineData("Morgan is correct", "Correct", "Morgan is right about")]
+    [InlineData("Morgan is excellent", "Excellent", "Morgan is one of a kind")]
+    [InlineData("Morgan is fast", "Fast", "Morgan challenges me to a foot race")]
+    [InlineData("Morgan is full", "Full", "meal was tasty")]
+    [InlineData("Morgan is hardworking", "Hardworking", "success and achieving dreams")]
+    [InlineData("Morgan is informal", "Informal", "a pretty informal robot")]
+    [InlineData("Morgan is likeable", "Likable", "couldn't agree more")]
+    [InlineData("Morgan is loyal", "Loyal", "people like counting on people")]
+    [InlineData("Morgan is shy", "Shy", "they almost never bite")]
+    [InlineData("Morgan is thrifty", "Thrifty", "save up for a rainy day")]
     public async Task BuildDecisionAsync_PegasusLoopTraitStatement_UsesAuthoredReactionInTheRegisteredLoop(
         string prompt, string trait, string reply)
     {
@@ -12293,6 +12321,14 @@ public sealed class JiboInteractionServiceTests
         {
             var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(compound.SkillPayload?["esml"]));
             Assert.Contains(esml.Descendants("pitch"), pitch => pitch.Value == "should");
+        }
+        if (trait == "Likable")
+        {
+            var sections = Assert.IsType<Dictionary<string, object?>[]>(compound.SkillPayload?["compound_sections"]);
+            Assert.Equal(intent, sections[0]["kind"]);
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+            Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute("filter") == "red-heart");
+            Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
         }
         Assert.NotEqual(intent, unscoped.IntentName);
         Assert.NotEqual("proactive_fun_fact", unscoped.IntentName);

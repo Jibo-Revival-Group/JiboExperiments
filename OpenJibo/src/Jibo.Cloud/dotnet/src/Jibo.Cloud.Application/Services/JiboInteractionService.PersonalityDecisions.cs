@@ -632,6 +632,7 @@ public sealed partial class JiboInteractionService
         if (lastSpace <= 3) return null;
 
         var trait = phrase[(lastSpace + 1)..];
+        if (trait == "likeable") trait = "likable";
         var subject = phrase[..lastSpace];
         var isDirectQuestion = subject.StartsWith("is ", StringComparison.Ordinal);
         var clause = TranscriptTextNormalizer.StripLeadingPhrases(subject, LoopTraitQuestionLeads);

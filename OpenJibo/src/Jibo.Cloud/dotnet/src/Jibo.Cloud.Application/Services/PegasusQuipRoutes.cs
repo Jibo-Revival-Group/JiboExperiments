@@ -5630,7 +5630,8 @@ public static class PegasusQuipRoutes
             "userLooksForwardToThing", "Event", "NCAABasketballTournamentWomen", PreserveAnimation: true),
         new("robot_user_looks_forward_to_new_years", "OI_USR_LooksForwardToNewYears",
             ["i'm looking forward to new years", "i am looking forward to new years", "i can't wait for new years",
-             "i m looking forward to new years", "i can t wait for new years"],
+             "i m looking forward to new years", "i can t wait for new years", "i'm looking forward to new year's eve",
+             "i am looking forward to new year's eve", "i can't wait for new year's eve"],
             "userLooksForwardToThing", "Holiday", "NewYears", PreserveAnimation: true),
         new("robot_user_looks_forward_to_nfl_playoffs", "OI_USR_LooksForwardToNFLPlayoffs",
             ["i am excited for the national football league championship", "i can't wait for the nfl playoffs",
@@ -9093,7 +9094,8 @@ public static class PegasusQuipRoutes
              "i liked thanksgiving"],
             "userLikesThing", "Holiday", "Thanksgiving", PreserveAnimation: true),
         new("robot_user_likes_valentines_day", "OI_USR_LikesValentinesDay",
-            ["i like valentine's day", "i like valentines day", "i enjoy valentine's day", "we like valentine's day",
+            ["i like valentine's day", "i like valentines day", "i love valentine's day", "i love valentines day",
+             "i enjoy valentine's day", "we like valentine's day",
              "i liked valentine's day", "i like valentine s day", "i enjoy valentine s day", "we like valentine s day",
              "i liked valentine s day"],
             "userLikesThing", "Holiday", "ValentinesDay", PreserveAnimation: true, PreservePitch: true),
@@ -14247,7 +14249,7 @@ public static class PegasusQuipRoutes
             "KU_DoYouWantToThing" or "KU_WhatIsTheBest" or "KU_WhatIsYourFavorite" or
             "OI_USR_LikesChristmas" or "OI_USR_LikesHalloween" or "OI_USR_LikesKwanzaa" or
             "OI_USR_DislikesChristmas" or "OI_USR_DislikesHalloween" or "OI_USR_DislikesHanukkah" or
-            "OI_USR_DislikesKwanzaa";
+            "OI_USR_DislikesKwanzaa" or "OI_USR_DislikesNewYears";
 
     public static bool UsesLocationCity(string? mimId) =>
         mimId is "RI_JBO_HowIsDay" or "JBO_WhoSupportForSuperBowl" or

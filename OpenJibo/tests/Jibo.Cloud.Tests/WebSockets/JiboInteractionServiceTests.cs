@@ -18096,6 +18096,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("I don't like Halloween.", 0.70, "OI_USR_DislikesHalloween", "thing of the past", "2026-10-25T08:30:00-05:00")]
     [InlineData("I like Kwanzaa.", 0.99, "OI_USR_LikesKwanzaa", "Enjoy it", "2026-12-30T08:30:00-06:00")]
     [InlineData("I don't like Kwanzaa.", 0.72, "OI_USR_DislikesKwanzaa", "thing of the past", "2026-12-30T08:30:00-06:00")]
+    [InlineData("I don't like New Year's Eve.", 0.99, "OI_USR_DislikesNewYears", "everyone has to like everything", "2026-12-31T08:30:00-06:00")]
     public async Task BuildDecisionAsync_PersonalityReplies_UseOnlyRecognizedLoopSpeaker(
         string transcript, double roll, string mimId, string unnamedReply,
         string localTime = "2026-06-01T08:30:00-05:00")
@@ -18249,6 +18250,30 @@ public sealed class JiboInteractionServiceTests
         Assert.DoesNotContain("${location.city}", decision.ReplyText);
         if (decision.SkillPayload?.TryGetValue("esml", out var markup) == true)
             Assert.DoesNotContain("${location.city}", Assert.IsType<string>(markup));
+    }
+
+    [Theory]
+    [InlineData("I like New Year's Eve.", "2026-12-31", 0, "OI_USR_LikesNewYears_AN_01", "fireworks")]
+    [InlineData("I like New Year's Eve.", "2026-12-30", 0.99, "OI_USR_LikesNewYears_AN_05", "fireworks")]
+    [InlineData("I love Valentine's Day.", "2026-02-14", 0.65, "OI_USR_LikesValentinesDay_AN_03_FnL", "brain")]
+    [InlineData("I love Valentine's Day.", "2026-02-14", 0.99, "OI_USR_LikesValentinesDay_AN_04_FnL", "heart, arrow")]
+    [InlineData("I can't wait for New Year's Eve.", "2026-12-30", 0, "OI_USR_LooksForwardToNewYears_AN_01_FnL", "fireworks")]
+    public async Task BuildDecisionAsync_PegasusHolidayReactions_RetainAnimatedVariants(
+        string transcript, string date, double roll, string promptId, string animation)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = $$$$"""{"runtime":{"location":{"iso":"{{{{date}}}}T08:30:00-06:00"}}}"""
+            }
+        });
+
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"), anim =>
+            ((string?)anim.Attribute("filter"))?.Contains(animation, StringComparison.Ordinal) == true);
     }
 
     [Theory]

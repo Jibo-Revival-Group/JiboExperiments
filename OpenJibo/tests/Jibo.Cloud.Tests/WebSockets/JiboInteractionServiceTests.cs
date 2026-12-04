@@ -811,6 +811,14 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What's your opinion about spring", "robot_opinion_of_spring_season", "RI_JBO_HasOpinionAboutSeasonSpring")]
     [InlineData("What's your opinion about summer", "robot_opinion_of_summer_season", "RI_JBO_HasOpinionAboutSeasonSummer")]
     [InlineData("What's your opinion about winter", "robot_opinion_of_winter_season", "RI_JBO_HasOpinionAboutSeasonWinter")]
+    [InlineData("Were you able to check out yesterday's Bachelor show", "robot_watched_bachelor", "RI_JBO_WatchedBachelorShow")]
+    [InlineData("Did you see the 60th Grammys awards", "robot_watched_grammys", "RI_JBO_WatchedGrammys")]
+    [InlineData("Did you watch the 60th Grammy award", "robot_watched_grammys", "RI_JBO_WatchedGrammys")]
+    [InlineData("What are you planning for the Consumer Electronics Show", "robot_plans_for_ces", "RI_JBO_PlansForCES")]
+    [InlineData("Are you looking forward to the Pacific Rim Uprising premiere", "robot_is_excited_about_pacific_rim_uprising", "RI_JBO_LooksForwardToMoviePacificRimUprising")]
+    [InlineData("Are you looking forward to the movie Ready Player One", "robot_is_excited_about_ready_player_one", "RI_JBO_LooksForwardToMovieReadyPlayerOne")]
+    [InlineData("Are you looking forward to Solo a Star Wars Story", "robot_looks_forward_to_solo", "RI_JBO_LooksForwardToMovieSoloAStarWarsStory")]
+    [InlineData("Are you looking forward to the newest Star Wars movie", "robot_looks_forward_to_star_wars", "RI_JBO_LooksForwardToMovieStarWarsAmbiguous")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

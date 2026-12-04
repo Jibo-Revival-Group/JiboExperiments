@@ -6,6 +6,7 @@ var owner = require('./ssm-startup-waiting-rollback-ipc.js');
 
 // Only trusted SSM hooks may supply the dedicated owner channels.
 // Each arm hook returns its coordinator channel after the owner has bound it.
+// The skill host starts with its first navigation paused until its owner is armed.
 function open(options, ssm, timeoutMs) {
     var service = ota.open(options);
     var busy = false;
@@ -28,16 +29,26 @@ function open(options, ssm, timeoutMs) {
 
     function activate(launch, pin, cancellation) {
         var expected = Object.freeze(Object.assign({}, launch, { systemBootId: launch.bootId }));
-        return Promise.all([ssm.armLaunchWaiting(expected, cancellation), ssm.armSkill(expected, cancellation)])
-            .then(function (channels) {
+        return Promise.resolve(ssm.armLaunchWaiting(expected, cancellation)).then(function (channel) {
+            requireActive(cancellation);
+            var waiting = owner.observeStartupLaunchWaitingOwner(channel)(expected, cancellation.signal);
+            var skill = Promise.resolve().then(function () {
                 requireActive(cancellation);
-                var waiting = owner.observeStartupLaunchWaitingOwner(channels[0])(expected, cancellation.signal);
-                var skill = owner.observeStartupSkillOwner(channels[1])(expected, cancellation.signal, function (pid) {
+                return ssm.startSkillPaused(expected, cancellation);
+            }).then(function (prepared) {
+                requireActive(cancellation);
+                var observed = owner.observeStartupSkillOwner(prepared.channel)(expected, cancellation.signal, function (pid) {
                     requireActive(cancellation);
                     pin(proc.pin(launch, pid));
                 });
-                return Promise.all([skill, waiting, ssm.launch(launch, cancellation)]);
-            }).then(function (reports) { return { skill: reports[0], waiting: reports[1] }; });
+                var navigation = Promise.resolve().then(function () {
+                    requireActive(cancellation);
+                    return prepared.navigate(cancellation);
+                });
+                return Promise.all([observed, navigation]).then(function (results) { return results[0]; });
+            });
+            return Promise.all([skill, waiting]);
+        }).then(function (reports) { return { skill: reports[0], waiting: reports[1] }; });
     }
 
     function restore(pending, cancellation, systemBootId) {

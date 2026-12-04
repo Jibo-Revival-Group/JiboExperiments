@@ -249,8 +249,10 @@ if (process.argv[2] === '--fixture-only') {
     });
 
     test('SSM supervisor joins independent owner channels for activation and rollback', linux, async (t) => {
-        for (const healthy of [true, false]) {
-            await t.test(healthy ? 'both owners confirm' : 'waiting alone times out and restores', async (sub) => {
+        for (const scenario of ['both owners confirm', 'waiting alone times out and restores', 'late skill cannot navigate']) {
+            await t.test(scenario, async (sub) => {
+                const healthy = scenario === 'both owners confirm';
+                const late = scenario === 'late skill cannot navigate';
                 const { options, packets } = state(sub);
                 const child = spawn(process.execPath, ['-e', "process.stdin.resume(); process.stdout.write('ready');"],
                     { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -286,27 +288,40 @@ if (process.argv[2] === '--fixture-only') {
                 const skillChannel = channel();
                 const waitingChannel = channel();
                 const restoreChannel = channel();
+                let finishPreparation;
+                let navigations = 0;
                 const hooks = {
                     armLaunchWaiting(expected) {
                         sub.after(owner.bindStartupLaunchWaitingOwner(waitingChannel.server,
                             { expected, getWaitingWindow: () => waiting, timeoutMs: 3000 }));
                         return waitingChannel.client;
                     },
-                    armSkill(expected) {
+                    startSkillPaused(expected) {
+                        assert.equal(waiting.listenerCount('hide'), 1);
+                        assert.equal(ipcMain.listenerCount('init-done'), 0);
                         sub.after(owner.bindStartupSkillOwner(skillChannel.server,
                             { expected, ipcMain, getSkillWindow: () => skill, awaitNavigation: true, timeoutMs: 3000 }));
-                        return skillChannel.client;
-                    },
-                    launch(launch) {
-                        assert.equal(waiting.listenerCount('hide'), 1);
-                        assert.equal(ipcMain.listenerCount('init-done'), 1);
-                        skill.webContents.emit('did-start-loading');
-                        skill.webContents.url = pathToFileURL(join(launch.loadedDirectory, 'index.html')).href;
-                        skill.webContents.emit('did-navigate', {}, skill.webContents.url);
+                        const prepared = {
+                            channel: skillChannel.client,
+                            navigate() {
+                                navigations++;
+                                assert.equal(ipcMain.listenerCount('init-done'), 1);
+                                skill.webContents.emit('did-start-loading');
+                                skill.webContents.url = pathToFileURL(join(expected.loadedDirectory, 'index.html')).href;
+                                skill.webContents.emit('did-navigate', {}, skill.webContents.url);
+                                skill.visible = true;
+                                if (healthy) ipcMain.emit('init-done', { sender: skill.webContents });
+                            },
+                        };
+                        if (late) return new Promise((resolve) => {
+                            finishPreparation = () => {
+                                skillChannel.server.emit('disconnect');
+                                resolve(prepared);
+                            };
+                        });
                         waiting.visible = false;
                         waiting.emit('hide');
-                        skill.visible = true;
-                        if (healthy) ipcMain.emit('init-done', { sender: skill.webContents });
+                        return prepared;
                     },
                     armRestoreWaiting(expected) {
                         sub.after(owner.bindStartupWaitingOwner(restoreChannel.server, {
@@ -326,8 +341,10 @@ if (process.argv[2] === '--fixture-only') {
                 const controller = supervisor.open(options, hooks, healthy ? 2000 : 300);
                 const result = controller.run(packets[0]);
                 await assert.rejects(controller.recover(), /already active/);
-                assert.equal((await result).state, healthy ? 'confirmed' : 'baseline-restored');
+                assert.equal((await result).state, late ? 'rollback-pending' : healthy ? 'confirmed' : 'baseline-restored');
+                if (late) finishPreparation();
                 await new Promise((resolve) => setImmediate(resolve));
+                assert.equal(navigations, late ? 0 : 1);
                 assert.equal(ipcMain.listenerCount('init-done'), 0);
                 assert.equal(waiting.listenerCount('hide'), 0);
                 assert.equal(waiting.listenerCount('show'), 0);

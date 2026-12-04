@@ -185,6 +185,9 @@ checks the ETag derived from that digest, the range and the byte count. It
 rechecks offer eligibility and hashes the whole archive before passing it
 to the installer. A full response replaces the saved prefix. Verification
 clears the checkpoint, including when the final hash detects corruption.
+The downloader applies one deadline to response headers and body reads.
+If the transport stops responding, the attempt ends and a later request
+can resume from a saved prefix, subject to the same signed-offer checks.
 
 Expired, withdrawn, or ineligible requests get no offer, signature, or
 archive. The server fixture uses enrollment supplied by its test host. The

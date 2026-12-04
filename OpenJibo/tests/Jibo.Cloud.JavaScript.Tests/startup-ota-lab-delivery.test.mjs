@@ -106,6 +106,65 @@ function archiveResponse(fixture, { body = fixture.packageBytes, status = 200, h
     });
 }
 
+test('a transport that ignores cancellation cannot hang the header deadline', { timeout: 2500 }, async () => {
+    const fixture = downloadFixture();
+    let signal;
+    let provideResponse;
+    let noteCancelled;
+    const cancelled = new Promise((resolve) => { noteCancelled = resolve; });
+    await assert.rejects(downloadStartupLabPackage({
+        ...fixture, timeoutMs: 60,
+        request(_, options) {
+            signal = options.signal;
+            return new Promise((resolve) => { provideResponse = resolve; });
+        },
+    }), /download timed out/);
+    assert.equal(signal.aborted, true);
+    provideResponse(archiveResponse(fixture, {
+        body: new ReadableStream({ cancel() { noteCancelled(); } }),
+    }));
+    await cancelled;
+});
+
+test('a stalled body times out even if cancellation never resolves, and the prefix can resume',
+    { timeout: 2500 }, async (t) => {
+        const fixture = downloadFixture();
+        const directory = mkdtempSync(join(tmpdir(), 'startup-timeout-'));
+        t.after(() => rmSync(directory, { recursive: true, force: true }));
+        const prefix = fixture.packageBytes.subarray(0, 5);
+        let signal;
+        let cancelled = false;
+        const stalled = new ReadableStream({
+            start(controller) { controller.enqueue(prefix); },
+            pull() { return new Promise(() => {}); },
+            cancel() { cancelled = true; return new Promise(() => {}); },
+        });
+        await assert.rejects(downloadStartupLabPackage({
+            ...fixture, partial: undefined, cacheDirectory: directory, timeoutMs: 100,
+            request(_, options) {
+                signal = options.signal;
+                return archiveResponse(fixture, { body: stalled });
+            },
+        }), /download timed out/);
+        assert.equal(signal.aborted, true);
+        assert.equal(cancelled, true);
+        const remainder = fixture.packageBytes.subarray(prefix.length);
+        const resumed = await downloadStartupLabPackage({
+            ...fixture, partial: undefined, cacheDirectory: directory,
+            request(_, { headers }) {
+                assert.equal(headers.Range, 'bytes=5-');
+                return archiveResponse(fixture, {
+                    body: remainder, status: 206,
+                    headers: {
+                        'Content-Range': 'bytes 5-' + (fixture.sizeBytes - 1) + '/' + fixture.sizeBytes,
+                        'Content-Length': remainder.length,
+                    },
+                });
+            },
+        });
+        assert.deepEqual(resumed.packageBytes, fixture.packageBytes);
+    });
+
 test('a complete response replaces a cached prefix; a different digest starts from zero', async () => {
     const fixture = downloadFixture();
     const corruptPrefix = { ...fixture.partial, bytes: Buffer.from('bad') };

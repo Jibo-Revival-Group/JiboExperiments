@@ -62,7 +62,53 @@ function partialCheckpoint(directory, sha256, sizeBytes) {
     };
 }
 
-async function readExactBody(response, length, savePrefix) {
+function downloadDeadline(timeoutMs) {
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000) {
+        throw new Error('Invalid Startup lab download timeout.');
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timeout = new Error('Startup lab download timed out.');
+    const expires = performance.now() + timeoutMs;
+    const timer = setTimeout(() => controller.abort(timeout), timeoutMs);
+
+    function check() {
+        if (performance.now() >= expires) controller.abort(timeout);
+        signal.throwIfAborted();
+    }
+
+    function wait(operation, discardLate) {
+        check();
+        return new Promise((resolve, reject) => {
+            const abort = () => reject(signal.reason);
+            signal.addEventListener('abort', abort, { once: true });
+            Promise.resolve().then(() => {
+                check();
+                return operation();
+            }).then((value) => {
+                signal.removeEventListener('abort', abort);
+                try { check(); resolve(value); }
+                catch (error) {
+                    discardLate?.(value);
+                    reject(error);
+                }
+            }, (error) => {
+                signal.removeEventListener('abort', abort);
+                reject(error);
+            });
+        });
+    }
+
+    return { signal, check, wait, close: () => clearTimeout(timer) };
+}
+
+function discard(cancel) {
+    // A transport's cancellation is best effort and cannot extend the deadline.
+    try { Promise.resolve(cancel()).catch(() => {}); }
+    catch (_) {}
+}
+
+async function readExactBody(response, length, savePrefix, deadline) {
     const reader = response.body.getReader();
     const bytes = Buffer.alloc(length);
     let offset = 0;
@@ -70,7 +116,7 @@ async function readExactBody(response, length, savePrefix) {
     let savedAt = 0;
     try {
         while (true) {
-            const { done, value } = await reader.read();
+            const { done, value } = await deadline.wait(() => reader.read());
             if (done) break;
             if (value.byteLength > length - offset) throw new Error('Startup lab response exceeds signed size.');
             bytes.set(value, offset);
@@ -84,7 +130,7 @@ async function readExactBody(response, length, savePrefix) {
         if (offset !== length) throw new Error('Startup lab download ended early.');
         return bytes;
     } finally {
-        if (!complete) await reader.cancel().catch(() => {});
+        if (!complete) discard(() => reader.cancel());
         reader.releaseLock();
     }
 }
@@ -92,7 +138,7 @@ async function readExactBody(response, length, savePrefix) {
 // The host binds request to its delivery origin and supplies local trust and
 // enrollment. Partial bytes are untrusted until the entire archive verifies.
 export async function downloadStartupLabPackage({
-    metadata, signature, publicKey, device, request, partial, cacheDirectory, now = Date.now,
+    metadata, signature, publicKey, device, request, partial, cacheDirectory, now = Date.now, timeoutMs = 10_000,
 }) {
     const context = { ...device, metadata, signature, publicKey };
     const candidate = verifyStartupLabOfferMetadata({ ...context, nowMs: now() });
@@ -109,26 +155,32 @@ export async function downloadStartupLabPackage({
         saved.bytes.length < sizeBytes ? Buffer.from(saved.bytes) : Buffer.alloc(0);
     const offset = prefix.length;
     const headers = offset ? { Range: 'bytes=' + offset + '-', 'If-Range': etag } : {};
-    const response = await request('/lab/startup/packages/' + sha256, {
-        method: 'GET', headers, redirect: 'error', signal: AbortSignal.timeout(10_000),
-    });
-    const resumed = offset > 0 && response.status === 206;
-    const length = resumed ? sizeBytes - offset : sizeBytes;
-    const expectedRange = resumed ? 'bytes ' + offset + '-' + (sizeBytes - 1) + '/' + sizeBytes : null;
-    const encoding = response.headers.get('content-encoding');
-    if ((!resumed && response.status !== 200) || !response.body ||
-        response.headers.get('etag') !== etag || response.headers.get('content-range') !== expectedRange ||
-        response.headers.get('content-length') !== String(length) || (encoding !== null && encoding !== 'identity')) {
-        await response.body?.cancel().catch(() => {});
-        throw new Error('Startup lab download response does not match the signed offer.');
-    }
+    const deadline = downloadDeadline(timeoutMs);
+    try {
+        const response = await deadline.wait(() => request('/lab/startup/packages/' + sha256, {
+            method: 'GET', headers, redirect: 'error', signal: deadline.signal,
+        }), (lateResponse) => discard(() => lateResponse.body?.cancel()));
+        const resumed = offset > 0 && response.status === 206;
+        const length = resumed ? sizeBytes - offset : sizeBytes;
+        const expectedRange = resumed ? 'bytes ' + offset + '-' + (sizeBytes - 1) + '/' + sizeBytes : null;
+        const encoding = response.headers.get('content-encoding');
+        if ((!resumed && response.status !== 200) || !response.body ||
+            response.headers.get('etag') !== etag || response.headers.get('content-range') !== expectedRange ||
+            response.headers.get('content-length') !== String(length) || (encoding !== null && encoding !== 'identity')) {
+            discard(() => response.body?.cancel());
+            throw new Error('Startup lab download response does not match the signed offer.');
+        }
 
-    const bytes = await readExactBody(response, length, checkpoint && ((received) => {
-        checkpoint.write(resumed ? Buffer.concat([prefix, received]) : received);
-    }));
-    const packageBytes = resumed ? Buffer.concat([prefix, bytes], sizeBytes) : bytes;
-    const verified = verifyStartupLabOffer({ ...context, packageBytes, nowMs: now() });
-    checkpoint?.clear();
-    if (!verified.accepted) throw new Error('Startup lab package refused: ' + verified.reason);
-    return { metadata: context.metadata, signature: context.signature, packageBytes };
+        const bytes = await readExactBody(response, length, checkpoint && ((received) => {
+            checkpoint.write(resumed ? Buffer.concat([prefix, received]) : received);
+        }), deadline);
+        const packageBytes = resumed ? Buffer.concat([prefix, bytes], sizeBytes) : bytes;
+        const verified = verifyStartupLabOffer({ ...context, packageBytes, nowMs: now() });
+        checkpoint?.clear();
+        if (!verified.accepted) throw new Error('Startup lab package refused: ' + verified.reason);
+        deadline.check();
+        return { metadata: context.metadata, signature: context.signature, packageBytes };
+    } finally {
+        deadline.close();
+    }
 }

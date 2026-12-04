@@ -14848,22 +14848,49 @@ public static class PegasusQuipRoutes
 
     internal static bool IsGarbledBeatboxAndRiddle(string phrase, string sourceTranscript)
     {
-        const string followUp = " and tell me a riddle";
-        var boundary = phrase.IndexOf(followUp, StringComparison.Ordinal);
-        if (boundary < 0 || sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0)
-            return false;
+        if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return false;
 
-        var tail = phrase[(boundary + followUp.Length)..];
-        if (tail.Length > 0 && (tail[0] != ' ' ||
-            !IsTrailingConversation(tail[1..]) && tail != " i will get a"))
-            return false;
+        for (var boundary = phrase.IndexOf(' '); boundary >= 0;
+             boundary = phrase.IndexOf(' ', boundary + 1))
+        {
+            var tail = phrase.AsSpan(boundary + 1);
+            var joinerLength = ReadCompoundJoinerLength(tail);
+            joinerLength += ReadPotentialMisheardAndLength(tail[joinerLength..]);
+            if (joinerLength == 0 || !SoundsLikeBeatbox(TrimClausePauses(phrase[..boundary]))) continue;
 
-        var firstRequest = phrase[..boundary];
-        var soundsLikeBeatbox = SpokenIntents[firstRequest].Contains("robot_beatbox") ||
-                                firstRequest.StartsWith("can you ", StringComparison.Ordinal) &&
-                                (firstRequest.EndsWith(" b box", StringComparison.Ordinal) ||
-                                 firstRequest.EndsWith(" bee box", StringComparison.Ordinal));
-        return soundsLikeBeatbox && FindCompoundRequest(phrase, sourceTranscript) is null;
+            var followUp = TrimClausePauses(tail[joinerLength..].ToString());
+            if (IsRiddleWithBackground(followUp))
+                return FindCompoundRequest(phrase, sourceTranscript) is null;
+        }
+
+        return false;
+
+        static bool SoundsLikeBeatbox(string request)
+        {
+            if (SpokenIntents[request].Contains("robot_beatbox")) return true;
+            var opener = request.IndexOf(" you ", StringComparison.Ordinal);
+            return opener > 0 && request[..opener] is "can" or "could" or "would" or "will" &&
+                   request[(opener + " you ".Length)..] is
+                       "b box" or "bee box" or "bees bee box" or "use a b's b box" or "use a b s b box";
+        }
+
+        static bool IsRiddleWithBackground(string request)
+        {
+            if (SpokenIntents[request].Contains("robot_tell_riddle")) return true;
+
+            var boundary = request.LastIndexOf(' ');
+            for (var words = 1; words <= MaxTrailingSpeechWords && boundary > 0; words++)
+            {
+                var tail = request[(boundary + 1)..];
+                if ((IsTrailingConversation(tail) || tail == "i will get a") &&
+                    SpokenIntents[request[..boundary]].Contains("robot_tell_riddle"))
+                    return true;
+
+                boundary = request.LastIndexOf(' ', boundary - 1);
+            }
+
+            return false;
+        }
     }
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)

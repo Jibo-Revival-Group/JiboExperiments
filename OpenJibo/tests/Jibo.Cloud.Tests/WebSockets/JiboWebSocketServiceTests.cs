@@ -9529,6 +9529,16 @@ public sealed class JiboWebSocketServiceTests
         "can you beat box and tell me a riddle", false, true, true)]
     [InlineData("can you use a b's b box and tell me a riddle and tell me the weather",
         "can you beat box and tell me a riddle", false, false, true)]
+    [InlineData("could you b box then give me a riddle",
+        "could you beat box then give me a riddle", true, true)]
+    [InlineData("can you use a b s b box and then can you tell me a riddle",
+        "can you beat box and then can you tell me a riddle", false, true, true)]
+    [InlineData("can you b box in give me another riddle",
+        "can you beat box and give me another riddle", true, true)]
+    [InlineData("could you build a bee box and then give me a riddle",
+        "could you beat box and then give me a riddle", false, false, true)]
+    [InlineData("could you b box then give me a riddle and tell me the weather",
+        "could you beat box then give me a riddle", false, false, true)]
     public async Task BufferedHotphraseOggAudio_RetriesOnlyGarbledBeatboxAndRiddle(
         string firstTranscript, string retryTranscript, bool shouldRetry, bool shouldUseRetry,
         bool candidateInFirstResponse = false)

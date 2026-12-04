@@ -474,6 +474,23 @@ Capture check:
 - seasonal prompts should not fall back into generic personality chat when source-backed replies exist
 - for Santa Tracker specifically, record whether the robot hands off to an animation or just speaks and stops
 
+### Beatbox And Restored Pegasus Replies
+
+Use the cloud build under test and confirm its deployed revision before starting. Use one wake word for each row and let Jibo finish before starting the next turn.
+
+| Say | Expected result |
+| --- | --- |
+| “Can you beatbox?” | Jibo performs a beatbox routine with audible rhythm. |
+| “Can you beatbox and tell me a riddle?” | The beatbox finishes before Jibo starts the riddle. |
+| “Tell me a riddle, then do some beatboxing.” | The two replies play in the requested order. |
+| “Can you beat-box and tell me … a riddle?” | After a short pause before “a riddle,” Jibo still plays both replies. Repeat once with low background conversation and record each outcome separately. |
+| “Build a bee box and tell me a riddle.” | Jibo does not beatbox in response to “bee box.” |
+| “Show me Christmas … stockings.” | After a short pause before “stockings,” Jibo still shows the stockings. |
+| “Do you want to eat any turkey, then tell me a riddle?” | The original turkey reply plays first, then the riddle. A Thanksgiving variant can also show an animation. |
+| “What should I do for Flag Day, then tell me a riddle?” | Jibo gives the date-appropriate Flag Day reply first, then the riddle. |
+
+Record the local time, what you said, what Jibo spoke, and any motion or screen animation. For missed or clipped turns, match that time to the final transcript and routed intents in the cloud logs. If speech recognition diagnostics are available, note whether an alternate transcript was selected. This helps tell an incomplete transcription from a routing or playback issue.
+
 ## Deferred Full Regression Milestone
 
 Use this checkpoint for the later all-up live regression pass once the build is ready.

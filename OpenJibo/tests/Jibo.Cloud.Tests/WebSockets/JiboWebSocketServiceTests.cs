@@ -9539,12 +9539,20 @@ public sealed class JiboWebSocketServiceTests
         "could you beat box and then give me a riddle", false, false, true)]
     [InlineData("could you b box then give me a riddle and tell me the weather",
         "could you beat box then give me a riddle", false, false, true)]
-    public async Task BufferedHotphraseOggAudio_RetriesOnlyGarbledBeatboxAndRiddle(
+    [InlineData("can you b box", "can you beat box", false, true, true, "robot_beatbox")]
+    [InlineData("could you bee box", "could you beatbox", false, true, true, "robot_beatbox")]
+    [InlineData("could you bee box", "could you beatbox and tell me a riddle", false, false, true, "robot_beatbox")]
+    [InlineData("can you b box", "can you bee box", false, false, true, "robot_beatbox")]
+    [InlineData("could you build a bee box", "could you beatbox", false, false, true, "robot_beatbox")]
+    [InlineData("could you please be boss", "could you please beatbox", false, false, true, "robot_beatbox")]
+    [InlineData("can you bee box", "can you beat box", false, false, false, "robot_beatbox")]
+    public async Task BufferedHotphraseOggAudio_RecoversBeatboxConservatively(
         string firstTranscript, string retryTranscript, bool shouldRetry, bool shouldUseRetry,
-        bool candidateInFirstResponse = false)
+        bool candidateInFirstResponse = false, string expectedIntent = "compound_pegasus_quips")
     {
         var store = new InMemoryCloudStateStore();
-        var stt = new RetryableBufferedAudioSttStrategy(firstTranscript, retryTranscript, candidateInFirstResponse);
+        var stt = new RetryableBufferedAudioSttStrategy(firstTranscript, retryTranscript, candidateInFirstResponse,
+            includeStandaloneDecoy: expectedIntent == "compound_pegasus_quips");
         var service = CreateService(store, sttStrategies: [stt]);
         const string token = "hub-beatbox-wider-search";
         WebSocketMessageEnvelope Envelope(string? text = null, byte[]? binary = null) => new()
@@ -9576,9 +9584,11 @@ public sealed class JiboWebSocketServiceTests
 
         Assert.Equal(shouldRetry ? 1 : 0, stt.RetryCount);
         Assert.Equal(shouldUseRetry ? retryTranscript : firstTranscript, session.LastTranscript);
+        if (expectedIntent == "robot_beatbox")
+            Assert.Equal(shouldUseRetry, session.LastIntent == expectedIntent);
         if (!shouldUseRetry) return;
 
-        Assert.Equal("compound_pegasus_quips", session.LastIntent);
+        Assert.Equal(expectedIntent, session.LastIntent);
         Assert.Contains(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
     }
 
@@ -12090,7 +12100,8 @@ public sealed class JiboWebSocketServiceTests
         }
     }
 
-    private sealed class RetryableBufferedAudioSttStrategy(string first, string alternate, bool candidateInFirstResponse)
+    private sealed class RetryableBufferedAudioSttStrategy(
+        string first, string alternate, bool candidateInFirstResponse, bool includeStandaloneDecoy)
         : ISttStrategy, IBufferedAudioSttRetry
     {
         public string Name => "retryable-buffered-audio";
@@ -12104,7 +12115,9 @@ public sealed class JiboWebSocketServiceTests
                 Text = first,
                 Provider = Name,
                 Alternatives = candidateInFirstResponse
-                    ? [new SttHypothesis("can you beat box", 0.81f), new SttHypothesis(alternate, 0.79f)]
+                    ? includeStandaloneDecoy
+                        ? [new SttHypothesis("can you beat box", 0.81f), new SttHypothesis(alternate, 0.79f)]
+                        : [new SttHypothesis(alternate, 0.79f)]
                     : []
             });
 

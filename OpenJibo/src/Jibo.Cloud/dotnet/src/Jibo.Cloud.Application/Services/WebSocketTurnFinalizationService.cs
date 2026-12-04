@@ -992,26 +992,37 @@ public sealed class WebSocketTurnFinalizationService(
             var sttResult = await strategy.TranscribeAsync(turn, cancellationToken);
             SttHypothesis? selectedAlternative = null;
             if (IsHotphraseLaunchTurn(turn) && HasReceivedOggEndOfStream(session.TurnState) &&
-                string.Equals(ReadAttribute(turn, "transID"), session.TurnState.TransId, StringComparison.Ordinal) &&
-                PegasusQuipRoutes.IsGarbledBeatboxAndRiddle(
-                    NormalizeBufferedAudioTranscript(turn, sttResult.Text), sttResult.Text))
+                string.Equals(ReadAttribute(turn, "transID"), session.TurnState.TransId, StringComparison.Ordinal))
             {
-                selectedAlternative = sttResult.Alternatives.FirstOrDefault(alternative =>
-                    IsBeatboxAndRiddle(turn, alternative.Text));
-                if (selectedAlternative is not null)
+                var primary = NormalizeBufferedAudioTranscript(turn, sttResult.Text);
+                if (PegasusQuipRoutes.IsGarbledBeatboxAndRiddle(primary, sttResult.Text))
                 {
-                    logger.LogDebug("Recovered beatbox and riddle from speech alternatives turnId={TurnId}", turn.TurnId);
-                }
-                else if (strategy is IBufferedAudioSttRetry retry)
-                {
-                    // The first probe may have started before the final buffered audio arrived.
-                    var completedTurn = ProtocolToTurnContextMapper.MapListenMessage(envelope, session, "AUTO_FINALIZE");
-                    var secondResult = await TryRetryBeatboxAndRiddleAsync(retry, completedTurn, cancellationToken);
-                    if (secondResult is not null)
+                    selectedAlternative = sttResult.Alternatives.FirstOrDefault(alternative =>
+                        IsBeatboxAndRiddle(turn, alternative.Text));
+                    if (selectedAlternative is not null)
                     {
-                        sttResult = secondResult;
-                        turn = completedTurn;
+                        logger.LogDebug("Recovered beatbox and riddle from speech alternatives turnId={TurnId}", turn.TurnId);
                     }
+                    else if (strategy is IBufferedAudioSttRetry retry)
+                    {
+                        // The first probe may have started before the final buffered audio arrived.
+                        var completedTurn = ProtocolToTurnContextMapper.MapListenMessage(envelope, session, "AUTO_FINALIZE");
+                        var secondResult = await TryRetryBeatboxAndRiddleAsync(retry, completedTurn, cancellationToken);
+                        if (secondResult is not null)
+                        {
+                            sttResult = secondResult;
+                            turn = completedTurn;
+                        }
+                    }
+                }
+                else if (PegasusQuipRoutes.IsGarbledStandaloneBeatbox(primary, sttResult.Text))
+                {
+                    // Require an explicit beatbox hypothesis before replacing a standalone sound-alike.
+                    selectedAlternative = sttResult.Alternatives.FirstOrDefault(alternative =>
+                        PegasusQuipRoutes.IsExplicitStandaloneBeatbox(
+                            NormalizeBufferedAudioTranscript(turn, alternative.Text), alternative.Text));
+                    if (selectedAlternative is not null)
+                        logger.LogDebug("Recovered standalone beatbox from speech alternatives turnId={TurnId}", turn.TurnId);
                 }
             }
             session.TurnState.LastSttError = null;

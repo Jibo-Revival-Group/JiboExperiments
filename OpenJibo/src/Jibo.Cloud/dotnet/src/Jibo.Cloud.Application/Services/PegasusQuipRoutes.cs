@@ -14890,6 +14890,16 @@ public static class PegasusQuipRoutes
         string? CountdownTarget = null, MathQuery? Calculation = null, HowManyUnitsQuery? Measurement = null,
         JiboHolidayGreeting.LoopHolidayQuestion? LoopHoliday = null, string? WeatherUnit = null);
 
+    internal static bool IsGarbledStandaloneBeatbox(string phrase, string sourceTranscript) =>
+        sourceTranscript.IndexOfAny(['"', '“', '”']) < 0 &&
+        phrase is "can you b box" or "can you bee box" or "could you b box" or "could you bee box" or
+            "would you b box" or "would you bee box" or "will you b box" or "will you bee box";
+
+    internal static bool IsExplicitStandaloneBeatbox(string phrase, string sourceTranscript) =>
+        sourceTranscript.IndexOfAny(['"', '“', '”']) < 0 &&
+        (phrase.Contains("beatbox", StringComparison.Ordinal) || phrase.Contains("beat box", StringComparison.Ordinal)) &&
+        SpokenIntents[phrase].Contains("robot_beatbox");
+
     internal static bool IsGarbledBeatboxAndRiddle(string phrase, string sourceTranscript)
     {
         if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return false;

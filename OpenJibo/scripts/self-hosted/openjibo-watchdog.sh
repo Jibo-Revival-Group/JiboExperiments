@@ -9,7 +9,19 @@ cd -- "$repo_dir"
 # Prevent scheduled invocations from overlapping without creating a lock file.
 exec 9< .
 flock -n 9 || exit 0
-compose=(docker compose --profile self-hosted)
+# The HTTP probe runs on this host, so the Compose project must also be local.
+if [[ -z ${DOCKER_CONTEXT:-} && -n ${DOCKER_HOST:-} ]]; then
+    endpoint=$DOCKER_HOST
+else
+    context=${DOCKER_CONTEXT:-$(docker context show)}
+    endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}' -- "$context")
+fi
+if [[ $endpoint != unix:///* || $endpoint == *$'\n'* || ! -S ${endpoint#unix://} ]]; then
+    printf '%s\n' 'Watchdog requires a local Unix Docker socket.' >&2
+    exit 1
+fi
+engine=(env -u DOCKER_CONTEXT -u DOCKER_HOST docker --host "$endpoint")
+compose=("${engine[@]}" compose --profile self-hosted)
 
 postgres_id=$("${compose[@]}" ps --status running --quiet postgres)
 api_id=$("${compose[@]}" ps --status running --quiet api)
@@ -22,11 +34,11 @@ restart_current() {
     local service=$1 expected=$2 current
     current=$("${compose[@]}" ps --status running --quiet "$service")
     if [[ $current == "$expected" ]]; then
-        docker restart "$expected"
+        "${engine[@]}" restart "$expected"
     fi
 }
 
-postgres_health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$postgres_id")
+postgres_health=$("${engine[@]}" inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$postgres_id")
 case "$postgres_health" in
     unhealthy)
         printf '%s\n' 'OpenJibo PostgreSQL is unhealthy. Restarting this project container.'

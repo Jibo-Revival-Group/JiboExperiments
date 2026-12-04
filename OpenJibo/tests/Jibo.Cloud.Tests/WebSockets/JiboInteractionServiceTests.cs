@@ -346,6 +346,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can you speak German", "robot_can_speak_language", "RI_JBO_CanSpeak_SS_Language")]
     [InlineData("Can you speak Mandarin", "robot_can_speak_language", "RI_JBO_CanSpeak_SS_Language")]
     [InlineData("Can you speak Spanish", "robot_can_speak_language", "RI_JBO_CanSpeak_SS_Language")]
+    [InlineData("What's your favorite type of food", "robot_favorite_food_quip", "RI_JBO_HasFavoriteFood")]
+    [InlineData("What was your favorite type of food", "robot_favorite_food_quip", "RI_JBO_HasFavoriteFood")]
+    [InlineData("What's your favorite thing to drink", "robot_favorite_drink_quip", "RI_JBO_HasFavoriteDrink")]
+    [InlineData("What was your favorite thing to drink", "robot_favorite_drink_quip", "RI_JBO_HasFavoriteDrink")]
     public async Task BuildDecisionAsync_PegasusQuestions_WorkWithRiddles(
         string question, string intent, string mimId)
     {

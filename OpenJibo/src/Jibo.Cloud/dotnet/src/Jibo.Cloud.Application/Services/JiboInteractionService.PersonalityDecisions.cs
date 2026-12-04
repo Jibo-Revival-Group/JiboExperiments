@@ -1422,6 +1422,9 @@ public sealed partial class JiboInteractionService
         return decision with { SkillPayload = payload };
     }
 
+    private JiboInteractionDecision BuildWelcomeBackDecision(JiboExperienceCatalog catalog) =>
+        BuildPerformanceDecision(catalog, "welcome_back", "Thank you. It's nice to be here.", "RN_WelcomeBack");
+
     private JiboInteractionDecision BuildFavoriteBirdDecision(JiboExperienceCatalog catalog) =>
         BuildScriptedFavoriteAnimalDecision(catalog, "robot_favorite_bird", "we're so alike", "penguin impression",
             "best of the best", "can't go wrong with penguins", "penguin");
@@ -1557,7 +1560,7 @@ public sealed partial class JiboInteractionService
                 "robot_where_is_loop_member" or "robot_has_friends" or LoopAdviceIntent or
                 "robot_seen_loop_member_belonging" or "robot_looking_for_loop_member_belonging" or "robot_where_is_loop_member_belonging" or
                 "good_morning" or "good_afternoon" or "good_evening" or "good_night" or "hello" or "whats_up" or
-                "goodbye" or "seasonal_holiday_greeting" or
+                "goodbye" or "welcome_back" or "seasonal_holiday_greeting" or
                 "seasonal_holidays" or "seasonal_loop_holiday" or "seasonal_loop_holiday_date" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign" or
@@ -1670,12 +1673,13 @@ public sealed partial class JiboInteractionService
                 return FromDecision(greeting);
             }
 
-            if (intent is "hello" or "whats_up" or "goodbye")
+            if (intent is "hello" or "whats_up" or "goodbye" or "welcome_back")
             {
                 socialReply = intent switch
                 {
                     "hello" => ScriptedResponseDecisionBuilder.BuildScriptedGreetingDecision(catalog, randomizer, intent),
                     "whats_up" => BuildWhatsUpDecision(turn, catalog, referenceLocalTime),
+                    "welcome_back" => BuildWelcomeBackDecision(catalog),
                     _ => BuildGoodbyeDecision(turn, catalog, referenceLocalTime)
                 };
                 return FromDecision(socialReply);

@@ -355,6 +355,25 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Welcome back, Jibo, and tell me a riddle", 0)]
+    [InlineData("Tell me a riddle, then welcome back", 1)]
+    public async Task BuildDecisionAsync_PegasusWelcomeBack_KeepsTheRiddle(string transcript, int welcomeIndex)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Welcome back." });
+        var combined = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("RN_WelcomeBack", standalone.SkillPayload?["mim_id"]);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal(2, sections.Length);
+        Assert.Equal("welcome_back", sections[welcomeIndex]["kind"]);
+        Assert.Equal(standalone.ReplyText, sections[welcomeIndex]["text"]);
+        Assert.Equal("robot_tell_riddle", sections[1 - welcomeIndex]["kind"]);
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<string>(sections[1 - welcomeIndex]["text"])));
+    }
+
+    [Theory]
     [InlineData("Tell me a fun fact and tell me a riddle", "A fact from the provider.", 0)]
     [InlineData("Tell me a riddle and give me a random fact", "A fact from the provider.", 1)]
     [InlineData("Tell me a joke, then give me a useless fact, then tell me a riddle", "A fact from the provider.", 1, true)]

@@ -14965,6 +14965,7 @@ public static class PegasusQuipRoutes
         _ when ResolveSpokenPartOfDayGreeting(clause) is { } greeting => greeting,
         _ when ResolveSpokenCasualGreeting(clause) is { } casualGreeting => casualGreeting,
         _ when IsSpokenFarewell(clause) => "goodbye",
+        "welcome back" or "welcome back jibo" => "welcome_back",
         "what is the loop" or "what's the loop" or "what s the loop" or "tell me about the loop" => "robot_what_is_the_loop",
         "can i see your loop" or "show your loop" or "show me your loop" or "who do you know" or
             "who is in my loop" or "who's in my loop" or "who s in my loop" or

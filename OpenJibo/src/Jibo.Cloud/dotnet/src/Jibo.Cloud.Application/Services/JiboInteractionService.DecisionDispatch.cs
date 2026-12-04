@@ -1176,11 +1176,7 @@ public sealed partial class JiboInteractionService
             "good_night" => BuildReactiveGreetingDecision(turn, catalog, "good_night", referenceLocalTime),
             "whats_up" => BuildWhatsUpDecision(turn, catalog, referenceLocalTime),
             "goodbye" => BuildGoodbyeDecision(turn, catalog, referenceLocalTime),
-            "welcome_back" => BuildPerformanceDecision(
-                catalog,
-                "welcome_back",
-                "Thank you. It's nice to be here.",
-                "RN_WelcomeBack"),
+            "welcome_back" => BuildWelcomeBackDecision(catalog),
             "memory_set_name" => BuildRememberNameDecision(turn, transcript),
             "memory_get_name" => BuildRecallNameDecision(turn, greetingPresence),
             "memory_set_birthday" => BuildRememberBirthdayDecision(turn, transcript),

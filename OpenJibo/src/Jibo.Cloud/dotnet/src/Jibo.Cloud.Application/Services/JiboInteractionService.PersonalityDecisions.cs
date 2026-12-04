@@ -1576,7 +1576,8 @@ public sealed partial class JiboInteractionService
                 "robot_what_do_you_drink" or "robot_who_is_your_boss" or "robot_what_are_you_made_of" or
                 "robot_how_do_you_work" or "robot_where_were_you_born" or "robot_what_do_you_like_to_do" or "robot_job" or
                 "robot_what_wants_to_do" or "robot_how_get_help" or "robot_favorite_bird" or "robot_favorite_holiday" or
-                "robot_favorite_christmas_movie" or "robot_favorite_holiday_song" or "seasonal_likes_holiday_music");
+                "robot_favorite_christmas_movie" or "robot_favorite_holiday_song" or "seasonal_likes_holiday_music" or
+                "robot_your_eye_is_nice");
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1783,7 +1784,8 @@ public sealed partial class JiboInteractionService
                 return FromDecision(ChitchatStateMachine.BuildRobotJobDecision(catalog, randomizer));
 
             if (intent is "robot_can_play_guitar" or "robot_can_swim" or "robot_can_cry" or "robot_when_wakes_up" or
-                "robot_what_do_you_drink" or "robot_who_is_your_boss" or "robot_what_wants_to_do" or "robot_how_get_help")
+                "robot_what_do_you_drink" or "robot_who_is_your_boss" or "robot_what_wants_to_do" or "robot_how_get_help" or
+                "robot_your_eye_is_nice")
                 return FromDecision(BuildScriptedPersonalityDecision(catalog, intent));
 
             if (intent == "memory_get_name") return (BuildRecallNameDecision(turn, greetingPresence).ReplyText, null, null);

@@ -167,6 +167,14 @@ public static class PegasusQuipRoutes
     internal static bool IsSpokenJokeRequest(string phrase) =>
         phrase is "make me laugh" or "make us laugh" || JokeRequest.IsMatch(phrase);
 
+    private static readonly string[] EyeComplimentPhrases =
+        ["your eye is nice", "your eye is beautiful", "your eye looks nice", "i like your eye", "you have a nice eye"];
+
+    internal static bool IsSpokenEyeCompliment(string phrase, bool allowEmbedded = false) =>
+        allowEmbedded
+            ? EyeComplimentPhrases.Any(compliment => phrase.Contains(compliment, StringComparison.Ordinal))
+            : EyeComplimentPhrases.Contains(phrase, StringComparer.Ordinal);
+
     internal static bool IsSpokenShuffleRequest(string phrase) => phrase is
         "entertain me" or "give me a surprise" or "share something fun" or
         "share something fun with me" or "shuffle" or "surprise me";
@@ -15102,6 +15110,7 @@ public static class PegasusQuipRoutes
             "tell me the date" or "what is today's date" or "what is today s date" => "date",
         "what day is it" or "what day is today" or "what day of the week is it" => "day",
         _ when SeasonalHolidayRouteBuilder.IsHolidayCalendarQuestion(clause) => "seasonal_holidays",
+        _ when IsSpokenEyeCompliment(clause) => "robot_your_eye_is_nice",
         "where am i" or "where are we" or "where are you" or "what city are we in" or "what town are we in" or
             "what is our current location" or "what is the current location" or "what's the current location" or
             "what s the current location" or "what is current location" or "current location" => "current_location",

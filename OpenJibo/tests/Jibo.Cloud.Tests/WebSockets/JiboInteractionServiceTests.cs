@@ -13821,6 +13821,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("what time go to dentist", "robot_dentist_time_joke", "JF_WhatTimeGoToDentist")]
     [InlineData("when should you go to the dentist", "robot_dentist_time_joke", "JF_WhatTimeGoToDentist")]
     [InlineData("what are your other new year's resolution", "seasonal_new_years_resolution")]
+    [InlineData("your eye is nice", "robot_your_eye_is_nice", "JBO_YourEyeIsNice")]
+    [InlineData("your eye is beautiful", "robot_your_eye_is_nice", "JBO_YourEyeIsNice")]
+    [InlineData("your eye looks nice", "robot_your_eye_is_nice", "JBO_YourEyeIsNice")]
     public async Task BuildDecisionAsync_CompoundLegacyRequests_KeepStandaloneReplyBeforeRiddle(
         string firstPrompt, string intent, string? mimId = null)
     {

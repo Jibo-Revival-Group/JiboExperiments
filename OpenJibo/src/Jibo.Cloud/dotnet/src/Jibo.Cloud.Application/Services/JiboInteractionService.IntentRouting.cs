@@ -3732,13 +3732,7 @@ public sealed partial class JiboInteractionService
             return true;
         }
 
-        if (MatchesAny(
-                loweredTranscript,
-                "your eye is nice",
-                "your eye is beautiful",
-                "your eye looks nice",
-                "i like your eye",
-                "you have a nice eye"))
+        if (PegasusQuipRoutes.IsSpokenEyeCompliment(loweredTranscript, allowEmbedded: true))
         {
             semanticIntent = "robot_your_eye_is_nice";
             return true;

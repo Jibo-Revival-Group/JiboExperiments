@@ -301,10 +301,14 @@ the exact child owned by the launch adapter. See
 [Linux process start time](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)
 and [signal-zero existence checks](https://man7.org/linux/man-pages/man2/kill.2.html).
 
-The Linux fixture uses a real child and confirms that rollback stays
-unverified while the pinned process is alive or if the waiting window
-no longer matches. Wiring the process and window adapters into the study
-unit still needs attended acceptance.
+The waiting-window owner arms the restoration observer while its reviewed
+local document is hidden. The observer requires that exact window and
+document to become visible through a show event. It invalidates the report
+if the window hides, closes, is replaced, or the document reloads before
+the coordinator finishes checking the baseline. The Linux fixture combines
+this event model with a real child exit. Wiring both adapters into the
+stock processes and confirming the actual display timing still need
+attended study acceptance.
 
 ### Study SSM 3.8.3 startup boundary
 

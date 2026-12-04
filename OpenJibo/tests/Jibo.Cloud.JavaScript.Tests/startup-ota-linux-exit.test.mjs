@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import observer from '../../robot/startup-launcher/ssm-startup-health-observer.js';
 import { observeStartupRollback } from '../../scripts/bootstrap/startup-ota-lab-installer.mjs';
 import { pinLinuxStartupProcess } from '../../scripts/bootstrap/startup-ota-lab-linux-exit.mjs';
 
@@ -31,10 +32,36 @@ test('Linux pins the original Startup process and proves its exit before rollbac
         };
         assert.deepEqual(await observeStartupRollback({ ...observations, timeoutMs: 65 }), { rollbackVerified: false });
 
-        const check = observeStartupRollback(observations);
+        const waitingDocumentUrl = 'file:///fixture/stock-waiting/index.html';
+        const waiting = Object.assign(new EventEmitter(), {
+            visible: false,
+            isVisible() { return this.visible; },
+            webContents: Object.assign(new EventEmitter(), {
+                getURL: () => waitingDocumentUrl,
+                isCrashed: () => false,
+                isLoadingMainFrame: () => false
+            })
+        });
+        let stopWaiting;
+        const waitingReceipt = new Promise((resolve) => {
+            stopWaiting = observer.observeRestoredStartupWaiting({
+                expected: renderer, waitingDocumentUrl, getWaitingWindow: () => waiting, timeoutMs: 5000
+            }, resolve);
+        });
+        t.after(stopWaiting);
+        const check = observeStartupRollback({
+            ...observations,
+            observeWaiting: (_, signal) => {
+                signal.addEventListener('abort', stopWaiting, { once: true });
+                return waitingReceipt;
+            }
+        });
+        waiting.visible = true;
+        waiting.emit('show');
         child.stdin.end();
         assert.deepEqual(await exited, [0, null]);
         assert.deepEqual(await check, { rollbackVerified: true });
+        assert.deepEqual(waiting.eventNames(), []);
         await assert.rejects(pinLinuxStartupProcess({ ...invalidatedLaunch, pid: child.pid }), /could not pin/i);
         for (const stale of [
             { launchId: randomUUID() },

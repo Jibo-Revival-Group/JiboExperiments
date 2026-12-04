@@ -106,11 +106,12 @@ digests, and the authorized trial scope with the receipt.
    window's hide event to one launch. Confirm the candidate only after both
    observations are current and within the same deadline.
 2. For OTA-02, record the system boot, launch ID, PID and kernel start time
-   of the old skill process before invalidating that launch. Verify that
-   late health from the old launch fails and that its process exits.
-3. Check the original waiting window is visible and verify the selected
-   baseline bytes. Record a separate outcome for display, process exit,
-   and package selection. If a check is missing, the rollback is unverified.
+   of the old skill process. Arm the waiting-window observer while the
+   reviewed waiting document is hidden. Do both before invalidating the launch.
+3. Verify that late health from the old launch fails and that its process
+   exits. Verify the waiting document's show event and recheck that exact
+   window and document after verifying the selected baseline bytes. Record
+   separate outcomes for display, process exit, and package selection.
 4. Keep low-storage recovery as a separate result. Use the detached
    injected-write fixture first. For a later approved study fault test,
    record the target filesystem and fault boundary, the baseline readback,

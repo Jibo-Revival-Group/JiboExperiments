@@ -1698,7 +1698,8 @@ public sealed class WebSocketTurnFinalizationService(
                 allowFallbackOnMissingTranscript);
 
             if (ShouldDeferForIncompleteHotphraseLaunchCommand(finalizedTurn, turnState, messageType,
-                    allowFallbackOnMissingTranscript, audioWasStillArriving, out var incompleteCommandReason))
+                    allowFallbackOnMissingTranscript, audioWasStillArriving, out var incompleteCommandReason,
+                    out var continuedBackgroundRequest))
             {
                 turnState.AwaitingTurnCompletion = true;
                 turnState.FinalizeAttemptCount += 1;
@@ -1710,15 +1711,17 @@ public sealed class WebSocketTurnFinalizationService(
                     turnState.IncompletePegasusDeferralCount++;
                     turnState.DeferredIncompleteAudioBytes = ReadProbedAudioBytes(finalizedTurn, turnState);
                     var transcript = finalizedTurn.NormalizedTranscript ?? finalizedTurn.RawTranscript;
-                    turnState.DeferredPegasusBackgroundTranscript =
-                        incompleteCommandReason == "pegasus_request_incomplete" && transcript is not null
-                            ? PegasusQuipRoutes.FindClippedBackgroundRequest(NormalizeLaunchCommand(transcript),
-                                finalizedTurn.RawTranscript ?? transcript)
-                            : null;
+                    if (continuedBackgroundRequest is null)
+                    {
+                        turnState.DeferredPegasusBackgroundTranscript =
+                            incompleteCommandReason == "pegasus_request_incomplete" && transcript is not null
+                                ? PegasusQuipRoutes.FindClippedBackgroundRequest(NormalizeLaunchCommand(transcript),
+                                    finalizedTurn.RawTranscript ?? transcript)
+                                : null;
+                    }
                     if (incompleteCommandReason == "pegasus_clause_incomplete")
                     {
-                        turnState.DeferredPegasusClauseTranscript = finalizedTurn.NormalizedTranscript ??
-                                                                   finalizedTurn.RawTranscript;
+                        turnState.DeferredPegasusClauseTranscript = continuedBackgroundRequest ?? transcript;
                         var waitUntil = DateTimeOffset.UtcNow + PegasusClauseWait;
                         var hardLimit = turnState.FirstAudioReceivedUtc!.Value + ResolveHardBufferedAudioAge(turnState);
                         turnState.AutoFinalizeBlockedUntilUtc = waitUntil < hardLimit ? waitUntil : hardLimit;
@@ -3489,9 +3492,11 @@ public sealed class WebSocketTurnFinalizationService(
         string messageType,
         bool allowFallbackOnMissingTranscript,
         bool audioWasStillArriving,
-        out string reason)
+        out string reason,
+        out string? continuedBackgroundRequest)
     {
         reason = string.Empty;
+        continuedBackgroundRequest = null;
         if (!allowFallbackOnMissingTranscript ||
             !string.Equals(messageType, "AUTO_FINALIZE", StringComparison.OrdinalIgnoreCase))
             return false;
@@ -3511,7 +3516,13 @@ public sealed class WebSocketTurnFinalizationService(
         if (!string.IsNullOrWhiteSpace(commandTranscript))
             normalized = NormalizeUsableTranscript(commandTranscript);
 
-        var unfinishedClause = PegasusQuipRoutes.FindUnfinishedClause(normalized, turn.RawTranscript ?? normalized);
+        var sourceTranscript = turn.RawTranscript ?? normalized;
+        continuedBackgroundRequest = turnState.DeferredPegasusBackgroundTranscript is { } clipped &&
+                                     PegasusQuipRoutes.FindCompoundRequest(normalized, sourceTranscript) is null
+            ? PegasusQuipRoutes.FindClippedBackgroundContinuation(clipped, normalized, sourceTranscript)
+            : null;
+        var unfinishedClause = PegasusQuipRoutes.FindUnfinishedClause(continuedBackgroundRequest ?? normalized,
+            sourceTranscript);
         // Once the next probe hears words beyond the joiner, keep the turn open for the rest of that clause.
         if (unfinishedClause is { } clause && turnAge < hardAge &&
             !HasReceivedOggEndOfStream(turnState) && IsHotphraseOggProbeCandidate(turnState) &&
@@ -3530,7 +3541,7 @@ public sealed class WebSocketTurnFinalizationService(
         if (bufferedAudioGrew && turnState.IncompletePegasusDeferralCount < 3 && turnAge < hardAge &&
             IsHotphraseOggProbeCandidate(turnState) &&
             (unfinishedClause is not null ||
-             PegasusQuipRoutes.FindCompoundRequest(normalized, turn.RawTranscript ?? normalized) is { Length: 2 }))
+             PegasusQuipRoutes.FindCompoundRequest(continuedBackgroundRequest ?? normalized, sourceTranscript) is { Length: 2 }))
         {
             reason = "pegasus_request_incomplete";
             return true;

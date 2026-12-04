@@ -9039,6 +9039,13 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("we watched the whole thing give us us a hai", false, true, false,
         "we watched the whole thing give us a haiku and tell me a riddle",
         "compound_pegasus_quips", null, "give us a haiku and tell me a riddle")]
+    [InlineData("we watched the whole thing give us us a hai", false, true, false,
+        "we watched the whole thing give us a haiku and tell me a rid", "compound_pegasus_quips",
+        "we watched the whole thing give us a haiku and tell me a riddle", "give us a haiku and tell me a riddle",
+        false, false)]
+    [InlineData("we watched the whole thing give us a hai", false, true, false,
+        "we watched the whole thing give us a haiku and tell me a rid", "compound_pegasus_quips",
+        "tell me a riddle", "give us a haiku and tell me a riddle", false, false)]
     [InlineData("please do not tell me a hai", false, false, false, null, "chat")]
     [InlineData("beatboxing", false, false, false, null, "robot_beatbox")]
     [InlineData("riddle", false, false, false, null, "robot_tell_riddle")]

@@ -8971,6 +8971,18 @@ public sealed class JiboWebSocketServiceTests
     }
 
     [Theory]
+    [InlineData("we watched the whole thing read us a poem and chess")]
+    [InlineData("we watched the whole thing read us a poem and turn off the lights")]
+    [InlineData("we watched a different thing read us a poem")]
+    public void RecoverClippedBackgroundRequest_LeavesChangedAndUnsupportedPerformancesUntouched(string completed)
+    {
+        const string partial = "we watched the whole thing read us a poe";
+        var clipped = Assert.IsType<string>(PegasusQuipRoutes.FindClippedBackgroundRequest(partial, partial));
+
+        Assert.Null(PegasusQuipRoutes.RecoverClippedBackgroundRequest(clipped, completed, completed));
+    }
+
+    [Theory]
     [InlineData("give us a haiku and tell me a riddle")]
     [InlineData("give us us a haiku then tell me a riddle")]
     public void RecoverClippedBackgroundRequest_PreservesEveryRecognizedClause(string commands)
@@ -9078,6 +9090,13 @@ public sealed class JiboWebSocketServiceTests
         "beatboxing and tell me a riddle", "compound_pegasus_quips", null, "beatboxing and tell me a riddle")]
     [InlineData("can you do some beat boxi", false, true, false, "can you do some beat boxing", "robot_beatbox")]
     [InlineData("read us a poe", false, true, false, "read us a poem", "robot_tell_poem")]
+    [InlineData("we watched the whole thing read us a poe", false, true, false,
+        "we watched the whole thing read us a poem", "robot_tell_poem", null, "read us a poem")]
+    [InlineData("we watched the whole thing read us us a poe", false, true, false,
+        "we watched the whole thing read us a poem", "robot_tell_poem", null, "read us a poem")]
+    [InlineData("we watched the whole thing tell us about one of your", false, true, false,
+        "we watched the whole thing tell us about one of your dreams and tell me a riddle", "compound_pegasus_quips",
+        null, "tell us about one of your dreams and tell me a riddle")]
     [InlineData("tell us about one of your", false, true, false, "tell us about one of your dreams", "robot_tell_dream")]
     [InlineData("tell me a riddle and tell us about one of your", false, true, false,
         "tell us about one of your dreams", "compound_pegasus_quips", null, "tell me a riddle and tell us about one of your dreams")]

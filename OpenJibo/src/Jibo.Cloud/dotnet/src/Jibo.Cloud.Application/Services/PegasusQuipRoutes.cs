@@ -14348,7 +14348,10 @@ public static class PegasusQuipRoutes
 
         // Keep the complete command sequence, including its joiners and repeated requests.
         if (FindCompoundRequest(continuation.Transcript, sourceTranscript) is not null) return continuation.Transcript;
-        return SpokenIntents[continuation.Comparable].Distinct(StringComparer.Ordinal).Take(2).Count() == 1
+        var intents = SpokenIntents[continuation.Comparable];
+        if (ResolveSpokenPerformance(continuation.Comparable) is { } performance)
+            intents = intents.Append(performance);
+        return intents.Distinct(StringComparer.Ordinal).Take(2).Count() == 1
             ? continuation.Comparable
             : null;
     }
@@ -14367,9 +14370,9 @@ public static class PegasusQuipRoutes
 
         var partial = clipped[(start + 1)..];
         var completed = request[(start + 1)..];
-        var comparable = !SpokenIntents.Contains(completed)
-            ? CollapseImmediateRepeats(completed) ?? completed
-            : completed;
+        var comparable = SpokenIntents.Contains(completed) || ResolveSpokenPerformance(completed) is not null
+            ? completed
+            : CollapseImmediateRepeats(completed) ?? completed;
 
         // Keep the background prefix exact, but allow the recognizer to revise a stutter in the request.
         if (!comparable.StartsWith(partial, StringComparison.Ordinal))

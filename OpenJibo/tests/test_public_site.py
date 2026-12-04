@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from urllib.parse import urlsplit
@@ -307,6 +308,92 @@ const script = JSON.parse(process.argv[1]);
                 result = subprocess.run([bash, '-n'], input=command, text=True,
                                         capture_output=True, timeout=15)
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_windows_guide_checks_before_starting_a_fresh_preview(self):
+        powershell = shutil.which('powershell.exe') or shutil.which('pwsh')
+        if not powershell:
+            self.skipTest('PowerShell is required to exercise the Windows guide')
+        guide = ROOT.parents[1] / 'docs/windows-portable-runtime-preview-20261103.md'
+        commands = dict(re.findall(r'## (Prepare and check|Start and verify)\n.*?'
+                                   r'\x60{3}powershell\n(.*?)\n\x60{3}',
+                                   guide.read_text(encoding='utf-8'), re.S))
+        self.assertEqual(set(commands), {'Prepare and check', 'Start and verify'})
+        harness = r'''
+param($Prepare, $Start, $Scenario)
+$ErrorActionPreference = 'Stop'
+$script:calls = @()
+function py {
+    $global:LASTEXITCODE = 0
+    if ($args -contains '--destination') {
+        $script:calls += 'prepare'
+        $destination = $args[[array]::IndexOf($args, '--destination') + 1]
+        if ([IO.Directory]::Exists($destination) -or
+            -not [IO.Directory]::Exists([IO.Path]::GetDirectoryName($destination)) -or
+            $destination -notlike "$env:LOCALAPPDATA*" -or
+            $args -notcontains 'runtime-preview-41768412801' -or $args -notcontains 'portable') {
+            throw 'Invalid fresh preview destination or release.'
+        }
+        if ($Scenario -eq 'download-failed') { $global:LASTEXITCODE = 1; return }
+        if ($Scenario -eq 'unverified') {
+            '{"provenance_verified":false,"docker_started":false}'
+            return
+        }
+        [IO.Directory]::CreateDirectory($destination) | Out-Null
+        '{"provenance_verified":true,"docker_started":false}'
+    } elseif ($args -contains '--directory') {
+        $directory = $args[[array]::IndexOf($args, '--directory') + 1]
+        $project = $args[[array]::IndexOf($args, '--project') + 1]
+        if ($directory -ne $previewDir -or (Split-Path -Leaf $directory) -ne $project) {
+            throw 'Preview project identity changed.'
+        }
+        if ($args -contains '--start') {
+            $script:calls += 'start'
+            '{"health_passed":true}'
+        } else {
+            $script:calls += 'check'
+            if ($Scenario -eq 'check-failed') { $global:LASTEXITCODE = 1; return }
+            '{"checked":true,"docker_started":false}'
+        }
+    } else {
+        throw 'Unrecognized Python command.'
+    }
+}
+
+try { . $Prepare | Out-Null } catch {
+    if ($Scenario -eq 'good' -or $_.Exception.Message -notmatch '^Preview preparation failed|^Expected verified provenance|^Preview preflight failed') {
+        throw
+    }
+}
+try {
+    . $Start | Out-Null
+    if ($Scenario -ne 'good') { throw 'Startup should have been refused.' }
+} catch {
+    if ($Scenario -eq 'good' -or $_.Exception.Message -notmatch '^Complete Prepare and check') { throw }
+}
+$script:calls -join ','
+'''
+        with tempfile.TemporaryDirectory(prefix='Open Jibo Windows guide ') as directory:
+            root = Path(directory)
+            env = dict(os.environ, LOCALAPPDATA=directory)
+            fixture = root / 'fixture.ps1'
+            fixture.write_text(harness, encoding='utf-8')
+            prepare = root / 'prepare.ps1'
+            prepare.write_text(commands['Prepare and check'], encoding='utf-8')
+            start = root / 'start.ps1'
+            start.write_text(commands['Start and verify'], encoding='utf-8')
+            for scenario, expected in (
+                ('download-failed', 'prepare'),
+                ('unverified', 'prepare'),
+                ('check-failed', 'prepare,check'),
+                ('good', 'prepare,check,start'),
+            ):
+                with self.subTest(scenario=scenario):
+                    result = subprocess.run([powershell, '-NoProfile', '-NonInteractive',
+                                             '-ExecutionPolicy', 'Bypass', '-File', str(fixture),
+                                             str(prepare), str(start), scenario], env=env, cwd=root,
+                                            text=True, capture_output=True, timeout=25)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), expected)
 
     def test_core_text_colors_meet_normal_text_contrast(self):
         css = (ROOT / 'site.css').read_text(encoding='utf-8')

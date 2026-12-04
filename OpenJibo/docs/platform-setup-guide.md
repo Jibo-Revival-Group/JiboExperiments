@@ -174,9 +174,9 @@ and requires an explicit start. Use the current trusted checkout and the
 [`runtime-preview-41768412801` instructions](integration-transfer-runtime-preview-20261103.md)
 for native Linux portable/AVX2 or [Windows portable](windows-portable-runtime-preview-20261103.md).
 The fresh launcher refuses macOS and Windows AVX2. The
-[download page](https://openjibo.com/downloads.html)
-and automatic selectors retain their older selection; this newer preview must
-be selected explicitly. Preparation and host checks do not certify an upgrade
+[download page](https://openjibo.com/downloads.html) includes a version-pinned
+guide. When calling the preparer directly, pass the release version explicitly.
+Preparation and host checks do not certify an upgrade
 or physical robot conversion.
 
 For this newer runtime, a different portal account sets up calendar and Home

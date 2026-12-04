@@ -4352,7 +4352,7 @@ public static class PegasusQuipRoutes
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_snowmen", "RI_JBO_LikesSnowmen",
             ["do you like snowmen", "do you like snowman",
-             "do you like building snowman", "did you like snowman"],
+             "do you like building snowman", "did you like snowman", "do you love snow man", "do you love snowmen"],
             "doesJiboLikeThing", "GeneralLikes", "Snowman",
             AlternateClientIntents: ["didJiboLikeThing"], PreservePitch: true),
         new("robot_likes_drawing", "RI_JBO_LikesDrawing",
@@ -14462,7 +14462,7 @@ public static class PegasusQuipRoutes
                  "tell me about one of your dreams", "tell us a dream", "tell us about one of your dreams", "please tell us a dream"]),
             ("robot_rap",
                 ["rap", "rap for me", "rap for us", "can you rap", "could you rap", "let me see you rap",
-                 "be a rapper", "please rap for us", "would you rap for us"]),
+                 "be a rapper", "bia rapper", "please rap for us", "would you rap for us"]),
             ("robot_sing_christmas_song",
                 ["can you sing a christmas song", "can you sing christmas song", "will you sing a christmas song",
                  "will you sing christmas song", "sing a christmas song", "sing christmas song", "can you sing a holiday song",
@@ -15318,6 +15318,7 @@ public static class PegasusQuipRoutes
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
             "tell me the time" => "time",
         _ when SpokenWeatherIntents.TryGetValue(clause, out var weatherIntent) => weatherIntent,
+        "what should i do for dance like a chicken day" => "robot_advice_for_dance_like_a_chicken_day",
         "what is the date" or "what's the date" or "what s the date" or "what date is it" or
             "tell me the date" or "what is today's date" or "what is today s date" => "date",
         "what day is it" or "what day is today" or "what day of the week is it" => "day",

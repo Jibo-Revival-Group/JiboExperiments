@@ -773,6 +773,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you have a favorite thing from the Today's Show", "robot_favorite_part_of_today_show_quip", "RI_JBO_HasFavoritePartOfTodayShow")]
     [InlineData("Which is you favorite reindeers", "robot_favorite_reindeer_quip", "RI_JBO_HasFavoriteReindeer")]
     [InlineData("Do you reproduce", "robot_can_reproduce", "RI_JBO_CanReproduce")]
+    [InlineData("Bia rapper", "robot_rap", "RA_JBO_Rap")]
+    [InlineData("Do you love snow man", "robot_likes_snowmen", "RI_JBO_LikesSnowmen")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {
@@ -791,6 +793,35 @@ public sealed class JiboInteractionServiceTests
         var combined = await service.BuildDecisionAsync(
             new TurnContext { RawTranscript = $"{question}, then tell me a riddle", Attributes = attributes });
         Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.Contains(single.ReplyText, combined.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_ChickenDayAdviceKeepsItsSeasonalReplyBeforeARiddle()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var turn = new TurnContext
+        {
+            RawTranscript = "What should I do for Dance Like a Chicken Day",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """
+                    {"runtime":{"location":{"iso":"2026-08-29T12:00:00-05:00"}}}
+                    """
+            }
+        };
+
+        var single = await service.BuildDecisionAsync(turn);
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = turn.RawTranscript + ", then tell me a riddle",
+            Attributes = turn.Attributes
+        });
+
+        Assert.Equal("seasonal_advice", single.IntentName);
+        Assert.Contains("Dance Like A Chicken Day is in the past", single.ReplyText);
+        Assert.Equal(new[] { "robot_advice_for_dance_like_a_chicken_day", "robot_tell_riddle" },
             Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
         Assert.Contains(single.ReplyText, combined.ReplyText);
     }

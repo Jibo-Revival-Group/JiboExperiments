@@ -460,6 +460,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Are you up yet", "robot_is_awake", "RN_IsJiboAwake")]
     [InlineData("You awake", "robot_is_awake", "RN_IsJiboAwake")]
     [InlineData("You awake yet", "robot_is_awake", "RN_IsJiboAwake")]
+    [InlineData("What're you watching", "robot_what_are_you_looking_at", "RN_WhatYouLookingAt")]
+    [InlineData("Are you making noise", "robot_why_making_noise", "RN_WhyAreYouMakingThatSound")]
+    [InlineData("I have to go eat", "robot_user_is_eating", "RN_UserIsEating")]
+    [InlineData("I'm going to eat", "robot_user_is_eating", "RN_UserIsEating")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

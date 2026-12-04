@@ -19484,6 +19484,35 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Shuffle, then tell me a riddle", 0)]
+    [InlineData("Surprise me and tell me a riddle", 0)]
+    [InlineData("Tell me a riddle, then share something fun with me", 1)]
+    [InlineData("Tell me a riddle, then give me a surprise", 1)]
+    public async Task BuildDecisionAsync_PegasusCompoundShuffle_KeepsBothReplies(string transcript, int surpriseIndex)
+    {
+        var service = CreateService(randomizer: new ScriptedSurpriseRandomizer(8, 0.192857));
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal(2, sections.Length);
+        Assert.Equal("surprise", sections[surpriseIndex]["kind"]);
+        Assert.Contains("Mullion", Assert.IsType<string>(sections[surpriseIndex]["text"]));
+        Assert.Equal("robot_tell_riddle", sections[1 - surpriseIndex]["kind"]);
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<string>(sections[1 - surpriseIndex]["text"])));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusSpokenShuffle_PlaysTheOriginalQuip()
+    {
+        var service = CreateService(randomizer: new ScriptedSurpriseRandomizer(8, 0.192857));
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Shuffle." });
+
+        Assert.Equal("proactive_scripted_surprise", decision.IntentName);
+        Assert.Equal("RA_JBO_Shuffle_AN_24", decision.SkillPayload?["prompt_id"]);
+    }
+
+    [Theory]
     [InlineData(0.192857, "RA_JBO_Shuffle_AN_24", "Mullion", false)]
     [InlineData(0.264286, "RA_JBO_Shuffle_AN_30", "mini-golf tournament", false)]
     [InlineData(0.721429, "RA_JBO_Shuffle_AN_94", "Cattywampus", false)]

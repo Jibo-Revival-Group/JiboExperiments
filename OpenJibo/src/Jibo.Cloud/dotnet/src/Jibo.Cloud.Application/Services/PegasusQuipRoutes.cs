@@ -166,6 +166,10 @@ public static class PegasusQuipRoutes
     internal static bool IsSpokenJokeRequest(string phrase) =>
         phrase is "make me laugh" or "make us laugh" || JokeRequest.IsMatch(phrase);
 
+    internal static bool IsSpokenShuffleRequest(string phrase) => phrase is
+        "entertain me" or "give me a surprise" or "share something fun" or
+        "share something fun with me" or "shuffle" or "surprise me";
+
     private const string OpinionFallbackIntent = "robot_opinion_unavailable";
     private const string HowToFallbackIntent = "robot_how_to_unavailable";
     private const string BestMethodFallbackIntent = "robot_best_method_unavailable";
@@ -14949,6 +14953,7 @@ public static class PegasusQuipRoutes
         _ when IsSpokenBlueFavoriteQuestion(clause) => "robot_favorite_color",
         _ when IsSpokenColorPreference(clause) => "robot_likes_color",
         _ when IsSpokenJokeRequest(clause) => "joke",
+        _ when IsSpokenShuffleRequest(clause) => "surprise",
         _ when IsSpokenPizzaMakingRequest(clause) => "pizza",
         _ when SeasonalHolidayRouteBuilder.IsSantaTrackerRequest(clause) => "seasonal_santa_tracker",
         _ when JiboInteractionService.IsDanceQuestion(clause, allowAdditionalWords: false) => "dance_question",

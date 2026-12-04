@@ -1607,7 +1607,7 @@ public sealed partial class JiboInteractionService
                 "robot_tell_haiku" or "robot_tell_palindrome" or "robot_tell_weird_word" or
                 "robot_tell_fortune" or "robot_tell_deep_thought" or
                 "robot_flip_coin" or "robot_roll_one_die" or "robot_roll_two_dice" or
-                "dance" or "twerk" or "pizza" ||
+                "dance" or "twerk" or "pizza" or "surprise" ||
             intent.StartsWith("robot_knows_song_", StringComparison.Ordinal);
 
         async Task<(string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload)?> SelectAsync(
@@ -1650,6 +1650,9 @@ public sealed partial class JiboInteractionService
 
             if (intent == "pizza")
                 return FromDecision(BuildPizzaDecision());
+
+            if (intent == "surprise")
+                return FromDecision(BuildScriptedSurpriseDecision(catalog, ScriptedSurpriseIntents, referenceLocalTime));
 
             if (intent is "good_morning" or "good_afternoon" or "good_evening" or "good_night")
             {

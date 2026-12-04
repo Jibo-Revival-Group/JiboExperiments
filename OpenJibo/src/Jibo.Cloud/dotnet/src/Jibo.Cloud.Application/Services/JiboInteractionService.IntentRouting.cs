@@ -892,6 +892,7 @@ public sealed partial class JiboInteractionService
             return "twerk";
 
         if (string.Equals(clientIntent, "requestShuffle", StringComparison.OrdinalIgnoreCase) ||
+            PegasusQuipRoutes.IsSpokenShuffleRequest(spokenRequest) ||
             Regex.IsMatch(spokenRequest, @"\bsurprise\b") ||
             MatchesAny(
                 loweredTranscript,

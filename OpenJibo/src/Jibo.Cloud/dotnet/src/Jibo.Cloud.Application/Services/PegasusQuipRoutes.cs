@@ -14821,7 +14821,9 @@ public static class PegasusQuipRoutes
         "how are you" or "how are you doing" or "how are you doin" or "how are ya" or "how are ya doing" or
         "how are ya doin" or "how ya doing" or "how ya doin" or "how you doing" or "how you doin" or
         "how are you feeling" or "how are you feeling right now" or "how are you feeling today" or
-        "how you feeling" or "how ya feeling" or "how is your mood" or "how's your mood" or "how s your mood" or
+        "how are you feeling at the moment" or "how are you feeling now" or "how're you feeling" or "how re you feeling" or
+        "how you feeling" or "how you feeling today" or "how ya feeling" or "how ya feeling right now" or
+        "how is your mood" or "how's your mood" or "how s your mood" or
         "how is it going" or "how's it going" or "how s it going" or "how are things" or "how is things" or
         "how's things" or "how s things" or "how is life" or "how's life" or "how s life" or
         "how is everything" or "how's everything" or "how s everything";

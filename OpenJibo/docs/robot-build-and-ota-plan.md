@@ -292,10 +292,19 @@ provide no evidence that Electron unloaded the previous package.
 The detached rollback observer binds the invalidated launch to the old
 process ID and start marker in the original system boot. It requires a
 matching exit report, a fresh check of the selected baseline package, and
-a separately observed stock waiting window that is still visible. A real
-child process in the fixture proves that restoring the baseline selection
-while the old process runs leaves rollback verification false. Native
-process and window adapters still need study acceptance.
+a separately observed stock waiting window that is still visible. The
+[Linux process adapter](../scripts/bootstrap/startup-ota-lab-linux-exit.mjs)
+pins the PID and kernel start time in the local PID namespace before
+rollback. It reports exit after that PID disappears or is reused, with
+the same system boot and launch identifiers. A fresh study run must pin
+the exact child owned by the launch adapter. See
+[Linux process start time](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)
+and [signal-zero existence checks](https://man7.org/linux/man-pages/man2/kill.2.html).
+
+The Linux fixture uses a real child and confirms that rollback stays
+unverified while the pinned process is alive or if the waiting window
+no longer matches. Wiring the process and window adapters into the study
+unit still needs attended acceptance.
 
 ### Study SSM 3.8.3 startup boundary
 

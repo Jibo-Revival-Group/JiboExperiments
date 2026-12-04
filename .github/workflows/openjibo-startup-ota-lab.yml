@@ -64,6 +64,7 @@ jobs:
           tests/Jibo.Cloud.JavaScript.Tests/verify-startup-ota-lab.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/startup-ota-release-handoff.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/startup-ota-lab-delivery.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/startup-ota-linux-exit.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/ssm-startup-health-observer.test.mjs
       - name: Retain unsigned lab source verification
         uses: actions/upload-artifact@v4

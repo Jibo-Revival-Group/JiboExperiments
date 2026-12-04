@@ -13683,8 +13683,23 @@ public sealed class JiboInteractionServiceTests
     [InlineData("do you feel thankful", "robot_is_grateful")]
     [InlineData("are you faithful", "robot_is_loyal")]
     [InlineData("do you feel devoted", "robot_is_loyal")]
+    [InlineData("are you a natterjack", "robot_is_amphibian", "RI_JBO_Is_SS_Amphibian")]
+    [InlineData("are you a crane", "robot_is_bird", "RI_JBO_Is_SS_Bird")]
+    [InlineData("are you a peregrine falcon", "robot_is_bird", "RI_JBO_Is_SS_Bird")]
+    [InlineData("are you a millipede", "robot_is_bug", "RI_JBO_Is_SS_Bug")]
+    [InlineData("are you an aphid", "robot_is_bug", "RI_JBO_Is_SS_Bug")]
+    [InlineData("are you a barracuda", "robot_is_fish", "RI_JBO_Is_SS_Fish")]
+    [InlineData("are you a haddock", "robot_is_fish", "RI_JBO_Is_SS_Fish")]
+    [InlineData("are you a aardvark", "robot_is_mammal", "RI_JBO_Is_SS_Mammal")]
+    [InlineData("are you an aardvark", "robot_is_mammal", "RI_JBO_Is_SS_Mammal")]
+    [InlineData("are you a alpaca", "robot_is_mammal", "RI_JBO_Is_SS_Mammal")]
+    [InlineData("are you an alpaca", "robot_is_mammal", "RI_JBO_Is_SS_Mammal")]
+    [InlineData("are you a anaconda", "robot_is_reptile", "RI_JBO_Is_SS_Reptile")]
+    [InlineData("are you an anaconda", "robot_is_reptile", "RI_JBO_Is_SS_Reptile")]
+    [InlineData("are you a viper", "robot_is_reptile", "RI_JBO_Is_SS_Reptile")]
+    [InlineData("are you a gastropod", "robot_is_sea_life", "RI_JBO_Is_SS_Sealife")]
     public async Task BuildDecisionAsync_CompoundLegacyRequests_KeepStandaloneReplyBeforeRiddle(
-        string firstPrompt, string intent)
+        string firstPrompt, string intent, string? mimId = null)
     {
         var service = CreateService();
         var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = firstPrompt });
@@ -13694,6 +13709,7 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal(intent, standalone.IntentName);
+        if (mimId is not null) Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
         Assert.Equal("compound_pegasus_quips", compound.IntentName);
         Assert.Equal(new[] { intent, "robot_tell_riddle" },
             Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));

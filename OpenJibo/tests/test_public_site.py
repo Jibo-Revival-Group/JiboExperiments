@@ -211,6 +211,7 @@ class PublicSiteTests(unittest.TestCase):
     def test_setup_options_offer_os_guides_and_community_fallbacks(self):
         home = (ROOT / 'index.html').read_text(encoding='utf-8')
         self.assertIn('href="downloads.html#setup-options"', home)
+        self.assertIn('platform-setup-guide.md#recover-after-setup-fails', home)
         self.assertNotIn('://jiborevived.com/', home)
         self.assertNotIn('public DNS setup is still pending', home)
         hosting = home.split('id="hosting"', 1)[1].split('</section>', 1)[0]
@@ -223,6 +224,7 @@ class PublicSiteTests(unittest.TestCase):
                      'platform-setup-guide.md#linux-arm64-setup',
                      'platform-setup-guide.md#macos-setup',
                      'platform-setup-guide.md#choose-the-backup-that-matches-your-task',
+                     'platform-setup-guide.md#recover-after-setup-fails',
                      'offline-conversion-review-preview-20261104.md',
                      'https://www.jiborevival.com/', 'https://servers.jiborevival.com/',
                      'https://cloud.openjibo.com/'):
@@ -231,7 +233,8 @@ class PublicSiteTests(unittest.TestCase):
                       'Public signup is closed.'):
             self.assertIn(limit, options)
         guide = (ROOT.parents[1] / 'docs/platform-setup-guide.md').read_text(encoding='utf-8')
-        for heading in ('### Linux ARM64 setup', '### macOS setup', '### Choose the backup that matches your task'):
+        for heading in ('### Linux ARM64 setup', '### macOS setup', '### Choose the backup that matches your task',
+                        '## Recover after setup fails'):
             self.assertIn(heading, guide.splitlines())
 
     def test_guided_commands_keep_fresh_names_and_nondestructive_stop(self):

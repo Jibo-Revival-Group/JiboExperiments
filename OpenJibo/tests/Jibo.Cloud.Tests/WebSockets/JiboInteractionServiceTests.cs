@@ -829,6 +829,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("When does your eye changes to blue", "robot_explains_blue_eye", "SUP_GEN_ExplainEyeColor")]
     [InlineData("When does your eye change to blue", "robot_explains_blue_eye", "SUP_GEN_ExplainEyeColor")]
     [InlineData("Do you remember when I was a baby", "robot_asked_if_remembers_meeting", "KU_DoYouRememberTheTime")]
+    [InlineData("How do I go about powering you up", "robot_explains_how_to_turn_on", "SUP_GEN_HowTurnOnJibo")]
+    [InlineData("How do I make you turn on", "robot_explains_how_to_turn_on", "SUP_GEN_HowTurnOnJibo")]
+    [InlineData("What are the steps for getting you to turn on", "robot_explains_how_to_turn_on", "SUP_GEN_HowTurnOnJibo")]
+    [InlineData("What should I do to power you up", "robot_explains_how_to_turn_on", "SUP_GEN_HowTurnOnJibo")]
+    [InlineData("How should we make you reboot", "robot_explains_how_to_restart", "SUP_GEN_HowReboot")]
+    [InlineData("How do I shut Jibo down", "robot_explains_how_to_turn_off", "SUP_SET_HowTurnOff")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

@@ -77,6 +77,39 @@ class OuterOtaPackageInspectorTests(unittest.TestCase):
         self.assertIn("nested-filesystem-archive-not-inspected", result["Blockers"])
         self.assertNotIn("memberSha1CompatibilityOnly", result["Members"]["preinstall"])
 
+    def test_package_pin_is_checked_before_tar_parsing(self) -> None:
+        path = self.root / "release.tar"
+        make_tar(path, [(tarfile.TarInfo("filesystem.tar.bz2"), b"payload")])
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        report = inspector.inspect_package(str(path), expected_sha256=digest.upper())
+        self.assertTrue(report["ExpectedArchiveSha256Verified"])
+        self.assertEqual(report["ArchiveDigests"]["sha256"], digest)
+        self.assertFalse(report["CanOfferUpdates"])
+
+        with patch.object(inspector, "_preflight_raw_tar", side_effect=AssertionError("tar parser ran")):
+            for expected, reason in (("0" * 64, "expected-archive-sha256-mismatch"),
+                                     ("bad-pin", "invalid-expected-archive-sha256")):
+                with self.subTest(expected=expected), self.assertRaisesRegex(inspector.InspectionError, reason):
+                    inspector.inspect_package(str(path), expected_sha256=expected)
+
+    def test_package_changes_or_growth_are_refused_during_inspection(self) -> None:
+        path = self.root / "changing-package.tar"
+        original_preflight = inspector._preflight_raw_tar
+        for grow in (False, True):
+            make_tar(path, [(tarfile.TarInfo("filesystem.tar.bz2"), b"unique payload bytes")])
+            raw = path.read_bytes()
+            digest = hashlib.sha256(raw).hexdigest()
+
+            def change_after_preflight(source, size):
+                original_preflight(source, size)
+                with path.open("r+b") as changing:
+                    changing.seek(size if grow else raw.index(b"unique payload bytes"))
+                    changing.write(b"\0" if grow else b"B")
+
+            with self.subTest(grow=grow), patch.object(inspector, "_preflight_raw_tar", change_after_preflight):
+                with self.assertRaisesRegex(inspector.InspectionError, "archive(-size)?-changed-during-inspection"):
+                    inspector.inspect_package(str(path), expected_sha256=digest)
+
     def test_optional_sha1_is_labeled_as_compatibility_only(self) -> None:
         content = b"synthetic archive content"
         result = self.inspect_members(
@@ -274,6 +307,28 @@ class OuterOtaPackageInspectorTests(unittest.TestCase):
         path.write_bytes(changed)
         with self.assertRaises(inspector.InspectionError):
             inspector.inspect_package(str(path))
+
+    def test_cli_verifies_transferred_artifact_against_independent_pin(self) -> None:
+        import contextlib
+        import json
+
+        path = self.root / "retained.tar"
+        nested = make_nested_tar([(tarfile.TarInfo("etc/fixture-config"), b"fixture")])
+        make_tar(path, [(tarfile.TarInfo("filesystem.tar.bz2"), bz2.compress(nested))])
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        copied = self.root / "transferred.tar"
+        copied.write_bytes(path.read_bytes())
+        for expected, exit_code in ((digest, 0), ("0" * 64, 2)):
+            with self.subTest(exit_code=exit_code), contextlib.redirect_stdout(io.StringIO()) as output:
+                result = inspector.main([str(copied), "--inspect-filesystem", "--expected-sha256", expected])
+                report = json.loads(output.getvalue())
+                self.assertEqual(result, exit_code)
+                self.assertFalse(report["CanOfferUpdates"])
+                if exit_code == 0:
+                    self.assertTrue(report["ExpectedArchiveSha256Verified"])
+                    self.assertTrue(report["NestedFilesystemInspection"]["Performed"])
+                else:
+                    self.assertEqual(report["Errors"], ["expected-archive-sha256-mismatch"])
 
     def test_cli_failure_never_authorizes_offers(self) -> None:
         import contextlib

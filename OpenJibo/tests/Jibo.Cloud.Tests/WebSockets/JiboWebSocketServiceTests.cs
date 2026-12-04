@@ -9516,6 +9516,57 @@ public sealed class JiboWebSocketServiceTests
         Assert.False(session.TurnState.AwaitingTurnCompletion);
     }
 
+    [Theory]
+    [InlineData("can you use a b's b box and tell me a riddle i will get a",
+        "can you beesbee box and tell me a riddle", true, true)]
+    [InlineData("can you use a b's b box and tell me a riddle i will get a",
+        "can you beat box", true, false)]
+    [InlineData("can you use a b's b box and tell me a riddle and tell me the weather",
+        "can you beat box and tell me a riddle", false, false)]
+    [InlineData("could you please be boss",
+        "can you beat box and tell me a riddle", false, false)]
+    public async Task BufferedHotphraseOggAudio_RetriesOnlyGarbledBeatboxAndRiddle(
+        string firstTranscript, string retryTranscript, bool shouldRetry, bool shouldUseRetry)
+    {
+        var store = new InMemoryCloudStateStore();
+        var stt = new RetryableBufferedAudioSttStrategy(firstTranscript, retryTranscript);
+        var service = CreateService(store, sttStrategies: [stt]);
+        const string token = "hub-beatbox-wider-search";
+        WebSocketMessageEnvelope Envelope(string? text = null, byte[]? binary = null) => new()
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = token,
+            Text = text,
+            Binary = binary
+        };
+
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"LISTEN","transID":"trans-beatbox-wider-search","data":{"hotphrase":true,"rules":["launch"]}}"""));
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"CONTEXT","transID":"trans-beatbox-wider-search","data":{"hotphrase":true}}"""));
+        foreach (var frame in new[]
+                 {
+                     BuildOggFrame(0x02, "OpusHead"), BuildOggFrame(0x00, "OpusTags"),
+                     BuildOggFrame(0x00), BuildOggFrame(0x00), BuildOggFrame(0x00)
+                 })
+            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: frame)));
+
+        var session = store.FindSessionByToken(token);
+        Assert.NotNull(session);
+        session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddSeconds(-2);
+        session.TurnState.LastAudioReceivedUtc = DateTimeOffset.UtcNow;
+        var replies = await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x04)));
+
+        Assert.Equal(shouldRetry ? 1 : 0, stt.RetryCount);
+        Assert.Equal(shouldUseRetry ? retryTranscript : firstTranscript, session.LastTranscript);
+        if (!shouldUseRetry) return;
+
+        Assert.Equal("compound_pegasus_quips", session.LastIntent);
+        Assert.Contains(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+    }
+
     [Fact]
     public async Task BufferedHotphraseOggAudio_ContinuousStreamEarlyProbesBeforeHardTimeout()
     {
@@ -12021,6 +12072,24 @@ public sealed class JiboWebSocketServiceTests
         public T Choose<T>(IReadOnlyList<T> items)
         {
             return items[0];
+        }
+    }
+
+    private sealed class RetryableBufferedAudioSttStrategy(string first, string alternate)
+        : ISttStrategy, IBufferedAudioSttRetry
+    {
+        public string Name => "retryable-buffered-audio";
+        public int RetryCount { get; private set; }
+
+        public bool CanHandle(TurnContext turn) => turn.Attributes.ContainsKey("bufferedAudioFrames");
+
+        public Task<SttResult> TranscribeAsync(TurnContext turn, CancellationToken cancellationToken) =>
+            Task.FromResult(new SttResult { Text = first, Provider = Name });
+
+        public Task<SttResult?> TranscribeWithWiderSearchAsync(TurnContext turn, CancellationToken cancellationToken)
+        {
+            RetryCount++;
+            return Task.FromResult<SttResult?>(new SttResult { Text = alternate, Provider = Name });
         }
     }
 

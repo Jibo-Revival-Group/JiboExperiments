@@ -399,7 +399,7 @@ public static class PegasusQuipRoutes
              "do some beat boxing", "can you do some beat boxing", "show me your beat boxing", "show me some beat boxing",
              "do a beatbox", "do a beat box", "can you do a beatbox", "can you do a beat box",
              "beep box for me", "can you do some beeboxing", "can you do some bee boxing",
-             "can you bees bee box"],
+             "can you bees bee box", "can you beesbee box"],
             "requestBeatbox"),
         new("robot_magic_trick", "RA_JBO_MagicTrick",
             ["can you do magic", "do a magic trick", "can you do a magic trick", "show me a magic trick"],
@@ -14845,6 +14845,26 @@ public static class PegasusQuipRoutes
         string? LoopPersonQuestion = null, string? SpellingTarget = null, string? HolidayGreeting = null,
         string? CountdownTarget = null, MathQuery? Calculation = null, HowManyUnitsQuery? Measurement = null,
         JiboHolidayGreeting.LoopHolidayQuestion? LoopHoliday = null, string? WeatherUnit = null);
+
+    internal static bool IsGarbledBeatboxAndRiddle(string phrase, string sourceTranscript)
+    {
+        const string followUp = " and tell me a riddle";
+        var boundary = phrase.IndexOf(followUp, StringComparison.Ordinal);
+        if (boundary < 0 || sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0)
+            return false;
+
+        var tail = phrase[(boundary + followUp.Length)..];
+        if (tail.Length > 0 && (tail[0] != ' ' ||
+            !IsTrailingConversation(tail[1..]) && tail != " i will get a"))
+            return false;
+
+        var firstRequest = phrase[..boundary];
+        var soundsLikeBeatbox = SpokenIntents[firstRequest].Contains("robot_beatbox") ||
+                                firstRequest.StartsWith("can you ", StringComparison.Ordinal) &&
+                                (firstRequest.EndsWith(" b box", StringComparison.Ordinal) ||
+                                 firstRequest.EndsWith(" bee box", StringComparison.Ordinal));
+        return soundsLikeBeatbox && FindCompoundRequest(phrase, sourceTranscript) is null;
+    }
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
     {

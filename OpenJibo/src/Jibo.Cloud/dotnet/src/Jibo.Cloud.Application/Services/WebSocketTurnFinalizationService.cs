@@ -990,6 +990,21 @@ public sealed class WebSocketTurnFinalizationService(
         try
         {
             var sttResult = await strategy.TranscribeAsync(turn, cancellationToken);
+            if (strategy is IBufferedAudioSttRetry retry &&
+                IsHotphraseLaunchTurn(turn) && HasReceivedOggEndOfStream(session.TurnState) &&
+                string.Equals(ReadAttribute(turn, "transID"), session.TurnState.TransId, StringComparison.Ordinal) &&
+                PegasusQuipRoutes.IsGarbledBeatboxAndRiddle(
+                    NormalizeBufferedAudioTranscript(turn, sttResult.Text), sttResult.Text))
+            {
+                // The first probe may have started before the final buffered audio arrived.
+                var completedTurn = ProtocolToTurnContextMapper.MapListenMessage(envelope, session, "AUTO_FINALIZE");
+                var secondResult = await TryRetryBeatboxAndRiddleAsync(retry, completedTurn, cancellationToken);
+                if (secondResult is not null)
+                {
+                    sttResult = secondResult;
+                    turn = completedTurn;
+                }
+            }
             session.TurnState.LastSttError = null;
             session.TurnState.LastSttErrorUtc = null;
             logger.LogDebug(
@@ -1049,6 +1064,32 @@ public sealed class WebSocketTurnFinalizationService(
             await sink.RecordTranscriptError(ex, "Error during STT processing", cancellationToken);
             return turn;
         }
+    }
+
+    private async Task<SttResult?> TryRetryBeatboxAndRiddleAsync(
+        IBufferedAudioSttRetry retry, TurnContext turn, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(6));
+
+        try
+        {
+            var candidate = await retry.TranscribeWithWiderSearchAsync(turn, timeout.Token);
+            if (candidate is null) return null;
+            var command = NormalizeBufferedAudioTranscript(turn, candidate.Text);
+            if (PegasusQuipRoutes.FindCompoundRequest(command, candidate.Text) is
+                [{ Intent: "robot_beatbox" }, { Intent: "robot_tell_riddle" }])
+            {
+                logger.LogDebug("Recovered beatbox and riddle with a wider speech search turnId={TurnId}", turn.TurnId);
+                return candidate;
+            }
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogDebug(ex, "Wider speech search did not recover a transcript turnId={TurnId}", turn.TurnId);
+        }
+
+        return null;
     }
 
     private static void PersistTurnHints(CloudSession session, string? text)

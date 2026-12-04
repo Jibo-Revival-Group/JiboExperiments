@@ -1,3 +1,4 @@
+using Jibo.Cloud.Application.Abstractions;
 using Jibo.Cloud.Infrastructure.Audio;
 using Jibo.Cloud.Infrastructure.Platform;
 using Jibo.Runtime.Abstractions;
@@ -377,8 +378,10 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategyTests
         Assert.True(strategy.CanHandle(turn));
     }
 
-    [Fact]
-    public async Task TranscribeAsync_UsesFfmpegAndWhisperCpp_WhenConfigured()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TranscribeAsync_UsesFfmpegAndWhisperCpp_WhenConfigured(bool widerSearch)
     {
         var tempDirectory = Path.Combine(Path.GetTempPath(), $"openjibo-stt-test-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDirectory);
@@ -408,7 +411,9 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategyTests
                 }
             };
 
-            var result = await strategy.TranscribeAsync(turn);
+            var result = Assert.IsType<SttResult>(widerSearch
+                ? await ((IBufferedAudioSttRetry)strategy).TranscribeWithWiderSearchAsync(turn, default)
+                : await strategy.TranscribeAsync(turn));
 
             Assert.Equal("tell me a joke", result.Text);
             Assert.Equal("local-whispercpp-buffered-audio", result.Provider);
@@ -425,9 +430,11 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategyTests
             Assert.Contains("--audio-ctx", runner.Calls[1].Arguments);
             Assert.Contains("512", runner.Calls[1].Arguments);
             Assert.Contains("-bs", runner.Calls[1].Arguments);
-            Assert.Contains("1", runner.Calls[1].Arguments);
+            var whisperArguments = runner.Calls[1].Arguments.ToArray();
+            Assert.Equal(widerSearch ? "4" : "1", whisperArguments[Array.IndexOf(whisperArguments, "-bs") + 1]);
             Assert.Contains("-nt", runner.Calls[1].Arguments);
             Assert.Contains("-t", runner.Calls[1].Arguments);
+            if (widerSearch) Assert.Empty(Directory.EnumerateFiles(tempDirectory));
             Assert.Equal(147, result.Metadata["bufferedAudioBytes"]);
             Assert.Equal(
                 "silenceremove=start_periods=1:start_duration=0.03:start_threshold=-45dB:stop_periods=-1:stop_duration=0.5:stop_threshold=-45dB,volume=8dB",

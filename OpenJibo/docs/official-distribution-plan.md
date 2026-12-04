@@ -6,19 +6,29 @@ checks now have a bounded, read-only checker; they do not certify installation,
 image compatibility or conversion. Historical release evidence below retains
 its original scope.
 
-Status: delivery plan with digest launchers and organization-owned public runtime
-previews, 2026-10-01. Existing source-build and Azure
-deployment tools are foundations, not a published official download service.
-This plan does not authorize publishing artifacts, changing DNS, spending on
-new hosts, enrolling servers or modifying robots.
+## Current preview qualification
 
-The opt-in `-Image` / `--image` starter mode now uses one digest-pinned image for
-the API and migrations without rebuilding. Fake-Docker tests cover both shell
-launchers. Native source-built container installation and restore have passed;
-fresh installation from the published registry digest and upgrade verification
-remain pending. An offline, allowlisted standalone ZIP builder is available as a
-[packaging preview](standalone-starter-packaging.md); preview bundles are
-now published, but are not stable or install-certified official downloads.
+The [signed integration-transfer preview](integration-transfer-runtime-preview-20261103.md)
+is published with pinned images and versioned starter ZIPs. Follow the
+[platform setup guide](platform-setup-guide.md) for prerequisites, the current
+downloads and the supported preview paths.
+
+| Host path | Verified preview scope | Remaining acceptance |
+| --- | --- | --- |
+| Native Ubuntu x86-64 | Portable and AVX2 fresh installs, synthetic robot sockets and recorded speech. The [signed portable restore](self-hosted-recovery.md#rehearse-recovery-into-a-separate-installation) verified separate volumes, retained writes across restart, and unchanged source data. | Physical robot behavior and supported version-pair updates and rollback. |
+| Windows x86-64 with Docker Desktop Linux | [Signed portable installation and recovery](windows-portable-runtime-preview-20261103.md#recorded-windows-acceptance), including restart, separate restore and recorded speech. | Windows AVX2, physical robot behavior and supported version-pair updates and rollback. |
+| Ubuntu ARM64 | [Native source install, restore and synthetic speech](platform-setup-guide.md#linux-arm64-setup). | Signed ARM64 downloads and physical ARM64 host qualification. |
+| macOS | The [offline conversion demo](offline-conversion-review-preview-20261104.md) ran on hosted Intel macOS with synthetic inputs. | Native self-hosted server acceptance on Intel and Apple Silicon. |
+
+These are experimental previews. Stable-channel metadata, redistribution
+approval, and native robot conversion and OTA acceptance remain open. This
+plan does not authorize artifact publication, DNS changes, new hosting costs,
+server enrollment or robot changes.
+
+The opt-in `-Image` / `--image` source starter uses one digest-pinned image for
+the API and migrations without rebuilding. The offline, allowlisted
+[standalone ZIP builder](standalone-starter-packaging.md) remains the
+packaging foundation.
 
 The launcher foundation also validates resolved Compose configuration quietly
 after `.env` initialization and before startup. Configuration failure blocks
@@ -28,8 +38,9 @@ Fresh-environment initialization generates per-install encryption values instead
 of copying shared sample values. Existing keys are preserved, not rotated. This
 is a packaging prerequisite. The local bundle builder removes source-build
 dependencies and host PostgreSQL exposure from its generated Compose file;
-native source-built install/restore evidence is recorded below. Published-bundle
-installation and stable release certification remain pending.
+native source-built install and restore evidence is recorded below. Signed
+preview bundles have separate platform-specific acceptance. Stable release
+certification remains pending.
 
 An offline pre-extraction verifier checks the whole ZIP against an independently
 trusted SHA-256 and validates the bounded archive/manifest contract. It does not
@@ -82,7 +93,7 @@ before deployment. Do not move the neutral site into the private membership app.
 
 | Profile | Package and operator path | Admission and network boundary |
 | --- | --- | --- |
-| Self-hosted isolated | Pinned source checkout plus current container starter; subsequently a tested prebuilt-image bundle requiring no source build | Owner-operated; independent of the managed control plane. HTTP or HTTPS is a deployment choice, not proof of robot count or permission to bypass authentication. |
+| Self-hosted isolated | Pinned source checkout or a signed prebuilt preview ZIP for a verified host path | Owner-operated; independent of the managed control plane. HTTP or HTTPS is a deployment choice, not proof of robot count or permission to bypass authentication. |
 | Self-hosted hybrid | Official runtime image and owner-fleet configuration/container starter | HTTPS, trusted-server enrollment and lifecycle/credential management; accepts only its owner's fleet. Network features must report degraded/offline states explicitly. |
 | Managed provider | Same official runtime with provider deployment bundles and host adapters | HTTPS, approved network registration, controlled multi-owner admission, provider-neutral identity integration. Never bundle OpenJibo Cloud's private membership/billing code or operator secrets. |
 
@@ -102,8 +113,9 @@ authorize a server or prove customer ownership.
 - `.github/workflows/openjibo-cloud-managed-deploy.yml` and `infra/azure/`
   provide the current Azure deployment foundation, not general multi-cloud
   provider installation or a public mirror service.
-- [Self-hosted runbook](self-hosted-runbook.md) remains the current installation
-  entry point until official binary bundles are published and tested.
+- The [platform setup guide](platform-setup-guide.md) routes signed preview
+  installs. Use the [self-hosted runbook](self-hosted-runbook.md) for source
+  builds and operator configuration.
 
 ## Release and package contract
 
@@ -155,10 +167,10 @@ candidate's actual preparation and payload checks passed without Docker startup.
 User-reported fresh signed-candidate Linux launch, two socket batches and six
 acoustic turns passed on 2026-10-09. Exact-candidate API/database restart
 persistence and isolated restore with successful socket/audio probes are now
-recorded too. The download site leads with this signed portable preview, without
-claiming AVX2 fresh-install, Windows or representative encrypted-data decryption
-acceptance. Stable channel selection, Windows launch and signed
-channel metadata remain separate deliverables.
+recorded too. These October results applied to the exact releases then tested.
+The current matrix above records the later signed Windows and Ubuntu previews.
+Stable channel selection and signed channel metadata remain separate
+deliverables.
 
 Publish a neutral site preview with hosting choices, exact preview downloads,
 limitations and isolated fresh-install instructions. A site is a useful test

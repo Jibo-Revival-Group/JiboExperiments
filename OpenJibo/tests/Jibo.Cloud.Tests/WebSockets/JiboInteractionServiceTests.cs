@@ -11441,6 +11441,37 @@ public sealed class JiboInteractionServiceTests
         }
     }
 
+    [Theory]
+    [InlineData("Could you please beat box?", null)]
+    [InlineData("Would you beatbox for me and tell me a riddle?", 0)]
+    [InlineData("Tell me a riddle and would you please beat box?", 1)]
+    public async Task BuildDecisionAsync_Beatbox_PreservesAuthoredRhythm(string transcript, int? beatboxIndex)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(0))
+            .BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        object? beatboxEsml;
+        if (beatboxIndex is { } index)
+        {
+            Assert.Equal("compound_pegasus_quips", decision.IntentName);
+            var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+            Assert.Equal(2, sections.Length);
+            Assert.Equal("robot_beatbox", sections[index]["kind"]);
+            Assert.Equal("robot_tell_riddle", sections[1 - index]["kind"]);
+            beatboxEsml = sections[index]["esml"];
+        }
+        else
+        {
+            Assert.Equal("robot_beatbox", decision.IntentName);
+            Assert.Equal("RA_JBO_Beatbox_AN_01", decision.SkillPayload?["prompt_id"]);
+            beatboxEsml = decision.SkillPayload?["esml"];
+        }
+
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(beatboxEsml));
+        Assert.Contains("boots and pants", esml.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(esml.Descendants("break"), pause => (string?)pause.Attribute("size") == "1.0");
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_PegasusHug_PreservesSilentHeartAnimation()
     {

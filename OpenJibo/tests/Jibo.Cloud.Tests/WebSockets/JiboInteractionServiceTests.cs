@@ -474,6 +474,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you want some Thanksgiving food", "robot_wants_thanksgiving_food", "RI_JBO_WantsThanksgivingFood")]
     [InlineData("Do you want to eat any Thanksgiving dinner", "robot_wants_thanksgiving_food", "RI_JBO_WantsThanksgivingFood")]
     [InlineData("Do you want to eat any Thanksgiving food", "robot_wants_thanksgiving_food", "RI_JBO_WantsThanksgivingFood")]
+    [InlineData("Did you have happy holidays", "robot_how_was_your_holiday_season", "RI_JBO_HowIsHolidaySeason")]
+    [InlineData("How was holiday season", "robot_how_was_your_holiday_season", "RI_JBO_HowIsHolidaySeason")]
+    [InlineData("How was your holiday season", "robot_how_was_your_holiday_season", "RI_JBO_HowIsHolidaySeason")]
+    [InlineData("How were your holidays", "robot_how_was_your_holiday_season", "RI_JBO_HowIsHolidaySeason")]
+    [InlineData("How were your holidays like", "robot_how_was_your_holiday_season", "RI_JBO_HowIsHolidaySeason")]
+    [InlineData("What're you doing on July 4th", "robot_plans_for_fourth_of_july", "RI_JBO_PlansForFourthOfJuly")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {
@@ -10884,6 +10890,26 @@ public sealed class JiboInteractionServiceTests
         if (!isNovember) Assert.Equal("If you can, and you want to, I think you should.", decision.ReplyText);
     }
 
+
+    [Theory]
+    [InlineData("2026-12-15T10:00:00-06:00", "the holiday season is going very nicely")]
+    [InlineData("2027-01-15T10:00:00-06:00", "I liked the holidays")]
+    public async Task BuildDecisionAsync_PegasusHolidaySeasonFollowUp_UsesLocalDateInCombinedTurns(
+        string localTime, string expectedReply)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "How were your holidays, then tell me a riddle",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+            }
+        });
+
+        Assert.Equal(new[] { "robot_how_was_your_holiday_season", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.Contains(expectedReply, decision.ReplyText);
+    }
 
     [Theory]
     [InlineData("Hope you're having a happy birthday", "2027-03-22T10:00:00-05:00", true)]

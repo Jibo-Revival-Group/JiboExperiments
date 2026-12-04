@@ -14175,18 +14175,22 @@ public static class PegasusQuipRoutes
 
         var partial = clipped[(start + 1)..];
         var completed = request[(start + 1)..];
-        if (!SpokenIntents.Contains(completed) && CollapseImmediateRepeats(completed) is { } collapsed)
-            completed = collapsed;
+        var hasCompleteCompound = FindCompoundRequest(completed, sourceTranscript) is not null;
+        var comparable = !SpokenIntents.Contains(completed)
+            ? CollapseImmediateRepeats(completed) ?? completed
+            : completed;
 
-        // A later STT probe may remove a repeated word in the command. Keep the background prefix exact.
-        if (!completed.StartsWith(partial, StringComparison.Ordinal))
+        // Keep the background prefix exact, but allow the recognizer to revise a stutter in the request.
+        if (!comparable.StartsWith(partial, StringComparison.Ordinal))
             partial = CollapseImmediateRepeats(partial) ?? partial;
+        if (comparable.Length <= partial.Length || !comparable.StartsWith(partial, StringComparison.Ordinal) ||
+            FindCompoundRequest(request, sourceTranscript) is not null)
+            return null;
 
-        return completed.Length > partial.Length &&
-               completed.StartsWith(partial, StringComparison.Ordinal) &&
-               SpokenIntents[completed].Distinct(StringComparer.Ordinal).Take(2).Count() == 1 &&
-               FindCompoundRequest(request, sourceTranscript) is null
-            ? completed
+        // Keep the complete command sequence, including its joiners and repeated requests.
+        if (hasCompleteCompound) return completed;
+        return SpokenIntents[comparable].Distinct(StringComparer.Ordinal).Take(2).Count() == 1
+            ? comparable
             : null;
     }
 

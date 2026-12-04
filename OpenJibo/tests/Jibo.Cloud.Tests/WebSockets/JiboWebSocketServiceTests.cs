@@ -8938,11 +8938,11 @@ public sealed class JiboWebSocketServiceTests
     }
 
     [Theory]
-    [InlineData("that was a great movie tell me a haiku and tell me a riddle")]
     [InlineData("that was a great movie tell me a haiku and turn off the lights")]
+    [InlineData("that was a great movie tell me a haiku and chess")]
     [InlineData("that was a different movie tell me a haiku")]
     [InlineData("that was a great movie tell me a haiku", "that was a great movie \"tell me a haiku\"")]
-    public void RecoverClippedBackgroundRequest_PreservesChangedOrCompoundTranscripts(string completed, string? source = null)
+    public void RecoverClippedBackgroundRequest_LeavesChangedOrUnsupportedTranscriptsUntouched(string completed, string? source = null)
     {
         const string partial = "that was a great movie tell me a hai";
         var clipped = Assert.IsType<string>(PegasusQuipRoutes.FindClippedBackgroundRequest(partial, partial));
@@ -8952,7 +8952,7 @@ public sealed class JiboWebSocketServiceTests
 
     [Theory]
     [InlineData("we watched a different movie give us us a haiku")]
-    [InlineData("we watched the whole thing give us us a haiku and tell me a riddle")]
+    [InlineData("we watched the whole thing give us us a haiku and tell me a riddle and chess")]
     [InlineData("we watched the whole thing give us a riddle")]
     public void RecoverClippedBackgroundRequest_DoesNotDropChangedWordsOrAFollowUpAfterAStutter(string completed)
     {
@@ -8960,6 +8960,23 @@ public sealed class JiboWebSocketServiceTests
         var clipped = Assert.IsType<string>(PegasusQuipRoutes.FindClippedBackgroundRequest(partial, partial));
 
         Assert.Null(PegasusQuipRoutes.RecoverClippedBackgroundRequest(clipped, completed, completed));
+    }
+
+    [Theory]
+    [InlineData("give us a haiku and tell me a riddle")]
+    [InlineData("give us us a haiku then tell me a riddle")]
+    public void RecoverClippedBackgroundRequest_PreservesEveryRecognizedClause(string commands)
+    {
+        const string chatter = "we watched the whole thing ";
+        var partial = chatter + "give us us a hai";
+        var completed = chatter + commands;
+        var clipped = Assert.IsType<string>(PegasusQuipRoutes.FindClippedBackgroundRequest(partial, partial));
+        var recovered = PegasusQuipRoutes.RecoverClippedBackgroundRequest(clipped, completed, completed);
+
+        Assert.Equal(commands, recovered);
+        var clauses = Assert.IsType<PegasusQuipRoutes.CompoundClause[]>(
+            PegasusQuipRoutes.FindCompoundRequest(recovered!, completed));
+        Assert.Equal(new[] { "robot_tell_haiku", "robot_tell_riddle" }, clauses.Select(clause => clause.Intent));
     }
 
     [Theory]
@@ -9016,6 +9033,12 @@ public sealed class JiboWebSocketServiceTests
         "we watched the whole thing give us a haiku", "robot_tell_haiku", null, "give us a haiku")]
     [InlineData("we watched the whole thing give us a hai", false, true, false,
         "we watched the whole thing give us us a haiku", "robot_tell_haiku", null, "give us a haiku")]
+    [InlineData("we watched the whole thing give us a hai", false, true, false,
+        "we watched the whole thing give us a haiku then tell me what games you play",
+        "compound_pegasus_quips", null, "give us a haiku then tell me what games you play")]
+    [InlineData("we watched the whole thing give us us a hai", false, true, false,
+        "we watched the whole thing give us a haiku and tell me a riddle",
+        "compound_pegasus_quips", null, "give us a haiku and tell me a riddle")]
     [InlineData("please do not tell me a hai", false, false, false, null, "chat")]
     [InlineData("beatboxing", false, false, false, null, "robot_beatbox")]
     [InlineData("riddle", false, false, false, null, "robot_tell_riddle")]

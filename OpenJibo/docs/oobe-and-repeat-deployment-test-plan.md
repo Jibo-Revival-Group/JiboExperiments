@@ -34,12 +34,12 @@ layouts/features stop that profile's admission; do not guess GPT labels or mount
 | --- | --- | --- |
 | HOST-01 | Fresh isolated server | Source/image/config pins, explicit Linux engine/CPU, secrets initialized once, database migration/health and selected endpoint observations |
 | HOST-02 | Same server, repeat startup | Same encryption keys, data volumes and selected image; migration ledger and existing ownership/state survive; no duplicate records |
-| HOST-03 | Separate restore rehearsal | Database and matching encryption material restored into a new isolated project; verify state and keep the original intact |
+| HOST-03 | Separate restore rehearsal | Verified backup, distinct database and API volumes, both databases and media restored, matching keys, recovered writes survive restart, and original state stays unchanged |
 | HOST-ARM64-01 | Physical Raspberry Pi running 64-bit Linux | Record board, RAM, OS, native Docker engine and exact source revision. Run HOST-01 through HOST-03 and the synthetic socket and local speech probes on the same board. |
 | OOBE-01 | A initial baseline | Observed installed release, mode, partition/filesystem mapping and device-specific recovery checks; no invented credential region |
 | WELCOME-01 | A local welcome and Wi-Fi | Welcome once per boot across two boots; input at the actual touchscreen size; Cancel after address assignment and before the DHCP handoff; verify return to the Wi-Fi and boot baselines |
 | OOBE-02 | A first provisioning | Owner/loop/robot association, issued credentials/tokens, selected API/Hub/DNS/TLS route, normal-mode transition and speech; exact logs/readback hashes |
-| OOBE-02A | Offline target and recovery binding | An explicit prepared target or recovery reference cannot be replaced at setup or reconnect. A mismatch returns 409 before the device or loop changes. The original preparation still works. |
+| OOBE-02A | Offline loop, target and recovery binding | Attempts to replace a selected loop, an explicit prepared target or a recovery reference return 409 before the device or loop changes. A completed token preserves the effective registration host across later request hosts. The original setup or retry still works. |
 | OOBE-02B | Offline interrupted setup and reconnect | Interrupt registration after loop creation. Restart the protocol service against the retained fixture store, prepare again, and finish with the same device, loop, target and recovery reference. The old token is refused. A fresh synthetic connection observation is required for the proof check. |
 | OOBE-03 | A interrupted/retried provisioning | Bounded failure/retry behavior; no duplicate ownership/loop/robot, partial secrets or false completion; retain the incomplete attempt |
 | REPEAT-01 | A same-target deployment repeat | Identity/ownership and calibration preserved, no unintended key rotation or duplicate enrollment; already-matching configuration treated explicitly |
@@ -112,7 +112,10 @@ and credentials absent from their expected locations. The runner reads from
 a read-only loop without mounting the image. It prepares `issued.json` with
 synthetic credentials, applies it to a detached copy, rolls back on exit, and
 checks the raw backup SHA-256 again after cleanup. The second hash requires
-another full read of the backup.
+another full read of the backup. The current source runner checks for a
+read-only whole-image loop with 512-byte logical sectors. It verifies that a
+loop it opened is no longer associated with the backup before writing a
+receipt. An existing compatible loop is left attached and rechecked.
 
 Use Ubuntu with Bash, Python 3, GitHub CLI and the `sudo`, `losetup`,
 `lsblk`, `udevadm` and `debugfs` tools. If you previously mounted the backup,
@@ -159,13 +162,55 @@ It restored the original routing and mode files byte-for-byte, removed the
 temporary credentials and Jetstream config, reverified the source image hash,
 and detached the loop device it opened.
 
-Record `baselineRestored: true`, `rollbackStarted: true`,
-`unexpectedChanges: false` and `pendingStagedFiles: 0` from the
-`final-status.json` in the private directory the runner prints. Also record
-`sourceBackupHashVerified: true` from `source-backup-status.json`. Keep
-`issued.json`, the journal and extracted files private. Firmware credential
-consumption, reconnect, speech, and the touchscreen dropdown check remain
-attended cases.
+On the updated kit, keep `rehearsal-receipt.json` from the private directory
+and record its printed `Rehearsal receipt SHA-256` separately. On transfer,
+run `sha256sum rehearsal-receipt.json` and compare it with that retained
+digest. Older kits retain the individual `apply.json`, `final-status.json`,
+and `source-backup-status.json` instead.
+
+On kits that include `verify-provisioning-receipt.py`, run the review
+from the verified kit directory. This command needs only the transferred
+receipt, independently retained digests, and optional inventory file.
+It needs no backup image, loop device, network access, or `sudo`.
+
+```bash
+read -r -e -p 'Transferred rehearsal-receipt.json path: ' receipt
+read -r -p 'Receipt SHA-256 printed by the rehearsal: ' receipt_sha
+read -r -p 'Verified source backup SHA-256: ' backup_sha
+bash ./run-provisioning-rehearsal.sh --verify-receipt \
+  "$receipt" "$receipt_sha" "$backup_sha"
+```
+
+To verify the transferred SSM inventory too, add its path as the final
+argument. The wrapper supplies the kit's pinned lab ZIP digest.
+
+If you downloaded the older pinned kit above, use the
+[receipt verifier](../robot/startup-launcher/verify-provisioning-receipt.py)
+from the `OpenJibo` directory of a reviewed source checkout.
+Enter the three hashes from your retained notes, using the hash printed during
+the rehearsal for the receipt. Use the ZIP hash for the bundle, rather than
+the hash of its enclosing GitHub artifact or of `SHA256SUMS`.
+
+```bash
+read -r -e -p 'Transferred rehearsal-receipt.json path: ' receipt
+read -r -p 'Receipt SHA-256 printed by the rehearsal: ' receipt_sha
+read -r -p 'Verified source backup SHA-256: ' backup_sha
+read -r -p 'Provisioning lab ZIP SHA-256: ' bundle_sha
+python3 -B robot/startup-launcher/verify-provisioning-receipt.py "$receipt" \
+  --receipt-sha256 "$receipt_sha" --backup-sha256 "$backup_sha" \
+  --bundle-sha256 "$bundle_sha"
+```
+
+Expect `receiptVerified: true` and `baselineRestored: true`. If you also
+transferred the optional inventory, append `--inventory /path/to/ssm-baseline.json`.
+Require `ssmInventoryVerified: true` to count the inventory as checked.
+`ssmInventoryComplete` reports whether it includes the version and all
+three file records. Verification checks transferred evidence against the
+retained pins. Native behavior still requires a separate study test.
+
+Keep the receipts, issued credentials, journal, and extracted files private.
+The rehearsal uses synthetic credentials. Firmware credential consumption,
+reconnect, speech, and the touchscreen dropdown check remain attended cases.
 
 ## Current implementation gaps
 
@@ -191,7 +236,10 @@ The server accepts explicit setup/reconnect tokens only when issued by
 `PrepareRobot`. Legacy tokenless setup is a separate compatibility path; its
 implicit state cannot be presented as a prepared token. A successful first setup
 binds the completed token to that device. A first-setup planning alias remains
-compatible; attempts to move a completed token to another device are rejected.
+compatible. A prepared token keeps its selected loop across setup and retry,
+including a loop allocated by the first successful setup. After completion it
+also keeps the effective host used in the saved registration. This applies
+when developer mode inferred its host from the original setup request.
 
 Verified serial conflicts are checked before registration or loop mutation.
 Completion is recorded only after the synchronous registration operations succeed.

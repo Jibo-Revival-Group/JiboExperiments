@@ -58,7 +58,7 @@ def _command(args):
     return result.stdout.strip(), None
 
 
-def collect_report():
+def collect_report(pinned_endpoint=None):
     system = platform.system()
     release = platform.release()
     kernel = (_read_text("/proc/sys/kernel/osrelease") + " " +
@@ -100,23 +100,28 @@ def collect_report():
     if disk_total is None or disk_free is None:
         issues.append("working_directory_disk_unavailable")
 
-    endpoint_output, endpoint_error = _command([
-        "docker", "context", "inspect", "--format", "{{json .Endpoints.docker.Host}}",
-    ])
-    if endpoint_error:
-        issues.append("docker_context_" + endpoint_error)
+    if pinned_endpoint is not None:
+        # The launcher has already resolved and bound the Docker command.
+        if not pinned_endpoint.startswith("unix:///"):
+            issues.append("docker_endpoint_not_local_unix_socket")
     else:
-        try:
-            endpoint = json.loads(endpoint_output)
-            if not isinstance(endpoint, str) or not endpoint.startswith("unix:///"):
-                issues.append("docker_endpoint_not_local_unix_socket")
-        except (ValueError, TypeError):
-            issues.append("docker_context_invalid_response")
-    # Either override can select another endpoint. Never print its potentially
-    # credential-bearing value, and conservatively reject non-Unix overrides.
-    docker_host_override = os.environ.get("DOCKER_HOST")
-    if docker_host_override and not docker_host_override.startswith("unix:///"):
-        issues.append("docker_host_override_not_local_unix_socket")
+        endpoint_output, endpoint_error = _command([
+            "docker", "context", "inspect", "--format", "{{json .Endpoints.docker.Host}}",
+        ])
+        if endpoint_error:
+            issues.append("docker_context_" + endpoint_error)
+        else:
+            try:
+                endpoint = json.loads(endpoint_output)
+                if not isinstance(endpoint, str) or not endpoint.startswith("unix:///"):
+                    issues.append("docker_endpoint_not_local_unix_socket")
+            except (ValueError, TypeError):
+                issues.append("docker_context_invalid_response")
+        # Either override can select another endpoint. Never print its potentially
+        # credential-bearing value, and conservatively reject non-Unix overrides.
+        docker_host_override = os.environ.get("DOCKER_HOST")
+        if docker_host_override and not docker_host_override.startswith("unix:///"):
+            issues.append("docker_host_override_not_local_unix_socket")
 
     if any(issue.startswith("docker_context_") or
            issue in ("docker_endpoint_not_local_unix_socket",

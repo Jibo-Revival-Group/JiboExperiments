@@ -1001,6 +1001,95 @@ public sealed class JiboCloudProtocolServiceTests
         Assert.Equal("oobe", setupBaseline.GetProperty("stockMode").GetString());
     }
 
+    [Theory]
+    [InlineData("SetupRobot", true)]
+    [InlineData("ReconnectRobot", true)]
+    [InlineData("SetupRobot", false)]
+    [InlineData("ReconnectRobot", false)]
+    public async Task PreparedOobe_RefusesToReplaceTheSelectedLoop(string operation, bool selectAtPrepare)
+    {
+        var store = new InMemoryCloudStateStore();
+        var service = new JiboCloudProtocolService(store);
+        const string deviceId = "robot-loop-binding";
+        var firstLoop = selectAtPrepare ? "loop-selected" : null;
+        var prepare = await service.DispatchAsync(OobeRequest("PrepareRobot",
+            new { deviceId, loopId = firstLoop, rollbackSnapshotId = "rollback-loop-binding" }));
+        using var prepared = JsonDocument.Parse(prepare.BodyText);
+        var token = prepared.RootElement.GetProperty("token").GetString();
+        if (!selectAtPrepare)
+        {
+            var setup = await service.DispatchAsync(OobeRequest("SetupRobot", new { token, id = deviceId }));
+            Assert.Equal(200, setup.StatusCode);
+            using var completed = JsonDocument.Parse(setup.BodyText);
+            firstLoop = completed.RootElement.GetProperty("loopId").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(firstLoop));
+        }
+
+        var before = store.GetLoops().Select(loop => loop.LoopId).ToArray();
+        foreach (var replacement in new[] { "loop-different", "" })
+        {
+            var rejected = await service.DispatchAsync(OobeRequest(operation,
+                new { token, id = deviceId, loopId = replacement }));
+            Assert.Equal(409, rejected.StatusCode);
+            Assert.Equal(before, store.GetLoops().Select(loop => loop.LoopId));
+            if (selectAtPrepare)
+                Assert.DoesNotContain(store.GetDevices(), device => device.DeviceId == deviceId);
+        }
+
+        var status = await service.DispatchAsync(OobeRequest("GetStatus", new { token }));
+        using var statusBody = JsonDocument.Parse(status.BodyText);
+        Assert.Equal(firstLoop, statusBody.RootElement.GetProperty("loopId").GetString());
+        Assert.Equal(!selectAtPrepare, statusBody.RootElement.GetProperty("complete").GetBoolean());
+
+        var validRetry = await service.DispatchAsync(OobeRequest(operation, new { token, id = deviceId }));
+        Assert.Equal(200, validRetry.StatusCode);
+        using var result = JsonDocument.Parse(validRetry.BodyText);
+        Assert.Equal(firstLoop, result.RootElement.GetProperty("loopId").GetString());
+    }
+
+    [Fact]
+    public async Task CompletedOobe_ReportsAndReusesTheEffectiveDeveloperTargetAcrossHosts()
+    {
+        var store = new InMemoryCloudStateStore();
+        var service = new JiboCloudProtocolService(store);
+        const string deviceId = "robot-effective-target";
+        const string originalHost = "original.example.test";
+        const string otherHost = "later.example.test";
+        var prepare = await service.DispatchAsync(OobeRequest("PrepareRobot", new
+        {
+            deviceId, targetMode = "open-jibo-developer", rollbackSnapshotId = "rollback-effective-target"
+        }));
+        using var prepared = JsonDocument.Parse(prepare.BodyText);
+        var token = prepared.RootElement.GetProperty("token").GetString();
+
+        var setup = await service.DispatchAsync(OobeRequest("SetupRobot", new { token, id = deviceId }, originalHost));
+        Assert.Equal(200, setup.StatusCode);
+        var status = await service.DispatchAsync(OobeRequest("GetStatus", new { token }, otherHost));
+        using var statusBody = JsonDocument.Parse(status.BodyText);
+        Assert.Equal(originalHost, statusBody.RootElement.GetProperty("targetHost").GetString());
+
+        var rejected = await service.DispatchAsync(OobeRequest("ReconnectRobot",
+            new { token, id = deviceId, targetHost = otherHost }, otherHost));
+        Assert.Equal(409, rejected.StatusCode);
+
+        var reconnect = await service.DispatchAsync(OobeRequest("ReconnectRobot", new { token, id = deviceId }, otherHost));
+        Assert.Equal(200, reconnect.StatusCode);
+        using var completed = JsonDocument.Parse(reconnect.BodyText);
+        Assert.Equal(originalHost, completed.RootElement.GetProperty("targetHost").GetString());
+        var device = Assert.Single(store.GetDevices(), item => item.DeviceId == deviceId);
+        Assert.Equal(originalHost, device.HostMappings["api.jibo.com"]);
+    }
+
+    private static ProtocolEnvelope OobeRequest(string operation, object body, string host = "api.openjibo.com")
+        => new()
+        {
+            HostName = host,
+            Method = "POST",
+            ServicePrefix = "OOBE_20160715",
+            Operation = operation,
+            BodyText = JsonSerializer.Serialize(body)
+        };
+
     [Fact]
     public async Task PrepareRobot_IssuesOobeTokenAndSetupCompletes()
     {

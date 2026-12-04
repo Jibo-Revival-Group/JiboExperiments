@@ -73,9 +73,12 @@ Run locally with Python 3 (substitute your installed Python executable):
 python3 scripts/bootstrap/inspect-robot-ota-package.py /path/to/package.tar
 ```
 
-Optional `--sha1-compat` reports legacy compatibility hashes; neither SHA-1 nor
-SHA-256 proves publisher identity. Exit 0 means only that the outer envelope
-passed this inspector's structural subset; `CanOfferUpdates` remains false.
+For a release review, add `--expected-sha256 RETAINED_PACKAGE_SHA256`. Keep the
+pin separately from the candidate archive. The inspector verifies that pin
+before parsing the tar and rechecks the hash and file identity after inspection.
+A successful pinned check reports `ExpectedArchiveSha256Verified: true`.
+Optional `--sha1-compat` reports the legacy wire checksum. Verify publisher
+signatures separately. A successful envelope check keeps `CanOfferUpdates` false.
 Exit 2 rejects the input. No extraction directory is created. Use a stable local
 copy of an untrusted package in an isolated analysis environment; this tool is
 not a sandbox or a substitute for full filesystem/content validation.

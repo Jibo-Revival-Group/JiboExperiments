@@ -16,10 +16,11 @@
       <h3>Host it yourself</h3>
       <ul class="checklist">
         <li><a href="#check">Linux x86-64</a> — follow the fresh-install guide below.</li>
-        <li><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/windows-portable-runtime-preview-20261103.md">Windows x86-64</a> — use the portable preview with Docker Desktop's Linux engine.</li>
+        <li><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/windows-portable-runtime-preview-20261103.md#prepare-and-check">Windows x86-64</a> — use the portable preview with Docker Desktop's Linux engine.</li>
         <li><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/platform-setup-guide.md#linux-arm64-setup">Linux ARM64</a> — follow the experimental build from source. Signed previews are x86-64.</li>
         <li><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/platform-setup-guide.md#macos-setup">macOS</a> — see the experimental Intel build or use a separate Linux host from Apple Silicon.</li>
       </ul>
+      <p>Already installed? See how to <a href="#existing-preview">stop or resume the Linux preview</a> or <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/windows-portable-runtime-preview-20261103.md#stop-and-resume">manage the Windows preview</a>.</p>
     </article>
     <article class="hosting-card">
       <span class="badge">Robot setup</span>
@@ -35,7 +36,7 @@
       <h3>Use managed hosting</h3>
       <p>Approved members can sign in to OpenJibo Cloud. Public signup is closed.</p>
       <p><a class="text-link" href="https://cloud.openjibo.com/">Visit OpenJibo Cloud →</a></p>
-      <p><a class="text-link" href="https://servers.jiborevival.com/">Explore community servers →</a></p>
+      <p><a class="text-link" href="https://servers.jiborevival.com/">Compare community servers ↗</a></p>
     </article>
   </div>
 </section>
@@ -53,12 +54,20 @@ git --version
 python3 --version
 openssl version
 sudo -v
-sudo -n docker info &gt;/dev/null
-sudo -n docker compose version
+local_docker() {
+  sudo -n env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG docker "$@"
+}
+endpoint=$(local_docker context inspect --format '{{.Endpoints.docker.Host}}')
+if [[ $endpoint != unix:///?* ]]; then
+  echo 'Select a local Docker context on this computer, then rerun this check.' &gt;&amp;2
+  exit 1
+fi
+local_docker --host "$endpoint" info &gt;/dev/null
+local_docker --host "$endpoint" compose version
 gh attestation verify --help &gt;/dev/null
 echo "Tool checks completed."
 )</code></pre>
-<div class="success-note"><p><strong>Look for:</strong> <code>x86_64</code>, your tool versions, and <code>Tool checks completed.</code> Check that Compose is at least 2.24.4. These are basic checks; the helper also checks GitHub CLI’s full verification capabilities in step 2. A missing command or a permission error means you should stop and fix that first.</p></div>
+<div class="success-note"><p><strong>Look for:</strong> <code>x86_64</code>, your tool versions, and <code>Tool checks completed.</code> Check that Compose is at least 2.24.4. These are basic checks; the helper also checks GitHub CLI’s full verification capabilities in step 2. If the Docker context is remote, select a local context on this computer and rerun the check. Fix any missing tools or permission errors before continuing.</p></div>
 <details class="technical"><summary>Get the project tools on this computer</summary><p>The commands below use a trusted, updated checkout at <code>~/JiboExperiments</code>. Downloading a ZIP alone does not run the guided installer.</p><p><strong>First time?</strong> If that folder does not already exist, clone the project:</p>
 <div class="command-heading"><span>First checkout only</span><button type="button" class="copy-button" data-copy="clone-command" hidden>Copy commands</button></div>
 <pre><code id="clone-command">(
@@ -112,13 +121,13 @@ printf 'Check this preview at http://127.0.0.1:%s/health\n' "$preview_port"
 <section class="step" id="verify"><div class="step-heading"><span class="step-number" aria-hidden="true">4</span><h2>Check that it works.</h2></div><p>Open the health URL printed in step 3 in a browser <strong>on the Linux computer</strong>. You should see a small JSON response containing <code>"ok": true</code>. You can also run this check in the same terminal:</p>
 <div class="command-heading"><span>Check the running server</span><button type="button" class="copy-button" data-copy="health-command" hidden>Copy command</button></div>
 <pre><code id="health-command">curl --fail --max-time 15 "http://127.0.0.1:${preview_port:?Run step 3 in this terminal first}/health"</code></pre>
-<p><strong>A healthy local preview confirms the server started.</strong> Try the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/published-starter-provenance-20261006.md">connection and recorded-audio tests</a>, using your chosen port and test robot IDs. These simulate the server side without changing a physical Jibo.</p><p>Keep the downloaded folder, private settings, keys, and volumes. Use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md">backup and recovery guide</a> to test restoring a separate copy. Updates to an existing installation need backups and a separate, operator-reviewed update plan.</p>
+<p><strong>A healthy local preview confirms the server started.</strong> Try the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/published-starter-provenance-20261006.md">connection and recorded-audio tests</a>, using your chosen port and test robot IDs. These simulate the server side without changing a physical Jibo.</p><p>Keep the downloaded folder, private settings, keys, and volumes. Use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md#capture-a-preview-started-with-sudo-docker-access">preview backup instructions</a> to capture this installation, then <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md#rehearse-recovery-into-a-separate-installation">rehearse a restore into a separate installation</a>. Updates to an existing installation need backups and a separate, operator-reviewed update plan.</p>
 <p>If you later prepare a network-accessible server for the study or conversion workflow, use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-readiness.md">host readiness and AutoMod review guide</a>. The loopback setup above stays local to this computer. The readiness check requires the selected server address before it can export an AutoMod target for review.</p>
 </section>
 <section class="step" id="help"><div class="section-heading"><p class="eyebrow">No need to guess</p><h2>If something doesn’t work.</h2></div><div class="trouble-list">
 <article><h3>“Unknown command: attestation”</h3><p>Your GitHub CLI is too old, even if your package manager says it is current. Update from the <a href="https://github.com/cli/cli#installation">official GitHub CLI instructions</a>, then repeat step 1. Never bypass signature verification.</p></article>
 <article><h3>Docker says “permission denied”</h3><p>Run the check again so sudo can prompt for your Linux password. If your account cannot use sudo with the local Docker daemon, follow your host’s Docker access instructions. For a rootless Docker setup, see the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-runbook.md">self-hosted runbook</a>.</p></article>
-<article><h3>The folder or project already exists</h3><p>Keep it—especially its private settings and data. Step 2 chooses fresh names for a new attempt. Don’t delete an old directory, keys, or Docker volumes just to make a check pass.</p></article>
+<article><h3>The folder or project already exists</h3><p>Keep it—especially its private settings and data. To bring back this existing Linux preview, <a href="#existing-preview">use Resume</a>. Use step 2 when you want a separate installation. Don’t delete an old directory, keys, or Docker volumes just to make a check pass.</p></article>
 <article><h3>The port is busy, or the page won’t open</h3><p>Run the launch check before starting. Choose an unused port consistently, and open the browser on the same Linux computer. If startup failed, inspect that failure first; don’t keep creating more stacks.</p></article>
 <article><h3>You’re still stuck</h3><p><a href="https://jiborevived.com/">Ask the revival community</a> or <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/issues">report a tooling issue</a>. Include the failed step, software versions, and the error text. Remove secrets and personal information before posting.</p></article>
 </div></section>
@@ -140,19 +149,27 @@ python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
   --directory "$HOME/Downloads/openjibo-guarded-avx2-site-test" \
   --project openjibo-guarded-avx2-site-test --port 8094 --sudo-docker \
   --avx2-local-daemon --start
-)</code></pre><p>Use port 8094 for follow-up probes. Choose portable when host compatibility is unknown.</p></details>
-<details class="technical"><summary>What we’ve tested—and what is still open</summary><p>License/notice review and physical-robot acceptance remain open. Signed provenance is not clearance or stable readiness: it verifies publication, not every dependency’s licensing or every robot’s behavior.</p><p>The signed portable release passed native Ubuntu installation, API replacement, and recovery into a separate Compose project. The same portable release passed Windows installation and recovery. On native Ubuntu, the AVX2 profile also passed a resumed restore after resolving Docker subnet exhaustion. The speech tests used recorded audio and synthetic robot sessions.</p><p>Ubuntu ARM64 source builds passed startup, restore, and recorded speech on a hosted ARM64 runner. Physical ARM64 hardware, signed ARM64 downloads, macOS, Windows AVX2, and general version upgrades and rollbacks still need separate acceptance.</p><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/integration-transfer-runtime-preview-20261103.md">Exact-image acceptance and recovery evidence</a> · <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/integration-transfer-runtime-preview-20261103.md#source-and-inventory-downloads">Source and inventory downloads</a></p></details>
-<details class="technical"><summary>Stopping, updates, and the installer roadmap</summary><p>Full installer still planned: download, inspect, run; stable by default once a stable release exists, explicit preview opt-in, and targeted version selection. Each selection resolves to verified immutable artifacts. Portable is the default; AVX2 needs an explicit capability check. No latest/stable selector or automatic upgrade is available today.</p><p>Updates will be separate, operator-reviewed operations with backups, migration compatibility and recovery checks. Stop this test with the same project and Compose files followed by <code>stop</code>; preserve files, keys and volumes. Do not remove volumes containing data you want to keep.</p><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/runtime-registry-publication.md">Image digests and release evidence</a> · <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-41768412801">Current experimental release files</a></p><p>For this guide’s test stack, keep the same terminal and stop without deleting data. If you closed it, reopen Bash, set <code>preview_dir</code> to the exact timestamped folder and <code>preview_project</code> to that folder’s name, then run this block. Keep both values quoted:</p><div class="command-heading"><span>Stop this test · Keep its data</span><button type="button" class="copy-button" data-copy="stop-command" hidden>Copy commands</button></div><pre><code id="stop-command">(
+)</code></pre><p>For health checks, backup, stop, or resume of this AVX2 preview, set <code>preview_dir="$HOME/Downloads/openjibo-guarded-avx2-site-test"</code>, <code>preview_project=openjibo-guarded-avx2-site-test</code>, and <code>preview_port=8094</code> in your terminal. Choose portable when host compatibility is unknown.</p></details>
+<details class="technical"><summary>What we’ve tested—and what is still open</summary><p>License/notice review and physical-robot acceptance remain open. Signed provenance is not clearance or stable readiness: it verifies publication, not every dependency’s licensing or every robot’s behavior.</p><p>The signed portable release passed native Ubuntu installation, API replacement, and <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/47271459347">recovery into a separate Compose project</a>. Recovery writes survived a restart on separate volumes, and the original data stayed unchanged in the synthetic test. The same portable release passed Windows installation and recovery. On native Ubuntu, the AVX2 profile also passed a resumed restore after resolving Docker subnet exhaustion. The speech tests used recorded audio and synthetic robot sessions.</p><p>Ubuntu ARM64 source builds passed startup, restore, and recorded speech on a hosted ARM64 runner. Physical ARM64 hardware, signed ARM64 downloads, macOS, Windows AVX2, and general version upgrades and rollbacks still need separate acceptance.</p><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/integration-transfer-runtime-preview-20261103.md">Exact-image acceptance and recovery evidence</a> · <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/integration-transfer-runtime-preview-20261103.md#source-and-inventory-downloads">Source and inventory downloads</a></p></details>
+<details class="technical" id="existing-preview"><summary>Stop or resume an existing Linux preview</summary><p>Full installer still planned: download, inspect, run; stable by default once a stable release exists, explicit preview opt-in, and targeted version selection. Each selection resolves to verified immutable artifacts. Portable is the default; AVX2 needs an explicit capability check. No latest/stable selector or automatic upgrade is available today.</p><p>Updates will be separate, operator-reviewed operations with backups, migration compatibility and recovery checks. Use <code>--status</code> to see which services are running, and <code>--stop</code> to stop this preview and keep its files and volumes.</p><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/runtime-registry-publication.md">Image digests and release evidence</a> · <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-41768412801">Current experimental release files</a></p><p>For this guide’s test stack, keep the same terminal and stop without deleting data. If you closed it, reopen Bash, set <code>preview_dir</code> to the exact installation folder, <code>preview_project</code> to that folder’s name, and <code>preview_port</code> to the original port. For a backup, use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md#capture-a-preview-started-with-sudo-docker-access">backup guide</a>, which keeps PostgreSQL running during capture.</p><div class="command-heading"><span>Stop this test · Keep its data</span><button type="button" class="copy-button" data-copy="stop-command" hidden>Copy commands</button></div><pre><code id="stop-command">(
 set -euo pipefail
 : "${preview_dir:?Use the terminal from this installation}"
 : "${preview_project:?Use the terminal from this installation}"
 sudo -v
-sudo -n docker compose --project-directory "$preview_dir" \
-  --env-file "$preview_dir/.env" \
-  -p "$preview_project" \
-  -f "$preview_dir/docker-compose.yml" \
-  -f "$preview_dir/preview-launch.compose.yaml" stop --timeout 45 api migrate postgres
-)</code></pre></details>
+cd "$HOME/JiboExperiments"
+python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
+  --directory "$preview_dir" --project "$preview_project" \
+  --port "${preview_port:?Use the original preview port}" --sudo-docker --stop
+)</code></pre><p>Look for <code>"stopped": true</code> and <code>"running": false</code> for each service listed. If the command refuses, check the original installation directory, project name, and port.</p>
+<div class="command-heading"><span>Resume this test</span><button type="button" class="copy-button" data-copy="resume-command" hidden>Copy commands</button></div><pre><code id="resume-command">(
+set -euo pipefail
+sudo -v
+cd "$HOME/JiboExperiments"
+python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
+  --directory "${preview_dir:?Use the original preview directory}" \
+  --project "${preview_project:?Use the original preview project}" \
+  --port "${preview_port:?Use the original preview port}" --sudo-docker --resume
+)</code></pre><p>Look for <code>"health_passed": true</code>. Resume uses the existing database and API containers after a successful original migration. For the optional AVX2 preview, add <code>--avx2-local-daemon</code> as you did at launch.</p></details>
 <details class="technical" id="previous-signed-preview"><summary>Earlier signed previews</summary><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-38165346370">Previous guarded preview</a>, <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-37540893708">First signed preview</a>, and <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-38139481435">earlier audio preview</a> remain unchanged and explicitly selectable by reviewed version. Their evidence applies only to their own digests.</p></details>
 <details class="technical" id="legacy-preview"><summary>Previous preview — checksum-only ZIPs (2026-10-01)</summary><p>Preserved for reference, not the recommended signed path. Its image provenance was verified separately; the ZIPs have no signed ZIP provenance.</p><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-36863178102/starter-portable-preview.zip">Legacy portable ZIP</a> — SHA-256:</p><code class="digest">68f7181b4c50b08c632a482efd9f0a20be3ab3a2ad1de97fe6281a5e320b6a91</code><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-36863178102/starter-avx2-preview.zip">Legacy AVX2 ZIP</a> — SHA-256:</p><code class="digest">eaab909b46e1166d08344c7582fb3833fe9bdc596a005e0ce4ee4a8c3bdb6466</code><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/published-starter-acceptance-20261006.md">Earlier acceptance instructions and limits</a>. Do not mix versions, signatures or expected checksums.</p></details>
 </section>

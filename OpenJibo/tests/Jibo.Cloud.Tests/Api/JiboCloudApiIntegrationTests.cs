@@ -212,7 +212,7 @@ public sealed class JiboCloudApiIntegrationTests
 
         using var matchingGetRequest = new HttpRequestMessage(HttpMethod.Post, "/")
         {
-            Content = JsonContent.Create(new { subsystem = "robot", fromVersion = "1.0.0" })
+            Content = JsonContent.Create(new { subsystem = "robot", fromVersion = "1.0.0", filter = (string?)null })
         };
         matchingGetRequest.Headers.TryAddWithoutValidation("X-Amz-Target", "Update_20160715.GetUpdateFrom");
         matchingGetRequest.Headers.Host = "api.jibo.com";
@@ -220,6 +220,42 @@ public sealed class JiboCloudApiIntegrationTests
         Assert.Equal(HttpStatusCode.OK, matchingGetResponse.StatusCode);
         Assert.Contains(stagedUpdate.UpdateId, await matchingGetResponse.Content.ReadAsStringAsync(),
             StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("{")]
+    [InlineData("""{"subsystem":"robot"}""")]
+    [InlineData("""{"subsystem":"robot","fromVersion":null}""")]
+    [InlineData("""{"subsystem":"robot","fromVersion":1}""")]
+    [InlineData("""{"subsystem":"robot","fromVersion":"  "}""")]
+    [InlineData("""{"fromVersion":"1.0.0"}""")]
+    [InlineData("""{"subsystem":false,"fromVersion":"1.0.0"}""")]
+    [InlineData("""{"subsystem":"*","fromVersion":"1.0.0"}""")]
+    [InlineData("""{"subsystem":" ALL ","fromVersion":"1.0.0"}""")]
+    [InlineData("""{"subsystem":"robot","fromVersion":"1.0.0","filter":false}""")]
+    [InlineData("""{"subsystem":"other","subsystem":"robot","fromVersion":"1.0.0"}""")]
+    public async Task VersionedUpdatePolling_RequiresUnambiguousSubsystemAndSourceVersion(string body)
+    {
+        await using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+        factory.Services.GetRequiredService<ICloudStateStore>()
+            .CreateUpdate("1.0.0", "1.0.1", "Pollable fixture", "digest", 12, "robot", null, null);
+
+        foreach (var operation in new[] { "GetUpdateFrom", "ListUpdatesFrom" })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/")
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            };
+            request.Headers.TryAddWithoutValidation("X-Amz-Target", $"Update_20160715.{operation}");
+            request.Headers.Host = "api.jibo.com";
+            using var response = await client.SendAsync(request);
+            var isList = operation == "ListUpdatesFrom";
+            Assert.Equal(isList ? HttpStatusCode.OK : HttpStatusCode.NoContent, response.StatusCode);
+            Assert.Equal(isList ? "[]" : string.Empty, await response.Content.ReadAsStringAsync());
+        }
     }
 
     [Fact]

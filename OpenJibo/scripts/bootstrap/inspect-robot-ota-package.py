@@ -13,7 +13,7 @@ import re
 import stat
 import sys
 import tarfile
-from typing import Any
+from typing import Any, Iterator
 
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_MEMBER_BYTES = 2 * 1024 * 1024 * 1024
@@ -293,6 +293,24 @@ def _hash_member(archive: tarfile.TarFile, member: tarfile.TarInfo,
     return result
 
 
+def _archive_chunks(source: Any, file_size: int) -> Iterator[bytes]:
+    remaining = file_size - source.tell()
+    if remaining < 0:
+        raise InspectionError("archive-size-changed-during-inspection")
+    while remaining:
+        chunk = source.read(min(READ_CHUNK_BYTES, remaining))
+        if not chunk:
+            raise InspectionError("archive-size-changed-during-inspection")
+        remaining -= len(chunk)
+        yield chunk
+    if source.read(1):
+        raise InspectionError("archive-size-changed-during-inspection")
+
+
+def _archive_snapshot(info: os.stat_result) -> tuple[int, int, int, int, int]:
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
 def _preflight_raw_tar(source: Any, file_size: int) -> None:
     """Bound raw headers before tarfile can process GNU/PAX extension metadata."""
     source.seek(0)
@@ -306,9 +324,8 @@ def _preflight_raw_tar(source: Any, file_size: int) -> None:
             second_end_block = source.read(512)
             if second_end_block != b"\0" * 512:
                 raise InspectionError("malformed-or-truncated-outer-tar")
-            while chunk := source.read(READ_CHUNK_BYTES):
-                if any(chunk):
-                    raise InspectionError("nonzero-data-after-tar-end")
+            if any(any(chunk) for chunk in _archive_chunks(source, file_size)):
+                raise InspectionError("nonzero-data-after-tar-end")
             return
 
         count += 1
@@ -336,7 +353,12 @@ def _preflight_raw_tar(source: Any, file_size: int) -> None:
 
 
 def inspect_package(package_path: str, include_sha1_compat: bool = False,
-                    inspect_filesystem: bool = False) -> dict[str, Any]:
+                    inspect_filesystem: bool = False, *, expected_sha256: str | None = None) -> dict[str, Any]:
+    if expected_sha256 is not None:
+        if not isinstance(expected_sha256, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha256):
+            raise InspectionError("invalid-expected-archive-sha256")
+        expected_sha256 = expected_sha256.lower()
+
     # Avoid blocking on an ordinary FIFO input; fstat below still validates the
     # opened object. Callers must supply a stable local analysis copy.
     if not stat.S_ISREG(os.stat(package_path).st_mode):
@@ -350,6 +372,10 @@ def inspect_package(package_path: str, include_sha1_compat: bool = False,
             raise InspectionError("empty-archive")
         if file_size > MAX_ARCHIVE_BYTES:
             raise InspectionError("archive-byte-limit-exceeded")
+        if expected_sha256 is not None:
+            if _hash_archive(source, file_size, False)["sha256"] != expected_sha256:
+                raise InspectionError("expected-archive-sha256-mismatch")
+            source.seek(0)
         signature = source.read(6)
         if signature.startswith((b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd")):
             raise InspectionError("compressed-outer-tar-unsupported")
@@ -397,14 +423,16 @@ def inspect_package(package_path: str, include_sha1_compat: bool = False,
                     elif normalized == "filesystem.tar.bz2" and inspect_filesystem:
                         nested_filesystem = _inspect_nested_filesystem(archive, member)
 
-                trailing_start = archive.fileobj.tell()
-                archive.fileobj.seek(trailing_start)
-                while chunk := archive.fileobj.read(READ_CHUNK_BYTES):
-                    if any(chunk):
-                        raise InspectionError("nonzero-data-after-tar-end")
+                if any(any(chunk) for chunk in _archive_chunks(archive.fileobj, file_size)):
+                    raise InspectionError("nonzero-data-after-tar-end")
             if not entries:
                 raise InspectionError("empty-or-noop-archive")
-            archive_digests = _hash_archive(source, include_sha1_compat)
+            archive_digests = _hash_archive(source, file_size, include_sha1_compat)
+            snapshot = _archive_snapshot(package_stat)
+            if (_archive_snapshot(os.fstat(source.fileno())) != snapshot
+                    or _archive_snapshot(os.stat(package_path)) != snapshot
+                    or (expected_sha256 is not None and archive_digests["sha256"] != expected_sha256)):
+                raise InspectionError("archive-changed-during-inspection")
         except InspectionError:
             raise
         except (tarfile.TarError, EOFError, OSError, ValueError) as error:
@@ -429,6 +457,7 @@ def inspect_package(package_path: str, include_sha1_compat: bool = False,
         "Scope": "outer uncompressed tar envelope only; not an installation or trust assessment",
         "ArchiveSizeBytes": file_size,
         "ArchiveDigests": archive_digests,
+        **({"ExpectedArchiveSha256Verified": True} if expected_sha256 is not None else {}),
         "MemberCount": len(seen_paths),
         "Members": entries,
         "NestedFilesystemInspection": nested_filesystem,
@@ -438,11 +467,11 @@ def inspect_package(package_path: str, include_sha1_compat: bool = False,
     }
 
 
-def _hash_archive(source: Any, include_sha1_compat: bool) -> dict[str, str]:
+def _hash_archive(source: Any, file_size: int, include_sha1_compat: bool) -> dict[str, str]:
     sha256 = hashlib.sha256()
     sha1 = hashlib.sha1() if include_sha1_compat else None
     source.seek(0)
-    while chunk := source.read(READ_CHUNK_BYTES):
+    for chunk in _archive_chunks(source, file_size):
         sha256.update(chunk)
         if sha1 is not None:
             sha1.update(chunk)
@@ -459,9 +488,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="include optional SHA-1 compatibility checksums; not publisher identity")
     parser.add_argument("--inspect-filesystem", action="store_true",
                         help="stream-inspect nested filesystem.tar.bz2 without disk extraction")
+    parser.add_argument("--expected-sha256", help="verify a separately retained package SHA-256 before inspection")
     args = parser.parse_args(argv)
     try:
-        result = inspect_package(args.package, args.sha1_compat, args.inspect_filesystem)
+        result = inspect_package(args.package, args.sha1_compat, args.inspect_filesystem,
+                                 expected_sha256=args.expected_sha256)
     except (InspectionError, OSError) as error:
         print(json.dumps({
             "OuterEnvelopeAccepted": False,

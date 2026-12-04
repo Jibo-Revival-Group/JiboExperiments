@@ -53,6 +53,13 @@ class NativeLinuxPreflightTests(unittest.TestCase):
         self.assertEqual(result["compose_version"], "2.39.0")
         self.assertIn("remain untested", result["scope"])
 
+    def test_launcher_bound_socket_needs_no_second_context_read(self):
+        with mock.patch.object(preflight, "_command", side_effect=self.command) as run, \
+             mock.patch.dict(preflight.os.environ, {"DOCKER_HOST": "ssh://unused.invalid"}):
+            result = preflight.collect_report(pinned_endpoint="unix:///var/run/docker.sock")
+        self.assertTrue(result["preflight_passed"])
+        self.assertEqual([call.args[0][1] for call in run.call_args_list], ["info", "compose"])
+
     def test_wsl_and_docker_desktop_are_not_native_acceptance(self):
         def read_wsl(path):
             if path == "/proc/meminfo":

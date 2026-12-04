@@ -60,6 +60,10 @@ Linux. It checks for an x86-64 tool computer, a Linux/amd64 Docker engine and
 Compose 2.24.4 or newer. Use the default check for source-build prerequisites,
 including the macOS source-build path. The preview launcher performs additional
 checks on the chosen release, daemon memory, disk space and project name.
+For a published preview, choose a local Docker context first. The launcher
+pins the local Unix socket on Linux or Docker Desktop’s local named pipe
+on Windows for that command. To host on a separate machine, open a terminal
+on that machine and run its platform guide there.
 
 For the portable Linux ARM64 source candidate, run this explicit check from
 `OpenJibo`:
@@ -174,9 +178,9 @@ and requires an explicit start. Use the current trusted checkout and the
 [`runtime-preview-41768412801` instructions](integration-transfer-runtime-preview-20261103.md)
 for native Linux portable/AVX2 or [Windows portable](windows-portable-runtime-preview-20261103.md).
 The fresh launcher refuses macOS and Windows AVX2. The
-[download page](https://openjibo.com/downloads.html)
-and automatic selectors retain their older selection; this newer preview must
-be selected explicitly. Preparation and host checks do not certify an upgrade
+[download page](https://openjibo.com/downloads.html) includes a version-pinned
+guide. When calling the preparer directly, pass the release version explicitly.
+Preparation and host checks do not certify an upgrade
 or physical robot conversion.
 
 For this newer runtime, a different portal account sets up calendar and Home
@@ -186,7 +190,9 @@ before upgrading. Updated source backup receipts flag configurations that need
 separate integration retention; published archives keep their original scripts.
 
 After startup, follow the runbook's health, database persistence, backup/restore,
-network and device checks. Keep a known-working image and matching recovery
+network and device checks. If you started the Linux preview with sudo Docker
+access, use the [matching backup procedure](self-hosted-recovery.md#capture-a-preview-started-with-sudo-docker-access).
+Keep a known-working image and matching recovery
 material before upgrading. HTTP isolated operation and tokenless compatibility
 are separate choices described in the [single-robot guide](single-robot-http-self-hosting.md).
 
@@ -200,7 +206,8 @@ is unavailable. It performs no robot conversion.
 
 JiboAutoMod owns USB/device mutation; this runtime repository owns server and
 protocol configuration. Start from its [repository and current instructions](https://github.com/Jibo-Revival-Group/JiboAutoMod)
-and this repository's [device bootstrap](device-bootstrap.md) and
+and the [community host support matrix](https://github.com/Jibo-Revival-Group/JiboAutoMod/blob/Dev/Docs/host-support.md).
+For server integration, use this repository's [device bootstrap](device-bootstrap.md) and
 [mode-conversion plan](open-jibo-mode-conversion-plan.md).
 Use instructions for the actual selected branch and tool version: OS entry
 points and recovery methods differ. The existence of Linux, macOS or Windows

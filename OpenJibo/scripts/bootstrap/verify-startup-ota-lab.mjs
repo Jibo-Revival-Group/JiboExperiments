@@ -1,9 +1,11 @@
 import { createHash, KeyObject, verify } from 'node:crypto';
 
+export const startupLabProfile = 'ssm-3.8.3-int-developer';
+
 const target = {
     schema: 'openjibo.startup-ota-lab-offer.v1',
     channel: 'lab',
-    profile: 'ssm-3.8.3-int-developer',
+    profile: startupLabProfile,
     component: 'openjibo-startup',
     fromVersion: '0.3.0',
     toVersion: '0.3.1',
@@ -13,15 +15,37 @@ const maxPackageBytes = 4 * 1024 * 1024;
 
 // Caller supplies the trusted key, clock and confirmed sequence from outside
 // the offer. This host fixture never installs or advances the sequence.
-export function verifyStartupLabOffer({ metadata, signature, packageBytes, publicKey,
+export function verifyStartupLabOffer({ packageBytes, ...context }) {
+    const artifact = verifyStartupLabOfferMetadata(context);
+    return artifact.accepted ? verifyStartupLabPackage(artifact.offer, packageBytes) : artifact;
+}
+
+export function verifyStartupLabOfferMetadata({ metadata, signature, publicKey,
     optedIn, converted, profile, installedVersion, confirmedSequence, nowMs }) {
     if (optedIn !== true || converted !== true || profile !== target.profile ||
         installedVersion !== target.fromVersion)
         return { accepted: false, reason: 'ineligible' };
 
     if (!Number.isSafeInteger(nowMs) || nowMs < 0 ||
-        !Number.isSafeInteger(confirmedSequence) || confirmedSequence < 0 ||
-        !(publicKey instanceof KeyObject) || publicKey.type !== 'public' ||
+        !Number.isSafeInteger(confirmedSequence) || confirmedSequence < 0)
+        return { accepted: false, reason: 'invalid-trust-input' };
+
+    const artifact = readSignedStartupLabOffer({ metadata, signature, publicKey });
+    if (!artifact.accepted) return artifact;
+    const { offer } = artifact;
+    if (offer.expiresAtMs <= nowMs || offer.sequence <= confirmedSequence)
+        return { accepted: false, reason: 'expired-or-stale' };
+    return artifact;
+}
+
+// A confirmed installation keeps its signed byte identity after offer expiry.
+export function verifyStoredStartupLabPackage({ metadata, signature, packageBytes, publicKey }) {
+    const artifact = readSignedStartupLabOffer({ metadata, signature, publicKey });
+    return artifact.accepted ? verifyStartupLabPackage(artifact.offer, packageBytes) : artifact;
+}
+
+function readSignedStartupLabOffer({ metadata, signature, publicKey }) {
+    if (!(publicKey instanceof KeyObject) || publicKey.type !== 'public' ||
         publicKey.asymmetricKeyType !== 'ed25519')
         return { accepted: false, reason: 'invalid-trust-input' };
 
@@ -30,6 +54,12 @@ export function verifyStartupLabOffer({ metadata, signature, packageBytes, publi
         !verify(null, metadata, publicKey, signature))
         return { accepted: false, reason: 'unverified-metadata' };
 
+    return parseStartupLabOffer(metadata);
+}
+
+export function parseStartupLabOffer(metadata) {
+    if (!Buffer.isBuffer(metadata) || metadata.length > 4096)
+        return { accepted: false, reason: 'invalid-metadata' };
     let offer;
     let offerText;
     try {
@@ -56,9 +86,10 @@ export function verifyStartupLabOffer({ metadata, signature, packageBytes, publi
         return { accepted: false, reason: 'invalid-metadata' };
     if (Object.entries(target).some(([name, value]) => offer[name] !== value))
         return { accepted: false, reason: 'wrong-target' };
-    if (offer.expiresAtMs <= nowMs || offer.sequence <= confirmedSequence)
-        return { accepted: false, reason: 'expired-or-stale' };
+    return { accepted: true, offer };
+}
 
+function verifyStartupLabPackage(offer, packageBytes) {
     if (!Buffer.isBuffer(packageBytes) || packageBytes.length !== offer.sizeBytes ||
         createHash('sha256').update(packageBytes).digest('hex') !== offer.sha256)
         return { accepted: false, reason: 'package-mismatch' };

@@ -9,12 +9,20 @@ ARG WHISPER_MODEL=base.en
 ARG FFMPEG_PROFILE=distro
 # Use Canonical's Azure mirror for managed ACR builds.
 ARG USE_AZURE_APT_MIRROR=false
+# Use the standard Ubuntu archives over HTTPS for public CI.
+ARG USE_UBUNTU_HTTPS=false
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS sdk
 ARG USE_AZURE_APT_MIRROR
+ARG USE_UBUNTU_HTTPS
 RUN if [ "$USE_AZURE_APT_MIRROR" = true ]; then \
       sed -i -e 's|http://archive\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
         -e 's|http://security\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
+        /etc/apt/sources.list.d/ubuntu.sources; \
+    elif [ "$USE_UBUNTU_HTTPS" = true ]; then \
+      sed -i -e 's|http://archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+        -e 's|http://security\.ubuntu\.com/ubuntu|https://security.ubuntu.com/ubuntu|g' \
+        -e 's|http://ports\.ubuntu\.com/ubuntu-ports|https://ports.ubuntu.com/ubuntu-ports|g' \
         /etc/apt/sources.list.d/ubuntu.sources; \
     fi
 
@@ -116,9 +124,15 @@ RUN sh /tmp/build-ffmpeg-audio.sh
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS aspnet
 ARG USE_AZURE_APT_MIRROR
+ARG USE_UBUNTU_HTTPS
 RUN if [ "$USE_AZURE_APT_MIRROR" = true ]; then \
       sed -i -e 's|http://archive\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
         -e 's|http://security\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
+        /etc/apt/sources.list.d/ubuntu.sources; \
+    elif [ "$USE_UBUNTU_HTTPS" = true ]; then \
+      sed -i -e 's|http://archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+        -e 's|http://security\.ubuntu\.com/ubuntu|https://security.ubuntu.com/ubuntu|g' \
+        -e 's|http://ports\.ubuntu\.com/ubuntu-ports|https://ports.ubuntu.com/ubuntu-ports|g' \
         /etc/apt/sources.list.d/ubuntu.sources; \
     fi
 

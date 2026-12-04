@@ -7,10 +7,38 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1] / "src" / "OpenJibo.Site"
+DOC_URL_PREFIX = "/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/"
+
+
+def plain_markdown_anchors(markdown):
+    """Find simple, unique ATX heading anchors outside fenced examples."""
+    anchors = set()
+    duplicates = set()
+    fence = None
+    for line in markdown.splitlines():
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if marker:
+            delimiter, rest = marker.groups()
+            if fence is None:
+                fence = delimiter
+            elif delimiter.startswith(fence) and not rest.strip():
+                fence = None
+            continue
+        if fence is not None:
+            continue
+        heading = re.fullmatch(r" {0,3}#{1,6} +([A-Za-z0-9][A-Za-z0-9 -]*?) *(?: +#+ *)?", line)
+        if heading:
+            anchor = heading[1].lower().replace(" ", "-")
+            if anchor in anchors:
+                duplicates.add(anchor)
+            anchors.add(anchor)
+    return anchors - duplicates
 
 
 class Page(HTMLParser):
@@ -78,6 +106,25 @@ class PublicSiteTests(unittest.TestCase):
                             other = Page()
                             other.feed(target.read_text(encoding="utf-8"))
                             self.assertIn(anchor, other.ids)
+
+    def test_repository_guide_links_and_sections_exist(self):
+        docs = ROOT.parents[1] / "docs"
+        for path in ROOT.glob("*.html"):
+            page = Page()
+            page.feed(path.read_text(encoding="utf-8"))
+            for link in page.links:
+                url = urlsplit(link)
+                if url.netloc != "github.com" or not url.path.startswith(DOC_URL_PREFIX):
+                    continue
+                with self.subTest(page=path.name, guide=link):
+                    filename = url.path.removeprefix(DOC_URL_PREFIX)
+                    self.assertRegex(filename, r"\A[a-z0-9][a-z0-9-]*\.md\Z")
+                    self.assertEqual(url.scheme, "https")
+                    self.assertFalse(url.query)
+                    guide = docs / filename
+                    self.assertTrue(guide.is_file())
+                    if url.fragment:
+                        self.assertIn(url.fragment, plain_markdown_anchors(guide.read_text(encoding="utf-8")))
 
     def test_downloads_are_targeted_preview(self):
         page = (ROOT / "downloads.html").read_text(encoding="utf-8")
@@ -165,6 +212,9 @@ class PublicSiteTests(unittest.TestCase):
         home = (ROOT / 'index.html').read_text(encoding='utf-8')
         self.assertIn('href="downloads.html#setup-options"', home)
         self.assertNotIn('public DNS setup is still pending', home)
+        hosting = home.split('id="hosting"', 1)[1].split('</section>', 1)[0]
+        self.assertIn('href="https://cloud.openjibo.com/"', hosting)
+        self.assertIn('href="https://servers.jiborevival.com/"', hosting)
         page = (ROOT / 'downloads.html').read_text(encoding='utf-8')
         options = page.split('id="setup-options"', 1)[1].split('</section>', 1)[0]
         for link in ('href="#check"', 'windows-portable-runtime-preview-20261103.md',
@@ -189,9 +239,15 @@ class PublicSiteTests(unittest.TestCase):
         launch = page.commands['launch-command']
         health = page.commands['health-command']
         stop = page.commands['stop-command']
+        resume = page.commands['resume-command']
         self.assertIn('preview_project="openjibo-preview-$(date -u +%Y%m%d%H%M%S)"', prepare)
         self.assertIn('preview_dir="$HOME/Downloads/$preview_project"', prepare)
-        self.assertIn("sudo -v\nsudo -n docker info >/dev/null\nsudo -n docker compose version", check)
+        self.assertIn("sudo -v", check)
+        self.assertIn("local_docker context inspect", check)
+        self.assertIn("if [[ $endpoint != unix:///?* ]]", check)
+        self.assertIn('local_docker --host "$endpoint" info >/dev/null', check)
+        self.assertIn('local_docker --host "$endpoint" compose version', check)
+        self.assertLess(check.index("if [[ $endpoint"), check.index('local_docker --host'))
         self.assertIn('--destination "$preview_dir" --plan', prepare)
         self.assertIn('--destination "$preview_dir" --download-with-gh', prepare)
         self.assertIn('--directory "$preview_dir"', launch)
@@ -200,7 +256,18 @@ class PublicSiteTests(unittest.TestCase):
         self.assertIn("http://127.0.0.1:%s/health", launch)
         self.assertIn('http://127.0.0.1:${preview_port:?Run step 3 in this terminal first}/health', health)
         self.assertIn('${preview_dir:?Run step 2 in this terminal first}', launch)
-        self.assertIn('preview-launch.compose.yaml" stop --timeout 45 api migrate postgres', stop)
+        self.assertIn('OpenJibo/scripts/cloud/launch-published-starter.py', stop)
+        self.assertIn('--directory "$preview_dir" --project "$preview_project"', stop)
+        self.assertIn('--port "${preview_port:?Use the original preview port}" --sudo-docker --stop', stop)
+        self.assertIn('--directory "${preview_dir:?Use the original preview directory}"', resume)
+        self.assertIn('--project "${preview_project:?Use the original preview project}"', resume)
+        self.assertIn('--port "${preview_port:?Use the original preview port}" --sudo-docker --resume', resume)
+        html = (ROOT / 'downloads.html').read_text(encoding='utf-8')
+        self.assertIn('preview_port=8094</code> in your terminal', html)
+        self.assertIn('keeps PostgreSQL running during capture', html)
+        recovery = (ROOT.parents[1] / 'docs/self-hosted-recovery.md').read_text(encoding='utf-8')
+        self.assertIn('## Verify bytes before recovery', recovery)
+        self.assertIn('--port "${preview_port:?Use the original preview port}" --sudo-docker --resume', recovery)
         for command in page.commands.values():
             self.assertNotRegex(command, r'\b(?:rm|prune)\b|down\s+-v|curl[^\n]*\|\s*(?:sh|bash)')
 
@@ -246,6 +313,131 @@ const script = JSON.parse(process.argv[1]);
                 result = subprocess.run([bash, '-n'], input=command, text=True,
                                         capture_output=True, timeout=15)
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_copied_linux_check_refuses_remote_context_before_daemon_access(self):
+        git_bash = Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Git/bin/bash.exe'
+        bash = str(git_bash) if git_bash.is_file() else shutil.which('bash')
+        if not bash:
+            self.skipTest('Bash is required to exercise the copied Linux check')
+        page = Page()
+        page.feed((ROOT / 'downloads.html').read_text(encoding='utf-8'))
+        scenario = """
+uname() { echo x86_64; }
+git() { :; }
+python3() { :; }
+openssl() { :; }
+gh() { :; }
+sudo() {
+  if [[ $1 == -v ]]; then return 0; fi
+  if [[ $* == *'docker context inspect'* ]]; then
+    printf '%s\\n' "$TEST_ENDPOINT"
+    return 0
+  fi
+  if [[ $* == *'--host unix:///var/run/docker.sock info'* ]]; then return 0; fi
+  if [[ $* == *'--host unix:///var/run/docker.sock compose version'* ]]; then return 0; fi
+  echo 'Unexpected Docker invocation' >&2
+  return 19
+}
+"""
+        for endpoint in ('ssh://another-machine', 'unix:///var/run/docker.sock'):
+            with self.subTest(endpoint=endpoint):
+                result = subprocess.run([bash], input=scenario + page.commands['check-command'],
+                                        env={**os.environ, 'TEST_ENDPOINT': endpoint}, text=True,
+                                        capture_output=True, timeout=15)
+                self.assertNotIn('Unexpected Docker invocation', result.stderr)
+                if endpoint.startswith('ssh:'):
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn('Select a local Docker context', result.stderr)
+                    self.assertNotIn(endpoint, result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn('Tool checks completed.', result.stdout)
+
+    def test_windows_guide_checks_before_starting_a_fresh_preview(self):
+        powershell = shutil.which('powershell.exe') or shutil.which('pwsh')
+        if not powershell:
+            self.skipTest('PowerShell is required to exercise the Windows guide')
+        guide = ROOT.parents[1] / 'docs/windows-portable-runtime-preview-20261103.md'
+        commands = dict(re.findall(r'## (Prepare and check|Start and verify)\n.*?'
+                                   r'\x60{3}powershell\n(.*?)\n\x60{3}',
+                                   guide.read_text(encoding='utf-8'), re.S))
+        self.assertEqual(set(commands), {'Prepare and check', 'Start and verify'})
+        harness = r'''
+param($Prepare, $Start, $Scenario)
+$ErrorActionPreference = 'Stop'
+$script:calls = @()
+function py {
+    $global:LASTEXITCODE = 0
+    if ($args -contains '--destination') {
+        $script:calls += 'prepare'
+        $destination = $args[[array]::IndexOf($args, '--destination') + 1]
+        if ([IO.Directory]::Exists($destination) -or
+            -not [IO.Directory]::Exists([IO.Path]::GetDirectoryName($destination)) -or
+            $destination -notlike "$env:LOCALAPPDATA*" -or
+            $args -notcontains 'runtime-preview-41768412801' -or $args -notcontains 'portable') {
+            throw 'Invalid fresh preview destination or release.'
+        }
+        if ($Scenario -eq 'download-failed') { $global:LASTEXITCODE = 1; return }
+        if ($Scenario -eq 'unverified') {
+            '{"provenance_verified":false,"docker_started":false}'
+            return
+        }
+        [IO.Directory]::CreateDirectory($destination) | Out-Null
+        '{"provenance_verified":true,"docker_started":false}'
+    } elseif ($args -contains '--directory') {
+        $directory = $args[[array]::IndexOf($args, '--directory') + 1]
+        $project = $args[[array]::IndexOf($args, '--project') + 1]
+        if ($directory -ne $previewDir -or (Split-Path -Leaf $directory) -ne $project) {
+            throw 'Preview project identity changed.'
+        }
+        if ($args -contains '--start') {
+            $script:calls += 'start'
+            '{"health_passed":true}'
+        } else {
+            $script:calls += 'check'
+            if ($Scenario -eq 'check-failed') { $global:LASTEXITCODE = 1; return }
+            '{"checked":true,"docker_started":false}'
+        }
+    } else {
+        throw 'Unrecognized Python command.'
+    }
+}
+
+try { . $Prepare | Out-Null } catch {
+    if ($Scenario -eq 'good' -or $_.Exception.Message -notmatch '^Preview preparation failed|^Expected verified provenance|^Preview preflight failed') {
+        throw
+    }
+}
+try {
+    . $Start | Out-Null
+    if ($Scenario -ne 'good') { throw 'Startup should have been refused.' }
+} catch {
+    if ($Scenario -eq 'good' -or $_.Exception.Message -notmatch '^Complete Prepare and check') { throw }
+}
+$script:calls -join ','
+'''
+        with tempfile.TemporaryDirectory(prefix='Open Jibo Windows guide ') as directory:
+            root = Path(directory)
+            env = dict(os.environ, LOCALAPPDATA=directory)
+            fixture = root / 'fixture.ps1'
+            fixture.write_text(harness, encoding='utf-8')
+            prepare = root / 'prepare.ps1'
+            prepare.write_text(commands['Prepare and check'], encoding='utf-8')
+            start = root / 'start.ps1'
+            start.write_text(commands['Start and verify'], encoding='utf-8')
+            for scenario, expected in (
+                ('download-failed', 'prepare'),
+                ('unverified', 'prepare'),
+                ('check-failed', 'prepare,check'),
+                ('good', 'prepare,check,start'),
+            ):
+                with self.subTest(scenario=scenario):
+                    result = subprocess.run([powershell, '-NoProfile', '-NonInteractive',
+                                             '-ExecutionPolicy', 'Bypass', '-File', str(fixture),
+                                             str(prepare), str(start), scenario], env=env, cwd=root,
+                                            text=True, capture_output=True, timeout=25)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), expected)
 
     def test_core_text_colors_meet_normal_text_contrast(self):
         css = (ROOT / 'site.css').read_text(encoding='utf-8')

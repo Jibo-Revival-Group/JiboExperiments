@@ -47,6 +47,56 @@ its original order. The script never starts/stops services, runs migrations,
 restores a database, rotates keys or removes volumes. Resume the selected stack
 with its usual launcher after capture, preserving the same project and keys.
 
+### Capture a preview started with sudo Docker access
+
+Use the current helper from your trusted checkout. Run Python as your normal
+user so the backup files belong to you. The `--sudo-docker` flag uses
+`sudo -n docker` for the capture commands and requires prior sudo authorization.
+For a preview started using the [Linux download walkthrough](https://openjibo.com/downloads.html#launch),
+use that terminal's `preview_dir` and `preview_project`. The launcher wrote
+`preview-launch.compose.yaml`, which must follow `docker-compose.yml` in both
+commands. After disconnecting robot traffic and stopping external writers:
+
+```bash
+(
+set -euo pipefail
+: "${preview_dir:?Set the original preview directory first}"
+: "${preview_project:?Set the original preview project name first}"
+umask 077
+backup_parent=$(mktemp -d "$HOME/openjibo-backup.XXXXXX")
+cd "$HOME/JiboExperiments"
+sudo -v
+sudo -n docker compose --project-directory "$preview_dir" \
+  --project-name "$preview_project" --env-file "$preview_dir/.env" \
+  -f "$preview_dir/docker-compose.yml" -f "$preview_dir/preview-launch.compose.yaml" \
+  --profile self-hosted stop --timeout 90 api migrate
+python3 -B OpenJibo/scripts/cloud/backup-self-hosted.py capture \
+  --directory "$preview_dir" --project-name "$preview_project" \
+  --env-file "$preview_dir/.env" --compose-file "$preview_dir/docker-compose.yml" \
+  --compose-file "$preview_dir/preview-launch.compose.yaml" \
+  --sudo-docker --writers-stopped --output "$backup_parent/capture"
+printf 'Private backup directory: %s\n' "$backup_parent/capture"
+)
+```
+
+Keep the reported `manifestSha256` and [verify the backup](#verify-bytes-before-recovery)
+before relying on it. Verification runs offline under your normal user.
+
+From the same terminal and checkout, resume the original preview using its
+saved loopback port. For an AVX2 preview, include `--avx2-local-daemon`.
+
+```bash
+sudo -v
+python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
+  --directory "${preview_dir:?Use the original preview directory}" \
+  --project "${preview_project:?Use the original preview project}" \
+  --port "${preview_port:?Use the original preview port}" --sudo-docker --resume
+```
+
+Wait for `"health_passed": true` before reconnecting robot traffic.
+
+### Capture requirements
+
 The script requires one stopped API, one stopped migration container and one
 running PostgreSQL container with the standard named volumes. Custom connection
 strings, alternative media locations, bind/nested API mounts and other running
@@ -64,8 +114,13 @@ cross-database atomic snapshot. `--writers-stopped` acknowledges that condition.
 
 Only a completed capture writes `manifest.json`. A failed transfer retains an
 incomplete directory for private inspection; do not treat it as a backup or
-reuse it as the next output destination. Each transfer has a timeout (default
-300 seconds, adjustable with `--timeout`, maximum 3600).
+reuse it as the next output destination. Capture compares the Compose file
+hashes and `.env` bytes before and after the transfers. A change leaves an
+incomplete directory, including when the same containers are still selected.
+Each transfer has a timeout (default
+300 seconds, adjustable with `--timeout`, maximum 3600). Capture checks the
+same 1 MiB runtime configuration limit as offline verification before
+starting any backup transfer.
 
 ## Verify bytes before recovery
 
@@ -91,7 +146,8 @@ report `separate-retention-review-required` and
 actual integration file separately before replacing an older API container;
 use the legacy retention procedure below. A successful capture or byte check
 alone does not resolve it. Verification recomputes this observation from the
-retained private environment, including for older v1 backup manifests.
+same private environment bytes that matched the manifest, including for
+older v1 backup manifests.
 
 This is an environment configuration observation, not a file-content test.
 `fileContentsVerified` stays false: image configuration, command-line overrides,
@@ -113,6 +169,13 @@ Writes to the recovered databases and API volume survived a full restart and
 left the original markers intact. The run used synthetic records and loopback
 ports. Encrypted integration content, post-restore robot sockets and hardware
 recovery require their own evidence.
+
+The [signed portable Linux x86-64 rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/47271459347)
+verified the mounted recovery volumes before restoring. Distinct synthetic
+writes to both recovered databases and the API volume survived restarting
+both recovery services. The original markers remained unchanged, and both
+fixture projects were stopped. This run used the signed
+`runtime-preview-41768412801` build and loopback ports.
 
 The command deliberately provides no automatic restore. Before an upgrade,
 rehearse the following on a new Compose project with fresh, separate volumes,
@@ -136,6 +199,10 @@ loopback-only ports and robot traffic disconnected:
    robot/loop identities, default selection, personal memory and file content.
    Prove encrypted content can be read with the retained keys. Run issued-token
    socket checks against the recovery instance and repeat after a full restart.
+   Compare the original and recovery volume identities. In the recovery
+   project, write synthetic markers to both databases and the API volume.
+   Confirm the markers survive the restart and check that the original
+   project still has its original values.
 6. Stop the rehearsal services and retain evidence before considering an
    upgrade or switching robot traffic. Selecting an older image alone does not
    undo database migrations.

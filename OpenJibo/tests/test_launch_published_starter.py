@@ -30,6 +30,10 @@ REPORT = {"preflight_passed": True, "issues": [], "compose_version": "5.5.1",
           "host": {"memory_available_bytes": 4 * 1024**3}}
 
 
+LINUX_SOCKET = "unix:///var/run/docker.sock"
+WINDOWS_PIPE = "npipe:////./pipe/dockerDesktopLinuxEngine"
+
+
 class LauncherTests(unittest.TestCase):
     def test_privacy_exact_manifests_preserve_explicit_avx2_host_gate(self):
         for profile in ('portable', 'avx2'):
@@ -44,7 +48,7 @@ class LauncherTests(unittest.TestCase):
             expected = launcher.PRIVACY_AVX2_MANIFEST_SHA256 if profile == 'avx2' else launcher.PRIVACY_MANIFEST_SHA256
             self.assertEqual(hashlib.sha256(raw).hexdigest(), expected)
             with patch.object(launcher, 'check_avx2_daemon') as gate:
-                _, report = self.check_with()
+                _, report, _ = self.check_with()
             self.assertEqual(report['version'], 'runtime-preview-41768412801')
             self.assertEqual(report['runtime_image'], image)
             self.assertEqual(gate.call_count, 1 if profile == 'avx2' else 0)
@@ -62,7 +66,7 @@ class LauncherTests(unittest.TestCase):
             expected = launcher.PORTAL_AVX2_MANIFEST_SHA256 if profile == 'avx2' else launcher.PORTAL_MANIFEST_SHA256
             self.assertEqual(hashlib.sha256(raw).hexdigest(), expected)
             with patch.object(launcher, 'check_avx2_daemon') as gate:
-                _, report = self.check_with()
+                _, report, _ = self.check_with()
             self.assertEqual(report['version'], 'runtime-preview-41757874916')
             self.assertEqual(report['runtime_image'], image)
             self.assertEqual(gate.call_count, 1 if profile == 'avx2' else 0)
@@ -80,7 +84,7 @@ class LauncherTests(unittest.TestCase):
             expected = launcher.DURABLE_AVX2_MANIFEST_SHA256 if profile == 'avx2' else launcher.DURABLE_MANIFEST_SHA256
             self.assertEqual(hashlib.sha256(raw).hexdigest(), expected)
             with patch.object(launcher, 'check_avx2_daemon') as gate:
-                _, report = self.check_with()
+                _, report, _ = self.check_with()
             self.assertEqual(report['version'], 'runtime-preview-41729015780')
             self.assertEqual(report['runtime_image'], image)
             self.assertEqual(gate.call_count, 1 if profile == 'avx2' else 0)
@@ -96,7 +100,7 @@ class LauncherTests(unittest.TestCase):
             raw = (self.target / 'MANIFEST.json').read_bytes()
             name = 'GUARDED_AVX2_MANIFEST_SHA256' if profile == 'avx2' else 'GUARDED_MANIFEST_SHA256'
             with patch.object(launcher, name, hashlib.sha256(raw).hexdigest()), patch.object(launcher, 'check_avx2_daemon') as gate:
-                _, report = self.check_with()
+                _, report, _ = self.check_with()
                 self.assertEqual(report['runtime_image'], image)
                 self.assertEqual(report['version'], 'runtime-preview-38165346370')
                 self.assertEqual(gate.call_count, 1 if profile == 'avx2' else 0)
@@ -120,9 +124,10 @@ class LauncherTests(unittest.TestCase):
              patch.object(launcher.shutil, "which", return_value="tool.exe"), \
              patch.object(launcher, "collect_preflight", return_value=REPORT), \
              patch.object(launcher.shutil, "disk_usage", return_value=MagicMock(free=10 * 1024**3)), \
-             patch.object(launcher, "run", return_value=""), \
+             patch.object(launcher, "run", side_effect=lambda args, env: WINDOWS_PIPE if "context" in args else ""), \
              patch.object(launcher.socket, "socket"):
-            _, result = launcher.check(self.target, "openjibo-windows-test", 19997, ["docker"], {})
+            _, result, pinned = launcher.check(self.target, "openjibo-windows-test", 19997, ["docker"], {})
+        self.assertEqual(pinned, ["docker", "--host", WINDOWS_PIPE])
         self.assertFalse(result["docker_started"])
         self.assertFalse((self.target / ".env").exists())
         self.assertFalse((self.target / ".preview-launch.lock").exists())
@@ -137,7 +142,7 @@ class LauncherTests(unittest.TestCase):
                 (self.target / ".env").write_text("windows-private-environment")
             return ""
         with patch.object(launcher.platform, "system", return_value="Windows"), \
-             patch.object(launcher, "check", return_value=(self.target, {})), \
+             patch.object(launcher, "check", return_value=(self.target, {}, ["docker", "--host", WINDOWS_PIPE])), \
              patch.object(launcher, "run", side_effect=command), \
              patch.object(launcher, "wait_health"):
             result = launcher.start(self.target, "openjibo-windows-test", 19997, ["docker"], {})
@@ -147,19 +152,143 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("--no-build", calls[-1][0])
         self.assertNotIn("OPENJIBO_POSTGRES_PASSWORD", calls[-1][1])
 
-    def test_windows_preflight_requires_local_linux_docker_desktop(self):
+    def test_windows_preflight_requires_linux_docker_desktop(self):
         good = {"OSType": "linux", "Architecture": "x86_64", "OperatingSystem": "Docker Desktop", "MemTotal": 8 * 1024**3}
-        for updates, endpoint, expected in (({}, "npipe:////./pipe/dockerDesktopLinuxEngine", True),
-                ({"OSType": "windows"}, "npipe:////./pipe/docker_engine", False),
-                ({"OperatingSystem": "Remote Linux"}, "npipe:////./pipe/docker_engine", False),
-                ({}, "ssh://another-machine", False),
-                ({}, "npipe:////another-machine/pipe/docker_engine", False)):
-            with self.subTest(updates=updates, endpoint=endpoint), \
+        for updates in ({}, {"OSType": "windows"}, {"OperatingSystem": "Other Linux"}):
+            with self.subTest(updates=updates), \
                  patch.object(launcher, "windows_memory_available", return_value=2 * 1024**3), \
-                 patch.object(launcher, "run", side_effect=[json.dumps({**good, **updates}), endpoint, "5.6.0"]):
-                result = launcher.windows_preflight(["docker"], {})
-                self.assertEqual(result["preflight_passed"], expected)
+                 patch.object(launcher, "run", side_effect=[json.dumps({**good, **updates}), "5.6.0"]):
+                result = launcher.windows_preflight(["docker", "--host", WINDOWS_PIPE], {})
+                self.assertEqual(result["preflight_passed"], not updates)
                 self.assertEqual(result["host"]["memory_available_bytes"], 2 * 1024**3)
+
+    def test_remote_context_is_refused_before_daemon_queries_or_writes(self):
+        for system, endpoint in (("Linux", "ssh://another-machine"), ("Linux", "tcp://another-machine:2376"),
+                                 ("Windows", "npipe:////another-machine/pipe/docker_engine")):
+            with self.subTest(system=system, endpoint=endpoint), \
+                 patch.object(launcher.platform, "system", return_value=system), \
+                 patch.object(launcher.platform, "machine", return_value="x86_64"), \
+                 patch.object(launcher.shutil, "which", return_value="tool"), \
+                 patch.object(launcher, "collect_preflight") as preflight, \
+                 patch.object(launcher, "run", return_value=endpoint) as command:
+                with self.assertRaisesRegex(launcher.LaunchCheckError, "local Docker context"):
+                    launcher.start(self.target, "openjibo-remote-refusal", 19997, ["docker"], {})
+                preflight.assert_not_called()
+                command.assert_called_once_with(["docker", "context", "inspect", "--format",
+                                                 "{{.Endpoints.docker.Host}}"], {})
+            for name in (".env", ".preview-launch.lock", "preview-launch.compose.yaml"):
+                self.assertFalse((self.target / name).exists())
+
+
+    def test_lifecycle_stops_only_verified_full_ids_and_preserves_the_environment(self):
+        project, port = "openjibo-lifecycle", 19997
+        environment = self.target / ".env"
+        environment.write_text("private")
+        (self.target / ".preview-launch.lock").write_text("Original launch")
+        override = self.target / "preview-launch.compose.yaml"
+        override.write_text(launcher.preview_override(port))
+        config = ",".join(str(self.target / name) for name in ("docker-compose.yml", override.name))
+        identifier = "a" * 64
+        state = {identifier: [identifier, True, launcher.IMAGE, project, "api", "False",
+                              str(self.target), config, "running", 0, None, None]}
+        stopped = []
+
+        def docker(args, env, timeout=15):
+            if args[1:3] == ["context", "inspect"]:
+                return "unix:///var/run/docker.sock"
+            self.assertEqual(args[:3], ["docker", "--host", "unix:///var/run/docker.sock"])
+            if args[3] == "info":
+                return "linux/Ubuntu"
+            if args[3] == "ps":
+                self.assertIn(f"label=com.docker.compose.project={project}", args)
+                return "\n".join(state)
+            if args[3] == "inspect":
+                return "\n".join(json.dumps(row) for row in state.values())
+            self.assertEqual(args[3:], ["stop", "--time", "45", identifier])
+            state[identifier][1] = False
+            state[identifier][8] = "exited"
+            stopped.append(identifier)
+            return identifier
+
+        with patch.object(launcher.platform, "system", return_value="Linux"), \
+             patch.object(launcher, "run", side_effect=docker):
+            status = launcher.preview_lifecycle(self.target, project, port, ["docker"], {})
+            self.assertEqual(status["services"], {"api": {"running": True}})
+            self.assertFalse(status["stopped"])
+            self.assertEqual(stopped, [])
+            with self.assertRaisesRegex(launcher.LaunchCheckError, "original preview port"):
+                launcher.preview_lifecycle(self.target, project, port + 1, ["docker"], {}, stop=True)
+            state[identifier][5] = "True"
+            with self.assertRaisesRegex(launcher.LaunchCheckError, "identity differs"):
+                launcher.preview_lifecycle(self.target, project, port, ["docker"], {}, stop=True)
+            state[identifier][5] = "False"
+            state[identifier][6] = str(self.base / "other-install")
+            with self.assertRaisesRegex(launcher.LaunchCheckError, "identity differs"):
+                launcher.preview_lifecycle(self.target, project, port, ["docker"], {}, stop=True)
+            self.assertEqual(stopped, [])
+            state[identifier][6] = str(self.target)
+            for _ in range(2):
+                result = launcher.preview_lifecycle(self.target, project, port, ["docker"], {}, stop=True)
+                self.assertTrue(result["stopped"])
+                self.assertEqual(result["services"], {"api": {"running": False}})
+            self.assertEqual(launcher.preview_lifecycle(self.target, project, port, ["docker"], {}), result)
+            self.assertEqual(stopped, [identifier])
+            state.clear()
+            with self.assertRaisesRegex(launcher.LaunchCheckError, "No containers match"):
+                launcher.preview_lifecycle(self.target, project, port, ["docker"], {}, stop=True)
+        self.assertEqual(environment.read_text(), "private")
+
+    def test_resume_starts_database_then_api_after_health_and_never_replays_migration(self):
+        entry = launcher.PreviewContainer
+        bindings = [{"HostIp": "127.0.0.1", "HostPort": "19997"}]
+        initial = {"api": entry("a" * 64, False, "exited", 0, None, bindings),
+                   "migrate": entry("b" * 64, False, "exited", 0, None, None),
+                   "postgres": entry("c" * 64, False, "exited", 0, None, None)}
+        calls = []
+        def command(args, env, timeout=15):
+            calls.append(args)
+
+        def health(port):
+            self.assertEqual(port, 19997)
+            self.assertEqual(calls, [["docker", "start", initial["postgres"].id],
+                                     ["docker", "start", initial["api"].id]])
+
+        starting = {**initial, "postgres": initial["postgres"]._replace(running=True, status="running", health="starting")}
+        ready = {**starting, "postgres": starting["postgres"]._replace(health="healthy")}
+        running = {**ready, "api": ready["api"]._replace(running=True, status="running")}
+        readback = MagicMock(side_effect=[starting, ready, running])
+        with patch.object(launcher, "run", side_effect=command), \
+             patch.object(launcher, "wait_health", side_effect=health), patch.object(launcher.time, "sleep"):
+            self.assertEqual(launcher.resume_preview(["docker"], {}, 19997, initial, readback), running)
+        calls.clear()
+        with patch.object(launcher, "run", side_effect=command), patch.object(launcher, "wait_health") as probe:
+            readback = MagicMock(return_value=running)
+            self.assertEqual(launcher.resume_preview(["docker"], {}, 19997, running, readback), running)
+            probe.assert_called_once_with(19997)
+        self.assertEqual(calls, [])
+
+        for invalid in ({**initial, "migrate": initial["migrate"]._replace(exit_code=1)},
+                        {**initial, "migrate": initial["migrate"]._replace(status="created")},
+                        {**initial, "api": initial["api"]._replace(api_bindings=[
+                            {"HostIp": "0.0.0.0", "HostPort": "19997"}])}):
+            with self.subTest(invalid=invalid), patch.object(launcher, "run") as docker:
+                with self.assertRaises(launcher.LaunchCheckError):
+                    launcher.resume_preview(["docker"], {}, 19997, invalid, MagicMock())
+                docker.assert_not_called()
+
+        with patch.object(launcher, "run") as docker, patch.object(launcher, "wait_health") as probe, \
+             patch.object(launcher.time, "monotonic", side_effect=[0, 60]):
+            with self.assertRaisesRegex(launcher.LaunchCheckError, "Database readiness"):
+                launcher.resume_preview(["docker"], {}, 19997, initial, MagicMock(return_value=starting))
+            docker.assert_called_once_with(["docker", "start", initial["postgres"].id], {}, timeout=60)
+            probe.assert_not_called()
+
+        with patch.object(launcher, "run") as docker, patch.object(launcher, "wait_health") as probe:
+            concurrent = {**ready, "migrate": initial["migrate"]._replace(running=True, status="running")}
+            with self.assertRaisesRegex(launcher.LaunchCheckError, "migration state changed"):
+                launcher.resume_preview(["docker"], {}, 19997, initial, MagicMock(return_value=concurrent))
+            docker.assert_called_once_with(["docker", "start", initial["postgres"].id], {}, timeout=60)
+            probe.assert_not_called()
 
     def test_windows_avx2_refused_before_any_initialization(self):
         archive = ROOT / "OpenJibo/tests/fixtures/published-starters/runtime-preview-41768412801/starter-avx2-preview.zip"
@@ -234,7 +363,7 @@ class LauncherTests(unittest.TestCase):
         raw = (self.target / "MANIFEST.json").read_bytes()
         with patch.object(launcher, "SIGNED_MANIFEST_SHA256", hashlib.sha256(raw).hexdigest()):
             self.assertEqual(launcher.checked_files(self.target), self.target)
-            _, report = self.check_with()
+            _, report, _ = self.check_with()
             self.assertEqual(report["version"], "runtime-preview-37540893708")
             self.assertEqual(report["runtime_image"], launcher.SIGNED_IMAGE)
             self.assertFalse(report["docker_started"])
@@ -255,7 +384,7 @@ class LauncherTests(unittest.TestCase):
         raw = (self.target / 'MANIFEST.json').read_bytes()
         with patch.object(launcher, 'AUDIO_MANIFEST_SHA256', hashlib.sha256(raw).hexdigest()):
             self.assertEqual(launcher.checked_files(self.target), self.target)
-            _, report = self.check_with()
+            _, report, _ = self.check_with()
             self.assertEqual(report['version'], 'runtime-preview-38139481435')
             self.assertEqual(report['runtime_image'], launcher.AUDIO_IMAGE)
         (self.target / 'MANIFEST.json').write_text('{}')
@@ -272,23 +401,23 @@ class LauncherTests(unittest.TestCase):
         with patch.object(launcher, 'AUDIO_AVX2_MANIFEST_SHA256', hashlib.sha256(raw).hexdigest()), patch.object(launcher, 'check_avx2_daemon', side_effect=ValueError('confirmation required')) as guard:
             with self.assertRaises(ValueError):
                 self.check_with()
-            guard.assert_called_once_with(['docker'], {}, False)
+            guard.assert_called_once_with(LINUX_SOCKET, False)
         self.assertFalse((self.target / '.env').exists())
 
     def test_avx2_guard_rejects_remote_daemons_and_missing_cpu_flags(self):
         with self.assertRaises(ValueError):
-            launcher.check_avx2_daemon(['docker'], {}, False)
+            launcher.check_avx2_daemon(LINUX_SOCKET, False)
         for endpoint in ('tcp://remote:2376', 'ssh://remote', 'unix:///other.sock'):
-            with patch.object(launcher, 'run', return_value=endpoint), self.assertRaises(ValueError):
-                launcher.check_avx2_daemon(['docker'], {}, True)
+            with self.assertRaises(ValueError):
+                launcher.check_avx2_daemon(endpoint, True)
         flags = 'sse4_2 avx avx2 fma f16c bmi2'
         for cpuinfo, passed in ((f'processor : 0\nflags : {flags}\n', True), ('processor : 0\nflags : avx\n', False)):
-            with patch.object(launcher, 'run', return_value='unix:///var/run/docker.sock'), patch.object(launcher.platform, 'system', return_value='Linux'), patch.object(launcher.platform, 'machine', return_value='x86_64'), patch.object(launcher.Path, 'read_text', return_value=cpuinfo):
+            with patch.object(launcher.platform, 'system', return_value='Linux'), patch.object(launcher.platform, 'machine', return_value='x86_64'), patch.object(launcher.Path, 'read_text', return_value=cpuinfo):
                 if passed:
-                    launcher.check_avx2_daemon(['docker'], {}, True)
+                    launcher.check_avx2_daemon(LINUX_SOCKET, True)
                 else:
                     with self.assertRaises(ValueError):
-                        launcher.check_avx2_daemon(['docker'], {}, True)
+                        launcher.check_avx2_daemon(LINUX_SOCKET, True)
 
     @unittest.skipIf(sys.platform == "win32", "Native Linux symlink contract")
     def test_symlink_rejected(self):
@@ -302,13 +431,13 @@ class LauncherTests(unittest.TestCase):
              patch.object(launcher.shutil, "which", return_value="/usr/bin/tool"), \
              patch.object(launcher, "collect_preflight", return_value=report), \
              patch.object(launcher.shutil, "disk_usage", return_value=MagicMock(free=10 * 1024**3)), \
-             patch.object(launcher, "run", return_value=command_output), \
+             patch.object(launcher, "run", side_effect=lambda args, env: LINUX_SOCKET if "context" in args else command_output), \
              patch.object(launcher.socket, "socket") as socket:
             socket.return_value.__enter__.return_value.bind.side_effect = socket_error
             return launcher.check(self.target, "openjibo-launch-test", 8084, ["docker"], {})
 
     def test_check_is_read_only(self):
-        _, report = self.check_with()
+        _, report, _ = self.check_with()
         self.assertFalse(report["docker_started"])
         self.assertFalse((self.target / ".env").exists())
         self.assertFalse((self.target / ".preview-launch.lock").exists())
@@ -341,15 +470,25 @@ class LauncherTests(unittest.TestCase):
         calls = []
         def command(args, env, timeout=15):
             calls.append((args, env))
+            if args == ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]:
+                self.assertEqual(len(calls), 1)
+                return LINUX_SOCKET
+            if args[0] == "docker":
+                self.assertEqual(args[:3], ["docker", "--host", LINUX_SOCKET])
             if args[0] == "bash":
                 (self.target / ".env").write_text("generated-private-environment")
                 self.assertRegex(env["OPENJIBO_POSTGRES_PASSWORD"], r"^[0-9a-f]{64}$")
             return ""
         with patch.object(launcher.platform, "system", return_value="Linux"), \
-             patch.object(launcher, "check", return_value=(self.target, {"docker_started": False})), \
+             patch.object(launcher.platform, "machine", return_value="x86_64"), \
+             patch.object(launcher.shutil, "which", return_value="/usr/bin/tool"), \
+             patch.object(launcher.shutil, "disk_usage", return_value=MagicMock(free=10 * 1024**3)), \
+             patch.object(launcher.socket, "socket"), \
+             patch.object(launcher, "collect_preflight", return_value=REPORT) as preflight, \
              patch.object(launcher, "run", side_effect=command), \
              patch.object(launcher, "wait_health") as health:
             result = launcher.start(self.target, "openjibo-launch-test", 8084, ["docker"], {})
+        preflight.assert_called_once_with(["docker", "--host", LINUX_SOCKET], {}, LINUX_SOCKET)
         self.assertTrue(result["health_passed"])
         health.assert_called_once_with(8084)
         self.assertIn("127.0.0.1:8084:8080", (self.target / "preview-launch.compose.yaml").read_text())
@@ -364,7 +503,7 @@ class LauncherTests(unittest.TestCase):
                 (self.target / ".env").write_text("preserved")
             else:
                 raise ValueError("failure")
-        with patch.object(launcher.platform, "system", return_value="Linux"), patch.object(launcher, "check", return_value=(self.target, {})), patch.object(launcher, "run", side_effect=command):
+        with patch.object(launcher.platform, "system", return_value="Linux"), patch.object(launcher, "check", return_value=(self.target, {}, ["docker", "--host", LINUX_SOCKET])), patch.object(launcher, "run", side_effect=command):
             with self.assertRaises(ValueError):
                 launcher.start(self.target, "openjibo-launch-test", 8084, ["docker"], {})
         self.assertEqual((self.target / ".env").read_text(), "preserved")

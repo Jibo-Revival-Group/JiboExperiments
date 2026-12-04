@@ -512,6 +512,13 @@ public sealed class JiboCloudProtocolService(
         if (state.Complete && !string.Equals(state.DeviceId, robotId, StringComparison.OrdinalIgnoreCase))
             return ProtocolDispatchResult.Raw(409, "{\"error\":\"completed OOBE token belongs to another robot\"}", "application/json");
         var setupState = BuildTentativeSetupState(state, body, envelope, robotId);
+        if (hasPreparedToken && !string.IsNullOrWhiteSpace(state.LoopId))
+        {
+            if (!string.Equals(setupState.LoopId, state.LoopId, StringComparison.OrdinalIgnoreCase))
+                return ProtocolDispatchResult.Raw(409,
+                    "{\"error\":\"setup loop differs from the selected OOBE loop\"}", "application/json");
+            setupState.LoopId = state.LoopId;
+        }
         if (hasPreparedToken && !string.IsNullOrWhiteSpace(state.TargetHost))
         {
             if (setupState.TargetMode != state.TargetMode ||
@@ -595,7 +602,10 @@ public sealed class JiboCloudProtocolService(
         state.DeviceId = registeredDevice.DeviceId;
         state.LoopId = setupState.LoopId;
         state.TargetMode = setupState.TargetMode;
-        state.TargetHost = setupState.TargetHost;
+        // Keep the effective host used for registration, including a developer host inferred at setup.
+        state.TargetHost = hasPreparedToken
+            ? updatedRegistration.HostMappings["api.jibo.com"]
+            : setupState.TargetHost;
         state.RollbackSnapshotId = setupState.RollbackSnapshotId;
         state.BaselineEvidence = setupState.BaselineEvidence;
         state.VerifiedSerialEvidence = setupState.VerifiedSerialEvidence;
@@ -1868,8 +1878,17 @@ public sealed class JiboCloudProtocolService(
     private ProtocolDispatchResult HandleUpdate(string operation, ProtocolEnvelope envelope)
     {
         var body = envelope.TryParseBody();
+        var versionedLookup = operation is "ListUpdatesFrom" or "GetUpdateFrom";
+        if (versionedLookup && !HasVersionedUpdateScope(body))
+        {
+            return operation == "GetUpdateFrom"
+                ? ProtocolDispatchResult.NoContent()
+                : ProtocolDispatchResult.Ok(Array.Empty<object>());
+        }
+
         var subsystem = ReadString(body, "subsystem");
         var filter = ReadString(body, "filter");
+        if (versionedLookup && string.IsNullOrEmpty(filter)) filter = null;
         var fromVersion = ReadString(body, "fromVersion");
 
         return operation switch
@@ -1895,6 +1914,31 @@ public sealed class JiboCloudProtocolService(
             _ => ProtocolDispatchResult.Ok(Array.Empty<object>())
         };
     }
+
+    private static bool HasVersionedUpdateScope(JsonElement? body)
+    {
+        if (body is not { ValueKind: JsonValueKind.Object } request ||
+            !request.TryGetProperty("subsystem", out var subsystem) || !IsNonBlankUpdateString(subsystem) ||
+            !request.TryGetProperty("fromVersion", out var version) || !IsNonBlankUpdateString(version))
+            return false;
+
+        var name = subsystem.GetString()!.Trim();
+        if (name == "*" || name.Equals("all", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (request.TryGetProperty("filter", out var filter) &&
+            filter.ValueKind != JsonValueKind.Null && !IsNonBlankUpdateString(filter))
+            return false;
+
+        // The three routing fields must each have at most one value in the JSON.
+        return !request.EnumerateObject()
+            .Where(property => property.Name is "subsystem" or "fromVersion" or "filter")
+            .GroupBy(property => property.Name, StringComparer.Ordinal)
+            .Any(group => group.Skip(1).Any());
+    }
+
+    private static bool IsNonBlankUpdateString(JsonElement value) =>
+        value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString());
 
     private ProtocolDispatchResult HandleMediaContent(ProtocolEnvelope envelope)
     {

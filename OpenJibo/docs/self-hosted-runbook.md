@@ -325,6 +325,23 @@ Or just hit the health check directly:
 Invoke-RestMethod http://localhost:8080/health
 ```
 
+### Optional Linux watchdog for the source Compose project
+
+On the Linux Docker host, run the watchdog from the `OpenJibo` source checkout:
+
+```bash
+bash scripts/self-hosted/openjibo-watchdog.sh
+```
+
+The watchdog requires a local Unix Docker socket, `flock`, and `curl`. It uses
+the same socket for Compose inspection and any restart. It checks PostgreSQL's
+container health and the API's `/health` endpoint at the
+loopback address for the published binding. It can restart an unhealthy
+container after rechecking that the same container is still running. A
+LAN-only binding, ambiguous port output, redirect, or unexpected probe error
+requires operator inspection. Keep any scheduler entry disabled during
+maintenance or restore, and use the regular readiness checks afterward.
+
 ## 7. Point a physical Jibo at the stack
 
 See [portal sessions and ownership transfers](portal-session-boundaries.md) for

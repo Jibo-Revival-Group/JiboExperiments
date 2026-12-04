@@ -7,7 +7,22 @@ var after = Buffer.from('{"accessKeyId":"fixture-new","secretAccessKey":"new-fix
 function sha(b) { return crypto.createHash('sha256').update(b).digest('hex'); }
 function delay(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
 function write(file, v) { fs.writeFileSync(file, Buffer.isBuffer(v) ? v : JSON.stringify(v)+'\n', { mode: 384 }); }
-function poll(fn, ms) { var end = Date.now()+(ms || 5000); return new Promise(function (resolve, reject) { function next() { try { if (fn()) return resolve(); if (Date.now() >= end) return reject(new Error('Fixture poll expired.')); setTimeout(next, 20); } catch (e) { reject(e); } } next(); }); }
+function poll(label, fn) {
+    var end = Date.now() + 5000;
+    return new Promise(function (resolve, reject) {
+        function next() {
+            try {
+                if (fn()) return resolve();
+                if (Date.now() >= end) return reject(new Error('Fixture timed out waiting for ' + label + '.'));
+                setTimeout(next, 20);
+            } catch (error) { reject(error); }
+        }
+        next();
+    });
+}
+function waitForReceipt(f, name) {
+    return poll(name, function () { return fs.existsSync(path.join(f.helper, name)); });
+}
 function clean(dir) { fs.readdirSync(dir).forEach(function (name) { var p = path.join(dir, name); if (fs.lstatSync(p).isDirectory()) { clean(p); fs.rmdirSync(p); } else fs.unlinkSync(p); }); }
 function check(name, run) { groups.push({ name: name, run: run }); }
 function state(f, action) {
@@ -30,10 +45,20 @@ function fixture(run, options) {
         associationSha256: 'b'.repeat(64), consumerProfileSha256: sha(consumer), driverSha256: sha(agent), transactionSha256: sha(tx), scenario: 1 };
     var config = { schema: 'openjibo.credential-agent-config.v1', binding: binding, credentialDirectory: root, transactionProfile: stock ? 'stock-root-0666-to-0600' : 'private-0600', watchdogMs: options.watchdogMs || 2000, actionTimeoutMs: options.actionTimeoutMs || 700 };
     write(path.join(helper, 'agent.json'), config);
-    var server = cp.spawn(process.execPath, [consumerPath, root], { stdio: ['ignore','pipe','pipe'] }), ready = false, errors = '';
-    server.stdout.on('data', function (b) { if (String(b) === 'ready\n') ready = true; }); server.stderr.on('data', function (b) { errors += b; });
+    var server = cp.spawn(process.execPath, [consumerPath, root], { stdio: ['ignore','pipe','pipe'] });
+    var readyOutput = '', errors = '', startupError;
+    server.stdout.setEncoding('utf8');
+    server.stdout.on('data', function (chunk) {
+        if (readyOutput.length < 6) readyOutput = (readyOutput + chunk).slice(0, 6);
+    });
+    server.stderr.on('data', function (b) { errors += b; });
+    server.once('error', function (error) { startupError = error; });
     var f = { root: root, helper: helper, binding: binding, config: config, stock: stock, server: server };
-    return poll(function () { return ready; }).then(function () { return run(f); }).then(function () { return finish(); }, function (e) { return finish().then(function () { throw e; }); });
+    return poll('the resident fixture consumer', function () {
+        if (startupError) throw startupError;
+        if (server.exitCode !== null || server.signalCode !== null) throw new Error('Fixture consumer exited before readiness.');
+        return readyOutput === 'ready\n';
+    }).then(function () { return run(f); }).then(function () { return finish(); }, function (e) { return finish().then(function () { throw e; }); });
     function finish() {
         // Only the explicitly created fixture processes/files are cleaned.
         fs.readdirSync(root).filter(function (name) { return /^\.openjibo-delivery-[a-f0-9]{32}$/.test(name); }).forEach(function (name) {
@@ -69,7 +94,7 @@ check('resident consumer observes new credential and exact original after recove
 }, { watchdogMs: 6000 }); });
 check('controller exit leaves detached watchdog restoring both file and consumer', function () { return fixture(function (f) {
     prepare(f); ok(f, 'activate', 'installed'); ok(f, 'reload', 'reload-started');
-    return poll(function () { return fs.existsSync(path.join(f.helper, 'restored.json')); }).then(function () { original(f); return state(f); }).then(function (s) { assert.strictEqual(s.hash, sha(before)); assert.strictEqual(s.fenced, true); });
+    return waitForReceipt(f, 'restored.json').then(function () { original(f); return state(f); }).then(function (s) { assert.strictEqual(s.hash, sha(before)); assert.strictEqual(s.fenced, true); });
 }); });
 check('activation requires live arming and an unexpired request', function () { return fixture(function (f) {
     ok(f, 'prepare', 'prepared'); refused(invoke(f, 'activate')); original(f);
@@ -92,11 +117,11 @@ check('symlinked source and unsafe private helper mode refuse', function () { re
 }); });
 check('unrelated credential edits survive failed watchdog recovery', function () { return fixture(function (f) {
     prepare(f); ok(f, 'activate', 'installed'); var bytes = Buffer.from('unrelated change'); fs.writeFileSync(path.join(f.root, 'credentials.json'), bytes);
-    return poll(function () { return fs.existsSync(path.join(f.helper, 'recovery-unverified.json')); }).then(function () { assert.ok(fs.readFileSync(path.join(f.root, 'credentials.json')).equals(bytes)); assert.ok(fs.existsSync(path.join(f.root, '.credential-recovery-owner'))); });
+    return waitForReceipt(f, 'recovery-unverified.json').then(function () { assert.ok(fs.readFileSync(path.join(f.root, 'credentials.json')).equals(bytes)); assert.ok(fs.existsSync(path.join(f.root, '.credential-recovery-owner'))); });
 }); });
 check('failed new reload triggers original restoration', function () { return fixture(function (f) {
     prepare(f); ok(f, 'activate', 'installed'); refused(invoke(f, 'reload'));
-    return poll(function () { return fs.existsSync(path.join(f.helper, 'restored.json')); }).then(function () { original(f); return state(f); }).then(function (s) { assert.strictEqual(s.hash, sha(before)); });
+    return waitForReceipt(f, 'restored.json').then(function () { original(f); return state(f); }).then(function (s) { assert.strictEqual(s.hash, sha(before)); });
 }, { failNew: true }); });
 check('failed original reload repairs file but cannot claim consumer recovery', function () { return fixture(function (f) {
     prepare(f); ok(f, 'activate', 'installed'); ok(f, 'reload', 'reload-started'); refused(invoke(f, 'restore'));
@@ -108,11 +133,11 @@ check('unverified downstream fencing prevents restoration from racing a reload',
 }, { failFence: true }); });
 check('timed-out reload cannot apply after the downstream fence', function () { return fixture(function (f) {
     prepare(f); ok(f, 'activate', 'installed'); refused(invoke(f, 'reload'));
-    return poll(function () { return fs.existsSync(path.join(f.helper, 'restored.json')); }).then(function () { return delay(1000); }).then(function () { original(f); return state(f); }).then(function (s) { assert.strictEqual(s.newReloads, 0); assert.strictEqual(s.hash, sha(before)); assert.strictEqual(s.pending, 0); });
+    return waitForReceipt(f, 'restored.json').then(function () { return delay(1000); }).then(function () { original(f); return state(f); }).then(function (s) { assert.strictEqual(s.newReloads, 0); assert.strictEqual(s.hash, sha(before)); assert.strictEqual(s.pending, 0); });
 }, { delayNew: 1500, actionTimeoutMs: 250, watchdogMs: 5000 }); });
 check('watchdog also closes the gap between preparation and arming', function () { return fixture(function (f) {
     ok(f, 'prepare', 'prepared');
-    return poll(function () { return fs.existsSync(path.join(f.helper, 'restored.json')); }).then(function () { original(f); refused(invoke(f, 'activate')); });
+    return waitForReceipt(f, 'restored.json').then(function () { original(f); refused(invoke(f, 'activate')); });
 }); });
 check('stale transaction lock is retained and recovery remains unverified', function () { return fixture(function (f) {
     prepare(f); ok(f, 'activate', 'installed'); var lock = path.join(f.root, '.credential-delivery-lock'); fs.mkdirSync(lock, 448);
@@ -134,7 +159,7 @@ check('phase replies and errors disclose no credential bytes', function () { ret
 check('killing an in-flight RPC controller does not kill the watchdog', function () { return fixture(function (f) {
     prepare(f); ok(f, 'activate', 'installed');
     var child = cp.spawn(process.execPath, [path.join(f.helper, 'driver.js')], { stdio: ['pipe','ignore','ignore'] }); child.stdin.end(JSON.stringify(request(f, 'reload'))+'\n');
-    return poll(function () { return fs.existsSync(path.join(f.helper, 'reload-requested.json')); }).then(function () { child.kill('SIGKILL'); return poll(function () { return fs.existsSync(path.join(f.helper, 'closed.json')); }); }).then(function () {
+    return waitForReceipt(f, 'reload-requested.json').then(function () { child.kill('SIGKILL'); return waitForReceipt(f, 'closed.json'); }).then(function () {
         original(f); return state(f);
     }).then(function (s) { assert.strictEqual(s.hash, sha(before)); assert.strictEqual(s.pending, 0); });
 }, { delayNew: 400, watchdogMs: 2500 }); });
@@ -149,11 +174,11 @@ check('configuration drift refuses forward work and preserves its evidence', fun
 }); });
 check('partial quiesce failure still returns the consumer to its original state', function () { return fixture(function (f) {
     prepare(f); refused(invoke(f, 'activate'));
-    return poll(function () { return fs.existsSync(path.join(f.helper, 'restored.json')); }).then(function () { original(f); return state(f); }).then(function (s) { assert.strictEqual(s.paused, false); assert.strictEqual(s.hash, sha(before)); });
+    return waitForReceipt(f, 'restored.json').then(function () { original(f); return state(f); }).then(function (s) { assert.strictEqual(s.paused, false); assert.strictEqual(s.hash, sha(before)); });
 }, { failQuiesce: true }); });
 check('expiry while quiescing denies the file replacement', function () { return fixture(function (f) {
     prepare(f); refused(invoke(f, 'activate', function (r) { r.expiresAtUnixMs = Date.now()+150; })); original(f);
-    return poll(function () { return fs.existsSync(path.join(f.helper, 'restored.json')); });
+    return waitForReceipt(f, 'restored.json');
 }, { delayQuiesce: 300 }); });
 check('independent original observation is required after file repair', function () { return fixture(function (f) {
     prepare(f); ok(f, 'activate', 'installed'); write(path.join(f.root, 'fixture-options.json'), { failObserve: true }); refused(invoke(f, 'restore')); original(f);
@@ -166,13 +191,13 @@ check('unit serialization and verified closeout permit a fresh operation only', 
     write(path.join(second.helper, 'agent.json'), Object.assign({}, f.config, { binding: second.binding }));
     refused(invoke(second, 'prepare')); assert.strictEqual(fs.existsSync(path.join(second.helper, 'reserved.json')), false);
     ok(f, 'restore', 'restored');
-    return poll(function () { return fs.existsSync(path.join(f.helper, 'closed.json')); }).then(function () {
+    return waitForReceipt(f, 'closed.json').then(function () {
         prepare(second); ok(second, 'activate', 'installed'); refused(invoke(f, 'restore')); assert.ok(fs.readFileSync(path.join(f.root, 'credentials.json')).equals(after)); ok(second, 'restore', 'restored'); original(f);
     });
 }, { watchdogMs: 2200 }); });
 check('closed watchdog permits fresh cleanup readback without restarting or reloading', function () { return fixture(function (f) {
     prepare(f); ok(f, 'activate', 'installed'); ok(f, 'reload', 'reload-started');
-    return poll(function () { return fs.existsSync(path.join(f.helper, 'closed.json')); }).then(function () {
+    return waitForReceipt(f, 'closed.json').then(function () {
         var startup = fs.readFileSync(path.join(f.helper, 'daemon-started.json'));
         ok(f, 'fence', 'forward-fenced'); ok(f, 'restore', 'restored'); original(f);
         assert.ok(fs.readFileSync(path.join(f.helper, 'daemon-started.json')).equals(startup));
@@ -182,11 +207,15 @@ check('closed watchdog permits fresh cleanup readback without restarting or relo
 }); });
 check('closed cleanup preserves a changed baseline without reserving the unit', function () { return fixture(function (f) {
     prepare(f);
-    return poll(function () { return fs.existsSync(path.join(f.helper, 'closed.json')); }).then(function () {
+    return waitForReceipt(f, 'closed.json').then(function () {
         var edit=Buffer.from('later unrelated configuration'); fs.writeFileSync(path.join(f.root, 'credentials.json'), edit);
         refused(invoke(f, 'restore')); assert.ok(fs.readFileSync(path.join(f.root, 'credentials.json')).equals(edit));
         assert.strictEqual(fs.existsSync(path.join(f.root, '.credential-recovery-owner')), false);
     });
 }); });
 var passed = 0, sequence = Promise.resolve(); groups.forEach(function (g) { sequence = sequence.then(g.run).then(function () { passed++; }); });
-sequence.then(function () { console.log(JSON.stringify({ groupsPassed: passed, posixAcceptance: true, rootStockProfileAccepted: process.getuid() === 0, detachedWatchdogTested: true, residentConsumerTested: true, robotContacted: false, realCredentialsRead: false, physicalReloadQualified: false })); }, function (e) { console.error(e.stack); process.exitCode = 1; });
+sequence.then(function () { console.log(JSON.stringify({ groupsPassed: passed, posixAcceptance: true, rootStockProfileAccepted: process.getuid() === 0, detachedWatchdogTested: true, residentConsumerTested: true, robotContacted: false, realCredentialsRead: false, physicalReloadQualified: false })); }, function (e) {
+    console.error('Credential recovery fixture failed: ' + groups[passed].name);
+    console.error(e.stack);
+    process.exitCode = 1;
+});

@@ -5,6 +5,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import stat
@@ -13,7 +14,9 @@ import sys
 
 
 SCHEMA = "openjibo.self-hosted-backup.v1"
-FILES = {"configuration.env", "runtime-private.json", "state.dump", "memory.dump", "api-data.tar"}
+RUNTIME_FILE = "runtime-private.json"
+RUNTIME_LIMIT = 1024 * 1024
+FILES = {"configuration.env", RUNTIME_FILE, "state.dump", "memory.dump", "api-data.tar"}
 HEX = re.compile(r"[0-9a-f]{64}\Z")
 
 
@@ -21,12 +24,18 @@ class BackupError(Exception):
     pass
 
 
-def digest(path):
+def file_record(path):
     result = hashlib.sha256()
+    size = 0
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
+            size += len(block)
             result.update(block)
-    return result.hexdigest()
+    return {"sha256": result.hexdigest(), "bytes": size}
+
+
+def digest(path):
+    return file_record(path)["sha256"]
 
 
 def regular(path):
@@ -45,8 +54,8 @@ def command(args, output=None, timeout=30):
     return result.stdout
 
 
-def inspect_container(container_id):
-    value = json.loads(command(["docker", "inspect", "--type", "container", container_id]))
+def inspect_container(docker, container_id):
+    value = json.loads(command(docker + ["inspect", "--type", "container", container_id]))
     if not isinstance(value, list) or len(value) != 1 or value[0]["Id"] != container_id:
         raise BackupError("Unexpected container inspection")
     return value[0]
@@ -139,16 +148,16 @@ def validate_containers(containers, project):
     return data, pgdata
 
 
-def observe(compose, project):
+def observe(docker, compose, project):
     containers = {}
     for service in ("api", "migrate", "postgres"):
         ids = command(compose + ["ps", "--all", "--quiet", service]).decode("ascii").split()
         if len(ids) != 1 or not HEX.fullmatch(ids[0]):
             raise BackupError("Expected one existing container per service")
-        containers[service] = inspect_container(ids[0])
+        containers[service] = inspect_container(docker, ids[0])
     volumes = validate_containers(containers, project)
     for volume in volumes:
-        active = command(["docker", "ps", "--quiet", "--no-trunc", "--filter", "volume=" + volume]).decode("ascii").split()
+        active = command(docker + ["ps", "--quiet", "--no-trunc", "--filter", "volume=" + volume]).decode("ascii").split()
         allowed = {containers["postgres"]["Id"]} if volume == volumes[1] else set()
         if set(active) - allowed:
             raise BackupError("Another running container uses a backed-up volume")
@@ -164,6 +173,14 @@ def identity(containers):
     return result
 
 
+def compose_inputs(files):
+    inputs = []
+    for file in files:
+        regular(file)
+        inputs.append({"filename": file.name, "sha256": digest(file)})
+    return inputs
+
+
 def capture(args):
     if not args.writers_stopped:
         raise BackupError("--writers-stopped is required after stopping application and external writers")
@@ -171,50 +188,58 @@ def capture(args):
     env = Path(args.env_file).resolve(strict=True)
     regular(env)
     files = [Path(p).resolve(strict=True) for p in args.compose_file]
-    for file in files:
-        regular(file)
+    configuration = env.read_bytes()
+    input_snapshot = compose_inputs(files)
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.project_name):
         raise BackupError("Invalid Compose project name")
-    compose = ["docker", "compose", "--project-directory", str(directory), "--project-name", args.project_name,
-               "--env-file", str(env)]
+    docker = ["docker"]
+    if args.sudo_docker:
+        if os.name != "posix" or os.geteuid() == 0:
+            raise BackupError("--sudo-docker requires a normal user on a host with sudo")
+        docker = ["sudo", "-n", *docker]
+    compose = docker + ["compose", "--project-directory", str(directory), "--project-name", args.project_name,
+                        "--env-file", str(env)]
     for file in files:
         compose += ["--file", str(file)]
     compose += ["--profile", "self-hosted"]
-    before = observe(compose, args.project_name)
+    before = observe(docker, compose, args.project_name)
     coverage = integration_coverage(before["api"])
-    configuration = env.read_bytes()
+    runtime = {
+        "schema": SCHEMA,
+        "containers": {service: {"imageId": value["Image"], "imageReference": value["Config"]["Image"],
+                                 "environment": value["Config"]["Env"]} for service, value in before.items()},
+        "composeInputs": input_snapshot,
+    }
+    runtime_bytes = (json.dumps(runtime, indent=2) + "\n").encode("utf-8")
+    if len(runtime_bytes) > RUNTIME_LIMIT:
+        raise BackupError("Runtime configuration exceeds the backup review limit")
     output = Path(args.output).absolute()
     if not output.parent.is_dir():
         raise BackupError("Backup parent must already exist")
     output.mkdir(mode=0o700)  # exclusive; partial output is retained without a completion manifest
     (output / "configuration.env").write_bytes(configuration)
-    runtime = {
-        "schema": SCHEMA,
-        "containers": {service: {"imageId": value["Image"], "imageReference": value["Config"]["Image"],
-                                 "environment": value["Config"]["Env"]} for service, value in before.items()},
-        "composeInputs": [{"filename": p.name, "sha256": digest(p)} for p in files],
-    }
-    (output / "runtime-private.json").write_text(json.dumps(runtime, indent=2) + "\n", encoding="utf-8")
+    (output / RUNTIME_FILE).write_bytes(runtime_bytes)
     postgres = before["postgres"]["Id"]
     for database, filename in (("openjibo_state", "state.dump"), ("openjibo_memory", "memory.dump")):
         with (output / filename).open("xb") as stream:
-            command(["docker", "exec", postgres, "pg_dump", "--username=openjibo", "--dbname=" + database,
+            command(docker + ["exec", postgres, "pg_dump", "--username=openjibo", "--dbname=" + database,
                      "--format=custom", "--no-owner", "--no-acl"], output=stream, timeout=args.timeout)
     with (output / "api-data.tar").open("xb") as stream:
-        command(["docker", "cp", before["api"]["Id"] + ":/data/.", "-"], output=stream, timeout=args.timeout)
-    after = observe(compose, args.project_name)
-    if identity(before) != identity(after) or env.read_bytes() != configuration:
+        command(docker + ["cp", before["api"]["Id"] + ":/data/.", "-"], output=stream, timeout=args.timeout)
+    after = observe(docker, compose, args.project_name)
+    regular(env)
+    if (identity(before) != identity(after) or env.read_bytes() != configuration
+            or compose_inputs(files) != input_snapshot):
         raise BackupError("Container/configuration changed during backup; incomplete output retained")
-    for file in FILES:
-        if not (output / file).stat().st_size:
-            raise BackupError("Empty backup member; incomplete output retained")
+    records = {name: file_record(output / name) for name in sorted(FILES)}
+    if any(not record["bytes"] for record in records.values()):
+        raise BackupError("Empty backup member; incomplete output retained")
     manifest = {
         "schema": SCHEMA, "createdUtc": datetime.now(timezone.utc).isoformat(),
         "applicationWritersObservedStopped": True, "externalWritersStoppedAcknowledged": True,
         "crossDatabaseAtomicSnapshot": False, "restoreVerified": False,
         "integrationCoverage": coverage,
-        "files": {name: {"sha256": digest(output / name), "bytes": (output / name).stat().st_size}
-                  for name in sorted(FILES)},
+        "files": records,
     }
     with (output / "manifest.json").open("x", encoding="utf-8") as stream:
         stream.write(json.dumps(manifest, indent=2) + "\n")
@@ -250,18 +275,24 @@ def verify(directory, expected):
     if (not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA
             or not isinstance(manifest.get("files"), dict) or set(manifest["files"]) != FILES):
         raise BackupError("Unexpected backup manifest contract")
-    for name in FILES:
-        record = manifest["files"][name]
-        if (not isinstance(record, dict) or type(record.get("bytes")) is not int or record["bytes"] <= 0
-                or (directory / name).stat().st_size != record["bytes"]
-                or digest(directory / name) != record.get("sha256")):
-            raise BackupError("Backup member checksum or size mismatch")
-    # Recompute from retained effective configuration, including for older v1
-    # backups. A manifest annotation alone cannot establish integration coverage.
-    with (directory / "runtime-private.json").open("rb") as stream:
-        runtime_bytes = stream.read(1048577)
-    if len(runtime_bytes) > 1048576:
+    with (directory / RUNTIME_FILE).open("rb") as stream:
+        runtime_bytes = stream.read(RUNTIME_LIMIT + 1)
+    if len(runtime_bytes) > RUNTIME_LIMIT:
         raise BackupError("Retained runtime configuration exceeds the review limit")
+    for name in sorted(FILES):
+        record = manifest["files"][name]
+        if not isinstance(record, dict) or type(record.get("bytes")) is not int or record["bytes"] <= 0:
+            raise BackupError("Backup member checksum or size mismatch")
+        path = directory / name
+        if name == RUNTIME_FILE:
+            observed = {"bytes": len(runtime_bytes), "sha256": hashlib.sha256(runtime_bytes).hexdigest()}
+        elif path.stat().st_size == record["bytes"]:
+            observed = file_record(path)
+        else:
+            observed = None
+        if observed is None or observed["bytes"] != record["bytes"] or observed["sha256"] != record.get("sha256"):
+            raise BackupError("Backup member checksum or size mismatch")
+    # Derive coverage from the same verified bytes, including for older v1 backups.
     runtime = json.loads(runtime_bytes, object_pairs_hook=unique_object)
     coverage = integration_coverage({"Config": {"Env": runtime["containers"]["api"]["environment"]}})
     if "integrationCoverage" in manifest and manifest["integrationCoverage"] != coverage:
@@ -280,6 +311,8 @@ def main():
     create.add_argument("--compose-file", required=True, action="append")
     create.add_argument("--output", required=True)
     create.add_argument("--writers-stopped", action="store_true")
+    create.add_argument("--sudo-docker", action="store_true",
+                        help="Use preauthorized sudo -n for Docker while creating files as the current user")
     create.add_argument("--timeout", type=int, default=300)
     check = sub.add_parser("verify")
     check.add_argument("--backup", required=True)

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import socket
 import subprocess
 import sys
@@ -18,6 +19,7 @@ RELEASE = "runtime-preview-41768412801"
 SCRIPTS = Path(__file__).resolve().parent
 DATABASES = ("openjibo_state", "openjibo_memory")
 MARKER = b"openjibo-release-rehearsal"
+RECOVERY_MARKER = b"openjibo-recovered-installation"
 MARKER_FILE = "/data/openjibo-release-rehearsal.txt"
 QUERY = "SELECT marker FROM public.openjibo_release_rehearsal WHERE id = 1"
 
@@ -90,10 +92,41 @@ def write_markers(stack):
         "Write the synthetic volume marker")
 
 
-def verify_markers(stack):
-    if (any(query(stack, database, QUERY) != MARKER for database in DATABASES) or
-        run(stack + ["exec", "-T", "api", "cat", MARKER_FILE], "Read the synthetic volume marker") != MARKER):
+def verify_markers(stack, expected=MARKER):
+    if (any(query(stack, database, QUERY) != expected for database in DATABASES) or
+        run(stack + ["exec", "-T", "api", "cat", MARKER_FILE], "Read the synthetic volume marker") != expected):
         raise ValueError("Synthetic database or volume marker differs")
+
+
+def write_recovery_markers(stack):
+    for database in DATABASES:
+        query(stack, database, "UPDATE public.openjibo_release_rehearsal "
+              f"SET marker = '{RECOVERY_MARKER.decode()}' WHERE id = 1")
+    run(stack + ["exec", "-T", "api", "sh", "-ec", 'umask 077; printf %s "$1" > "$2"',
+                 "write-recovery-marker", RECOVERY_MARKER.decode(), MARKER_FILE],
+        "Write a distinct recovery volume marker")
+
+
+def attached_data_volumes(stack):
+    volumes = set()
+    for service, destination in (("postgres", "/var/lib/postgresql/data"), ("api", "/data")):
+        container = run(stack + ["ps", "--all", "--quiet", service], "Read fixture container")
+        if not re.fullmatch(rb"[0-9a-f]{12,64}", container):
+            raise ValueError("Expected a single dedicated fixture container")
+        mounts = json.loads(run(["docker", "inspect", "--format", "{{json .Mounts}}", container.decode()],
+                                "Inspect fixture volumes"))
+        entries = [entry for entry in mounts if entry.get("Destination") == destination]
+        if len(entries) != 1 or entries[0].get("Type") != "volume" or not entries[0].get("Name"):
+            raise ValueError("Expected exactly one named data volume per fixture service")
+        volumes.add(entries[0]["Name"])
+    if len(volumes) != 2:
+        raise ValueError("Fixture database and API volumes must be distinct")
+    return volumes
+
+
+def verify_separate_volumes(source_stack, target_stack):
+    if attached_data_volumes(source_stack) & attached_data_volumes(target_stack):
+        raise ValueError("Recovery would reuse a source data volume")
 
 
 def verify_conversion_target(stack, work, planner, revision):
@@ -115,7 +148,7 @@ def verify_conversion_target(stack, work, planner, revision):
         raise ValueError("The published runtime did not produce the expected handoff receipt")
 
 
-def restore(source, target, backup, stack, port, env):
+def restore(source, target, backup, source_stack, stack, port, env):
     target.mkdir(mode=0o700)
     retained = (backup / "configuration.env").read_bytes()
     if retained != env:
@@ -135,7 +168,9 @@ def restore(source, target, backup, stack, port, env):
         raise ValueError("Unexpected original preview port")
     (target / "preview-launch.compose.yaml").write_text(override.replace("127.0.0.1:19987:8080", f"127.0.0.1:{port}:8080"))
 
-    run(stack + ["up", "-d", "--no-build", "--wait", "postgres"], "Start the new recovery database")
+    run(stack + ["create", "--no-build", "postgres", "api"], "Create stopped recovery containers")
+    verify_separate_volumes(source_stack, stack)
+    run(stack + ["up", "-d", "--no-build", "--no-recreate", "--wait", "postgres"], "Start the new recovery database")
     for database, member in zip(DATABASES, ("state.dump", "memory.dump")):
         if query(stack, database, "SELECT to_regclass('public.openjibo_release_rehearsal') IS NULL") != b"t":
             raise ValueError("Expected a dedicated fresh recovery database")
@@ -145,12 +180,16 @@ def restore(source, target, backup, stack, port, env):
     with (backup / "api-data.tar").open("rb") as data:
         run(stack + ["run", "--rm", "--no-deps", "-T", "--entrypoint", "tar", "api", "-xpf", "-", "-C", "/data"],
             "Restore the synthetic API volume", stdin=data)
-    run(stack + ["up", "-d", "--no-build", "migrate", "api"], "Start the recovered preview")
+    run(stack + ["up", "-d", "--no-build", "--no-recreate", "migrate", "api"], "Start the recovered preview")
     health(stack, port)
     verify_markers(stack)
-    run(stack + ["up", "-d", "--no-deps", "--no-build", "--force-recreate", "api"], "Replace the restored API")
+    write_recovery_markers(stack)
+    run(stack + ["stop", "--timeout", "45", "api", "postgres"], "Stop both recovery services")
+    run(stack + ["up", "-d", "--no-build", "--wait", "postgres"], "Restart the recovered database")
+    run(stack + ["up", "-d", "--no-deps", "--no-build", "--force-recreate", "api"], "Replace the recovered API")
     health(stack, port)
-    verify_markers(stack)
+    verify_separate_volumes(source_stack, stack)
+    verify_markers(stack, RECOVERY_MARKER)
 
 
 def rehearse(work, planner=None, revision=None):
@@ -193,11 +232,14 @@ def rehearse(work, planner=None, revision=None):
         ))
         python(backup_tool, "Verify backup bytes", "verify", "--backup", backup,
                "--expected-manifest-sha256", captured["manifestSha256"], backup_diagnostic=True)
-        restore(original, recovery, backup, target_stack, 19988, env)
+        restore(original, recovery, backup, source_stack, target_stack, 19988, env)
         source_volumes = resources(base_name, "volumes")
         recovery_volumes = resources(restore_name, "volumes")
         if len(source_volumes) != 2 or len(recovery_volumes) != 2 or source_volumes & recovery_volumes:
             raise ValueError("The restore did not use two independent volumes")
+        run(source_stack + ["up", "-d", "--no-deps", "--no-build", "api"], "Restart the original fixture API")
+        health(source_stack, 19987)
+        verify_markers(source_stack)
         if (original / ".env").read_bytes() != env:
             raise ValueError("Original environment changed")
     finally:
@@ -222,7 +264,9 @@ def rehearse(work, planner=None, revision=None):
             "signedProvenanceVerified": True, "freshLoopbackHealthPassed": True,
             "conversionTargetHandoffVerified": planner is not None,
             "replacementPersistedSyntheticMarkers": True, "backupBytesVerified": True,
-            "separateRestoreAndReplacementVerified": True, "projectsStopped": True}
+            "separateRestoreAndReplacementVerified": True,
+            "recoveryVolumesVerifiedBeforeRestore": True, "recoveryRestartPersistedDistinctMarkers": True,
+            "sourceMarkersUnchanged": True, "projectsStopped": True}
 
 
 def main():

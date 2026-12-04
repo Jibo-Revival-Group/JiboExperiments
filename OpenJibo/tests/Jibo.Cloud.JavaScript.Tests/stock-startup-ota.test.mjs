@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -12,10 +12,13 @@ import robot from '../../robot/startup-launcher/stock-startup-ota.js';
 import stockProcess from '../../robot/startup-launcher/stock-startup-process.js';
 import observer from '../../robot/startup-launcher/ssm-startup-health-observer.js';
 import owner from '../../robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js';
+import ownerSocket from '../../robot/startup-launcher/ssm-startup-owner-socket.js';
 import supervisor from '../../robot/startup-launcher/stock-startup-supervisor.js';
 import waitingHook from '../../robot/startup-launcher/stock-startup-waiting-hook.js';
 import waitingRecovery from '../../robot/startup-launcher/stock-startup-waiting-recovery.js';
 import skillLaunch from '../../robot/startup-launcher/stock-startup-skill-launch.js';
+import registration from '../../robot/startup-launcher/stock-startup-registration.js';
+import stockDispatch from '../../robot/startup-launcher/stock-startup-ssm-dispatch.js';
 import { prepareStockStartupApproval } from '../../scripts/bootstrap/prepare-stock-startup-ota.mjs';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -262,6 +265,64 @@ if (process.argv[2] === '--fixture-only') {
                 }
             } finally { await new Promise((resolve) => server.close(resolve)); }
         }
+    });
+
+    test('staged Startup registers through the stock refresh route and preserves other entries', linux, async (t) => {
+        const { service, options, packets } = state(t);
+        const developerSkillRoot = scratch();
+        t.after(() => rmSync(developerSkillRoot, { recursive: true, force: true }));
+        const alias = join(developerSkillRoot, 'openjibo-startup-ota');
+        const currentBoot = stockProcess.currentBootId();
+        const launch = service.begin(packets[0], currentBoot);
+        const other = { name: 'other-skill', running: false, path: '/fixture/other', version: '1.0.0' };
+        let records = [other];
+        const calls = [];
+        let launched;
+        const dispatched = new Promise((resolve) => { launched = resolve; });
+        const server = createServer(async (request, response) => {
+            calls.push(request.method + ' ' + request.url);
+            if (request.url === '/skill/list') response.end(JSON.stringify({ skills: records }));
+            else if (request.url === '/skill/refresh') {
+                const manifest = JSON.parse(readFileSync(join(alias, 'package.json'), 'utf8'));
+                records = [other, { name: manifest.name, version: manifest.version, path: alias, running: false }];
+                response.writeHead(204).end();
+            } else {
+                const chunks = [];
+                for await (const chunk of request) chunks.push(chunk);
+                calls.push(Buffer.concat(chunks).toString());
+                const index = registration.resolveIndex(options, developerSkillRoot, join(alias, 'index.html'));
+                const descriptor = skillLaunch.forSkillHost(options, index, 1000);
+                const peer = await ownerSocket.connect(descriptor.address, 1000);
+                t.after(() => peer.close());
+                response.end('{"Status":"OK"}');
+                launched();
+            }
+        });
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        t.after(() => new Promise((resolve) => server.close(resolve)));
+        const config = { ota: options, developerSkillRoot, timeoutMs: 1000,
+            skillsServicePort: server.address().port, systemManagerPort: server.address().port };
+        mkdirSync(alias);
+        await assert.rejects(stockDispatch.launchTrial(config, launch, { cancelled: false }), /belongs to another entry/);
+        assert.deepEqual(calls, ['GET /skill/list']);
+        rmSync(alias, { recursive: true });
+        calls.length = 0;
+        const abort = new AbortController();
+        t.after(() => abort.abort());
+        const peer = await stockDispatch.createTrialLauncher(config)({ ...launch, systemBootId: currentBoot },
+            { signal: abort.signal, get cancelled() { return abort.signal.aborted; } });
+        assert.equal(peer.connected, true);
+        await dispatched;
+        assert.deepEqual(calls, ['GET /skill/list', 'POST /skill/refresh', 'GET /skill/list', 'POST /launch-dev',
+            '{"command":"openjibo-startup"}']);
+        assert.equal(records[0], other);
+        assert.equal(registration.resolveIndex(options, developerSkillRoot, join(alias, 'index.html')),
+            join(launch.loadedDirectory, 'index.html'));
+        assert.throws(() => registration.remove(developerSkillRoot, join(developerSkillRoot, 'other')), /different target/);
+        assert.equal(registration.remove(developerSkillRoot, launch.loadedDirectory), true);
+        assert.equal(registration.remove(developerSkillRoot, launch.loadedDirectory), false);
+        abort.abort();
     });
 
     test('refuses tampering, wrong device, stale offer and replaced key without selecting a trial', linux, (t) => {

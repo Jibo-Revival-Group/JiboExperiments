@@ -1,8 +1,12 @@
 'use strict';
 
 var http = require('http');
+var path = require('path');
+var registration = require('./stock-startup-registration.js');
+var skillLaunch = require('./stock-startup-skill-launch.js');
+var skillName = 'openjibo-startup';
 
-function request(port, method, route, body, remaining) {
+function request(port, method, route, body, remaining, status) {
     return new Promise(function (resolve, reject) {
         var timeout = remaining();
         if (timeout < 1) { reject(new Error('Stock SSM dispatch expired.')); return; }
@@ -21,12 +25,13 @@ function request(port, method, route, body, remaining) {
             response.on('aborted', function () { fail(new Error('Stock SSM response was interrupted.')); });
             response.on('end', function () {
                 clearTimeout(timer);
-                if (response.statusCode !== 200) {
+                if (response.statusCode !== (status || 200)) {
                     var error = new Error('Stock SSM request returned HTTP ' + response.statusCode + '.');
                     if (response.statusCode === 503) error.code = 'SSM_STARTING';
                     reject(error);
                     return;
                 }
+                if (status === 204) { resolve(); return; }
                 try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
                 catch (error) { reject(error); }
             });
@@ -39,36 +44,88 @@ function request(port, method, route, body, remaining) {
     });
 }
 
-function launchConfirmed(port, selection, timeoutMs, verify) {
+function deadline(port, timeoutMs) {
     if (!Number.isInteger(port) || port < 1 || port > 65535 ||
         !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) {
         throw new TypeError('Expected a local stock skills-service port and a bounded dispatch.');
     }
     var began = process.hrtime();
-    var skillName = 'openjibo-startup';
-    function remaining() {
+    return function remaining() {
         var span = process.hrtime(began);
         return timeoutMs - Math.ceil(span[0] * 1000 + span[1] / 1000000);
+    };
+}
+
+function list(port, remaining) {
+    return request(port, 'GET', '/skill/list', undefined, remaining).catch(function (error) {
+        if ((error.code !== 'ECONNREFUSED' && error.code !== 'SSM_STARTING') || remaining() <= 50) throw error;
+        return new Promise(function (resolve) { setTimeout(resolve, 50); }).then(function () { return list(port, remaining); });
+    });
+}
+
+function requireRegistration(record, directory, alias, allowAbsent) {
+    if (!record || !Array.isArray(record.skills)) throw new Error('Stock SSM refused the registered skill list.');
+    var matches = record.skills.filter(function (skill) { return skill && skill.name === skillName; });
+    if (record.skills.some(function (skill) { return skill && skill.running === true; }) ||
+        !(allowAbsent && matches.length === 0) && (matches.length !== 1 ||
+            (matches[0].path !== directory && (!alias || matches[0].path !== alias)) ||
+            matches[0].version !== '0.3.1' || matches[0].running !== false)) {
+        throw new Error('Stock SSM must be idle with the exact selected Startup package registered.');
     }
-    function list() {
-        return request(port, 'GET', '/skill/list', undefined, remaining).catch(function (error) {
-            if ((error.code !== 'ECONNREFUSED' && error.code !== 'SSM_STARTING') || remaining() <= 50) throw error;
-            return new Promise(function (resolve) { setTimeout(resolve, 50); }).then(list);
-        });
-    }
-    return list().then(function (record) {
-        if (!record || !Array.isArray(record.skills)) throw new Error('Stock SSM refused the registered skill list.');
-        var matches = record.skills.filter(function (skill) { return skill && skill.name === skillName; });
-        if (matches.length !== 1 || matches[0].path !== selection.directory || matches[0].version !== '0.3.1' ||
-            matches[0].running !== false || record.skills.some(function (skill) { return skill && skill.running === true; })) {
-            throw new Error('Stock SSM must be idle with the exact confirmed Startup package registered.');
-        }
-        verify();
-        return request(port, 'POST', '/launch-dev', JSON.stringify({ command: skillName }), remaining);
-    }).then(function (response) {
+    return matches[0];
+}
+
+function launch(port, remaining) {
+    return request(port, 'POST', '/launch-dev', JSON.stringify({ command: skillName }), remaining).then(function (response) {
         if (!response || response.Status !== 'OK') throw new Error('Stock SSM did not acknowledge Startup launch.');
+    });
+}
+
+function launchConfirmed(port, selection, timeoutMs, verify, alias) {
+    var remaining = deadline(port, timeoutMs);
+    return list(port, remaining).then(function (record) {
+        verify(requireRegistration(record, selection.directory, alias, false).path);
+        return launch(port, remaining);
+    }).then(function () {
         return Object.assign({}, selection, { launchAcknowledged: true });
     });
 }
 
-module.exports = { launchConfirmed: launchConfirmed };
+function launchTrial(config, expected, cancellation) {
+    var port = config.skillsServicePort;
+    var manager = config.systemManagerPort;
+    var remaining = deadline(port, config.timeoutMs);
+    deadline(manager, config.timeoutMs);
+    var directory = expected.loadedDirectory;
+    var alias;
+    function requireActive() {
+        if (cancellation.cancelled) throw new Error('Stock Startup trial dispatch was cancelled.');
+    }
+    function verifyLink() {
+        if (registration.resolveIndex(config.ota, config.developerSkillRoot, path.join(alias, 'index.html')) !==
+            path.join(directory, 'index.html')) throw new Error('Stock Startup registration changed before launch.');
+    }
+    requireActive();
+    return list(port, remaining).then(function (record) {
+        requireActive();
+        requireRegistration(record, directory, registration.location(config.developerSkillRoot), true);
+        alias = registration.publish(config.ota, config.developerSkillRoot, directory);
+        return request(manager, 'POST', '/skill/refresh', undefined, remaining, 204);
+    }).then(function () {
+        requireActive();
+        return list(port, remaining);
+    }).then(function (record) {
+        requireActive();
+        requireRegistration(record, directory, alias, false);
+        verifyLink();
+        return launch(port, remaining);
+    });
+}
+
+function createTrialLauncher(config) {
+    return skillLaunch.createLaunchAdapter(config.ota.root, config.timeoutMs, function (expected, cancellation) {
+        return launchTrial(config, expected, cancellation);
+    });
+}
+
+module.exports = { launchConfirmed: launchConfirmed, launchTrial: launchTrial, createTrialLauncher: createTrialLauncher };

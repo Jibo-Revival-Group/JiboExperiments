@@ -994,15 +994,7 @@ public sealed partial class JiboInteractionService
                 "how high are you"))
             return "robot_how_tall_are_you";
 
-        if (MatchesAny(
-                loweredTranscript,
-                "how much do you cost",
-                "what do you cost",
-                "how much are you",
-                "how expensive are you",
-                "what is your price",
-                "what's your price",
-                "what s your price"))
+        if (PegasusQuipRoutes.ContainsLegacyPersonalityPhrase("robot_how_much_you_cost", loweredTranscript))
             return "robot_how_much_you_cost";
 
         if (MatchesAny(

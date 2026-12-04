@@ -311,6 +311,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What's your favorite reindeer", "what's your favorite pizza topping", " and ")]
     [InlineData("Who is your favourite reindeer", "what pizza topping do you like", " then ")]
     [InlineData("What is your favorite reindeer", "do you like olives on pizza", " in ")]
+    [InlineData("Who is your favorite reindeer", "do you like hollives on pizza", " in ")]
     [InlineData("Do you have a favorite reindeer", "do you have a favourite pizza topping", " ")]
     public async Task BuildDecisionAsync_CanonicalReindeerAndPizzaQuestions_KeepStandaloneReplies(
         string reindeerQuestion, string pizzaQuestion, string joiner)
@@ -330,6 +331,33 @@ public sealed class JiboInteractionServiceTests
             Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
         Assert.StartsWith(reindeer.ReplyText, combined.ReplyText);
         Assert.EndsWith(pizza.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Do you like hollives")]
+    [InlineData("Do you like hollives in a salad")]
+    public async Task BuildDecisionAsync_PizzaToppingSpeechRepairRequiresPizza(string question)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = question });
+
+        Assert.NotEqual("robot_favorite_pizza_topping", decision.IntentName);
+    }
+
+    [Theory]
+    [InlineData("How much do you cost", " and ")]
+    [InlineData("What's your price", " in ")]
+    public async Task BuildDecisionAsync_RobotPriceAndRiddle_KeepsBothReplies(string question, string joiner)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var price = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question });
+        var combined = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = question + joiner + "tell me a riddle" });
+
+        Assert.Equal("robot_how_much_you_cost", price.IntentName);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        Assert.Equal(new[] { price.IntentName, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(price.ReplyText, combined.ReplyText);
     }
 
     [Theory]

@@ -195,8 +195,11 @@ public static class PegasusQuipRoutes
                  "what s your favorite pizza topping", "what is your favourite pizza topping",
                  "what's your favourite pizza topping", "what pizza topping do you like",
                  "what kind of pizza topping do you like", "do you like olives", "do you like sliced olives",
-                 "do you like olives on pizza", "do you have a favorite pizza topping",
-                 "do you have a favourite pizza topping"]
+                 "do you like olives on pizza", "do you like hollives on pizza", "do you like hallows on pizza",
+                 "do you have a favorite pizza topping", "do you have a favourite pizza topping"],
+            ["robot_how_much_you_cost"] =
+                ["how much do you cost", "what do you cost", "how much are you", "how expensive are you",
+                 "what is your price", "what's your price", "what s your price"]
         };
 
     internal static bool HasLegacyPersonalityPhrases(string intent) => LegacyPersonalityPhrases.ContainsKey(intent);
@@ -14811,9 +14814,6 @@ public static class PegasusQuipRoutes
             SpokenIntents.Contains(clause) || ResolveDynamicClause(clause) is not null ||
             FindCompoundRequest(clause, sourceTranscript) is { Length: 2 };
 
-        static bool IsClippedLegacyPersonalityClause(string clause) =>
-            IncompleteRequests.Contains(clause) && LegacyPersonalityPhrases.Values.Any(phrases =>
-                phrases.Any(phrase => phrase.StartsWith(clause, StringComparison.Ordinal)));
 
         static bool IsClippedRequest(string phrase)
         {
@@ -14826,7 +14826,7 @@ public static class PegasusQuipRoutes
                 (SpellCommandParser.TryParse(phrase, out var spelling) && spelling is null) ||
                 HowLongUntilCommandParser.IsMissingTarget(phrase) ||
                 JiboInteractionService.IsUnfinishedLoopTraitQuestion(phrase) ||
-                IncompleteRequests.Contains(phrase);
+                IncompleteRequests.Contains(phrase) || IsClippedLegacyPersonalityClause(phrase);
         }
     }
 
@@ -15079,10 +15079,27 @@ public static class PegasusQuipRoutes
             ? MisheardAnd.Length + ReadCompoundJoinerLength(text[MisheardAnd.Length..])
             : 0;
 
+    private static bool IsClippedLegacyPersonalityClause(string clause)
+    {
+        var lastSpace = clause.LastIndexOf(' ');
+        var indexedPrefix = IncompleteRequests.Contains(clause);
+        if (!indexedPrefix &&
+            (lastSpace < 0 || !IncompleteRequests.Contains(clause[..lastSpace])))
+            return false;
+
+        // Include complete short words such as "on" in a known request prefix.
+        return LegacyPersonalityPhrases.Values.Any(phrases => phrases.Any(phrase =>
+            phrase.Length > clause.Length && phrase.StartsWith(clause, StringComparison.Ordinal) &&
+            (indexedPrefix || phrase[clause.Length] == ' ')));
+    }
+
     private static int ReadMisheardCompoundJoinerLength(ReadOnlySpan<char> text)
     {
         var length = ReadPotentialMisheardAndLength(text);
-        return length > 0 && StartsAdjacentRequest(text[length..]) ? length : 0;
+        if (length == 0) return 0;
+
+        var next = text[length..];
+        return StartsAdjacentRequest(next) || IsClippedLegacyPersonalityClause(next.ToString()) ? length : 0;
     }
 
     private static int ReadCompoundJoinerLength(ReadOnlySpan<char> text, bool allowDangling = false)

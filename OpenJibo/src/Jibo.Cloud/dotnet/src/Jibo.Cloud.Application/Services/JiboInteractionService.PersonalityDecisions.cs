@@ -1437,6 +1437,10 @@ public sealed partial class JiboInteractionService
         BuildScriptedPersonalityDecision(catalog, "robot_favorite_holiday_song",
             "Frosty the Snowman", "friendly snowman", "great snowman");
 
+    private JiboInteractionDecision BuildRobotPriceDecision(JiboExperienceCatalog catalog) =>
+        BuildScriptedPersonalityDecision(catalog, "robot_how_much_you_cost",
+            "don't know how much I cost", "I'm priceless", "nice people at Jibo the company");
+
     private JiboInteractionDecision BuildFavoritePizzaToppingDecision(JiboExperienceCatalog catalog) =>
         BuildScriptedPersonalityDecision(catalog, "robot_favorite_pizza_topping",
             "sliced olives", "look like my face", "pepperoni's roundness");
@@ -1789,6 +1793,9 @@ public sealed partial class JiboInteractionService
                 return FromDecision(BuildRobotHobbiesDecision(catalog));
             if (intent == "robot_job")
                 return FromDecision(ChitchatStateMachine.BuildRobotJobDecision(catalog, randomizer));
+
+            if (intent == "robot_how_much_you_cost")
+                return FromDecision(BuildRobotPriceDecision(catalog));
 
             if (intent == "robot_favorite_pizza_topping")
                 return FromDecision(BuildFavoritePizzaToppingDecision(catalog));

@@ -9431,6 +9431,8 @@ public sealed class JiboWebSocketServiceTests
         "what are your plans for nascar and tell me a riddle")]
     [InlineData("tell me the weather today then tell me the weather tomorrow",
         "tell me the weather today then tell me the weather tomorrow then tell me your cloud version")]
+    [InlineData("who is your favorite reindeer in do you like hallows on",
+        "who is your favorite reindeer in do you like hollives on pizza")]
     [InlineData("do you want your picture taken and tell me a riddle",
         "do you want your picture taken and tell me a riddle", true)]
     public async Task BufferedHotphraseOggAudio_DistinguishesNewSpeechFromSilentEndPageAfterSlowProbe(

@@ -1088,12 +1088,7 @@ public sealed partial class JiboInteractionService
                 "robot_what_are_you_forbidden_to_do",
                 "drive a car"),
             "robot_what_color_are_you" => BuildWhatColorAreYouDecision(turn, catalog, referenceLocalTime),
-            "robot_how_much_you_cost" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_how_much_you_cost",
-                "don't know how much I cost",
-                "I'm priceless",
-                "nice people at Jibo the company"),
+            "robot_how_much_you_cost" => BuildRobotPriceDecision(catalog),
             "robot_what_is_jibo_commander" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_what_is_jibo_commander",

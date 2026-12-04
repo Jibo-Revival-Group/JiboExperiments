@@ -260,6 +260,25 @@ app.MapMethods("/{**path}", ["GET", "POST", "PUT"], async (HttpContext context, 
         return;
     }
 
+    if (context.Request.Headers["X-Amz-Target"] == IScheduledBackupUploadAuthorizer.ProtocolTarget)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers["Referrer-Policy"] = "no-referrer";
+        if (context.Request.ContentLength is null or < 1 or > IScheduledBackupUploadAuthorizer.MaximumManifestBytes)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        // The short-lived upload token must stay out of protocol telemetry.
+        var manifest = await ApiRequestEnvelopeFactory.CreateAsync(context, cancellationToken);
+        var authorization = await service.DispatchAsync(manifest, cancellationToken);
+        context.Response.StatusCode = authorization.StatusCode;
+        context.Response.ContentType = authorization.ContentType;
+        await context.Response.WriteAsync(authorization.BodyText, cancellationToken);
+        return;
+    }
+
     var envelope = await ApiRequestEnvelopeFactory.CreateAsync(context, cancellationToken);
     app.Logger.LogInformation(
         "Protocol request received requestId={RequestId} traceId={TraceId} method={Method} host={Host} path={Path} " +

@@ -462,8 +462,70 @@ public sealed class JiboCloudApiIntegrationTests
         Assert.Empty(commands.Polls);
     }
 
+    [Theory]
+    [InlineData("valid", HttpStatusCode.OK)]
+    [InlineData("disabled", HttpStatusCode.NotFound)]
+    [InlineData("unsigned-target", HttpStatusCode.Forbidden)]
+    [InlineData("mismatched-payload-digest", HttpStatusCode.Forbidden)]
+    [InlineData("spoofed-device", HttpStatusCode.Forbidden)]
+    [InlineData("extra-field", HttpStatusCode.BadRequest)]
+    [InlineData("numeric-digest", HttpStatusCode.BadRequest)]
+    [InlineData("oversize", HttpStatusCode.BadRequest)]
+    [InlineData("no-reservation", HttpStatusCode.Forbidden)]
+    public async Task SignedBackupUploadAuthorizationUsesOnlyVerifiedRobotAndManifest(
+        string scenario, HttpStatusCode expected)
+    {
+        var access = new Application.RuntimeAccessTests.Client();
+        var uploads = new RecordingBackupUploads(scenario == "no-reservation" ? null : new string('a', 64));
+        await using var root = CreateFactory();
+        await using var factory = WithBackupPoll(root, access, null, scenario == "disabled" ? null : uploads);
+        using var client = factory.CreateClient();
+        var upload = Guid.NewGuid();
+        var digest = new string('b', 64);
+        var body = $"{{\"uploadId\":\"{upload}\",\"bytes\":42,\"sha256\":\"{digest}\"}}";
+        if (scenario == "extra-field") body = body[..^1] + ",\"assignmentId\":\"forged\"}";
+        if (scenario == "numeric-digest") body = body.Replace($"\"{digest}\"", new string('1', 64));
+        if (scenario == "oversize") body += new string(' ', IScheduledBackupUploadAuthorizer.MaximumManifestBytes);
+        using var request = SignedBackupPoll(factory, scenario, body, IScheduledBackupUploadAuthorizer.ProtocolTarget);
+        using var response = await client.SendAsync(request);
+        Assert.Equal(expected, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        if (scenario is "valid" or "no-reservation")
+        {
+            Assert.Equal((access.Identity.RobotId, new ScheduledBackupUploadManifest(upload, 42, digest)),
+                Assert.Single(uploads.Requests));
+        }
+        else
+        {
+            Assert.Empty(uploads.Requests);
+        }
+
+        if (expected == HttpStatusCode.OK)
+        {
+            using var reply = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var field = Assert.Single(reply.RootElement.EnumerateObject());
+            Assert.Equal("uploadToken", field.Name);
+            Assert.Equal(uploads.Token, field.Value.GetString());
+        }
+    }
+
+    private sealed class RecordingBackupUploads(string? token) : IScheduledBackupUploadAuthorizer
+    {
+        public string? Token { get; } = token;
+        public List<(Guid Robot, ScheduledBackupUploadManifest Manifest)> Requests { get; } = [];
+
+        public Task<string?> AuthorizeAsync(Guid authenticatedRobotId, ScheduledBackupUploadManifest manifest,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Requests.Add((authenticatedRobotId, manifest));
+            return Task.FromResult(Token);
+        }
+    }
+
     private static WebApplicationFactory<Program> WithBackupPoll(WebApplicationFactory<Program> factory,
-        IRuntimeAccessClient access, RecordingBackupCommands? commands) => factory.WithWebHostBuilder(builder =>
+        IRuntimeAccessClient access, RecordingBackupCommands? commands, RecordingBackupUploads? uploads = null)
+        => factory.WithWebHostBuilder(builder =>
     {
         builder.UseSetting("OpenJibo:ManagedPairingCredentialEvidence:Enabled", "true");
         builder.UseSetting("OpenJibo:ManagedPairingCredentialEvidence:HmacKey",
@@ -473,17 +535,19 @@ public sealed class JiboCloudApiIntegrationTests
             services.RemoveAll<IRuntimeAccessClient>();
             services.AddSingleton(access);
             if (commands is not null) services.AddSingleton<IScheduledBackupCommandSource>(commands);
+            if (uploads is not null) services.AddSingleton<IScheduledBackupUploadAuthorizer>(uploads);
         });
     });
 
-    private static HttpRequestMessage SignedBackupPoll(WebApplicationFactory<Program> factory, string scenario = "")
+    private static HttpRequestMessage SignedBackupPoll(WebApplicationFactory<Program> factory, string scenario = "",
+        string? manifest = null, string operation = IScheduledBackupCommandSource.ProtocolTarget)
     {
         var account = factory.Services.GetRequiredService<ICloudStateStore>().GetAccount();
         string[] signedHeaders = scenario == "unsigned-target"
             ? ["host", "x-amz-content-sha256", "x-amz-date"]
             : ["host", "x-amz-content-sha256", "x-amz-date", "x-amz-target"];
-        var body = scenario == "caller-fields" ? """{"robotId":"another-robot"}""" : string.Empty;
-        var target = scenario == "modified-target" ? "Backup_20151111.List" : IScheduledBackupCommandSource.ProtocolTarget;
+        var body = manifest ?? (scenario == "caller-fields" ? """{"robotId":"another-robot"}""" : string.Empty);
+        var target = scenario == "modified-target" ? "Backup_20151111.List" : operation;
         var digest = scenario == "mismatched-payload-digest" ? new string('0', 64) : null;
         var signed = Protocol.AwsSigV4RequestVerifierTests.Sign(account, body, DateTimeOffset.UtcNow,
             signedHeaders, advertisedPayloadHash: digest, region: "api", target: target);
@@ -494,7 +558,7 @@ public sealed class JiboCloudApiIntegrationTests
                 ? value[..^64] + new string('0', 64)
                 : value);
         request.Headers.Remove("X-Amz-Target");
-        request.Headers.TryAddWithoutValidation("X-Amz-Target", IScheduledBackupCommandSource.ProtocolTarget);
+        request.Headers.TryAddWithoutValidation("X-Amz-Target", operation);
         if (scenario == "spoofed-device")
             request.Headers.TryAddWithoutValidation("X-Jibo-RobotId", "synthetic-wrong-device");
         return request;

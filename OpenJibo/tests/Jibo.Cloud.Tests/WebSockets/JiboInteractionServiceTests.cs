@@ -336,6 +336,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Is there a monsters in this room")]
     [InlineData("I'm scared, can you check this room for monsters")]
     [InlineData("Are there monsters in this room")]
+    [InlineData("Other monsters")]
     public async Task BuildDecisionAsync_PegasusMonsterScanAndVegas_KeepsTheScanAndBothReplies(string scanQuestion)
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());
@@ -385,6 +386,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Are you invited to this year's Christmas party")]
     [InlineData("Are you gonna go to the St. Patty Day party")]
     [InlineData("Are you going to go to the Valentines Day party")]
+    [InlineData("Are you gonna attend the St. Valentine's Day celebration")]
+    [InlineData("Will you be attending the St. Patrick's Day party")]
+    [InlineData("Will you be attending the Saint Patrick's Day party")]
     public async Task BuildDecisionAsync_PegasusHolidayParty_KeepsItsDanceBeforeTheRiddle(string question)
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());

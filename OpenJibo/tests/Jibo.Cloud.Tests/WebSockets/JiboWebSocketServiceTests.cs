@@ -9437,11 +9437,19 @@ public sealed class JiboWebSocketServiceTests
         "who is your favorite reindeer in do you like hollives on pizza")]
     [InlineData("do you want your picture taken and tell me a riddle",
         "do you want your picture taken and tell me a riddle", true)]
+    [InlineData("tell me a riddle then could you please beat boss",
+        "tell me a riddle then could you please beatbox")]
+    [InlineData("tell me a riddle then could you please beat boss",
+        "tell me a riddle then could you please beatbox and tell me your cloud version", false,
+        "tell me a riddle then could you please beatbox")]
     public async Task BufferedHotphraseOggAudio_DistinguishesNewSpeechFromSilentEndPageAfterSlowProbe(
-        string partialTranscript, string fullTranscript, bool onlyComfortNoise = false)
+        string partialTranscript, string fullTranscript, bool onlyComfortNoise = false, string? earlyAlternative = null)
     {
         var stateStore = new InMemoryCloudStateStore();
-        var stt = new QueuedBufferedAudioSttStrategy(partialTranscript, fullTranscript);
+        var stt = new QueuedBufferedAudioSttStrategy(partialTranscript, fullTranscript)
+        {
+            FirstProbeAlternatives = earlyAlternative is null ? [] : [new SttHypothesis(earlyAlternative, 0.74f)]
+        };
         var service = CreateService(stateStore, sttStrategies: [stt]);
         const string token = "hub-stale-compound-probe";
         WebSocketMessageEnvelope Envelope(string? text = null, byte[]? binary = null) => new()
@@ -12148,6 +12156,7 @@ public sealed class JiboWebSocketServiceTests
 
         public string Name => "queued-buffered-audio";
         public Func<int, Task>? BeforeTranscriptAsync { get; set; }
+        public IReadOnlyList<SttHypothesis> FirstProbeAlternatives { get; init; } = [];
 
         public bool CanHandle(TurnContext turn)
         {
@@ -12164,6 +12173,7 @@ public sealed class JiboWebSocketServiceTests
                 Text = text,
                 Provider = Name,
                 Confidence = 0.75f,
+                Alternatives = probe == 1 ? FirstProbeAlternatives : [],
                 Locale = turn.Locale
             };
         }

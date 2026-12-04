@@ -996,12 +996,13 @@ public sealed class WebSocketTurnFinalizationService(
             {
                 var primary = NormalizeBufferedAudioTranscript(turn, sttResult.Text);
                 var requestedOrder = PegasusQuipRoutes.GetGarbledBeatboxRiddleOrder(primary, sttResult.Text);
-                if (requestedOrder is { } order)
+                var probeIsCurrent = ReadProbedAudioBytes(turn, session.TurnState) == session.TurnState.BufferedAudioBytes;
+                if (probeIsCurrent && requestedOrder is { } order)
                 {
                     selectedAlternative = sttResult.Alternatives.FirstOrDefault(alternative =>
                         IsBeatboxAndRiddle(turn, alternative.Text, order));
                 }
-                else if (PegasusQuipRoutes.IsGarbledStandaloneBeatbox(primary, sttResult.Text))
+                else if (probeIsCurrent && PegasusQuipRoutes.IsGarbledStandaloneBeatbox(primary, sttResult.Text))
                 {
                     selectedAlternative = sttResult.Alternatives.FirstOrDefault(alternative =>
                         PegasusQuipRoutes.IsExplicitStandaloneBeatbox(
@@ -3610,11 +3611,14 @@ public sealed class WebSocketTurnFinalizationService(
         }
 
         var bufferedAudioGrew = turnState.BufferedAudioBytes > ReadProbedAudioBytes(turn, turnState);
+        var awaitingBeatboxRecovery = IsHotphraseOggProbeCandidate(turnState) &&
+            (PegasusQuipRoutes.GetGarbledBeatboxRiddleOrder(normalized, sourceTranscript) is not null ||
+             PegasusQuipRoutes.IsGarbledStandaloneBeatbox(normalized, sourceTranscript));
         // STT can finish after the capture deadline even though the rest of the
         // command arrived before it. Retry the newer buffer without extending capture.
         if (bufferedAudioGrew && turnState.IncompletePegasusDeferralCount < 3 &&
             IsHotphraseOggProbeCandidate(turnState) &&
-            (unfinishedClause is not null ||
+            (unfinishedClause is not null || awaitingBeatboxRecovery ||
              PegasusQuipRoutes.FindCompoundRequest(continuedBackgroundRequest ?? normalized, sourceTranscript) is { Length: 2 } &&
              !HasOnlyComfortNoiseEndPageSinceProbe(turn, turnState)))
         {
@@ -3626,7 +3630,7 @@ public sealed class WebSocketTurnFinalizationService(
             IsHotphraseOggProbeCandidate(turnState) &&
             (bufferedAudioGrew ||
              turnState.IncompletePegasusDeferralCount == 0 && !forceCloseIncomplete && audioWasStillArriving) &&
-            (unfinishedClause is not null ||
+            (unfinishedClause is not null || awaitingBeatboxRecovery ||
              PegasusQuipRoutes.LooksLikeIncompleteRequest(normalized, turn.RawTranscript ?? normalized)))
         {
             reason = "pegasus_request_incomplete";

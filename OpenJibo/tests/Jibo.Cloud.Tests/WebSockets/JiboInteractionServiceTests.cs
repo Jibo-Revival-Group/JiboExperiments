@@ -13828,6 +13828,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("how smart are you", "robot_knowledge", "JBO_HowMuchDoYouKnow")]
     [InlineData("what did you eat last night", "robot_what_you_had_dinner_yesterday", "JBO_WhatYouHaveDinnerYesterday")]
     [InlineData("what did you have for dinner yesterday", "robot_what_you_had_dinner_yesterday", "JBO_WhatYouHaveDinnerYesterday")]
+    [InlineData("explain your Be a Maker skill", "robot_what_is_be_a_maker", "JBO_WhatIsBeAMaker")]
+    [InlineData("what robots do you look up to", "robot_what_robots_look_up_to", "JBO_WhatRobotsLookUpTo")]
     public async Task BuildDecisionAsync_CompoundLegacyRequests_KeepStandaloneReplyBeforeRiddle(
         string firstPrompt, string intent, string? mimId = null)
     {
@@ -13844,6 +13846,25 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(new[] { intent, "robot_tell_riddle" },
             Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
         Assert.StartsWith(standalone.ReplyText + " ", compound.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_BeAMakerAndRoleModels_KeepsBothOriginalReplies()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var maker = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "What's Be a Maker?" });
+        var roleModels = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "What robots do you admire?" });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What robots do you admire and what's Be a Maker?"
+        });
+
+        Assert.Equal("JBO_WhatIsBeAMaker", maker.SkillPayload?["mim_id"]);
+        Assert.Equal("JBO_WhatRobotsLookUpTo", roleModels.SkillPayload?["mim_id"]);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        Assert.Equal(new[] { roleModels.IntentName, maker.IntentName },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.Equal($"{roleModels.ReplyText} {maker.ReplyText}", combined.ReplyText);
     }
 
     [Theory]

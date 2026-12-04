@@ -177,7 +177,14 @@ public static class PegasusQuipRoutes
                  "what is your intelligence quotient"],
             ["robot_what_you_had_dinner_yesterday"] =
                 ["what did you have for dinner yesterday", "what did you eat for dinner yesterday",
-                 "what did you eat last night", "what did you have for dinner last night"]
+                 "what did you eat last night", "what did you have for dinner last night"],
+            ["robot_what_is_be_a_maker"] =
+                ["what is be a maker", "what's be a maker", "what s be a maker", "what is the be a maker skill",
+                 "what is the be a maker app", "what does be a maker do", "what is be a maker used for",
+                 "how is be a maker used", "tell me about be a maker", "explain your be a maker skill",
+                 "explain be a maker"],
+            ["robot_what_robots_look_up_to"] =
+                ["what robots do you look up to", "what robots do you admire", "what robots do you aspire to be like"]
         };
 
     internal static bool HasLegacyPersonalityPhrases(string intent) => LegacyPersonalityPhrases.ContainsKey(intent);

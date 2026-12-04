@@ -91,7 +91,9 @@ public sealed partial class JiboInteractionService
         {
             var command = NormalizeCommandPhrase(lowered);
             var sourceTranscript = turn.RawTranscript ?? transcript;
-            if (PegasusQuipRoutes.FindCompoundRequest(command, sourceTranscript) is { } compound &&
+            var compound = PegasusQuipRoutes.FindCompoundRequest(command, sourceTranscript) ??
+                           PegasusQuipRoutes.FindCompoundRequestAfterLeadingChatter(command, sourceTranscript);
+            if (compound is not null &&
                 await TryBuildCompoundDecisionAsync(turn, catalog, compound, referenceLocalTime, greetingPresence,
                     (chitchatEmotion, runtimeEmotion.Valence), cancellationToken)
                     is { } compoundDecision)

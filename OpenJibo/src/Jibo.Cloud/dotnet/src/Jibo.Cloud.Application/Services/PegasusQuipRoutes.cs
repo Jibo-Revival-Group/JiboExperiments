@@ -14646,6 +14646,12 @@ public static class PegasusQuipRoutes
         return null;
     }
 
+    internal static CompoundClause[]? FindCompoundRequestAfterLeadingChatter(string phrase, string sourceTranscript)
+    {
+        var command = SkipLeadingDisfluencies(phrase, sourceTranscript, allowFalseStarts: false);
+        return command != phrase ? FindCompoundRequest(command, sourceTranscript) : null;
+    }
+
     private static CompoundClause[]? FindExactCompoundRequest(string phrase)
     {
         // The recognizer can join these two complete questions without a conjunction.
@@ -15079,7 +15085,7 @@ public static class PegasusQuipRoutes
         return target == 10 ? "robot_count_to_ten" : "robot_count_to_unsupported_number";
     }
 
-    private static string SkipLeadingDisfluencies(string phrase, string sourceTranscript)
+    private static string SkipLeadingDisfluencies(string phrase, string sourceTranscript, bool allowFalseStarts = true)
     {
         for (var i = 0; i < 3; i++)
         {
@@ -15090,9 +15096,9 @@ public static class PegasusQuipRoutes
 
         const string interruptedSpeech = "i hear a ";
         const string restartedFalseStart = "i don't i don't ";
-        if (phrase.StartsWith(interruptedSpeech, StringComparison.Ordinal))
+        if (allowFalseStarts && phrase.StartsWith(interruptedSpeech, StringComparison.Ordinal))
             return phrase[interruptedSpeech.Length..];
-        if (phrase.StartsWith(restartedFalseStart, StringComparison.Ordinal))
+        if (allowFalseStarts && phrase.StartsWith(restartedFalseStart, StringComparison.Ordinal))
         {
             // Command normalization already removes hesitation words like "oh".
             var opening = TranscriptTextNormalizer.StripLeadingWakePhrase(sourceTranscript).Split(' ', 2)[0];

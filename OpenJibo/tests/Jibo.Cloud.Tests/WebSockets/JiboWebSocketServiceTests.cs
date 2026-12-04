@@ -9217,6 +9217,10 @@ public sealed class JiboWebSocketServiceTests
         null, "compound_pegasus_quips")]
     [InlineData("would you like some mac and cheese in some hot", false, true, false,
         "some hot chocolate", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot chocolate")]
+    [InlineData("would you like some mac and cheese and in some hot", false, true, false,
+        "some hot chocolate", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot chocolate")]
+    [InlineData("would you like some mac and cheese in then some hot chocolate", false, false, false,
+        null, "compound_pegasus_quips")]
     [InlineData("do you want mac and cheese in would you like some hot cha", false, true, false,
         "would you like some hot chocolate", "compound_pegasus_quips", null, "do you want mac and cheese and would you like some hot chocolate")]
     [InlineData("would you like some mac and cheese and and some hot", false, true, false,
@@ -9281,7 +9285,10 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("what robots do you admire what is be a maker", false, false, false, null, "compound_pegasus_quips")]
     [InlineData("your eye looks nice tell me a riddle", false, false, false, null, "compound_pegasus_quips")]
     [InlineData("show me ping pong in tell me a riddle", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("show me ping pong and in tell me a riddle", false, false, false, null, "compound_pegasus_quips")]
     [InlineData("show me a turkey in tell me a rid", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "show me a turkey and tell me a riddle")]
+    [InlineData("show me a turkey in then tell me a rid", false, true, false,
         "tell me a riddle", "compound_pegasus_quips", null, "show me a turkey and tell me a riddle")]
     [InlineData("tell me a riddle and what did you have for din", false, true, false,
         "what did you have for dinner yesterday", "compound_pegasus_quips", null, "tell me a riddle and what did you have for dinner yesterday")]

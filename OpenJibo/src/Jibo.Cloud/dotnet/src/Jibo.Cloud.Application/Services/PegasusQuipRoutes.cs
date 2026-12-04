@@ -14694,11 +14694,13 @@ public static class PegasusQuipRoutes
         {
             var tail = phrase[(boundary + 1)..];
             var joinerLength = ReadUnfinishedClauseJoinerLength(tail);
-            var misheardJoinerLength = ReadMisheardCompoundJoinerLength(tail);
+            var misheardJoinerLength = tail.StartsWith("but ", StringComparison.Ordinal) ||
+                                       tail.StartsWith("or ", StringComparison.Ordinal)
+                ? 0
+                : ReadMisheardCompoundJoinerLength(tail.AsSpan(joinerLength));
             var followUp = TrimClausePauses(tail[(joinerLength + misheardJoinerLength)..]);
-            var adjacentRequest = joinerLength == 0 &&
-                                  (misheardJoinerLength > 0 || StartsAdjacentRequest(tail) ||
-                                   IsClippedLegacyPersonalityClause(followUp));
+            var adjacentRequest = misheardJoinerLength > 0 || joinerLength == 0 &&
+                                  (StartsAdjacentRequest(tail) || IsClippedLegacyPersonalityClause(followUp));
             if (joinerLength == 0 && !adjacentRequest) continue;
 
             if (followUp.Length > 0 && !IsClippedRequest(followUp))
@@ -14735,8 +14737,9 @@ public static class PegasusQuipRoutes
              boundary = phrase.LastIndexOf(' ', boundary - 1))
         {
             var tail = phrase.AsSpan(boundary + 1);
-            var misheardAnd = tail.StartsWith(MisheardAnd, StringComparison.Ordinal);
-            var joinerLength = misheardAnd ? MisheardAnd.Length : ReadCompoundJoinerLength(tail);
+            var joinerLength = ReadCompoundJoinerLength(tail);
+            var misheardJoinerLength = ReadPotentialMisheardAndLength(tail[joinerLength..]);
+            joinerLength += misheardJoinerLength;
             var offerStart = boundary + 1 + joinerLength;
             if (joinerLength == 0 || offerStart > chocolateStart) continue;
 
@@ -14748,7 +14751,7 @@ public static class PegasusQuipRoutes
             if (!fullOffer && offerPrefix != "some") continue;
             var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
             if (command is not null && IsCompleteClause(command) &&
-                ((fullOffer && !misheardAnd) || SpokenIntents[command].Contains("robot_wants_mac_and_cheese")))
+                ((fullOffer && misheardJoinerLength == 0) || SpokenIntents[command].Contains("robot_wants_mac_and_cheese")))
             {
                 // The next probe can correct "cha" to "chocolate" while dropping the first command.
                 var rejoinEnding = ending == "hot cha" ? "hot ch" : ending;
@@ -14851,18 +14854,22 @@ public static class PegasusQuipRoutes
             {
                 var remaining = remainingPhrase.AsSpan(boundary + 1);
                 var separatorLength = ReadCompoundJoinerLength(remaining);
-                var misheardJoinerLength = ReadMisheardCompoundJoinerLength(remaining);
-                var cocoaAfterIn = misheardJoinerLength == 0 &&
-                                  remaining.StartsWith(MisheardAnd, StringComparison.Ordinal) &&
-                                  IsHotCocoaOffer(remaining[MisheardAnd.Length..].ToString());
+                var afterJoiner = remaining[separatorLength..];
+                var potentialMisheardLength = ReadPotentialMisheardAndLength(afterJoiner);
+                var misheardJoinerLength = potentialMisheardLength > 0 &&
+                                           StartsAdjacentRequest(afterJoiner[potentialMisheardLength..])
+                    ? potentialMisheardLength
+                    : 0;
+                var cocoaAfterIn = potentialMisheardLength > 0 && misheardJoinerLength == 0 &&
+                                  IsHotCocoaOffer(afterJoiner[potentialMisheardLength..].ToString());
                 // An exact first request prevents a free-text clause from swallowing an explicit conjunction.
-                var adjacentPredecessor = separatorLength == 0 &&
-                                          (misheardJoinerLength > 0 || cocoaAfterIn || StartsAdjacentRequest(remaining))
+                var adjacentPredecessor = misheardJoinerLength > 0 || cocoaAfterIn ||
+                                          separatorLength == 0 && StartsAdjacentRequest(remaining)
                     ? FindRegisteredAdjacentPredecessor(TrimClausePauses(remainingPhrase[..boundary]))
                     : null;
                 if (cocoaAfterIn && adjacentPredecessor is not null &&
                     SpokenIntents[adjacentPredecessor].Contains("robot_wants_mac_and_cheese"))
-                    misheardJoinerLength = MisheardAnd.Length;
+                    misheardJoinerLength = potentialMisheardLength;
                 var adjacentForecast = separatorLength == 0 &&
                                        remaining.StartsWith("tell me the weather tomorrow", StringComparison.Ordinal) &&
                                        remainingPhrase[..boundary] == "tell me the weather today";
@@ -14874,7 +14881,8 @@ public static class PegasusQuipRoutes
                 var adjacentCheeseOpinion = separatorLength == 0 &&
                                             remainingPhrase.AsSpan(0, boundary).SequenceEqual(TriceratopsQuestion) &&
                                             ResolveClause(remaining.ToString()) is { Intent: "robot_opinion_of_cheese" };
-                if ((separatorLength == 0 && adjacentPredecessor is null && !adjacentForecast && !adjacentActivity && !adjacentCheeseOpinion) ||
+                if ((misheardJoinerLength > 0 && adjacentPredecessor is null) ||
+                    (separatorLength == 0 && adjacentPredecessor is null && !adjacentForecast && !adjacentActivity && !adjacentCheeseOpinion) ||
                     ResolveClause(adjacentPredecessor ?? remainingPhrase[..boundary]) is not { } clause ||
                     adjacentActivity && clause.Intent != "robot_knows_r2d2")
                     continue;
@@ -15020,10 +15028,16 @@ public static class PegasusQuipRoutes
     private static bool IsHotCocoaOffer(string phrase) =>
         phrase is "some hot chocolate" or "some hot cocoa" || SpokenIntents[phrase].Contains("robot_wants_hot_cocoa");
 
-    private static int ReadMisheardCompoundJoinerLength(ReadOnlySpan<char> text) =>
-        text.StartsWith(MisheardAnd, StringComparison.Ordinal) && StartsAdjacentRequest(text[MisheardAnd.Length..])
-            ? MisheardAnd.Length
+    private static int ReadPotentialMisheardAndLength(ReadOnlySpan<char> text) =>
+        text.StartsWith(MisheardAnd, StringComparison.Ordinal)
+            ? MisheardAnd.Length + ReadCompoundJoinerLength(text[MisheardAnd.Length..])
             : 0;
+
+    private static int ReadMisheardCompoundJoinerLength(ReadOnlySpan<char> text)
+    {
+        var length = ReadPotentialMisheardAndLength(text);
+        return length > 0 && StartsAdjacentRequest(text[length..]) ? length : 0;
+    }
 
     private static int ReadCompoundJoinerLength(ReadOnlySpan<char> text, bool allowDangling = false)
     {

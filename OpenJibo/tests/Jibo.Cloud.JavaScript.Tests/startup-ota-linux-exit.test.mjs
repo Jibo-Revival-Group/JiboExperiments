@@ -71,6 +71,75 @@ test('private Unix socket carries stock waiting reports between separate process
         assert.deepEqual(await exited, [0, null]);
     });
 
+test('paused skill hook navigates only on the private supervisor request',
+    { skip: process.platform !== 'linux' }, async (t) => {
+        const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-skill-'));
+        t.after(() => rm(root, { recursive: true, force: true }));
+        const expected = { bootId: randomUUID(), launchId: randomUUID(), systemBootId: randomUUID(),
+            loadedDirectory: '/fixture/openjibo-startup', skillName: 'openjibo-startup', version: '0.3.1' };
+        const hook = fileURLToPath(new URL('../../robot/startup-launcher/stock-startup-skill-hook.js', import.meta.url));
+
+        for (const authorize of [true, false]) {
+            const listener = await ownerSocket.listen(root, 4000);
+            const child = spawn(process.execPath, ['-e', `
+                const { EventEmitter } = require('events');
+                const { armPausedStartup } = require(process.argv[1]);
+                const descriptor = JSON.parse(process.argv[2]);
+                const ipcMain = new EventEmitter();
+                let url = 'about:blank';
+                let visible = false;
+                const webContents = Object.assign(new EventEmitter(), {
+                    getURL: () => url, isCrashed: () => false, isLoadingMainFrame: () => false,
+                    executeJavaScript: (_code, _gesture, callback) => callback(process.pid),
+                });
+                const skill = { webContents, isVisible: () => visible };
+                armPausedStartup(descriptor, {
+                    ipcMain, getSkillWindow: () => skill,
+                    navigate() {
+                        process.stdout.write('navigated');
+                        webContents.emit('did-start-loading');
+                        url = 'file://' + descriptor.expected.loadedDirectory + '/index.html';
+                        webContents.emit('did-navigate', {}, url);
+                        visible = true;
+                        ipcMain.emit('init-done', { sender: webContents });
+                    },
+                    abandon() { process.stdout.write('abandoned'); },
+                }).then(() => process.stdout.write('armed')).catch((error) => {
+                    console.error(error);
+                    process.exitCode = 1;
+                });
+            `, hook, JSON.stringify({ address: listener.address, expected, timeoutMs: 3000 })],
+            { stdio: ['ignore', 'pipe', 'inherit'] });
+            const closed = once(child, 'close');
+            const armed = once(child.stdout, 'data');
+            let output = '';
+            child.stdout.on('data', (chunk) => { output += chunk; });
+            try {
+                const channel = await listener.peer;
+                assert.ok(channel);
+                assert.equal(String((await armed)[0]), 'armed');
+                if (authorize) {
+                    const abort = new AbortController();
+                    let pid;
+                    const report = await waitingIpc.observeStartupSkillOwner(channel)(expected, abort.signal,
+                        (observedPid) => { pid = observedPid; });
+                    assert.equal(report.rendererVisible, true);
+                    assert.equal(pid, child.pid);
+                    assert.equal(await report.isCurrent(), true);
+                    abort.abort();
+                } else {
+                    listener.close();
+                }
+                assert.deepEqual(await closed, [0, null]);
+                assert.equal(output, authorize ? 'armednavigated' : 'armedabandoned');
+            } finally {
+                listener.close();
+                if (child.exitCode === null && child.signalCode === null) child.kill();
+                await closed;
+            }
+        }
+    });
+
 test('an armed SSM owner releases the channel if the coordinator never connects', async (t) => {
     const channel = new EventEmitter();
     const waiting = Object.assign(new EventEmitter(), { isVisible: () => true });

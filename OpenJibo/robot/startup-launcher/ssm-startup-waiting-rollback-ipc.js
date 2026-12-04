@@ -68,6 +68,7 @@ function bindOwner(channel, options, protocol, observe) {
         release();
         channel.removeListener('message', receive);
         channel.removeListener('disconnect', stop);
+        if (protocol === skillProtocol && options.onStopped) options.onStopped();
     }
 
     function reply(request, phase, fields) {

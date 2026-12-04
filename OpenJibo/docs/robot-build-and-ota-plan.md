@@ -328,7 +328,7 @@ The offline adapter stages a Startup skill update from 0.3.0 to 0.3.1 for an opt
 Run the detached fixture on Linux from the repository root with Node 22 and Python 3.12:
 
 ```sh
-node --test OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/stock-startup-ota.test.mjs OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/ssm-startup-health-observer.test.mjs
+node --test OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/stock-startup-ota.test.mjs OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/ssm-startup-health-observer.test.mjs OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/startup-ota-linux-exit.test.mjs
 ```
 
 The Startup OTA CI workflow runs the detached signing and stock adapter tests on Windows and Linux. Its Linux probe uses host Node and disposable state. The separate ARMv7 probe below uses the retained stock runtime.
@@ -344,6 +344,8 @@ To run on an offline Linux host without Node or Python, generate the synthetic f
 A passing ARM receipt covers package signature rejection, confirmed selection after reopen, timeout rollback, replay refusal, and interrupted-boot recovery. The separate Linux integration fixture exercises `stock-startup-process.js` with a real child process and the stock waiting-window observer. The process adapter reads the current kernel boot ID and pins the renderer PID and start ticks supplied by the SSM launch owner. It waits for that exact process to disappear and never signals it. After a reboot, the changed kernel boot ID establishes that the previously pinned process is gone. The waiting-window report must still come from the current boot.
 
 `stock-startup-supervisor.js` coordinates the existing SSM observers over dedicated local channels. The waiting owner arms before SSM starts the skill host. The skill host creates its window with navigation paused and arms its own observer. The first observation request for the current boot and launch releases that window over the local owner channel. A changed window or expired preparation remains paused. The skill owner supplies the renderer PID before confirmation. Rollback arms the waiting owner before requesting baseline restoration, then waits for that display and the pinned process exit. The coordinator releases observation listeners after confirmation or timeout. The fixtures use disposable keys.
+
+The skill host hook in `stock-startup-skill-hook.js` uses the private Unix socket address from the supervisor. It closes the channel and abandons the paused window if the coordinator disconnects before navigation. The Linux test exercises that behavior and the successful navigation handoff across two processes. Qualification against the ARMv7 Node runtime and the stock Electron skill host is still required before a device trial.
 
 Before a study trial, attach those hooks in the reviewed SSM entry points and verify their timing on the exact stock build. The launch owner must dispose of a cancelled preparation while its window is still paused. After navigation, the rollback hook owns renderer shutdown. Confirm target clock behavior and the supervisor's exclusive access before accepting offers.
 

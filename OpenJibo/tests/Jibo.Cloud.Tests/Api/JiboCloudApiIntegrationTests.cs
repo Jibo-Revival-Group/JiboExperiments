@@ -5,7 +5,9 @@ using System.Text;
 using Jibo.Cloud.Application.Abstractions;
 using Jibo.Cloud.Application.Services;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Jibo.Cloud.Tests.Api;
 
@@ -397,6 +399,118 @@ public sealed class JiboCloudApiIntegrationTests
 
         Assert.NotNull(payload);
         return payload.Token;
+    }
+
+    [Fact]
+    public async Task ScheduledBackupPollReturnsOnlyTheAuthenticatedRobotsCommand()
+    {
+        var access = new Application.RuntimeAccessTests.Client();
+        var commands = new RecordingBackupCommands(Guid.NewGuid());
+        await using var root = CreateFactory();
+        await using var factory = WithBackupPoll(root, access, commands);
+        using var client = factory.CreateClient();
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var request = SignedBackupPoll(factory);
+            using var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var field = Assert.Single(json.RootElement.EnumerateObject());
+            Assert.Equal("uploadId", field.Name);
+            Assert.Equal(commands.UploadId, field.Value.GetGuid());
+        }
+
+        Assert.Equal(new[] { access.Identity.RobotId, access.Identity.RobotId }, commands.Polls);
+        commands.UploadId = null;
+        using var emptyRequest = SignedBackupPoll(factory);
+        using var empty = await client.SendAsync(emptyRequest);
+        Assert.Equal(HttpStatusCode.NoContent, empty.StatusCode);
+
+        access.Allowed = false;
+        using var deniedRequest = SignedBackupPoll(factory);
+        using var denied = await client.SendAsync(deniedRequest);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal(3, commands.Polls.Count);
+    }
+
+    [Theory]
+    [InlineData("absent-source", HttpStatusCode.NotFound)]
+    [InlineData("disabled-authorization", HttpStatusCode.Forbidden)]
+    [InlineData("unsigned-target", HttpStatusCode.Forbidden)]
+    [InlineData("modified-target", HttpStatusCode.Forbidden)]
+    [InlineData("invalid-signature", HttpStatusCode.Forbidden)]
+    [InlineData("mismatched-payload-digest", HttpStatusCode.Forbidden)]
+    [InlineData("spoofed-device", HttpStatusCode.Forbidden)]
+    [InlineData("caller-fields", HttpStatusCode.BadRequest)]
+    public async Task ScheduledBackupPollRejectsRequestsBeforeConsultingCommandSource(
+        string scenario, HttpStatusCode status)
+    {
+        IRuntimeAccessClient access = scenario == "disabled-authorization"
+            ? new UnavailableRuntimeAccessClient(false)
+            : new Application.RuntimeAccessTests.Client();
+        var commands = new RecordingBackupCommands(Guid.NewGuid());
+        await using var root = CreateFactory();
+        await using var factory = WithBackupPoll(root, access, scenario == "absent-source" ? null : commands);
+        using var client = factory.CreateClient();
+        using var request = SignedBackupPoll(factory, scenario);
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(status, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Empty(commands.Polls);
+    }
+
+    private static WebApplicationFactory<Program> WithBackupPoll(WebApplicationFactory<Program> factory,
+        IRuntimeAccessClient access, RecordingBackupCommands? commands) => factory.WithWebHostBuilder(builder =>
+    {
+        builder.UseSetting("OpenJibo:ManagedPairingCredentialEvidence:Enabled", "true");
+        builder.UseSetting("OpenJibo:ManagedPairingCredentialEvidence:HmacKey",
+            RuntimeAccessIssuer.Encode(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IRuntimeAccessClient>();
+            services.AddSingleton(access);
+            if (commands is not null) services.AddSingleton<IScheduledBackupCommandSource>(commands);
+        });
+    });
+
+    private static HttpRequestMessage SignedBackupPoll(WebApplicationFactory<Program> factory, string scenario = "")
+    {
+        var account = factory.Services.GetRequiredService<ICloudStateStore>().GetAccount();
+        string[] signedHeaders = scenario == "unsigned-target"
+            ? ["host", "x-amz-content-sha256", "x-amz-date"]
+            : ["host", "x-amz-content-sha256", "x-amz-date", "x-amz-target"];
+        var body = scenario == "caller-fields" ? """{"robotId":"another-robot"}""" : string.Empty;
+        var target = scenario == "modified-target" ? "Backup_20151111.List" : IScheduledBackupCommandSource.ProtocolTarget;
+        var digest = scenario == "mismatched-payload-digest" ? new string('0', 64) : null;
+        var signed = Protocol.AwsSigV4RequestVerifierTests.Sign(account, body, DateTimeOffset.UtcNow,
+            signedHeaders, advertisedPayloadHash: digest, region: "api", target: target);
+        var request = new HttpRequestMessage(HttpMethod.Post, "/")
+        { Content = new StringContent(body, Encoding.UTF8, "application/x-amz-json-1.1") };
+        foreach (var (name, value) in signed.Headers)
+            request.Headers.TryAddWithoutValidation(name, scenario == "invalid-signature" && name == "Authorization"
+                ? value[..^64] + new string('0', 64)
+                : value);
+        request.Headers.Remove("X-Amz-Target");
+        request.Headers.TryAddWithoutValidation("X-Amz-Target", IScheduledBackupCommandSource.ProtocolTarget);
+        if (scenario == "spoofed-device")
+            request.Headers.TryAddWithoutValidation("X-Jibo-RobotId", "synthetic-wrong-device");
+        return request;
+    }
+
+    private sealed class RecordingBackupCommands(Guid uploadId) : IScheduledBackupCommandSource
+    {
+        public Guid? UploadId { get; set; } = uploadId;
+        public List<Guid> Polls { get; } = [];
+
+        public Task<Guid?> PollAsync(Guid authenticatedRobotId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Polls.Add(authenticatedRobotId);
+            return Task.FromResult(UploadId);
+        }
     }
 
     private static WebApplicationFactory<Program> CreateFactory(ITransportMetrics? transportMetrics = null,

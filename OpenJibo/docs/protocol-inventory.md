@@ -56,6 +56,25 @@ Observed from `open-jibo-link.js`:
 | `Person_*` | `ListHolidays` | low | implemented in current parity scaffold |
 | `Backup_*` | `List` | low | implemented in current parity scaffold |
 
+## Open Jibo Scheduled Backup Poll
+
+The .NET runtime recognizes the Open Jibo-owned target `OpenJiboBackup_1.Poll`
+on `POST /` with an empty body. The robot signs the target and payload with
+its provisioned protocol credential. The runtime checks current access and
+passes the authenticated robot ID to the configured command source. The
+request takes no robot ID, assignment, occurrence, or object key in its body.
+
+A poll with work returns HTTP 200 and a single `uploadId` field. A poll with
+no work returns HTTP 204. The command source returns the same identifier for
+repeat polls of the same lease. This identifier correlates a scheduled upload.
+It grants no storage access on its own. The runtime returns HTTP 404 when no
+command source is configured.
+
+This operation is covered by an offline HTTP fixture. A robot-side poller,
+the durable command-source adapter, and the archive upload flow still need an
+integrated rehearsal. The stock `Backup_*` operations retain their existing
+behavior.
+
 ## WebSocket Flows
 
 | Host/path | Flow | Confidence | Current .NET status |

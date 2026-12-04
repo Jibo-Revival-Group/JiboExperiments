@@ -317,6 +317,13 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Are you paying attention to the Grammys", "robot_cares_about_grammys", "RI_JBO_CaresAboutGrammys")]
     [InlineData("Do you follow Grammys awards", "robot_cares_about_grammys", "RI_JBO_CaresAboutGrammys")]
     [InlineData("Will you follow the Grammys", "robot_cares_about_grammys", "RI_JBO_CaresAboutGrammys")]
+    [InlineData("Can you please play drums", "robot_can_play_musical_instrument", "RI_JBO_CanPlay_SS_MusicalInstrument")]
+    [InlineData("Can you please play saxophone", "robot_can_play_musical_instrument", "RI_JBO_CanPlay_SS_MusicalInstrument")]
+    [InlineData("Can you please play trumpet", "robot_can_play_musical_instrument", "RI_JBO_CanPlay_SS_MusicalInstrument")]
+    [InlineData("Can you play horse racing", "robot_can_play_sports", "RI_JBO_CanPlay_SS_Sport")]
+    [InlineData("Do you play golf", "robot_can_play_sports", "RI_JBO_CanPlay_SS_Sport")]
+    [InlineData("Do you play skiing", "robot_can_play_sports", "RI_JBO_CanPlay_SS_Sport")]
+    [InlineData("Do you play softball", "robot_can_play_sports", "RI_JBO_CanPlay_SS_Sport")]
     public async Task BuildDecisionAsync_PegasusQuestions_WorkWithRiddles(
         string question, string intent, string mimId)
     {

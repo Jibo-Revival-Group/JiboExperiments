@@ -10875,23 +10875,38 @@ public sealed class JiboInteractionServiceTests
 
 
     [Theory]
-    [InlineData("2027-03-22T10:00:00-05:00", true)]
-    [InlineData("2027-03-23T10:00:00-05:00", false)]
-    public async Task BuildDecisionAsync_PegasusBirthdayWish_UsesLocalDate(string localTime, bool isBirthday)
+    [InlineData("Hope you're having a happy birthday", "2027-03-22T10:00:00-05:00", true)]
+    [InlineData("Hope you're having a happy birthday", "2027-03-23T10:00:00-05:00", false)]
+    [InlineData("It's your birthday", "2027-03-22T10:00:00-05:00", true)]
+    [InlineData("It's your birthday", "2027-03-23T10:00:00-05:00", false)]
+    [InlineData("Today is your birthday", "2027-03-22T10:00:00-05:00", true)]
+    [InlineData("Today is your birthday", "2027-03-23T10:00:00-05:00", false)]
+    public async Task BuildDecisionAsync_PegasusBirthdayWish_UsesLocalDate(string transcript, string localTime, bool isBirthday)
     {
-        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
         {
-            RawTranscript = "Hope you're having a happy birthday",
-            Attributes = new Dictionary<string, object?>
-            {
-                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
-            }
+            ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+        };
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = attributes
         });
 
         Assert.Equal("RN_HappyBirthdayToJibo", decision.SkillPayload?["mim_id"]);
         Assert.Equal(isBirthday, !decision.ReplyText.Contains("not my birthday", StringComparison.OrdinalIgnoreCase) &&
                                  !decision.ReplyText.Contains("my birthday is", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain("${jibo.", decision.ReplyText);
+
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript}, then tell me a riddle",
+            Attributes = attributes
+        });
+        Assert.Equal(new[] { "robot_user_wishes_jibo_happy_birthday", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(decision.ReplyText, combined.ReplyText);
     }
 
     [Theory]

@@ -130,7 +130,73 @@ node --test tests/Jibo.Cloud.JavaScript.Tests/verify-startup-ota-lab.test.mjs
 The unsigned lab ZIP has SHA-256
 `7ea1a48c39f6405a6439bdf36bf65e932267e22ba228cac526545cd3a316c64f`.
 Its inventory records source files, payload hashes and the Open Jibo artwork.
-The CI workflow checks the same bundle hash on Ubuntu and Windows and uses
+To verify a retained ZIP from the exact committed inputs, check out the
+reviewed builder and run this in `OpenJibo`:
+
+```sh
+python3 -B scripts/bootstrap/build-startup-ota-lab.py startup-ota-lab.zip --verify-source "$(git rev-parse HEAD)"
+```
+
+The verifier rebuilds from Git blobs and records the commit, tree, input
+hashes and complete ZIP digest. It leaves the ZIP untouched. The Ubuntu and
+Windows CI jobs retain this source evidence alongside the lab test results.
+The receipt records byte-for-byte reproducibility. Publisher signing,
+artwork redistribution review and native study acceptance remain separate gates.
+To prepare an unsigned offer from the verified bundle, use a new output
+directory and supply the reviewed sequence and Unix expiry in milliseconds:
+
+```sh
+python3 -B scripts/bootstrap/build-startup-ota-lab.py startup-ota-lab.zip \
+  --verify-source "$(git rev-parse HEAD)" --prepare-offer unsigned-lab-offer \
+  --sequence "$lab_sequence" --expires-at-ms "$lab_expiry_ms"
+```
+
+Review `signing-request.json`, which binds the candidate and exact
+`offer.json` bytes to the source verification. Save the builder's printed
+`requestSha256` independently of the copied request directory. This command
+exports the unsigned Startup 0.3.0 to 0.3.1 offer for the SSM 3.8.3 developer profile.
+
+```sh
+node scripts/bootstrap/check-startup-ota-signing-request.mjs \
+  "$request_directory" "$retained_request_sha256"
+```
+
+When an authorized signer returns the raw 64-byte Ed25519 signature, supply
+it and the DER SubjectPublicKeyInfo file from outside the request directory.
+Use the independently trusted SHA-256 of that public key.
+
+```sh
+node scripts/bootstrap/check-startup-ota-signing-request.mjs \
+  "$request_directory" "$retained_request_sha256" \
+  --signature "$returned_signature" --publisher-key "$publisher_public_key" \
+  --publisher-key-sha256 "$trusted_public_key_sha256"
+```
+
+The signed check requires an unexpired offer. The detached CI rehearsal
+verifies the transferred request and returned fixture signature. It resumes
+the signed archive on loopback using its digest URL and strong ETag, then
+confirms the exact received bytes through the modeled SSM and verifies
+rollback. An unrecognized or stale If-Range ETag gets a full response.
+The detached downloader checks signed offer metadata and eligibility before
+requesting the package. With a private cache directory and one downloader,
+it saves received prefixes atomically. A new process resumes only when the
+saved package digest matches the freshly verified offer. The downloader
+checks the ETag derived from that digest, the range and the byte count. It
+rechecks offer eligibility and hashes the whole archive before passing it
+to the installer. A full response replaces the saved prefix. Verification
+clears the checkpoint, including when the final hash detects corruption.
+
+Expired, withdrawn, or ineligible requests get no offer, signature, or
+archive. The server fixture uses enrollment supplied by its test host. The
+lab handler has no public listener or release administration route. Its
+publisher-side SQLite record binds the highest admitted sequence to the exact
+offer digest. Workers sharing that original record stop offering on withdrawal
+or replacement. Reopening the same signed offer cannot clear a withdrawal,
+and a lower sequence or different offer at the same sequence stays withheld.
+Initialize the record explicitly once in a private directory and preserve it
+across restarts. A missing record requires recovery before serving a release.
+
+The CI workflow checks the same bundle hash on both operating systems and uses
 temporary signing keys to exercise duplicate metadata, incomplete downloads,
 withdrawal, detached installation and recovery after a failed Startup display
 handshake. On Ubuntu the lab passes the modeled renderer IPC and window
@@ -140,16 +206,143 @@ It accepts IPC only after the exact candidate document commits and reports
 success after loading, window visibility and the waiting-screen handoff agree.
 A later navigation or reload invalidates the observation and restores the
 baseline in the lab. The [Electron 1.0.1 API reference](https://github.com/electron/electron/blob/v1.0.1/docs/api/web-contents.md)
-documents the navigation and loading events used here. The study unit's exact
-SSM hook and event ordering still need verification against its retained files.
+documents the navigation and loading events modeled here.
 Withdrawing an offer during an unconfirmed trial restores the detached
 baseline selection, prevents late confirmation, and retains the withdrawn
 sequence across restart.
+An explicit baseline restore also retires a staged offer before its first
+boot. The same signed sequence stays retired after reopening the lab store.
 A failed install, unhealthy boot, or interrupted boot also retires that offer
 locally. The detached lab restores the baseline and refuses the same signed
 sequence after restart. A newer signed offer can proceed through a fresh trial.
-The study trial still needs an exact SSM integration point and an attended
-install and recovery run.
+The interruption test also terminates a separate boot process after it selects
+the candidate and before it reports health. Reopening the same store restores
+the baseline and refuses the stale boot ID and offer.
+If the saved baseline fails its checksum, the lab retains the open attempt
+and reports the problem. It clears the attempt only after verifying a
+restorable baseline.
+An incomplete staged record, invalid signature, or package or sequence
+mismatch restores the pinned baseline before launch. The recorded sequence
+stays retired across restart, and a newer signed offer can be staged. If the
+baseline fails its pin, the lab leaves the staged record intact, including
+when eligibility changes or the offer expires.
+If the pinned baseline is intact, boot-time rejection retires the staged
+sequence before clearing it. A later clock adjustment or restored eligibility
+requires a newer signed offer.
+If a previously confirmed installation's files differ from its verified
+package at a later boot, the lab selects the pinned baseline and retains the
+confirmed sequence. A file with an unexpected type or size triggers the same
+recovery. The lab preserves the differing files for inspection. A missing
+materializer leaves the recorded selection intact and reports an error.
+The lab requires the supported SSM profile when it opens the state database.
+A different or missing profile cannot open a new or retained trial. The lab
+keeps the signed offer with the confirmed package. Later boots check
+the signature, target, sequence and package bytes against that offer. Offer
+expiry controls admission to a new trial. It does not remove an already
+confirmed release. If the bytes or signed evidence fail verification, the next
+boot selects the verified baseline and keeps the confirmed sequence. Older
+lab state that discarded the signature also recovers to the baseline. A newer
+signed offer can then start a new trial.
+The detached lab records the release key fingerprint and generation. The
+local bootstrap can pin a separate Ed25519 authorization key for the Startup
+compatibility profile. A higher release-key generation requires that
+authority's signature over the new key fingerprint, generation, profile and
+baseline digest. The authorization key must already be pinned locally.
+A substitute authority, a signature made by the release key, and a different
+key at the same generation are refused.
+
+An authorized change makes older store handles refuse package selection,
+offers, and boot confirmation. The replacement store recovers staged, booting,
+and confirmed packages from the former key to the pinned baseline. The
+sequence floor remains in force for the replacement key. A lab database
+without an authority pin can enroll one at generation zero using its existing
+release key. An older disposable lab database already rotated without a pin
+must be recreated to test authorized rotation.
+
+The detached installer prepares immutable files before publishing the selected
+package. Publication then rechecks the signing trust and package under the
+store lock. The fixture changes the key after the candidate files are prepared
+and before the former installer can publish them. The newer installer recovers
+the pinned baseline, and the former installer cannot replace its selection.
+If two preparations reach the same content-addressed directory, the second
+verifies the installed files against the package and reuses them only when every
+file matches. The preparation step leaves the published selection to the
+coordinator.
+
+A real release still needs a protected bootstrap path for the public authority,
+and custody and recovery for its private key. When an observer finishes after
+the signing trust changes, the detached coordinator releases its observers
+and returns `signing-trust-changed` with the former boot and launch IDs. The
+coordinator using the new trust record is responsible for restoring the
+baseline. Verify native renderer exit and the resulting stock display
+separately on the study unit. Observer release and a restored selection
+provide no evidence that Electron unloaded the previous package.
+
+The detached rollback observer binds the invalidated launch to the old
+process ID and start marker in the original system boot. It requires a
+matching exit report, a fresh check of the selected baseline package, and
+a separately observed stock waiting window that is still visible. A real
+child process in the fixture proves that restoring the baseline selection
+while the old process runs leaves rollback verification false. Native
+process and window adapters still need study acceptance.
+
+### Study SSM 3.8.3 startup boundary
+
+Read-only inspection of the study backup found two Electron entry points.
+`jibo-ssm.js` loads the main process that owns the waiting display.
+`skill-main.js` loads the skill process, which creates its own window and
+registers the `init-done` IPC handler that shows that window. The skill service
+manager dispatches the developer launch and separately sends the waiting
+window its hide command. The source establishes distinct responsibilities.
+Both retained launch descriptors select the packaged Electron 1.0.1 executable.
+The same image includes a separate 1.4.3 package. The read-only study preflight
+can now record the installed version markers and distinguish running processes
+from the two packaged executables. Live process identities, window ownership
+and event timing still need confirmation on the study unit. The documented
+window and rendering APIs match the 1.0.1 source profile.
+
+The original lab fixture supplies both windows to one observer. The lab can
+also combine independent adapter reports. The coordinator assigns a fresh
+launch ID and requires both owners to report it alongside the boot ID. Each
+observer captures those IDs when it attaches to the attempt. The coordinator
+rechecks both observations before confirmation, and uses the same bounded
+rollback when either observation fails. The skill-side observer can keep its
+report valid only while the same document and window stay current, allowing a
+reload to invalidate a report that the waiting-side adapter has yet to match.
+The lab accepts asynchronous rechecks within the same boot deadline. Matching
+reports that arrive after that deadline trigger rollback even when a synchronous
+observer delays the timer callback. Two synthetic process owners exercise
+fresh and stale replies over local IPC.
+The lab also rolls back if either owner's recheck times out.
+The waiting-side observer starts with the original window visible, requires
+its hide event and checks its visibility again at confirmation. The fixture
+also exercises a waiting window that reappears after its report. These events
+are documented in the [Electron 1.0.1 BrowserWindow API](https://raw.githubusercontent.com/electron/electron/v1.0.1/docs/api/browser-window.md).
+Before wiring the trial to stock SSM,
+prove the following on the exact starting build:
+
+1. The skill-side observation is attached after its window is created and
+   before its first navigation. Match the committed Startup document, IPC
+   sender, completed load and visible skill window.
+2. The SSM-side observation independently confirms that the original waiting
+   window is hidden. A successful launch response or a show/hide request alone
+   supplies no display observation.
+3. Correlate the two observations to the same boot and launch attempt. Exercise
+   skill reload, one-sided success, missing observations, stale messages from
+   a previous boot or launch and timeout. Verify recovery with the pinned baseline.
+4. In a separate authorized rotation trial, capture the old launch identity
+   and process start identity while its renderer is visible. Verify that late
+   health cannot confirm the old launch. Require independent evidence that the
+   old process exited, the stock waiting display returned, and the pinned
+   baseline is selected. Check the next launch can start under the replacement
+   key and does not inherit the former renderer's events. If any of these
+   checks is missing, keep the rotation trial unqualified.
+
+The prior automatic Startup 0.3.0 display trial demonstrated launch after the
+waiting screen. The attended OTA install and recovery trial must separately
+verify the health observations before confirming 0.3.1. Keep stock source,
+device paths beyond these entry points, and raw traces with the private
+study evidence.
 
 An official robot release requires build/provenance evidence AND real-device
 OTA/recovery results for its supported matrix. A metadata response, successful

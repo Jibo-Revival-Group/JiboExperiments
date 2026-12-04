@@ -2,6 +2,7 @@
 """Materialize an already-verified Startup ZIP in a detached host fixture."""
 
 import argparse
+import errno
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -15,6 +16,10 @@ from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 MEMBERS = {"LICENSE", "index.html", "openjibo-hero.png", "package.json", "startup.js"}
 LIMIT = 4 * 1024 * 1024
+
+
+class InstalledStartupMismatch(ValueError):
+    """A published lab release no longer matches its verified package."""
 
 
 def directory(path):
@@ -52,10 +57,14 @@ def inspect_package(data, version):
 
 def verify_files(release, files):
     directory(release)
-    if {child.name for child in release.iterdir()} != MEMBERS or any(
-        read_regular(release / name) != data for name, data in files.items()
-    ):
-        raise ValueError("Installed Startup files differ from the verified package")
+    try:
+        matches = {child.name for child in release.iterdir()} == MEMBERS and all(
+            read_regular(release / name) == data for name, data in files.items()
+        )
+    except ValueError as error:
+        raise InstalledStartupMismatch("Installed Startup file has an unexpected type or size") from error
+    if not matches:
+        raise InstalledStartupMismatch("Installed Startup files differ from the verified package")
 
 
 def sync_directory(path):
@@ -97,18 +106,15 @@ def materialize(root, version, data, check_only=False):
                     write((staged / name).open("xb"), payload)
                 verify_files(staged, files)
                 sync_directory(staged)
-                staged.rename(release)
-                sync_directory(releases)
+                try:
+                    staged.rename(release)
+                except OSError as error:
+                    if error.errno not in (errno.EEXIST, errno.ENOTEMPTY):
+                        raise
+                    # A concurrent preparer won the rename. Verify its output below.
         verify_files(release, files)
-        if os.path.lexists(selection) and read_regular(selection) == encoded:
-            return receipt
-        fd, temporary = tempfile.mkstemp(dir=root)
-        try:
-            write(os.fdopen(fd, "wb"), encoded)
-            os.replace(temporary, selection)
-            sync_directory(root)
-        finally:
-            Path(temporary).unlink(missing_ok=True)
+        sync_directory(releases)
+        return receipt
     directory(releases)
     verify_files(release, files)
     if read_regular(selection) != encoded:
@@ -118,13 +124,15 @@ def materialize(root, version, data, check_only=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("install", "verify"))
+    parser.add_argument("action", choices=("prepare", "verify"))
     parser.add_argument("root", type=Path)
     parser.add_argument("version")
     args = parser.parse_args()
     try:
         receipt = materialize(args.root, args.version, sys.stdin.buffer.read(LIMIT + 1), args.action == "verify")
         print(json.dumps(receipt, sort_keys=True))
+    except InstalledStartupMismatch:
+        parser.exit(3, "Installed Startup files differ from the verified package.\n")
     except (OSError, ValueError, KeyError, TypeError, BadZipFile):
         parser.exit(1, "The detached Startup installation could not be verified.\n")
 

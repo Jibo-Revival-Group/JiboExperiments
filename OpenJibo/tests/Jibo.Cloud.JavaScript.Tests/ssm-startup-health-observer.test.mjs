@@ -5,6 +5,7 @@ import observer from '../../robot/startup-launcher/ssm-startup-health-observer.j
 
 const expected = {
     bootId: 'trial-boot',
+    launchId: 'trial-launch',
     skillName: 'openjibo-startup',
     version: '0.3.1',
     loadedDirectory: '/opt/jibo/lab releases/selected'
@@ -36,8 +37,73 @@ function fixture() {
         waiting.visible = false;
         skill.visible = true;
     }
-    return { ipcMain, contents, observe, show, replace: () => { current = { ...skill }; } };
+    function observeSkill(timeoutMs = 500) {
+        let cancel;
+        const reports = [];
+        const receipt = new Promise((resolve) => {
+            cancel = observer.observeStartupSkill({
+                expected, ipcMain, getSkillWindow: () => current, timeoutMs
+            }, (report) => { reports.push(report); resolve(report); });
+        });
+        return { receipt, cancel, reports };
+    }
+    return { ipcMain, contents, observe, observeSkill, show, showSkill: () => { skill.visible = true; },
+        replace: () => { current = { ...skill }; } };
 }
+
+test('reports the skill independently and invalidates it if the same document reloads', async () => {
+    const runtime = fixture();
+    const { receipt, cancel, reports } = runtime.observeSkill();
+    try {
+        runtime.ipcMain.emit('init-done', { sender: runtime.contents });
+        runtime.showSkill();
+        const report = await receipt;
+        const { isCurrent, ...values } = report;
+        assert.deepEqual(values, { ...expected, initDone: true, rendererVisible: true });
+        assert.equal(isCurrent(), true);
+        runtime.contents.emit('did-start-loading');
+        runtime.contents.emit('did-navigate', {}, runtime.contents.url);
+        assert.equal(isCurrent(), false);
+        assert.equal(reports.length, 1);
+        assert.equal(runtime.ipcMain.listenerCount('init-done'), 0);
+        assert.deepEqual(runtime.contents.eventNames(), []);
+    } finally {
+        cancel();
+    }
+});
+
+test('waiting report requires the visible original window and is revoked on reappearance', () => {
+    const waiting = Object.assign(new EventEmitter(), { visible: true, isVisible() { return this.visible; } });
+    let current = waiting;
+    const reports = [];
+    const options = { expected, getWaitingWindow: () => current, timeoutMs: 500 };
+    const cancel = observer.observeStartupWaiting(options, (report) => { reports.push(report); });
+    try {
+        assert.deepEqual(reports, []);
+        waiting.visible = false;
+        waiting.emit('hide');
+        assert.deepEqual(reports.map(({ bootId, launchId, waitingScreenHidden }) => ({ bootId, launchId, waitingScreenHidden })),
+            [{ bootId: expected.bootId, launchId: expected.launchId, waitingScreenHidden: true }]);
+        assert.equal(reports[0].isCurrent(), true);
+
+        current = { ...waiting };
+        assert.equal(reports[0].isCurrent(), false);
+        current = waiting;
+        waiting.visible = true;
+        waiting.emit('show');
+        waiting.visible = false;
+        waiting.emit('hide');
+        assert.equal(reports[0].isCurrent(), false);
+        assert.equal(reports.length, 1);
+        assert.deepEqual(waiting.eventNames(), []);
+    } finally {
+        cancel();
+    }
+    observer.observeStartupWaiting(options, (report) => { reports.push(report); });
+    assert.equal(reports.length, 2);
+    assert.equal(reports[1], null);
+    assert.deepEqual(waiting.eventNames(), []);
+});
 
 test('observes the exact sender and waits for the stock visibility changes', async () => {
     const runtime = fixture();

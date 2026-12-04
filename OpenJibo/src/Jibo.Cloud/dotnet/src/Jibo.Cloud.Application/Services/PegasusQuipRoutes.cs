@@ -14847,6 +14847,17 @@ public static class PegasusQuipRoutes
         _ => null
     };
 
+    private static readonly string[] PizzaMakingRequests =
+    [
+        "can you cook us a pizza", "flip a pizza", "make a pizza", "make pizza",
+        "show pizza", "can you make pizza", "let's make pizza", "let s make pizza", "lets make pizza"
+    ];
+
+    internal static bool IsSpokenPizzaMakingRequest(string phrase, bool allowEmbedded = false) =>
+        allowEmbedded
+            ? PizzaMakingRequests.Any(request => phrase.Contains(request, StringComparison.Ordinal))
+            : PizzaMakingRequests.Contains(phrase, StringComparer.Ordinal);
+
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
@@ -14938,6 +14949,7 @@ public static class PegasusQuipRoutes
         _ when IsSpokenBlueFavoriteQuestion(clause) => "robot_favorite_color",
         _ when IsSpokenColorPreference(clause) => "robot_likes_color",
         _ when IsSpokenJokeRequest(clause) => "joke",
+        _ when IsSpokenPizzaMakingRequest(clause) => "pizza",
         _ when SeasonalHolidayRouteBuilder.IsSantaTrackerRequest(clause) => "seasonal_santa_tracker",
         _ when JiboInteractionService.IsDanceQuestion(clause, allowAdditionalWords: false) => "dance_question",
         _ when JiboInteractionService.IsDanceCommand(clause, allowTrailingWords: false) => "dance",

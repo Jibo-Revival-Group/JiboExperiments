@@ -3196,16 +3196,7 @@ public sealed partial class JiboInteractionService
              loweredTranscript.Contains("pizza", StringComparison.Ordinal)))
             return "order_pizza";
 
-        if (MatchesAny(
-                loweredTranscript,
-                "can you cook us a pizza",
-                "flip a pizza",
-                "make a pizza",
-                "make pizza",
-                "show pizza",
-                "can you make pizza",
-                "let's make pizza",
-                "lets make pizza") ||
+        if (PegasusQuipRoutes.IsSpokenPizzaMakingRequest(loweredTranscript, allowEmbedded: true) ||
             (loweredTranscript.Contains("pizza", StringComparison.Ordinal) &&
              (loweredTranscript.Contains("make", StringComparison.Ordinal) ||
               loweredTranscript.Contains("cook", StringComparison.Ordinal) ||

@@ -1607,7 +1607,7 @@ public sealed partial class JiboInteractionService
                 "robot_tell_haiku" or "robot_tell_palindrome" or "robot_tell_weird_word" or
                 "robot_tell_fortune" or "robot_tell_deep_thought" or
                 "robot_flip_coin" or "robot_roll_one_die" or "robot_roll_two_dice" or
-                "dance" or "twerk" ||
+                "dance" or "twerk" or "pizza" ||
             intent.StartsWith("robot_knows_song_", StringComparison.Ordinal);
 
         async Task<(string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload)?> SelectAsync(
@@ -1647,6 +1647,9 @@ public sealed partial class JiboInteractionService
             if (intent is "how_are_you" or "emotion_query")
                 return FromDecision(ChitchatStateMachine.BuildCurrentEmotionReply(intent, catalog, randomizer, emotion.Name,
                     ResolvePreferredGreetingName(turn, greetingPresence)));
+
+            if (intent == "pizza")
+                return FromDecision(BuildPizzaDecision());
 
             if (intent is "good_morning" or "good_afternoon" or "good_evening" or "good_night")
             {

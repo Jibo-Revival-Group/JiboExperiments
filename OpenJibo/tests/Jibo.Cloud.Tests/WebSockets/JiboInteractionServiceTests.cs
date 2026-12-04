@@ -2326,6 +2326,24 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(filter, (string?)animation.Attribute("filter"));
     }
 
+    [Theory]
+    [InlineData("Flip a pizza and tell me a riddle", 0)]
+    [InlineData("Tell me a riddle then can you cook us a pizza", 1)]
+    [InlineData("Show pizza then tell me a riddle", 0)]
+    public async Task BuildDecisionAsync_PegasusPizzaCompound_KeepsTheAnimationAndRiddle(string transcript, int pizzaIndex)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer())
+            .BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal(2, sections.Length);
+        Assert.Equal("pizza", sections[pizzaIndex]["kind"]);
+        Assert.Contains("pizza-making", Assert.IsType<string>(sections[pizzaIndex]["esml"]));
+        Assert.Equal("robot_tell_riddle", sections[1 - pizzaIndex]["kind"]);
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<string>(sections[1 - pizzaIndex]["text"])));
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_PegasusSpecificDance_KeepsASecondRequest()
     {

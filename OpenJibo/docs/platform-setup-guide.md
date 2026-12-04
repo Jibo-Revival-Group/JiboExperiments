@@ -60,6 +60,10 @@ Linux. It checks for an x86-64 tool computer, a Linux/amd64 Docker engine and
 Compose 2.24.4 or newer. Use the default check for source-build prerequisites,
 including the macOS source-build path. The preview launcher performs additional
 checks on the chosen release, daemon memory, disk space and project name.
+For a published preview, choose a local Docker context first. The launcher
+pins the local Unix socket on Linux or Docker Desktop’s local named pipe
+on Windows for that command. To host on a separate machine, open a terminal
+on that machine and run its platform guide there.
 
 For the portable Linux ARM64 source candidate, run this explicit check from
 `OpenJibo`:

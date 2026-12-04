@@ -242,7 +242,12 @@ class PublicSiteTests(unittest.TestCase):
         resume = page.commands['resume-command']
         self.assertIn('preview_project="openjibo-preview-$(date -u +%Y%m%d%H%M%S)"', prepare)
         self.assertIn('preview_dir="$HOME/Downloads/$preview_project"', prepare)
-        self.assertIn("sudo -v\nsudo -n docker info >/dev/null\nsudo -n docker compose version", check)
+        self.assertIn("sudo -v", check)
+        self.assertIn("local_docker context inspect", check)
+        self.assertIn("if [[ $endpoint != unix:///?* ]]", check)
+        self.assertIn('local_docker --host "$endpoint" info >/dev/null', check)
+        self.assertIn('local_docker --host "$endpoint" compose version', check)
+        self.assertLess(check.index("if [[ $endpoint"), check.index('local_docker --host'))
         self.assertIn('--destination "$preview_dir" --plan', prepare)
         self.assertIn('--destination "$preview_dir" --download-with-gh', prepare)
         self.assertIn('--directory "$preview_dir"', launch)
@@ -308,6 +313,45 @@ const script = JSON.parse(process.argv[1]);
                 result = subprocess.run([bash, '-n'], input=command, text=True,
                                         capture_output=True, timeout=15)
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_copied_linux_check_refuses_remote_context_before_daemon_access(self):
+        git_bash = Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Git/bin/bash.exe'
+        bash = str(git_bash) if git_bash.is_file() else shutil.which('bash')
+        if not bash:
+            self.skipTest('Bash is required to exercise the copied Linux check')
+        page = Page()
+        page.feed((ROOT / 'downloads.html').read_text(encoding='utf-8'))
+        scenario = """
+uname() { echo x86_64; }
+git() { :; }
+python3() { :; }
+openssl() { :; }
+gh() { :; }
+sudo() {
+  if [[ $1 == -v ]]; then return 0; fi
+  if [[ $* == *'docker context inspect'* ]]; then
+    printf '%s\\n' "$TEST_ENDPOINT"
+    return 0
+  fi
+  if [[ $* == *'--host unix:///var/run/docker.sock info'* ]]; then return 0; fi
+  if [[ $* == *'--host unix:///var/run/docker.sock compose version'* ]]; then return 0; fi
+  echo 'Unexpected Docker invocation' >&2
+  return 19
+}
+"""
+        for endpoint in ('ssh://another-machine', 'unix:///var/run/docker.sock'):
+            with self.subTest(endpoint=endpoint):
+                result = subprocess.run([bash], input=scenario + page.commands['check-command'],
+                                        env={**os.environ, 'TEST_ENDPOINT': endpoint}, text=True,
+                                        capture_output=True, timeout=15)
+                self.assertNotIn('Unexpected Docker invocation', result.stderr)
+                if endpoint.startswith('ssh:'):
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn('Select a local Docker context', result.stderr)
+                    self.assertNotIn(endpoint, result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn('Tool checks completed.', result.stdout)
 
     def test_windows_guide_checks_before_starting_a_fresh_preview(self):
         powershell = shutil.which('powershell.exe') or shutil.which('pwsh')

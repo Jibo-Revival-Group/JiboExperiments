@@ -53,12 +53,20 @@ git --version
 python3 --version
 openssl version
 sudo -v
-sudo -n docker info &gt;/dev/null
-sudo -n docker compose version
+local_docker() {
+  sudo -n env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG docker "$@"
+}
+endpoint=$(local_docker context inspect --format '{{.Endpoints.docker.Host}}')
+if [[ $endpoint != unix:///?* ]]; then
+  echo 'Select a local Docker context on this computer, then rerun this check.' &gt;&amp;2
+  exit 1
+fi
+local_docker --host "$endpoint" info &gt;/dev/null
+local_docker --host "$endpoint" compose version
 gh attestation verify --help &gt;/dev/null
 echo "Tool checks completed."
 )</code></pre>
-<div class="success-note"><p><strong>Look for:</strong> <code>x86_64</code>, your tool versions, and <code>Tool checks completed.</code> Check that Compose is at least 2.24.4. These are basic checks; the helper also checks GitHub CLI’s full verification capabilities in step 2. A missing command or a permission error means you should stop and fix that first.</p></div>
+<div class="success-note"><p><strong>Look for:</strong> <code>x86_64</code>, your tool versions, and <code>Tool checks completed.</code> Check that Compose is at least 2.24.4. These are basic checks; the helper also checks GitHub CLI’s full verification capabilities in step 2. If the Docker context is remote, select a local context on this computer and rerun the check. Fix any missing tools or permission errors before continuing.</p></div>
 <details class="technical"><summary>Get the project tools on this computer</summary><p>The commands below use a trusted, updated checkout at <code>~/JiboExperiments</code>. Downloading a ZIP alone does not run the guided installer.</p><p><strong>First time?</strong> If that folder does not already exist, clone the project:</p>
 <div class="command-heading"><span>First checkout only</span><button type="button" class="copy-button" data-copy="clone-command" hidden>Copy commands</button></div>
 <pre><code id="clone-command">(

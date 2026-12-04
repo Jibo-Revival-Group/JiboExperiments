@@ -14169,13 +14169,22 @@ public static class PegasusQuipRoutes
     {
         if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
         var request = SkipLeadingDisfluencies(NormalizeSpokenPhrase(transcript), sourceTranscript);
-        if (request.Length <= clipped.Length || !request.StartsWith(clipped, StringComparison.Ordinal)) return null;
-
         var start = FindBackgroundRequestStart(clipped);
-        if (start <= 0) return null;
+        if (start <= 0 || !request.AsSpan().StartsWith(clipped.AsSpan(0, start + 1), StringComparison.Ordinal))
+            return null;
 
+        var partial = clipped[(start + 1)..];
         var completed = request[(start + 1)..];
-        return SpokenIntents[completed].Distinct(StringComparer.Ordinal).Take(2).Count() == 1 &&
+        if (!SpokenIntents.Contains(completed) && CollapseImmediateRepeats(completed) is { } collapsed)
+            completed = collapsed;
+
+        // A later STT probe may remove a repeated word in the command. Keep the background prefix exact.
+        if (!completed.StartsWith(partial, StringComparison.Ordinal))
+            partial = CollapseImmediateRepeats(partial) ?? partial;
+
+        return completed.Length > partial.Length &&
+               completed.StartsWith(partial, StringComparison.Ordinal) &&
+               SpokenIntents[completed].Distinct(StringComparer.Ordinal).Take(2).Count() == 1 &&
                FindCompoundRequest(request, sourceTranscript) is null
             ? completed
             : null;

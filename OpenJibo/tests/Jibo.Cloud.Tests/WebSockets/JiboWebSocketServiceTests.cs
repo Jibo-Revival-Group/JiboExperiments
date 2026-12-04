@@ -9171,6 +9171,15 @@ public sealed class JiboWebSocketServiceTests
         "would you like some mac and cheese and some hot chocolate", false, false)]
     [InlineData("would you like some mac and cheese and some hot", true, false, false,
         null, "compound_request_incomplete", null, "would you like some mac and cheese and some hot")]
+    [InlineData("would you like some mac and cheese and some hot", false, true, false,
+        "some hot chocolate", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot chocolate")]
+    [InlineData("would you like some mac and cheese and some hot", false, true, false,
+        "some hot cocoa", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot cocoa")]
+    [InlineData("do you want mac and cheese and would you like some hot cha", false, true, false,
+        "would you like some hot chocolate", "compound_pegasus_quips", null,
+        "do you want mac and cheese and would you like some hot chocolate")]
+    [InlineData("do you want mac and cheese and would you like some hot cha", false, true, false,
+        "hey jibo would you like some hot chocolate", "robot_wants_hot_cocoa")]
     [InlineData("what are your plans for nascar but", false, true, false,
         "what are your plans for nascar but tell me a riddle", "knowledge_search_not_found",
         null, "what are your plans for nascar but tell me a riddle")]

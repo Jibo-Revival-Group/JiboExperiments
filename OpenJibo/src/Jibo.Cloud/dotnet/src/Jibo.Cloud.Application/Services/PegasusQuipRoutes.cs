@@ -14583,7 +14583,11 @@ public static class PegasusQuipRoutes
             var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
             if (command is not null && IsCompleteClause(command) &&
                 (fullOffer || SpokenIntents[command].Contains("robot_wants_mac_and_cheese")))
-                return new UnfinishedClause(command, true);
+            {
+                // The next probe can correct "cha" to "chocolate" while dropping the first command.
+                var rejoinEnding = ending == "hot cha" ? "hot ch" : ending;
+                return new UnfinishedClause(command, true, $"{offerPrefix} {rejoinEnding}");
+            }
         }
 
         return null;

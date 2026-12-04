@@ -14860,6 +14860,9 @@ public static class PegasusQuipRoutes
             "what time did you wake up today" or "what time do you normally wake up in the morning" or
             "what time do you usually wake up" or "what time do you wake up in the morning";
 
+    internal static bool IsSpokenCityQuestion(string phrase) =>
+        phrase is "what city are you in" or "what city is this" or "what town is this";
+
     internal static bool IsSpokenColorPreference(string phrase) => ColorPreferenceRequest.IsMatch(phrase);
 
     internal static bool IsSpokenBlueFavoriteQuestion(string phrase) =>
@@ -14943,6 +14946,7 @@ public static class PegasusQuipRoutes
         "where am i" or "where are we" or "where are you" or "what city are we in" or "what town are we in" or
             "what is our current location" or "what is the current location" or "what's the current location" or
             "what s the current location" or "what is current location" or "current location" => "current_location",
+        _ when IsSpokenCityQuestion(clause) => "current_location",
         "what is your cloud version" or "what's your cloud version" or "what s your cloud version" or
             "tell me your cloud version" => "cloud_version",
         "do you know me" or "who am i" or "what is my name" or "what's my name" or "what s my name" or

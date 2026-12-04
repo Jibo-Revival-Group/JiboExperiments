@@ -1919,6 +1919,7 @@ public sealed partial class JiboInteractionService
             return "robot_origin_from";
 
         if (string.Equals(clientIntent, "requestCurrentLocation", StringComparison.OrdinalIgnoreCase) ||
+            PegasusQuipRoutes.IsSpokenCityQuestion(spokenRequest) ||
             MatchesAny(
                 loweredTranscript,
                 "where am i",

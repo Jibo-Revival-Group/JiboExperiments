@@ -13593,12 +13593,16 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("ScriptedResponse", decision.ContextUpdates![ChitchatRouteKey]);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_CompoundCurrentLocation_PlaysPegasusCityReplyBeforeTheRiddle()
+    [Theory]
+    [InlineData("What city are we in")]
+    [InlineData("What city are you in")]
+    [InlineData("What city is this")]
+    [InlineData("What town is this")]
+    public async Task BuildDecisionAsync_CompoundCurrentLocation_PlaysPegasusCityReplyBeforeTheRiddle(string question)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "What city are we in and tell me a riddle?",
+            RawTranscript = $"{question} and tell me a riddle?",
             Attributes = new Dictionary<string, object?>
             {
                 ["context"] = """{"runtime":{"location":{"city":"R&D <West>"}}}"""
@@ -13614,12 +13618,16 @@ public sealed class JiboInteractionServiceTests
         Assert.Empty(esml.Descendants("West"));
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_CurrentLocation_UsesPegasusCityAnimationWithEscapedCity()
+    [Theory]
+    [InlineData("What city are we in?")]
+    [InlineData("What city are you in?")]
+    [InlineData("What city is this?")]
+    [InlineData("What town is this?")]
+    public async Task BuildDecisionAsync_CurrentLocation_UsesPegasusCityAnimationWithEscapedCity(string question)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "What city are we in?",
+            RawTranscript = question,
             Attributes = new Dictionary<string, object?>
             {
                 ["context"] = """{"data":{"runtime":{"location":{"city":"R&D <West>"}}}}"""

@@ -112,7 +112,10 @@ and credentials absent from their expected locations. The runner reads from
 a read-only loop without mounting the image. It prepares `issued.json` with
 synthetic credentials, applies it to a detached copy, rolls back on exit, and
 checks the raw backup SHA-256 again after cleanup. The second hash requires
-another full read of the backup.
+another full read of the backup. The current source runner checks for a
+read-only whole-image loop with 512-byte logical sectors. It verifies that a
+loop it opened is no longer associated with the backup before writing a
+receipt. An existing compatible loop is left attached and rechecked.
 
 Use Ubuntu with Bash, Python 3, GitHub CLI and the `sudo`, `losetup`,
 `lsblk`, `udevadm` and `debugfs` tools. If you previously mounted the backup,

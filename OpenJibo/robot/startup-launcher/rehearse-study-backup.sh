@@ -39,6 +39,29 @@ run_trial() {
     --root "$work/copy" --state "$work/journal" "${@:2}"
 }
 
+associated_loops() {
+  sudo -n losetup --associated "$image" --list --noheadings --raw --output NAME
+}
+
+verify_loop_cleanup() {
+  local attached
+  [[ $loop =~ ^/dev/loop[0-9]+$ ]] || return 1
+  attached=$(associated_loops) || return 1
+  [[ $attached == "$loop" ]] || return 1
+
+  if [[ $created_loop == false ]]; then
+    printf '%s\n' existing-loop-retained
+    return
+  fi
+
+  sudo -n losetup --detach "$loop" || return 1
+  # A successful detach can leave a busy loop marked for autoclear.
+  sudo -n udevadm settle --timeout=10 || return 1
+  attached=$(associated_loops) || return 1
+  [[ -z $attached ]] || return 1
+  printf '%s\n' owned-loop-detached
+}
+
 cleanup() {
   local code=$?
   trap - EXIT
@@ -58,8 +81,9 @@ PY
       code=1
     fi
   fi
-  if [[ $created_loop == true ]] && ! sudo -n losetup --detach "$loop"; then
-    echo "Could not detach the read-only loop $loop." >&2
+  local loop_disposition=
+  if [[ -n $loop ]] && ! loop_disposition=$(verify_loop_cleanup); then
+    echo "Could not verify loop cleanup. Inspect the image association before retrying." >&2
     code=1
   fi
   local final_hash source_verified=false
@@ -73,14 +97,16 @@ PY
   if ! printf '{"sourceBackupHashVerified":%s}\n' "$source_verified" | tee "$work/source-backup-status.json"; then
     code=1
   fi
-  if [[ $code == 0 ]] && ! python3 -B - "$work" "$expected_image_sha" "$bundle_sha" "$created_loop" "$inspect_ssm" <<'PY'
+  if [[ $code == 0 ]] && ! python3 -B - "$work" "$expected_image_sha" "$bundle_sha" "$loop_disposition" "$inspect_ssm" <<'PY'
 import hashlib
 import json
 from pathlib import Path
 import sys
 
-directory, backup_sha, bundle_sha, created_loop, inspect_ssm = sys.argv[1:]
+directory, backup_sha, bundle_sha, loop_disposition, inspect_ssm = sys.argv[1:]
 work = Path(directory)
+if loop_disposition not in ("owned-loop-detached", "existing-loop-retained"):
+    raise SystemExit("No verified loop disposition.")
 
 
 def read(name):
@@ -113,7 +139,7 @@ receipt = {
     "candidateInstalled": True,
     "baselineRestored": True,
     "sourceBackupHashVerified": True,
-    "loopDisposition": "owned-loop-detached" if created_loop == "true" else "existing-loop-retained",
+    "loopDisposition": loop_disposition,
     "ssmInventorySha256": ssm_sha,
 }
 payload = (json.dumps(receipt, sort_keys=True, indent=2) + "\n").encode("utf-8")
@@ -128,16 +154,18 @@ PY
 }
 trap cleanup EXIT
 
-attached=$(sudo -n losetup -j "$image")
+attached=$(associated_loops)
 if [[ -z $attached ]]; then
   loop=$(sudo -n losetup --find --show --read-only --partscan "$image")
   created_loop=true
-  sudo -n udevadm settle
+  sudo -n udevadm settle --timeout=10
 else
   [[ $attached != *$'\n'* ]]
-  loop=${attached%%:*}
+  loop=$attached
 fi
-[[ $loop =~ ^/dev/loop[0-9]+$ && $(lsblk -dnro RO "$loop") == 1 ]]
+[[ $loop =~ ^/dev/loop[0-9]+$ ]]
+loop_geometry=$(sudo -n losetup --list --noheadings --raw --output RO,OFFSET,SIZELIMIT,LOG-SEC "$loop")
+[[ $loop_geometry == '1 0 0 512' && $(associated_loops) == "$loop" ]]
 services="${loop}p4"
 var="${loop}p5"
 [[ $(lsblk -dnro PARTLABEL "$services") == services && $(lsblk -dnro RO "$services") == 1 ]]

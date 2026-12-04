@@ -65,11 +65,13 @@ jobs:
           dd if="$work/services.ext4" of="$image" bs=512 seek=2048 conv=notrunc status=none
           dd if="$work/var.ext4" of="$image" bs=512 seek=34816 conv=notrunc status=none
           image_sha=$(sha256sum < "$image" | cut -d ' ' -f1)
-          test -z "$(sudo -n losetup -j "$image")"
+          attached=$(sudo -n losetup --associated "$image" --list --noheadings --raw --output NAME)
+          test -z "$attached"
           bash "$kit/run-provisioning-rehearsal.sh" "$image" "$image_sha" |
             tee "$work/transcript.txt"
           sudo -n udevadm settle
-          test -z "$(sudo -n losetup -j "$image")"
+          attached=$(sudo -n losetup --associated "$image" --list --noheadings --raw --output NAME)
+          test -z "$attached"
           printf '%s  %s\n' "$image_sha" "$image" | sha256sum --strict -c -
 
           copy=$(sed -n 's/^Private rehearsal directory is //p' "$work/transcript.txt")
@@ -124,6 +126,53 @@ jobs:
             --receipt-sha256 "$receipt_sha" --backup-sha256 "$image_sha" --bundle-sha256 "$bundle_sha" \
             --inventory "$copy/ssm-baseline.json"
           python3 -B -m unittest discover -s "$lab" -p test_provisioning_receipt.py
+
+          # Simulate a successful detach request that leaves the loop attached.
+          mock="$work/mock-detach"
+          mkdir "$mock"
+          cat > "$mock/sudo" <<'SH'
+          #!/usr/bin/env bash
+          if [[ ${1:-} == -n && ${2:-} == losetup && ${3:-} == --detach ]]; then
+            exit 0
+          fi
+          exec "$OPENJIBO_FIXTURE_SUDO" "$@"
+          SH
+          chmod 700 "$mock/sudo"
+          OPENJIBO_FIXTURE_SUDO=$(command -v sudo)
+          export OPENJIBO_FIXTURE_SUDO
+          cleanup_image_loop() {
+            local attached
+            attached=$(sudo -n losetup --associated "$image" --list --noheadings --raw --output NAME)
+            if [[ $attached =~ ^/dev/loop[0-9]+$ ]]; then
+              sudo -n losetup --detach "$attached"
+              sudo -n udevadm settle --timeout=10
+            fi
+          }
+          trap cleanup_image_loop EXIT
+          if PATH="$mock:$PATH" bash "$kit/run-provisioning-rehearsal.sh" "$image" "$image_sha" \
+            > "$work/deferred-detach.log" 2>&1; then
+            echo 'A loop still attached after detach must block the receipt.' >&2
+            exit 1
+          fi
+          grep -F 'Could not verify loop cleanup.' "$work/deferred-detach.log"
+          deferred_copy=$(sed -n 's/^Private rehearsal directory is //p' "$work/deferred-detach.log")
+          [[ "$deferred_copy" =~ ^/tmp/openjibo-study-rehearsal\.[a-zA-Z0-9]+$ ]]
+          test ! -e "$deferred_copy/rehearsal-receipt.json"
+
+          borrowed=$(sudo -n losetup --associated "$image" --list --noheadings --raw --output NAME)
+          [[ "$borrowed" =~ ^/dev/loop[0-9]+$ ]]
+          bash "$kit/run-provisioning-rehearsal.sh" "$image" "$image_sha" | tee "$work/borrowed-loop.log"
+          [[ $(sudo -n losetup --associated "$image" --list --noheadings --raw --output NAME) == "$borrowed" ]]
+          borrowed_copy=$(sed -n 's/^Private rehearsal directory is //p' "$work/borrowed-loop.log")
+          [[ "$borrowed_copy" =~ ^/tmp/openjibo-study-rehearsal\.[a-zA-Z0-9]+$ ]]
+          borrowed_sha=$(sed -n 's/^Rehearsal receipt SHA-256 //p' "$work/borrowed-loop.log")
+          python3 -B "$lab/verify-provisioning-receipt.py" "$borrowed_copy/rehearsal-receipt.json" \
+            --receipt-sha256 "$borrowed_sha" --backup-sha256 "$image_sha" --bundle-sha256 "$bundle_sha" \
+            --inventory "$borrowed_copy/ssm-baseline.json" | grep -F '"loopDisposition": "existing-loop-retained"'
+          cleanup_image_loop
+          trap - EXIT
+          attached=$(sudo -n losetup --associated "$image" --list --noheadings --raw --output NAME)
+          test -z "$attached"
       - uses: actions/upload-artifact@v4
         with:
           name: openjibo-provisioning-rehearsal-kit

@@ -768,6 +768,11 @@ public sealed class JiboInteractionServiceTests
     [InlineData("How heavy is Jibo", "robot_how_much_do_you_weigh", "CCHowMuchDoYouWeigh")]
     [InlineData("What is Jibo's height", "robot_how_tall_are_you", "CCHowTallAreYou")]
     [InlineData("What is Jibo's weight", "robot_how_much_do_you_weigh", "CCHowMuchDoYouWeigh")]
+    [InlineData("What's your favorite part of this C E S booth", "robot_favorite_part_of_ces_quip", "RI_JBO_HasFavoritePartOfCES")]
+    [InlineData("What's your favorite thing about the Consumer Electronics Shows", "robot_favorite_part_of_ces_quip", "RI_JBO_HasFavoritePartOfCES")]
+    [InlineData("Do you have a favorite thing from the Today's Show", "robot_favorite_part_of_today_show_quip", "RI_JBO_HasFavoritePartOfTodayShow")]
+    [InlineData("Which is you favorite reindeers", "robot_favorite_reindeer_quip", "RI_JBO_HasFavoriteReindeer")]
+    [InlineData("Do you reproduce", "robot_can_reproduce", "RI_JBO_CanReproduce")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

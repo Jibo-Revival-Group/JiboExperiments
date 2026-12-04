@@ -192,6 +192,10 @@ loopback-only ports and robot traffic disconnected:
    robot/loop identities, default selection, personal memory and file content.
    Prove encrypted content can be read with the retained keys. Run issued-token
    socket checks against the recovery instance and repeat after a full restart.
+   Compare the original and recovery volume identities. In the recovery
+   project, write synthetic markers to both databases and the API volume.
+   Confirm the markers survive the restart and check that the original
+   project still has its original values.
 6. Stop the rehearsal services and retain evidence before considering an
    upgrade or switching robot traffic. Selecting an older image alone does not
    undo database migrations.

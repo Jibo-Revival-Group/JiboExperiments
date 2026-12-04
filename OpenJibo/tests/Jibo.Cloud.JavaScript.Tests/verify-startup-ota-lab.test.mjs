@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -514,6 +514,78 @@ test('installs the verified Startup files and restores the active selection afte
     assert.deepEqual(active(), initial);
     assert.equal(html(), originalHtml);
     assert.equal(readFileSync(sentinel, 'utf8'), 'preserve this file');
+});
+
+test('preserves and verifies the baseline after a partial candidate write runs out of storage', async (t) => {
+    const { openStartupLabStore } = await import('../../scripts/bootstrap/startup-ota-lab-store.mjs');
+    const { startupLabInstaller } = await import('../../scripts/bootstrap/startup-ota-lab-installer.mjs');
+    const { candidate, baseline, offer } = buildFixture();
+    const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'openjibo-ota-full-storage-'));
+    const baselineSha256 = createHash('sha256').update(baseline).digest('hex');
+    const options = {
+        databasePath: join(root, 'trial.sqlite'), baselinePackage: baseline,
+        baselineSha256, publicKey, profile: 'ssm-3.8.3-int-developer'
+    };
+    const conditions = { optedIn: true, converted: true, nowMs };
+    let store = openStartupLabStore(options);
+    t.after(() => {
+        store?.close();
+        rmSync(root, { recursive: true, force: true });
+    });
+    let installer = startupLabInstaller({ store, root, python: process.env.PYTHON });
+    const initial = installer.beginBoot(conditions).installation;
+    assert.equal(initial.packageSha256, baselineSha256);
+
+    const hook = join(root, 'python-fixture');
+    mkdirSync(hook);
+    writeFileSync(join(hook, 'sitecustomize.py'), `
+import errno
+import os
+import sys
+
+# Fail inside the real materializer after one candidate file has synced.
+if len(sys.argv) == 4 and sys.argv[1] == "prepare" and sys.argv[3] == "0.3.1":
+    original_fsync = os.fsync
+    calls = 0
+
+    def fsync_with_full_storage(fd):
+        global calls
+        calls += 1
+        if calls == 2:
+            raise OSError(errno.ENOSPC, "detached test storage exhausted")
+        original_fsync(fd)
+
+    os.fsync = fsync_with_full_storage
+`);
+    const signed = request({ ...offer, sequence: 3 }, { packageBytes: candidate });
+    assert.equal(store.stage(signed, conditions).accepted, true);
+    const previousPythonPath = process.env.PYTHONPATH;
+    let failure;
+    try {
+        process.env.PYTHONPATH = hook;
+        failure = installer.beginBoot(conditions);
+    } finally {
+        if (previousPythonPath === undefined) delete process.env.PYTHONPATH;
+        else process.env.PYTHONPATH = previousPythonPath;
+    }
+    assert.deepEqual(failure, {
+        trialStarted: false, reason: 'candidate-storage-exhausted',
+        baselineRestored: true, installation: initial
+    });
+    assert.deepEqual(readdirSync(join(root, 'releases')), [baselineSha256]);
+    assert.deepEqual(installer.verifySelection(), initial);
+
+    store.close();
+    store = null;
+    store = openStartupLabStore(options);
+    installer = startupLabInstaller({ store, root, python: process.env.PYTHON });
+    assert.deepEqual(installer.beginBoot(conditions).installation, initial);
+    assert.equal(store.stage(signed, conditions).reason, 'expired-or-stale');
+    const newer = request({ ...offer, sequence: 4 }, { packageBytes: candidate });
+    assert.equal(store.stage(newer, conditions).accepted, true);
+    const boot = installer.beginBoot(conditions);
+    assert.equal(boot.trialStarted, true);
+    assert.deepEqual(installer.finishBoot(boot.bootId, true), { accepted: true, confirmedSequence: 4 });
 });
 
 test('recovers after the boot process is killed before it can report health', async (t) => {

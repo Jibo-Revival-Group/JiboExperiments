@@ -133,7 +133,11 @@ def main():
         print(json.dumps(receipt, sort_keys=True))
     except InstalledStartupMismatch:
         parser.exit(3, "Installed Startup files differ from the verified package.\n")
-    except (OSError, ValueError, KeyError, TypeError, BadZipFile):
+    except OSError as error:
+        if error.errno in (errno.ENOSPC, errno.EDQUOT):
+            parser.exit(4, "Insufficient storage for the detached Startup installation.\n")
+        parser.exit(1, "The detached Startup installation could not be verified.\n")
+    except (ValueError, KeyError, TypeError, BadZipFile):
         parser.exit(1, "The detached Startup installation could not be verified.\n")
 
 

@@ -218,6 +218,14 @@ boot. The same signed sequence stays retired after reopening the lab store.
 A failed install, unhealthy boot, or interrupted boot also retires that offer
 locally. The detached lab restores the baseline and refuses the same signed
 sequence after restart. A newer signed offer can proceed through a fresh trial.
+The detached installer reports storage exhaustion separately from package errors
+when candidate preparation or selection runs out of space or quota. It reports
+baseline recovery only after verifying and selecting the baseline. The fixture
+injects a write failure after the candidate's first file sync, checks that
+the partial release is gone, and reopens the store to verify the same signed
+sequence is still retired. A newer signed offer can proceed after storage is
+available. This models candidate installation. The robot's storage limits
+and recovery on a full device remain part of the attended trial.
 The interruption test also terminates a separate boot process after it selects
 the candidate and before it reports health. Reopening the same store restores
 the baseline and refuses the stale boot ID and offer.

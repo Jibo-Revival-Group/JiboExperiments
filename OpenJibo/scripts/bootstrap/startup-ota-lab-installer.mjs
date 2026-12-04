@@ -9,6 +9,7 @@ import { StartupSigningTrustChanged } from './startup-ota-lab-store.mjs';
 
 const materializer = fileURLToPath(new URL('./materialize-startup-ota-lab.py', import.meta.url));
 const installedFilesMismatch = 3;
+const materializerStorageExhausted = 4;
 const hash = /^[0-9a-f]{64}$/u;
 const identity = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 
@@ -87,8 +88,16 @@ export function startupLabInstaller({ store, root, python = process.platform ===
                         installation: materialize('prepare') };
                 }
                 if (!boot.trialStarted) throw error;
-                store.finishBoot(boot.bootId, false);
-                return { trialStarted: false, reason: 'candidate-install-failed', installation: materialize('prepare') };
+                const restored = store.finishBoot(boot.bootId, false);
+                if (!restored.baselineRestored) throw error;
+                const storageExhausted = error.status === materializerStorageExhausted ||
+                    error.code === 'ENOSPC' || error.code === 'EDQUOT';
+                return {
+                    trialStarted: false,
+                    reason: storageExhausted ? 'candidate-storage-exhausted' : 'candidate-install-failed',
+                    baselineRestored: true,
+                    installation: materialize('prepare')
+                };
             }
         },
 

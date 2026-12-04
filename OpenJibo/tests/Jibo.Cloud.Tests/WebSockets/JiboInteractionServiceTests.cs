@@ -336,6 +336,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you know how to operate a car", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
     [InlineData("Do you know how to operate a kayak", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
     [InlineData("Do you know how to operate a limo", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
+    [InlineData("Can you find me", "robot_can_see_user", "RI_JBO_CanSeeUser")]
+    [InlineData("Can you see people's faces", "robot_can_see_user", "RI_JBO_CanSeeUser")]
+    [InlineData("Can you see people s faces", "robot_can_see_user", "RI_JBO_CanSeeUser")]
+    [InlineData("Can you hear me", "robot_can_hear_user", "RI_JBO_CanHearUser")]
+    [InlineData("Do you get depressed", "robot_can_get_depressed", "RI_JBO_CanGetDepressed")]
+    [InlineData("Can you get depressed", "robot_can_get_depressed", "RI_JBO_CanGetDepressed")]
     public async Task BuildDecisionAsync_PegasusQuestions_WorkWithRiddles(
         string question, string intent, string mimId)
     {
@@ -4500,6 +4506,7 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("Do you like pizza with", "robot_favorite_number")]
     [InlineData("Do you like pizza with abba dooba dooba gabba do", "robot_favorite_number")]
+    [InlineData("Can you find me my keys", "robot_can_see_user")]
     [InlineData("What are your thoughts on holy days?", "robot_identity")]
     [InlineData("What are your thoughts on holy days?", "robot_opinion_of_holi")]
     [InlineData("Do you like ground rule double then tell me a riddle", "robot_likes_ground_rule_doubles")]

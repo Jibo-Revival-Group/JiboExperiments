@@ -9,9 +9,11 @@ The .NET `JiboCloudProtocolService.HandleUpdate` handles the `Update_*`
 metadata family, including listing, lookup, creation and removal.
 `GetUpdateFrom` returns HTTP 204 and `ListUpdatesFrom` returns an empty
 array when the request lacks an explicit subsystem or source version, or
-includes ambiguous routing fields. The stock updater 1.3.10 supplies both
-fields. The valid legacy lookup still uses the source version as a lower
-bound. Official exact-version package admission remains a separate gate.
+includes ambiguous routing fields. The Node development server applies the
+same checks to both versioned poll operations, including duplicate top-level
+routing keys. The stock updater 1.3.10 supplies both fields. The legacy
+lookup uses the source version as a lower bound. Official exact-version
+package admission remains a separate gate.
 `MapUpdate` returns version, subsystem/filter, size/hash, URL and dependency
 fields. This is a compatibility contract, not proof of installable packages.
 

@@ -1302,20 +1302,48 @@
       return left.localeCompare(right, undefined, { sensitivity: "base" }) > 0;
     }
 
-    function findMatchingUpdates(parsed) {
-      const fromVersion = parsed?.fromVersion || null;
-      const subsystem = parsed?.subsystem || null;
-      const filter = parsed?.filter || null;
-
-      return state.updates.filter((u) => {
-        if (fromVersion && !isVersionNewer(u.toVersion, fromVersion)) return false;
-        if (subsystem && u.subsystem !== subsystem) return false;
-        if (filter && u.filter !== filter) return false;
-        return true;
-      });
+    function hasDuplicateUpdateRoutingFields(bodyUtf8) {
+      // JSON.parse has already validated the body, but retained only the last value
+      // for repeated keys. Read the top-level key tokens from the original body.
+      const tokens = /"(?:[^"\\]|\\[\s\S])*"([ \t\r\n]*:)?|[{}\[\]]/g;
+      const seen = new Set();
+      let depth = 0;
+      for (const [token, colon] of bodyUtf8.matchAll(tokens)) {
+        if (token === "{" || token === "[") {
+          depth += 1;
+        } else if (token === "}" || token === "]") {
+          depth -= 1;
+        } else if (depth === 1 && colon) {
+          const key = JSON.parse(token.slice(0, -colon.length));
+          if (key !== "subsystem" && key !== "fromVersion" && key !== "filter") continue;
+          if (seen.has(key)) return true;
+          seen.add(key);
+        }
+      }
+      return false;
     }
 
-    function handleUpdateOperation(operation, parsed) {
+    function isNonBlankUpdateString(value) {
+      return typeof value === "string" && /[^\p{White_Space}]/u.test(value);
+    }
+
+    function findMatchingUpdates(parsed, bodyUtf8) {
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+      const { fromVersion, subsystem, filter } = parsed;
+      if (!isNonBlankUpdateString(subsystem) || !isNonBlankUpdateString(fromVersion)) return [];
+      const name = subsystem.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+      if (name === "*" || name.toLowerCase() === "all") return [];
+      if (filter != null && !isNonBlankUpdateString(filter)) return [];
+      if (hasDuplicateUpdateRoutingFields(bodyUtf8)) return [];
+
+      return state.updates.filter((update) =>
+        update.subsystem === subsystem &&
+        (filter == null || update.filter === filter) &&
+        isVersionNewer(update.toVersion, fromVersion)
+      );
+    }
+
+    function handleUpdateOperation(operation, parsed, bodyUtf8) {
       console.log("UPDATE OPERATION:", operation, "BODY:", JSON.stringify(parsed || {}));
 
       if (operation === "ListUpdates") {
@@ -1336,7 +1364,7 @@
       }
 
       if (operation === "ListUpdatesFrom") {
-        const matches = findMatchingUpdates(parsed);
+        const matches = findMatchingUpdates(parsed, bodyUtf8);
 
         return {
           statusCode: 200,
@@ -1346,7 +1374,7 @@
       }
 
       if (operation === "GetUpdateFrom") {
-        const match = findMatchingUpdates(parsed)[0];
+        const match = findMatchingUpdates(parsed, bodyUtf8)[0];
 
         if (match) {
           return {
@@ -1580,7 +1608,7 @@
       }
 
       if (servicePrefix.startsWith("Update_")) {
-        return handleUpdateOperation(operation, parsed);
+        return handleUpdateOperation(operation, parsed, record.bodyUtf8);
       }
 
       writeStructuredLog("unknown_target", {

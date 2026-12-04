@@ -10,6 +10,17 @@ namespace Jibo.Cloud.Tests.Application;
 public sealed class DialogParsingGuardrailTests
 {
     [Theory]
+    [InlineData("Could you please be boss?")]
+    [InlineData("Can you show me a bee box?")]
+    [InlineData("Put the bees in the bee box.")]
+    public async Task BuildDecisionAsync_AmbiguousBeatboxSoundAlikesDoNotTriggerPlayback(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.NotEqual("robot_beatbox", decision.IntentName);
+    }
+
+    [Theory]
     [InlineData("can you dance", "robot_can_dance")]
     [InlineData("can you please dance", "robot_can_dance")]
     [InlineData("could you please dance", "robot_can_dance")]

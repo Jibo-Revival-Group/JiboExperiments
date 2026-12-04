@@ -819,6 +819,11 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Are you looking forward to the movie Ready Player One", "robot_is_excited_about_ready_player_one", "RI_JBO_LooksForwardToMovieReadyPlayerOne")]
     [InlineData("Are you looking forward to Solo a Star Wars Story", "robot_looks_forward_to_solo", "RI_JBO_LooksForwardToMovieSoloAStarWarsStory")]
     [InlineData("Are you looking forward to the newest Star Wars movie", "robot_looks_forward_to_star_wars", "RI_JBO_LooksForwardToMovieStarWarsAmbiguous")]
+    [InlineData("Do you have any actual family members", "robot_has_family", "RI_JBO_HasFamily")]
+    [InlineData("Explain persona rapport", "robot_explains_personal_report", "JBO_WhatIsPersonalReport")]
+    [InlineData("Explain the personal report", "robot_explains_personal_report", "JBO_WhatIsPersonalReport")]
+    [InlineData("Why won't the weather work in my personal report", "robot_personal_report_not_working", "SUP_SKILL_PersonalReportNotWorking")]
+    [InlineData("Can you feed my dog", "robot_can_do_household_chore", "RI_JBO_CanDoHouseholdChore")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

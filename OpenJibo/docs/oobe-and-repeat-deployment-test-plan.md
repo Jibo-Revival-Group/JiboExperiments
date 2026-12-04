@@ -162,12 +162,31 @@ and detached the loop device it opened.
 On the updated kit, keep `rehearsal-receipt.json` from the private directory
 and record its printed `Rehearsal receipt SHA-256` separately. On transfer,
 run `sha256sum rehearsal-receipt.json` and compare it with that retained
-digest. Confirm the receipt lists your pinned backup and lab ZIP hashes,
-`candidateInstalled: true`, `baselineRestored: true`, and
-`sourceBackupHashVerified: true`. If transferring the optional
-`ssm-baseline.json`, compare its SHA-256 to `ssmInventorySha256` in the
-receipt. Older kits retain the individual `apply.json`, `final-status.json`,
+digest. Older kits retain the individual `apply.json`, `final-status.json`,
 and `source-backup-status.json` instead.
+
+From the `OpenJibo` directory of a reviewed checkout, run the
+[receipt verifier](../robot/startup-launcher/verify-provisioning-receipt.py).
+Enter the three hashes from your retained notes, using the hash printed during
+the rehearsal for the receipt. Use the ZIP hash for the bundle, rather than
+the hash of its enclosing GitHub artifact or of `SHA256SUMS`.
+
+```bash
+read -r -e -p 'Transferred rehearsal-receipt.json path: ' receipt
+read -r -p 'Receipt SHA-256 printed by the rehearsal: ' receipt_sha
+read -r -p 'Verified source backup SHA-256: ' backup_sha
+read -r -p 'Provisioning lab ZIP SHA-256: ' bundle_sha
+python3 -B robot/startup-launcher/verify-provisioning-receipt.py "$receipt" \
+  --receipt-sha256 "$receipt_sha" --backup-sha256 "$backup_sha" \
+  --bundle-sha256 "$bundle_sha"
+```
+
+Expect `receiptVerified: true` and `baselineRestored: true`. If you also
+transferred the optional inventory, append `--inventory /path/to/ssm-baseline.json`.
+Require `ssmInventoryVerified: true` to count the inventory as checked.
+`ssmInventoryComplete` reports whether it includes the version and all
+three file records. Verification checks transferred evidence against the
+retained pins. Native behavior still requires a separate study test.
 
 Keep the receipts, issued credentials, journal, and extracted files private.
 The rehearsal uses synthetic credentials. Firmware credential consumption,

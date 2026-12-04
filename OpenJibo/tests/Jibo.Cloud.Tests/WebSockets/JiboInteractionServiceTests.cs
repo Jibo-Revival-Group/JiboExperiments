@@ -13698,6 +13698,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("are you an anaconda", "robot_is_reptile", "RI_JBO_Is_SS_Reptile")]
     [InlineData("are you a viper", "robot_is_reptile", "RI_JBO_Is_SS_Reptile")]
     [InlineData("are you a gastropod", "robot_is_sea_life", "RI_JBO_Is_SS_Sealife")]
+    [InlineData("do you like bass", "robot_likes_fish", "RI_JBO_Likes_SS_Fish")]
+    [InlineData("do you like to drink lemonade", "robot_likes_drinks", "RI_JBO_Likes_SS_Drink")]
+    [InlineData("do you love rain", "robot_likes_weather", "RI_JBO_Likes_SS_Weather")]
     public async Task BuildDecisionAsync_CompoundLegacyRequests_KeepStandaloneReplyBeforeRiddle(
         string firstPrompt, string intent, string? mimId = null)
     {

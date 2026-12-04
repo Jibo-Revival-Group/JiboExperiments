@@ -797,13 +797,20 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains(single.ReplyText, combined.ReplyText);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_ChickenDayAdviceKeepsItsSeasonalReplyBeforeARiddle()
+    [Theory]
+    [InlineData("Dance Like a Chicken Day", "robot_advice_for_dance_like_a_chicken_day", "Dance Like A Chicken Day is in the past")]
+    [InlineData("Father's Day", "robot_advice_for_fathers_day", "Father's Day is in the past")]
+    [InlineData("Flag Day", "robot_advice_for_flag_day", "Flag Day is in the past")]
+    [InlineData("D Day", "robot_advice_for_d_day", "D Day means to you")]
+    [InlineData("NBA Finals", "robot_advice_for_nba_finals", "NBA Finals happened already")]
+    [InlineData("the Belmont Stakes", "robot_advice_for_belmont_stakes", "Belmont Stakes happened already")]
+    public async Task BuildDecisionAsync_SeasonalAdviceKeepsItsOriginalReplyBeforeARiddle(
+        string occasion, string componentIntent, string expectedReply)
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());
         var turn = new TurnContext
         {
-            RawTranscript = "What should I do for Dance Like a Chicken Day",
+            RawTranscript = $"What should I do for {occasion}",
             Attributes = new Dictionary<string, object?>
             {
                 ["context"] = """
@@ -820,10 +827,22 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("seasonal_advice", single.IntentName);
-        Assert.Contains("Dance Like A Chicken Day is in the past", single.ReplyText);
-        Assert.Equal(new[] { "robot_advice_for_dance_like_a_chicken_day", "robot_tell_riddle" },
+        Assert.Contains(expectedReply, single.ReplyText);
+        Assert.Equal(new[] { componentIntent, "robot_tell_riddle" },
             Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
         Assert.Contains(single.ReplyText, combined.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_UnknownOccasionDoesNotBecomeASeasonalAdviceComponent()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What should I do for my camping trip and tell me a riddle"
+        });
+
+        Assert.False(decision.SkillPayload?.ContainsKey("component_intents") == true);
     }
 
     [Fact]

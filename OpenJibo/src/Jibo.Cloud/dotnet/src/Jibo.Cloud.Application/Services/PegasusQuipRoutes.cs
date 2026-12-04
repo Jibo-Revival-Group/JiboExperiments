@@ -15313,12 +15313,35 @@ public static class PegasusQuipRoutes
         return SeasonalHolidayRouteBuilder.IsHolidayMusicQuestion(phrase) ? "seasonal_likes_holiday_music" : null;
     }
 
+    private static string? ResolveCompoundSeasonalAdvice(string clause)
+    {
+        const string singularLead = "what should i do for ";
+        const string pluralLead = "what should we do for ";
+        if (!clause.StartsWith(singularLead, StringComparison.Ordinal))
+            return null;
+
+        // The authored plural requests identify complete occasions. A general
+        // advice question may contain a conjunction and still be one request.
+        var occasion = clause[singularLead.Length..];
+        var alternate = occasion.StartsWith("the ", StringComparison.Ordinal) ? occasion["the ".Length..] : "the " + occasion;
+        foreach (var phrasing in new[] { occasion, alternate })
+        {
+            var intents = SpokenIntents[pluralLead + phrasing]
+                .Where(intent => intent.StartsWith("robot_advice_for_", StringComparison.Ordinal))
+                .Distinct(StringComparer.Ordinal).Take(2).ToArray();
+            if (intents.Length > 0)
+                return intents is [var intent] ? intent : null;
+        }
+
+        return null;
+    }
+
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
             "tell me the time" => "time",
         _ when SpokenWeatherIntents.TryGetValue(clause, out var weatherIntent) => weatherIntent,
-        "what should i do for dance like a chicken day" => "robot_advice_for_dance_like_a_chicken_day",
+        _ when ResolveCompoundSeasonalAdvice(clause) is { } advice => advice,
         "what is the date" or "what's the date" or "what s the date" or "what date is it" or
             "tell me the date" or "what is today's date" or "what is today s date" => "date",
         "what day is it" or "what day is today" or "what day of the week is it" => "day",

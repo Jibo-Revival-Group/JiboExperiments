@@ -339,6 +339,8 @@ For runtime qualification, use a Linux host with local `qemu-arm` and `readelf`,
 sh OpenJibo/scripts/bootstrap/qualify-stock-startup-ota.sh /path/to/detached-stock-rootfs
 ```
 
+To run on an offline Linux host without Node or Python, generate the synthetic fixture in the detached Node 22 lab first. Supply that JSON file as the second argument to the wrapper. The emulated stock runtime still executes the probe and must report ARM and the expected Node major version.
+
 A passing ARM receipt covers package signature rejection, confirmed selection after reopen, timeout rollback, replay refusal, and interrupted-boot recovery. The separate Linux integration fixture exercises `stock-startup-process.js` with a real child process and the stock waiting-window observer. The process adapter reads the current kernel boot ID and pins the renderer PID and start ticks supplied by the SSM launch owner. It waits for that exact process to disappear and never signals it. After a reboot, the changed kernel boot ID establishes that the previously pinned process is gone. The waiting-window report must still come from the current boot.
 
 `stock-startup-supervisor.js` coordinates the existing SSM observers over dedicated local channels. The waiting and skill owners arm before launch. The skill owner supplies the renderer PID before confirmation. Rollback arms the waiting owner before requesting baseline restoration, then waits for that display and the pinned process exit. The coordinator releases observation listeners after confirmation or timeout. The fixtures use disposable keys.

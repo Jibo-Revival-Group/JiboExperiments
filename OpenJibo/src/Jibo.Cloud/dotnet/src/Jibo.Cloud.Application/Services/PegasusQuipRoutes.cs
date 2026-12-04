@@ -14593,19 +14593,22 @@ public static class PegasusQuipRoutes
         // Treat a clipped hot chocolate offer as an unfinished clause so the
         // audio watchdog can wait for the rest of the offer.
         var chocolateStart = phrase.LastIndexOf(" hot", StringComparison.Ordinal);
-        if (chocolateStart < 0) return null;
+        if (chocolateStart <= 0) return null;
         var ending = phrase[(chocolateStart + 1)..];
         const string hotChocolate = "hot chocolate";
         if (ending != "hot cha" &&
             (ending.Length >= hotChocolate.Length || !hotChocolate.StartsWith(ending, StringComparison.Ordinal)))
             return null;
 
-        foreach (var joiner in new[] { " and then ", " and ", " then " })
+        for (var boundary = phrase.LastIndexOf(' ', chocolateStart - 1); boundary > 0;
+             boundary = phrase.LastIndexOf(' ', boundary - 1))
         {
-            var boundary = phrase.LastIndexOf(joiner, chocolateStart, StringComparison.Ordinal);
-            if (boundary < 0) continue;
+            var joinerLength = ReadCompoundJoinerLength(phrase.AsSpan(boundary + 1));
+            var offerStart = boundary + 1 + joinerLength;
+            if (joinerLength == 0 || offerStart > chocolateStart) continue;
+
             var request = phrase[..boundary];
-            var offerPrefix = phrase[(boundary + joiner.Length)..(chocolateStart + 1)].TrimEnd();
+            var offerPrefix = phrase[offerStart..chocolateStart].TrimEnd();
             if (offerPrefix.StartsWith("do you would you ", StringComparison.Ordinal))
                 offerPrefix = offerPrefix["do you ".Length..];
             var fullOffer = SpokenIntents[$"{offerPrefix} {hotChocolate}"].Contains("robot_wants_hot_cocoa");

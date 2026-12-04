@@ -14445,6 +14445,7 @@ public static class PegasusQuipRoutes
         var prefixes = new HashSet<string>(StringComparer.Ordinal);
         var requests = SpokenIntents.Select(group => group.Key).Concat(SpokenPerformanceIntents.Keys)
             .Concat(SpokenWeatherIntents.Keys)
+            .Concat(LegacyPersonalityPhrases.Values.SelectMany(phrases => phrases))
             .Select(NormalizeSpokenPhrase).ToArray();
         foreach (var phrase in requests)
         {
@@ -14498,6 +14499,8 @@ public static class PegasusQuipRoutes
         var intents = SpokenIntents[continuation.Comparable];
         if (ResolveSpokenPerformance(continuation.Comparable) is { } performance)
             intents = intents.Append(performance);
+        if (ResolveLegacyPersonalityClause(continuation.Comparable) is { } personality)
+            intents = intents.Append(personality);
         return intents.Distinct(StringComparer.Ordinal).Take(2).Count() == 1
             ? continuation.Comparable
             : null;

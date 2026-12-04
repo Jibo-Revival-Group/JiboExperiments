@@ -9015,6 +9015,17 @@ public sealed class JiboWebSocketServiceTests
     }
 
     [Theory]
+    [InlineData("we watched the whole thing tell me about be a maker", "tell me about be a maker")]
+    [InlineData("we watched the whole thing tell me about be a maker and chess", null)]
+    public void RecoverClippedBackgroundRequest_OnlyRecoversTheSupportedMakerRequest(string transcript, string? expected)
+    {
+        const string partial = "we watched the whole thing tell me about be a mak";
+        var clipped = Assert.IsType<string>(PegasusQuipRoutes.FindClippedBackgroundRequest(partial, partial));
+
+        Assert.Equal(expected, PegasusQuipRoutes.RecoverClippedBackgroundRequest(clipped, transcript, transcript));
+    }
+
+    [Theory]
     [InlineData("what time is it and give us a hai")]
     [InlineData("please do not give us a hai")]
     [InlineData("please never read us a hai")]
@@ -9247,6 +9258,16 @@ public sealed class JiboWebSocketServiceTests
         "show me christmas stockings", "compound_pegasus_quips", null, "show me christmas lights and show me christmas stockings")]
     [InlineData("tell me a riddle and what did you do last", false, true, false,
         "what did you do last month", "compound_pegasus_quips", null, "tell me a riddle and what did you do last month")]
+    [InlineData("tell me a riddle and what robots do you look", false, true, false,
+        "what robots do you look up to", "compound_pegasus_quips", null, "tell me a riddle and what robots do you look up to")]
+    [InlineData("what robots do you admire and tell me about be a mak", false, true, false,
+        "tell me about be a maker", "compound_pegasus_quips", null, "what robots do you admire and tell me about be a maker")]
+    [InlineData("tell me a riddle and what did you have for din", false, true, false,
+        "what did you have for dinner yesterday", "compound_pegasus_quips", null, "tell me a riddle and what did you have for dinner yesterday")]
+    [InlineData("tell me a riddle and what robots do you look", false, true, false,
+        "what is your iq", "robot_what_is_your_iq", null, "what is your iq")]
+    [InlineData("tell me about be a mak", false, true, false,
+        "tell me about be a maker", "robot_what_is_be_a_maker")]
     [InlineData("tell me a riddle and how do you spell", false, true, false,
         "how do you spell apple", "compound_conversation", null, "tell me a riddle and how do you spell apple")]
     [InlineData("tell me a riddle and how many days until", false, true, false,

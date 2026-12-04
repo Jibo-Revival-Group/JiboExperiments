@@ -9213,6 +9213,12 @@ public sealed class JiboWebSocketServiceTests
         "some hot chocolate", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot chocolate")]
     [InlineData("would you like some mac and cheese and some hot", false, true, false,
         "some hot cocoa", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot cocoa")]
+    [InlineData("would you like some mac and cheese in some hot chocolate", false, false, false,
+        null, "compound_pegasus_quips")]
+    [InlineData("would you like some mac and cheese in some hot", false, true, false,
+        "some hot chocolate", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot chocolate")]
+    [InlineData("do you want mac and cheese in would you like some hot cha", false, true, false,
+        "would you like some hot chocolate", "compound_pegasus_quips", null, "do you want mac and cheese and would you like some hot chocolate")]
     [InlineData("would you like some mac and cheese and and some hot", false, true, false,
         "some hot chocolate", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot chocolate")]
     [InlineData("do you want mac and cheese and then then would you like some hot cha", false, true, false,

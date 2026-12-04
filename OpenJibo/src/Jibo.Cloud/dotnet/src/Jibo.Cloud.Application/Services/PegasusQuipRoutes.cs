@@ -14734,7 +14734,9 @@ public static class PegasusQuipRoutes
         for (var boundary = phrase.LastIndexOf(' ', chocolateStart - 1); boundary > 0;
              boundary = phrase.LastIndexOf(' ', boundary - 1))
         {
-            var joinerLength = ReadCompoundJoinerLength(phrase.AsSpan(boundary + 1));
+            var tail = phrase.AsSpan(boundary + 1);
+            var misheardAnd = tail.StartsWith(MisheardAnd, StringComparison.Ordinal);
+            var joinerLength = misheardAnd ? MisheardAnd.Length : ReadCompoundJoinerLength(tail);
             var offerStart = boundary + 1 + joinerLength;
             if (joinerLength == 0 || offerStart > chocolateStart) continue;
 
@@ -14746,7 +14748,7 @@ public static class PegasusQuipRoutes
             if (!fullOffer && offerPrefix != "some") continue;
             var command = IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
             if (command is not null && IsCompleteClause(command) &&
-                (fullOffer || SpokenIntents[command].Contains("robot_wants_mac_and_cheese")))
+                ((fullOffer && !misheardAnd) || SpokenIntents[command].Contains("robot_wants_mac_and_cheese")))
             {
                 // The next probe can correct "cha" to "chocolate" while dropping the first command.
                 var rejoinEnding = ending == "hot cha" ? "hot ch" : ending;
@@ -14850,11 +14852,17 @@ public static class PegasusQuipRoutes
                 var remaining = remainingPhrase.AsSpan(boundary + 1);
                 var separatorLength = ReadCompoundJoinerLength(remaining);
                 var misheardJoinerLength = ReadMisheardCompoundJoinerLength(remaining);
+                var cocoaAfterIn = misheardJoinerLength == 0 &&
+                                  remaining.StartsWith(MisheardAnd, StringComparison.Ordinal) &&
+                                  IsHotCocoaOffer(remaining[MisheardAnd.Length..].ToString());
                 // An exact first request prevents a free-text clause from swallowing an explicit conjunction.
                 var adjacentPredecessor = separatorLength == 0 &&
-                                          (misheardJoinerLength > 0 || StartsAdjacentRequest(remaining))
+                                          (misheardJoinerLength > 0 || cocoaAfterIn || StartsAdjacentRequest(remaining))
                     ? FindRegisteredAdjacentPredecessor(TrimClausePauses(remainingPhrase[..boundary]))
                     : null;
+                if (cocoaAfterIn && adjacentPredecessor is not null &&
+                    SpokenIntents[adjacentPredecessor].Contains("robot_wants_mac_and_cheese"))
+                    misheardJoinerLength = MisheardAnd.Length;
                 var adjacentForecast = separatorLength == 0 &&
                                        remaining.StartsWith("tell me the weather tomorrow", StringComparison.Ordinal) &&
                                        remainingPhrase[..boundary] == "tell me the weather today";
@@ -15007,13 +15015,15 @@ public static class PegasusQuipRoutes
         ((text.StartsWith("what", StringComparison.Ordinal) || text.StartsWith("do you ", StringComparison.Ordinal)) &&
          ResolveHolidayMediaQuestion(text.ToString()) is not null);
 
-    private static int ReadMisheardCompoundJoinerLength(ReadOnlySpan<char> text)
-    {
-        const string misheardAnd = "in ";
-        return text.StartsWith(misheardAnd, StringComparison.Ordinal) && StartsAdjacentRequest(text[misheardAnd.Length..])
-            ? misheardAnd.Length
+    private const string MisheardAnd = "in ";
+
+    private static bool IsHotCocoaOffer(string phrase) =>
+        phrase is "some hot chocolate" or "some hot cocoa" || SpokenIntents[phrase].Contains("robot_wants_hot_cocoa");
+
+    private static int ReadMisheardCompoundJoinerLength(ReadOnlySpan<char> text) =>
+        text.StartsWith(MisheardAnd, StringComparison.Ordinal) && StartsAdjacentRequest(text[MisheardAnd.Length..])
+            ? MisheardAnd.Length
             : 0;
-    }
 
     private static int ReadCompoundJoinerLength(ReadOnlySpan<char> text, bool allowDangling = false)
     {

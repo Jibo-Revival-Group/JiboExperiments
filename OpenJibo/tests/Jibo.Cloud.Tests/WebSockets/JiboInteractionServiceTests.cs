@@ -5089,6 +5089,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What are your plans for NASCAR and we go")]
     [InlineData("Show me ping pong and chess")]
     [InlineData("Show me ping pong in chess")]
+    [InlineData("Would you like some mac and cheese in some hot sauce?")]
+    [InlineData("Show me ping pong in some hot chocolate")]
     [InlineData("What is the weather in Boston?")]
     [InlineData("Tell me a riddle or do you celebrate Festivus")]
     [InlineData("Tell me a riddle and do you celebrate Festivus and what are your plans for NASCAR and spell Jibo")]

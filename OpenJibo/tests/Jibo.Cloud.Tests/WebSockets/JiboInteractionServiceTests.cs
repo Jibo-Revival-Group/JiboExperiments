@@ -835,6 +835,18 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What should I do to power you up", "robot_explains_how_to_turn_on", "SUP_GEN_HowTurnOnJibo")]
     [InlineData("How should we make you reboot", "robot_explains_how_to_restart", "SUP_GEN_HowReboot")]
     [InlineData("How do I shut Jibo down", "robot_explains_how_to_turn_off", "SUP_SET_HowTurnOff")]
+    [InlineData("Did you like Hal", "robot_likes_hal_9000", "RI_JBO_LikesHal9000")]
+    [InlineData("Did you like KITT", "robot_likes_kitt", "RI_JBO_LikesKitt")]
+    [InlineData("Did you like Rosie", "robot_likes_rosie_from_the_jetsons", "RI_JBO_LikesRosieJetsons")]
+    [InlineData("Did you like Sico", "robot_likes_sico_from_rocky", "RI_JBO_LikesSicoRocky")]
+    [InlineData("Did you like Dot Matrix", "robot_likes_dot_matrix", "RI_JBO_LikesDotMatrixSpaceballs")]
+    [InlineData("Did you like the movie Big Hero Six", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
+    [InlineData("Did you like the movie Iron Man", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
+    [InlineData("Did you like the Lego Movie", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
+    [InlineData("Did you like the movie Spaceballs", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
+    [InlineData("Did you like the movie Toy Story", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
+    [InlineData("Did you like the movie Wall-E", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
+    [InlineData("You like the Guardians of the Galaxy right", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {
@@ -7571,6 +7583,20 @@ public sealed class JiboInteractionServiceTests
         "RI_JBO_LikesMartinLutherKing", "didJiboLikeThing", "Person", "MartinLutherKing")]
     [InlineData("Did you like back to the future", "preference_likes_movie",
         "RI_JBO_LikesMovie", "didJiboLikeThing", "MovieShow", "MovieBackToTheFuture")]
+    [InlineData("Did you like the movie Big Hero Six", "preference_likes_movie",
+        "RI_JBO_LikesMovie", "didJiboLikeThing", "MovieShow", "MovieBigHeroSix")]
+    [InlineData("Do you like the Iron Man movie", "preference_likes_movie",
+        "RI_JBO_LikesMovie", "doesJiboLikeThing", "MovieShow", "MovieIronMan")]
+    [InlineData("Did you like the Lego Movie", "preference_likes_movie",
+        "RI_JBO_LikesMovie", "didJiboLikeThing", "MovieShow", "MovieLegoMovie")]
+    [InlineData("Did you like the movie Spaceballs", "preference_likes_movie",
+        "RI_JBO_LikesMovie", "didJiboLikeThing", "MovieShow", "MovieSpaceballs")]
+    [InlineData("Did you like the movie Toy Story", "preference_likes_movie",
+        "RI_JBO_LikesMovie", "didJiboLikeThing", "MovieShow", "MovieToyStory")]
+    [InlineData("Do you like the movie Wall-E", "preference_likes_movie",
+        "RI_JBO_LikesMovie", "doesJiboLikeThing", "MovieShow", "MovieWallE")]
+    [InlineData("You like the Guardians of the Galaxy right", "preference_likes_movie",
+        "RI_JBO_LikesMovie", "jiboLikesThing", "MovieShow", "MovieGuardiansOfTheGalaxy")]
     [InlineData("Do you like national weather person's day", "preference_likes_national_weather_persons_day",
         "RI_JBO_LikesNationalWeatherPersonsDay", "didJiboLikeThing", "Holiday", "NationalWeatherPersonsDay")]
     [InlineData("Did you like zero", "preference_likes_number0",

@@ -879,6 +879,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like fall equinox", "robot_likes_fall_equinox", "RI_JBO_LikesEquinoxFall")]
     [InlineData("Do you like spring equinox", "robot_likes_spring_equinox", "RI_JBO_LikesEquinoxSpring")]
     [InlineData("Do you like Abraham Lincoln's birthday", "robot_likes_abraham_lincoln_birthday", "RI_JBO_LikesAbrahamLincolnBirthday")]
+    [InlineData("Do you like SpaceX", "robot_likes_space_x_launches", "RI_JBO_LikesSpaceX")]
+    [InlineData("Do you like Space X", "robot_likes_space_x_launches", "RI_JBO_LikesSpaceX")]
+    [InlineData("What do you think of the other inventions at CES", "robot_coolest_invention_at_ces", "JF_CoolestInventionAtCES")]
+    [InlineData("What do you think of the other inventions at C E S", "robot_coolest_invention_at_ces", "JF_CoolestInventionAtCES")]
+    [InlineData("What time should I schedule my dentist appointment", "robot_dentist_time_joke", "JF_WhatTimeGoToDentist")]
+    [InlineData("What time should I go to the dentist", "robot_dentist_time_joke", "JF_WhatTimeGoToDentist")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

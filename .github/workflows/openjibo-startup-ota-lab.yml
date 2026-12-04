@@ -19,6 +19,7 @@ on:
       - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/*startup*.mjs'
       - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/openjibo-ssm.fixture.mjs'
       - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/stock-startup-ota-runtime-probe.js'
+      - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/stock-startup-electron-probe.js'
   pull_request:
     branches: [main]
     paths: *lab-paths
@@ -78,6 +79,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
+          node --check tests/Jibo.Cloud.JavaScript.Tests/stock-startup-electron-probe.js
           umask 077
           scratch=$(mktemp -d)
           trap 'rm -rf -- "$scratch"' EXIT

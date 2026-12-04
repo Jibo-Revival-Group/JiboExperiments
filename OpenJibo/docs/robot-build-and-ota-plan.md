@@ -343,6 +343,16 @@ To run on an offline Linux host without Node or Python, generate the synthetic f
 
 A passing ARM receipt covers package signature rejection, confirmed selection after reopen, timeout rollback, replay refusal, and interrupted-boot recovery. Its `stockTransportConfirmed` result also exercises the actual stock-side modules for registration, loopback dispatch, the private owner socket, paused navigation and confirmation. The probe supplies Electron and stock HTTP fixtures. A `host-fixture` receipt verifies the test on host Linux. An ARM receipt requires `stock-armv7`, an ARM process and stock Node 6. The exact Electron and native System Manager still require their own detached rehearsal. The separate Linux integration fixture exercises `stock-startup-process.js` with a real child process and the stock waiting-window observer. The process adapter reads the current kernel boot ID and pins the renderer PID and start ticks supplied by the SSM launch owner. It waits for that exact process to disappear. After a reboot, the changed kernel boot ID establishes that the previously pinned process is gone. The waiting-window report must still come from the current boot.
 
+Run the native window and renderer check as an unprivileged user in an offline ARM Linux environment that can execute the retained Electron binary and its ARM renderer subprocesses. Use the retained libraries and resources with an isolated X display. `STOCK_ELECTRON` is the absolute path of the checked Electron 1.0.1 executable in that environment. From the repository root:
+
+```sh
+scratch=$(mktemp -d)
+timeout 30s xvfb-run -a "$STOCK_ELECTRON" \
+  "$PWD/OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/stock-startup-electron-probe.js" "$scratch"
+```
+
+The probe puts its profile and two synthetic documents in the scratch directory. It requires a real `stock-armv7-electron` receipt with Node 5.10.0, a separately pinned renderer and both waiting-screen transitions. This covers the native Electron APIs and callback ordering while using synthetic pages. Native System Manager registration and termination still need the detached service rehearsal.
+
 `stock-startup-supervisor.js` coordinates the existing SSM observers over dedicated local channels. The waiting owner arms before SSM starts the skill host. The skill host creates its window with navigation paused and arms its own observer. The first observation request for the current boot and launch releases that window over the local owner channel. A changed window or expired preparation remains paused. The skill owner supplies the renderer PID before confirmation. Rollback arms the waiting owner before requesting baseline restoration, then waits for that display and the pinned process exit. The coordinator releases observation listeners after confirmation or timeout. The fixtures use disposable keys.
 
 The skill host hook in `stock-startup-skill-hook.js` uses the private Unix socket address from the supervisor. It closes the channel and abandons the paused window if the coordinator disconnects before navigation. The Linux test exercises that behavior and the successful navigation handoff across two processes. Qualification against the ARMv7 Node runtime and the stock Electron skill host is still required before a device trial.

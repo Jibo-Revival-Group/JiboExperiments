@@ -249,10 +249,14 @@ if (process.argv[2] === '--fixture-only') {
     });
 
     test('SSM supervisor joins independent owner channels for activation and rollback', linux, async (t) => {
-        for (const scenario of ['both owners confirm', 'waiting alone times out and restores', 'late skill cannot navigate']) {
+        for (const scenario of [
+            'both owners confirm', 'waiting alone times out and restores', 'late skill cannot navigate',
+            'an already navigated skill cannot navigate again',
+        ]) {
             await t.test(scenario, async (sub) => {
                 const healthy = scenario === 'both owners confirm';
                 const late = scenario === 'late skill cannot navigate';
+                const changed = scenario === 'an already navigated skill cannot navigate again';
                 const { options, packets } = state(sub);
                 const child = spawn(process.execPath, ['-e', "process.stdin.resume(); process.stdout.write('ready');"],
                     { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -266,9 +270,13 @@ if (process.argv[2] === '--fixture-only') {
                 function channel() {
                     const client = new EventEmitter();
                     const server = new EventEmitter();
-                    client.send = (message, done) => setImmediate(() => { server.emit('message', message); done(); });
+                    const requests = [];
+                    client.send = (message, done) => {
+                        requests.push(message);
+                        setImmediate(() => { server.emit('message', message); done(); });
+                    };
                     server.send = (message, done) => setImmediate(() => { client.emit('message', message); done(); });
-                    return { client, server };
+                    return { client, server, requests };
                 }
                 function window(url, visible) {
                     const webContents = Object.assign(new EventEmitter(), {
@@ -299,29 +307,36 @@ if (process.argv[2] === '--fixture-only') {
                     startSkillPaused(expected) {
                         assert.equal(waiting.listenerCount('hide'), 1);
                         assert.equal(ipcMain.listenerCount('init-done'), 0);
-                        sub.after(owner.bindStartupSkillOwner(skillChannel.server,
-                            { expected, ipcMain, getSkillWindow: () => skill, awaitNavigation: true, timeoutMs: 3000 }));
-                        const prepared = {
-                            channel: skillChannel.client,
+                        sub.after(owner.bindStartupSkillOwner(skillChannel.server, {
+                            expected, ipcMain, getSkillWindow: () => skill, timeoutMs: 3000,
                             navigate() {
                                 navigations++;
                                 assert.equal(ipcMain.listenerCount('init-done'), 1);
+                                const request = skillChannel.requests.find(({ phase }) => phase === 'observe');
+                                skillChannel.server.emit('message', request);
                                 skill.webContents.emit('did-start-loading');
                                 skill.webContents.url = pathToFileURL(join(expected.loadedDirectory, 'index.html')).href;
                                 skill.webContents.emit('did-navigate', {}, skill.webContents.url);
                                 skill.visible = true;
                                 if (healthy) ipcMain.emit('init-done', { sender: skill.webContents });
                             },
-                        };
+                        }));
+                        skillChannel.server.emit('message', {
+                            ...expected, launchId: '0'.repeat(32), phase: 'observe', direction: 'request',
+                            protocol: 'openjibo-startup-skill-health.v1', observationId: '1'.repeat(32),
+                            requestId: '2'.repeat(32),
+                        });
+                        assert.equal(navigations, 0);
+                        if (changed) skill.webContents.url = 'file:///fixture/unexpected.html';
                         if (late) return new Promise((resolve) => {
                             finishPreparation = () => {
                                 skillChannel.server.emit('disconnect');
-                                resolve(prepared);
+                                resolve(skillChannel.client);
                             };
                         });
                         waiting.visible = false;
                         waiting.emit('hide');
-                        return prepared;
+                        return skillChannel.client;
                     },
                     armRestoreWaiting(expected) {
                         sub.after(owner.bindStartupWaitingOwner(restoreChannel.server, {
@@ -341,10 +356,11 @@ if (process.argv[2] === '--fixture-only') {
                 const controller = supervisor.open(options, hooks, healthy ? 2000 : 300);
                 const result = controller.run(packets[0]);
                 await assert.rejects(controller.recover(), /already active/);
-                assert.equal((await result).state, late ? 'rollback-pending' : healthy ? 'confirmed' : 'baseline-restored');
+                assert.equal((await result).state, late || changed ? 'rollback-pending' : healthy ? 'confirmed' : 'baseline-restored');
                 if (late) finishPreparation();
                 await new Promise((resolve) => setImmediate(resolve));
-                assert.equal(navigations, late ? 0 : 1);
+                assert.equal(navigations, late || changed ? 0 : 1);
+                assert.equal(skillChannel.requests.filter(({ phase }) => phase === 'observe').length, late ? 0 : 1);
                 assert.equal(ipcMain.listenerCount('init-done'), 0);
                 assert.equal(waiting.listenerCount('hide'), 0);
                 assert.equal(waiting.listenerCount('show'), 0);

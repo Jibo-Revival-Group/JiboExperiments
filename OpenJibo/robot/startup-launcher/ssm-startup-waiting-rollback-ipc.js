@@ -30,11 +30,15 @@ function bindOwner(channel, options, protocol, observe) {
     var pending;
     var report;
     var rendererPid;
+    var navigationReleased = false;
+    var skillWindow = protocol === skillProtocol ? options.getSkillWindow() : null;
+    var skillContents = skillWindow && skillWindow.webContents;
+    var began = process.hrtime();
     var stopped = false;
     var deadline;
     var observationOptions = protocol === skillProtocol
         ? Object.assign({}, options, { awaitNavigation: true, onRendererPid: function (pid) {
-            if (stopped || rendererPid) return;
+            if (stopped || !navigationReleased || rendererPid) return;
             rendererPid = pid;
             if (observing) reply(observing, 'renderer', { pid: pid });
             flush();
@@ -74,6 +78,18 @@ function bindOwner(channel, options, protocol, observe) {
         }, fields), function (error) { if (error) stop(); });
     }
 
+    function navigate() {
+        var span = process.hrtime(began);
+        if (span[0] * 1000 + span[1] / 1000000 >= options.timeoutMs ||
+            !skillContents || options.getSkillWindow() !== skillWindow ||
+            skillWindow.webContents !== skillContents || ['', 'about:blank'].indexOf(skillContents.getURL()) === -1 ||
+            skillContents.isLoadingMainFrame() || skillContents.isCrashed()) {
+            throw new Error('The paused Startup window changed or expired.');
+        }
+        navigationReleased = true;
+        options.navigate();
+    }
+
     function receive(message) {
         if (stopped || !matchesLaunch(expected, message) || message.protocol !== protocol ||
             message.direction !== 'request' || typeof message.observationId !== 'string' ||
@@ -85,6 +101,11 @@ function bindOwner(channel, options, protocol, observe) {
             observing = message;
             if (rendererPid) reply(message, 'renderer', { pid: rendererPid });
             pending = message;
+            // Only the first matching observation may release the paused skill window.
+            if (protocol === skillProtocol && report === undefined) {
+                try { navigate(); }
+                catch (_) { report = null; }
+            }
             flush();
         } else if (message.observationId === observationId) {
             if (message.phase === 'release') stop();
@@ -173,6 +194,7 @@ module.exports = {
         });
     },
     bindStartupSkillOwner: function (channel, options) {
+        if (typeof options.navigate !== 'function') throw new TypeError('Expected a paused skill navigation.');
         return bindOwner(channel, options, skillProtocol, observer.observeStartupSkill);
     },
     observeStartupSkillOwner: function (channel) {

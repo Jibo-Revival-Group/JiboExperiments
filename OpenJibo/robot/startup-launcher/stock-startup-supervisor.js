@@ -35,17 +35,12 @@ function open(options, ssm, timeoutMs) {
             var skill = Promise.resolve().then(function () {
                 requireActive(cancellation);
                 return ssm.startSkillPaused(expected, cancellation);
-            }).then(function (prepared) {
+            }).then(function (skillChannel) {
                 requireActive(cancellation);
-                var observed = owner.observeStartupSkillOwner(prepared.channel)(expected, cancellation.signal, function (pid) {
+                return owner.observeStartupSkillOwner(skillChannel)(expected, cancellation.signal, function (pid) {
                     requireActive(cancellation);
                     pin(proc.pin(launch, pid));
                 });
-                var navigation = Promise.resolve().then(function () {
-                    requireActive(cancellation);
-                    return prepared.navigate(cancellation);
-                });
-                return Promise.all([observed, navigation]).then(function (results) { return results[0]; });
             });
             return Promise.all([skill, waiting]);
         }).then(function (reports) { return { skill: reports[0], waiting: reports[1] }; });

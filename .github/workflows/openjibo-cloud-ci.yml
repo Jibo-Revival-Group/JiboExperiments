@@ -101,7 +101,9 @@ jobs:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
       - name: Test detached backup capture and upload receipt
-        run: node OpenJibo/scripts/bootstrap/test-scheduled-backup-client.cjs
+        run: |
+          node OpenJibo/scripts/bootstrap/test-scheduled-backup-client.cjs
+          node OpenJibo/scripts/bootstrap/test-scheduled-backup-transport.cjs
 
   host-prerequisites:
     strategy:

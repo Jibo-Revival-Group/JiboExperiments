@@ -23,3 +23,6 @@ while the marker continues to suppress blind replay.
 The supplied fixtures use synthetic capture and upload adapters. A stock
 archive export, a provider-authenticated upload adapter and physical recovery
 still need qualification before the runner can be installed.
+
+The signed HTTPS protocol is covered by a separate loopback fixture.
+[Signed scheduled backup transport](scheduled-backup-transport.md)

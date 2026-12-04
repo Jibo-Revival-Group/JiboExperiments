@@ -22,7 +22,8 @@ public sealed class JiboCloudProtocolService(
     RobotIdentitySuggestionStore? identitySuggestionStore = null,
     RuntimeProtocolAccessPolicy? runtimeAccess = null,
     LoopProfilePhotoService? loopProfilePhotos = null,
-    IScheduledBackupCommandSource? scheduledBackupCommands = null)
+    IScheduledBackupCommandSource? scheduledBackupCommands = null,
+    IScheduledBackupUploadAuthorizer? scheduledBackupUploads = null)
 {
     private const int SchedulerBackupDelayMs = 250;
     private const int SchedulerDownloadTickMs = 100;
@@ -110,9 +111,13 @@ public sealed class JiboCloudProtocolService(
 
     public async Task<ProtocolDispatchResult> DispatchAsync(ProtocolEnvelope envelope,CancellationToken cancellationToken=default)
     {
-        if (envelope.Headers.TryGetValue("X-Amz-Target", out var target) &&
-            string.Equals(target, IScheduledBackupCommandSource.ProtocolTarget, StringComparison.Ordinal))
-            return await PollScheduledBackupAsync(envelope, cancellationToken);
+        if (envelope.Headers.TryGetValue("X-Amz-Target", out var target))
+        {
+            if (target == IScheduledBackupCommandSource.ProtocolTarget)
+                return await PollScheduledBackupAsync(envelope, cancellationToken);
+            if (target == IScheduledBackupUploadAuthorizer.ProtocolTarget)
+                return await AuthorizeScheduledBackupUploadAsync(envelope, cancellationToken);
+        }
 
         var authorized=runtimeAccess is null?envelope:await runtimeAccess.AuthorizeAsync(envelope,cancellationToken);
         if(authorized is null)return ProtocolDispatchResult.Raw(403,"", "application/json");
@@ -144,6 +149,50 @@ public sealed class JiboCloudProtocolService(
         result.Headers["Cache-Control"] = "no-store";
         return result;
     }
+
+    private async Task<ProtocolDispatchResult> AuthorizeScheduledBackupUploadAsync(
+        ProtocolEnvelope envelope, CancellationToken cancellationToken)
+    {
+        ProtocolDispatchResult result;
+        if (scheduledBackupUploads is null || runtimeAccess is null)
+            result = ProtocolDispatchResult.Raw(404, string.Empty);
+        else if (ReadScheduledBackupManifest(envelope) is not { } manifest)
+            result = ProtocolDispatchResult.Raw(400, string.Empty);
+        else
+        {
+            var identity = await runtimeAccess.AuthorizeSignedOperationAsync(envelope, cancellationToken);
+            var token = identity is { RobotId: var id } && id != Guid.Empty
+                ? await scheduledBackupUploads.AuthorizeAsync(id, manifest, cancellationToken)
+                : null;
+            result = IsBackupHexDigest(token)
+                ? ProtocolDispatchResult.Ok(new { uploadToken = token })
+                : ProtocolDispatchResult.Raw(403, string.Empty);
+        }
+
+        result.Headers["Cache-Control"] = "no-store";
+        return result;
+    }
+
+    private static ScheduledBackupUploadManifest? ReadScheduledBackupManifest(ProtocolEnvelope envelope)
+    {
+        if (envelope.Operation != "AuthorizeUpload" ||
+            (envelope.BodyBytes?.Length ?? Encoding.UTF8.GetByteCount(envelope.BodyText)) >
+                IScheduledBackupUploadAuthorizer.MaximumManifestBytes ||
+            envelope.TryParseBody() is not { ValueKind: JsonValueKind.Object } body ||
+            body.EnumerateObject().Count() != 3 ||
+            !body.TryGetProperty("uploadId", out var id) || id.ValueKind != JsonValueKind.String ||
+            !Guid.TryParseExact(id.GetString(), "D", out var uploadId) || uploadId == Guid.Empty ||
+            !body.TryGetProperty("bytes", out var size) || size.ValueKind != JsonValueKind.Number ||
+            !size.TryGetInt64(out var bytes) || bytes < 1 ||
+            !body.TryGetProperty("sha256", out var hash) || hash.ValueKind != JsonValueKind.String ||
+            hash.GetString() is not { } digest || !IsBackupHexDigest(digest))
+            return null;
+
+        return new ScheduledBackupUploadManifest(uploadId, bytes, digest);
+    }
+
+    private static bool IsBackupHexDigest(string? value) =>
+        value is { Length: 64 } && value.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     private Task<ProtocolDispatchResult> DispatchAuthorizedAsync(ProtocolEnvelope envelope,
         CancellationToken cancellationToken = default)

@@ -14185,12 +14185,15 @@ public static class PegasusQuipRoutes
         IncompleteRequests.Contains(candidate) ||
         CollapseImmediateRepeats(candidate) is { } collapsed && IncompleteRequests.Contains(collapsed);
 
+    private static readonly string[] BackgroundRequestOpenings =
+        [" show me ", " show us ", " tell me ", " tell us ", " give me ", " give us ", " read me ", " read us "];
+
     private static int FindBackgroundRequestStart(string request)
     {
         // A clipped request can follow background audio. Leave explicit joiners to the compound parser.
-        var start = Math.Max(request.LastIndexOf(" show me ", StringComparison.Ordinal),
-            Math.Max(request.LastIndexOf(" tell me ", StringComparison.Ordinal),
-                request.LastIndexOf(" give me ", StringComparison.Ordinal)));
+        var start = -1;
+        foreach (var opening in BackgroundRequestOpenings)
+            start = Math.Max(start, request.LastIndexOf(opening, StringComparison.Ordinal));
         if (start <= 0) return -1;
 
         var lead = request.AsSpan(0, start);

@@ -8951,6 +8951,16 @@ public sealed class JiboWebSocketServiceTests
     }
 
     [Theory]
+    [InlineData("what time is it and give us a hai")]
+    [InlineData("please do not give us a hai")]
+    [InlineData("please never read us a hai")]
+    [InlineData("we watched the whole thing \"give us a hai\"")]
+    public void FindClippedBackgroundRequest_LeavesJoinedNegatedAndQuotedPluralRequestsIntact(string transcript)
+    {
+        Assert.Null(PegasusQuipRoutes.FindClippedBackgroundRequest(transcript, transcript));
+    }
+
+    [Theory]
     [InlineData("so it's back to the future show me christmas", false, true, false, "show me Christmas stockings",
         "robot_show_christmas_stockings")]
     [InlineData("so what's your what's your show me a christmas stock", false, true, false, "show me Christmas stockings",
@@ -8982,6 +8992,12 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("we watched the whole thing give me a palin", false, true, false,
         "we watched the whole thing give me a palindrome", "robot_tell_palindrome", null, "give me a palindrome")]
     [InlineData("we watched the whole thing give me a palin", false, true, false, "give me a palindrome", "robot_tell_palindrome")]
+    [InlineData("we watched the whole thing give us a hai", false, true, false,
+        "we watched the whole thing give us a haiku", "robot_tell_haiku", null, "give us a haiku")]
+    [InlineData("that was a great movie tell us some for", false, true, false,
+        "that was a great movie tell us some fortunes", "robot_tell_fortune", null, "tell us some fortunes")]
+    [InlineData("that was a great movie read us a hai", false, true, false,
+        "that was a great movie read us a haiku", "robot_tell_haiku", null, "read us a haiku")]
     [InlineData("please do not tell me a hai", false, false, false, null, "chat")]
     [InlineData("beatboxing", false, false, false, null, "robot_beatbox")]
     [InlineData("riddle", false, false, false, null, "robot_tell_riddle")]

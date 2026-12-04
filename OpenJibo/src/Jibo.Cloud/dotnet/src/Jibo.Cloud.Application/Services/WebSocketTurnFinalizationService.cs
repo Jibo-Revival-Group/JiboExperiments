@@ -995,34 +995,35 @@ public sealed class WebSocketTurnFinalizationService(
                 string.Equals(ReadAttribute(turn, "transID"), session.TurnState.TransId, StringComparison.Ordinal))
             {
                 var primary = NormalizeBufferedAudioTranscript(turn, sttResult.Text);
-                if (PegasusQuipRoutes.IsGarbledBeatboxAndRiddle(primary, sttResult.Text))
+                var hasRiddle = PegasusQuipRoutes.IsGarbledBeatboxAndRiddle(primary, sttResult.Text);
+                if (hasRiddle)
                 {
                     selectedAlternative = sttResult.Alternatives.FirstOrDefault(alternative =>
                         IsBeatboxAndRiddle(turn, alternative.Text));
-                    if (selectedAlternative is not null)
-                    {
-                        logger.LogDebug("Recovered beatbox and riddle from speech alternatives turnId={TurnId}", turn.TurnId);
-                    }
-                    else if (strategy is IBufferedAudioSttRetry retry)
-                    {
-                        // The first probe may have started before the final buffered audio arrived.
-                        var completedTurn = ProtocolToTurnContextMapper.MapListenMessage(envelope, session, "AUTO_FINALIZE");
-                        var secondResult = await TryRetryBeatboxAndRiddleAsync(retry, completedTurn, cancellationToken);
-                        if (secondResult is not null)
-                        {
-                            sttResult = secondResult;
-                            turn = completedTurn;
-                        }
-                    }
                 }
                 else if (PegasusQuipRoutes.IsGarbledStandaloneBeatbox(primary, sttResult.Text))
                 {
-                    // Require an explicit beatbox hypothesis before replacing a standalone sound-alike.
                     selectedAlternative = sttResult.Alternatives.FirstOrDefault(alternative =>
                         PegasusQuipRoutes.IsExplicitStandaloneBeatbox(
                             NormalizeBufferedAudioTranscript(turn, alternative.Text), alternative.Text));
-                    if (selectedAlternative is not null)
-                        logger.LogDebug("Recovered standalone beatbox from speech alternatives turnId={TurnId}", turn.TurnId);
+                }
+
+                if (selectedAlternative is not null)
+                {
+                    logger.LogDebug("Recovered beatbox request from speech alternatives turnId={TurnId}", turn.TurnId);
+                }
+                else if (strategy is IBufferedAudioSttRetry retry &&
+                         (hasRiddle || (sttResult.Alternatives.Count == 0 &&
+                             primary == "could you please be boss" && sttResult.Text.IndexOfAny(['"', '“', '”']) < 0)))
+                {
+                    // The first probe may have started before the final buffered audio arrived.
+                    var completedTurn = ProtocolToTurnContextMapper.MapListenMessage(envelope, session, "AUTO_FINALIZE");
+                    var secondResult = await TryRetryBeatboxAsync(retry, completedTurn, hasRiddle, cancellationToken);
+                    if (secondResult is not null)
+                    {
+                        sttResult = secondResult;
+                        turn = completedTurn;
+                    }
                 }
             }
             session.TurnState.LastSttError = null;
@@ -1086,19 +1087,24 @@ public sealed class WebSocketTurnFinalizationService(
         }
     }
 
-    private async Task<SttResult?> TryRetryBeatboxAndRiddleAsync(
-        IBufferedAudioSttRetry retry, TurnContext turn, CancellationToken cancellationToken)
+    private async Task<SttResult?> TryRetryBeatboxAsync(
+        IBufferedAudioSttRetry retry, TurnContext turn, bool hasRiddle, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(6));
 
         try
         {
-            var candidate = await retry.TranscribeWithWiderSearchAsync(turn, timeout.Token);
+            // The standalone sound-alike can survive a wider search after gain and silence filtering.
+            var candidate = await retry.TranscribeWithWiderSearchAsync(turn, timeout.Token, applyAudioPreprocessing: hasRiddle);
             if (candidate is null) return null;
-            if (IsBeatboxAndRiddle(turn, candidate.Text))
+            var recovered = hasRiddle
+                ? IsBeatboxAndRiddle(turn, candidate.Text)
+                : NormalizeBufferedAudioTranscript(turn, candidate.Text) is
+                    "could you please beatbox" or "could you please beat box";
+            if (recovered)
             {
-                logger.LogDebug("Recovered beatbox and riddle with a wider speech search turnId={TurnId}", turn.TurnId);
+                logger.LogDebug("Recovered beatbox request with a wider speech search turnId={TurnId}", turn.TurnId);
                 return candidate;
             }
         }

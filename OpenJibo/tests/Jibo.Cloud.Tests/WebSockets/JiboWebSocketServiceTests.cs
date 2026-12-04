@@ -9524,7 +9524,7 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("can you use a b's b box and tell me a riddle and tell me the weather",
         "can you beat box and tell me a riddle", false, false)]
     [InlineData("could you please be boss",
-        "can you beat box and tell me a riddle", false, false)]
+        "can you beat box and tell me a riddle", true, false)]
     [InlineData("can you use a b's b box and tell me a riddle i will get a",
         "can you beat box and tell me a riddle", false, true, true)]
     [InlineData("can you use a b's b box and tell me a riddle and tell me the weather",
@@ -9546,6 +9546,10 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("could you build a bee box", "could you beatbox", false, false, true, "robot_beatbox")]
     [InlineData("could you please be boss", "could you please beatbox", false, false, true, "robot_beatbox")]
     [InlineData("can you bee box", "can you beat box", false, false, false, "robot_beatbox")]
+    [InlineData("could you please be boss", "could you please beat box", true, true, false, "robot_beatbox")]
+    [InlineData("could you please be boss", "could you please be boss", true, false, false, "robot_beatbox")]
+    [InlineData("could you please be the boss", "could you please beat box", false, false, false, "robot_beatbox")]
+    [InlineData("could you please be boss", "could you please beat box and tell me a riddle", true, false, false, "robot_beatbox")]
     public async Task BufferedHotphraseOggAudio_RecoversBeatboxConservatively(
         string firstTranscript, string retryTranscript, bool shouldRetry, bool shouldUseRetry,
         bool candidateInFirstResponse = false, string expectedIntent = "compound_pegasus_quips")
@@ -12121,7 +12125,7 @@ public sealed class JiboWebSocketServiceTests
                     : []
             });
 
-        public Task<SttResult?> TranscribeWithWiderSearchAsync(TurnContext turn, CancellationToken cancellationToken)
+        public Task<SttResult?> TranscribeWithWiderSearchAsync(TurnContext turn, CancellationToken cancellationToken, bool applyAudioPreprocessing)
         {
             RetryCount++;
             return Task.FromResult<SttResult?>(new SttResult { Text = alternate, Provider = Name });

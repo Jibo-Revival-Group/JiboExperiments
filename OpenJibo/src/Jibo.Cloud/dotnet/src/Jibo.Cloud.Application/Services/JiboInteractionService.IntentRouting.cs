@@ -3735,6 +3735,8 @@ public sealed partial class JiboInteractionService
         if (MatchesAny(
                 loweredTranscript,
                 "your eye is nice",
+                "your eye is beautiful",
+                "your eye looks nice",
                 "i like your eye",
                 "you have a nice eye"))
         {

@@ -2802,6 +2802,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do robots fart?", "robot_fart", "RA_JBO_Fart")]
     [InlineData("Could you do me a favor?", "robot_do_me_a_favor", "RA_JBO_DoUserAFavor")]
     [InlineData("Can you stand up?", "robot_stand_up", "RA_JBO_StandUp")]
+    [InlineData("Please stand up.", "robot_stand_up", "RA_JBO_StandUp")]
     [InlineData("Say cheese.", "robot_say_cheese", "RA_JBO_SayCheese")]
     [InlineData("Can you swear?", "robot_can_curse", "RI_JBO_CanCurse")]
     [InlineData("Can you have baby robots?", "robot_can_reproduce", "RI_JBO_CanReproduce")]
@@ -12232,6 +12233,8 @@ public sealed class JiboInteractionServiceTests
         "JBO_WhyAreYouSoundLikeGirl")]
     [InlineData("why is your name jibo", "robot_why_name_jibo", "CCWhyNameJibo")]
     [InlineData("your eye is nice", "robot_your_eye_is_nice", "JBO_YourEyeIsNice")]
+    [InlineData("your eye is beautiful", "robot_your_eye_is_nice", "JBO_YourEyeIsNice")]
+    [InlineData("your eye looks nice", "robot_your_eye_is_nice", "JBO_YourEyeIsNice")]
     [InlineData("what is your favorite holiday", "robot_favorite_holiday", "RI_JBO_HasFavoriteHoliday")]
     [InlineData("what is your favorite Star Wars character", "robot_favorite_star_wars_character",
         "RI_JBO_HasFavoriteStarWarsCharacter")]
@@ -14800,8 +14803,11 @@ public sealed class JiboInteractionServiceTests
         Assert.DoesNotContain(expected, foreign.ReplyText);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_HolidayList_UsesUpcomingPublicHolidaysInTheRegisteredLoop()
+    [Theory]
+    [InlineData("Which holidays do you celebrate", "What holidays do you celebrate")]
+    [InlineData("Which holidays do you observe", "Which holidays do you observe")]
+    public async Task BuildDecisionAsync_HolidayList_UsesUpcomingPublicHolidaysInTheRegisteredLoop(
+        string standalonePrompt, string firstClause)
     {
         var store = new InMemoryCloudStateStore();
         var ownLoop = store.AddLoop("Home", "home-account", "home-robot", "home-robot");
@@ -14831,11 +14837,11 @@ public sealed class JiboInteractionServiceTests
 
         var standalone = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "Which holidays do you celebrate?", Attributes = attributes
+            RawTranscript = standalonePrompt + "?", Attributes = attributes
         });
         var compound = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "What holidays do you celebrate and tell me a riddle?", Attributes = attributes
+            RawTranscript = firstClause + " and tell me a riddle?", Attributes = attributes
         });
         var unscoped = await service.BuildDecisionAsync(new TurnContext
         {

@@ -9,11 +9,17 @@ internal static class SeasonalHolidayRouteBuilder
     internal const string BlackHistoryMonthFactIntent = "seasonal_black_history_month_fact";
     private static readonly string[] HolidayMusicQuestions =
         ["do you like holiday music", "do you like christmas music", "do you like christmas songs", "do you like holiday songs"];
+    private static readonly string[] HolidayCalendarQuestions =
+        ["what holidays do you celebrate", "what holidays are you celebrating", "what holidays do you observe",
+         "which holidays do you celebrate", "which holidays do you observe"];
 
     internal static bool IsHolidayMusicQuestion(string phrase, bool allowEmbedded = false) =>
         allowEmbedded
             ? MatchesAny(phrase, HolidayMusicQuestions)
             : HolidayMusicQuestions.Contains(phrase, StringComparer.Ordinal);
+
+    internal static bool IsHolidayCalendarQuestion(string phrase) =>
+        HolidayCalendarQuestions.Contains(phrase, StringComparer.Ordinal);
 
     private static readonly string[] NewYearsResolutionQuestions =
     [
@@ -136,12 +142,7 @@ internal static class SeasonalHolidayRouteBuilder
         }
 
         if (string.Equals(clientIntent, "whatHolidaysDoesJiboCelebrate", StringComparison.OrdinalIgnoreCase) ||
-            MatchesAny(
-                loweredTranscript,
-                "what holidays do you celebrate",
-                "what holidays are you celebrating",
-                "what holidays do you observe",
-                "which holidays do you celebrate"))
+            MatchesAny(loweredTranscript, HolidayCalendarQuestions))
         {
             semanticIntent = "seasonal_holidays";
             return true;

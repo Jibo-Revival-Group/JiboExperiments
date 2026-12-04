@@ -298,6 +298,13 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can you go swimming", "robot_can_swim", "RI_JBO_CanSwim")]
     [InlineData("Do you cry", "robot_can_cry", "RI_JBO_CanCry")]
     [InlineData("Can you play guitar", "robot_can_play_guitar", "RI_JBO_CanPlayGuitar")]
+    [InlineData("Are you able to see in the dark", "robot_can_see_in_dark", "RI_JBO_CanSeeInDark")]
+    [InlineData("Can you see in pitch blackness", "robot_can_see_in_dark", "RI_JBO_CanSeeInDark")]
+    [InlineData("Can you do my laundry for me", "robot_can_do_laundry", "RI_JBO_CanDoLaundry")]
+    [InlineData("Can you clean up the table", "robot_can_clean_table", "RI_JBO_CanCleanTable")]
+    [InlineData("Are you able to eat with us on Thanksgiving", "robot_can_eat_thanksgiving_food", "RI_JBO_CanEatThanksgivingFood")]
+    [InlineData("Do you eat food on Thanksgiving", "robot_can_eat_thanksgiving_food", "RI_JBO_CanEatThanksgivingFood")]
+    [InlineData("Do you feel at all", "robot_can_feel_anything", "RI_JBO_CanFeelAnything")]
     public async Task BuildDecisionAsync_PegasusCapabilitiesAndWakeUpTime_WorkWithRiddles(
         string question, string intent, string mimId)
     {

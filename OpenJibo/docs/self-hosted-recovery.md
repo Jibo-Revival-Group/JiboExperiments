@@ -82,6 +82,19 @@ printf 'Private backup directory: %s\n' "$backup_parent/capture"
 Keep the reported `manifestSha256` and [verify the backup](#verify-bytes-before-recovery)
 before relying on it. Verification runs offline under your normal user.
 
+From the same terminal and checkout, resume the original preview using its
+saved loopback port. For an AVX2 preview, include `--avx2-local-daemon`.
+
+```bash
+sudo -v
+python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
+  --directory "${preview_dir:?Use the original preview directory}" \
+  --project "${preview_project:?Use the original preview project}" \
+  --port "${preview_port:?Use the original preview port}" --sudo-docker --resume
+```
+
+Wait for `"health_passed": true` before reconnecting robot traffic.
+
 ### Capture requirements
 
 The script requires one stopped API, one stopped migration container and one

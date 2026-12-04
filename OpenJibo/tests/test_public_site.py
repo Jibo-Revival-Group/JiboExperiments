@@ -207,6 +207,12 @@ class PublicSiteTests(unittest.TestCase):
         self.assertIn('--directory "${preview_dir:?Use the original preview directory}"', resume)
         self.assertIn('--project "${preview_project:?Use the original preview project}"', resume)
         self.assertIn('--port "${preview_port:?Use the original preview port}" --sudo-docker --resume', resume)
+        html = (ROOT / 'downloads.html').read_text(encoding='utf-8')
+        self.assertIn('preview_port=8094</code> in your terminal', html)
+        self.assertIn('keeps PostgreSQL running during capture', html)
+        recovery = (ROOT.parents[1] / 'docs/self-hosted-recovery.md').read_text(encoding='utf-8')
+        self.assertIn('## Verify bytes before recovery', recovery)
+        self.assertIn('--port "${preview_port:?Use the original preview port}" --sudo-docker --resume', recovery)
         for command in page.commands.values():
             self.assertNotRegex(command, r'\b(?:rm|prune)\b|down\s+-v|curl[^\n]*\|\s*(?:sh|bash)')
 

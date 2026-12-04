@@ -824,6 +824,11 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Explain the personal report", "robot_explains_personal_report", "JBO_WhatIsPersonalReport")]
     [InlineData("Why won't the weather work in my personal report", "robot_personal_report_not_working", "SUP_SKILL_PersonalReportNotWorking")]
     [InlineData("Can you feed my dog", "robot_can_do_household_chore", "RI_JBO_CanDoHouseholdChore")]
+    [InlineData("Can your vision system identify my cat", "robot_can_recognize_pets", "SUP_GEN_CanRecognizePet")]
+    [InlineData("How can you tell my pets apart", "robot_can_recognize_pets", "SUP_GEN_CanRecognizePet")]
+    [InlineData("When does your eye changes to blue", "robot_explains_blue_eye", "SUP_GEN_ExplainEyeColor")]
+    [InlineData("When does your eye change to blue", "robot_explains_blue_eye", "SUP_GEN_ExplainEyeColor")]
+    [InlineData("Do you remember when I was a baby", "robot_asked_if_remembers_meeting", "KU_DoYouRememberTheTime")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

@@ -109,9 +109,11 @@ digests, and the authorized trial scope with the receipt.
    of the old skill process. Arm the waiting-window observer while the
    reviewed waiting document is hidden. Do both before invalidating the launch.
 3. Verify that late health from the old launch fails and that its process
-   exits. Verify the waiting document's show event and recheck that exact
-   window and document after verifying the selected baseline bytes. Record
-   separate outcomes for display, process exit, and package selection.
+   exits. Verify the waiting document's show event and ask its owner for a
+   fresh recheck over the trusted local channel after verifying the selected
+   baseline bytes. Record separate outcomes for display, process exit,
+   and package selection. A reply from an earlier request cannot close the
+   current attempt.
 4. Keep low-storage recovery as a separate result. Use the detached
    injected-write fixture first. For a later approved study fault test,
    record the target filesystem and fault boundary, the baseline readback,

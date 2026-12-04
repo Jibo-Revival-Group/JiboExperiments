@@ -8,6 +8,7 @@ on:
       - 'LICENSE'
       - 'OpenJibo/robot/skills/openjibo-startup/**'
       - 'OpenJibo/robot/startup-launcher/ssm-startup-health-observer.js'
+      - 'OpenJibo/robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js'
       - 'OpenJibo/scripts/bootstrap/*startup-ota-lab*'
       - 'OpenJibo/scripts/bootstrap/check-startup-ota-signing-request.mjs'
       - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/*startup*.mjs'

@@ -4,7 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import observer from '../../robot/startup-launcher/ssm-startup-health-observer.js';
+import waitingIpc from '../../robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js';
+
+const { observeStartupWaitingOwner } = waitingIpc;
 import { observeStartupRollback } from '../../scripts/bootstrap/startup-ota-lab-installer.mjs';
 import { pinLinuxStartupProcess } from '../../scripts/bootstrap/startup-ota-lab-linux-exit.mjs';
 
@@ -76,3 +80,78 @@ test('Linux pins the original Startup process and proves its exit before rollbac
             observeWaiting: () => ({ ...renderer, waitingScreenVisible: true, isCurrent: () => false })
         }), { rollbackVerified: false });
     });
+
+test('dedicated waiting-owner IPC rechecks after baseline verification and ignores stale replies', async (t) => {
+    const ownerModule = fileURLToPath(new URL('../../robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js', import.meta.url));
+    for (const scenario of ['restored', 'hidden-before-recheck', 'missing-show']) {
+        await t.test(scenario, async (caseTest) => {
+            const invalidatedLaunch = { bootId: randomUUID(), launchId: randomUUID() };
+            const renderer = { ...invalidatedLaunch, systemBootId: randomUUID(), pid: 1, startTicks: '1' };
+            const worker = spawn(process.execPath, ['-e', `
+                const { EventEmitter } = require('node:events');
+                const { bindStartupWaitingOwner } = require(process.argv[1]);
+                const expected = JSON.parse(process.argv[2]);
+                const doc = 'file:///fixture/stock-waiting/index.html';
+                const waiting = Object.assign(new EventEmitter(), {
+                    visible: false, isVisible() { return this.visible; },
+                    webContents: Object.assign(new EventEmitter(), {
+                        getURL: () => doc, isCrashed: () => false, isLoadingMainFrame: () => false
+                    })
+                });
+                const channel = new EventEmitter();
+                channel.send = (message, callback) => {
+                    if (message.phase === 'recheck') {
+                        process.send({ ...message, requestId: '0'.repeat(32), current: true });
+                    }
+                    process.send(message, callback);
+                };
+                process.on('message', (message) => {
+                    if (message.fixture === 'show') {
+                        waiting.visible = true;
+                        waiting.emit('show');
+                    } else if (message.fixture === 'hide') {
+                        waiting.visible = false;
+                        waiting.emit('hide');
+                        process.send({ fixture: 'hidden' });
+                    } else if (message.fixture === 'listeners') {
+                        process.send({ fixture: 'listeners', count: waiting.listenerCount('show') });
+                    } else {
+                        channel.emit('message', message);
+                    }
+                });
+                process.on('disconnect', () => channel.emit('disconnect'));
+                bindStartupWaitingOwner(channel, {
+                    expected, waitingDocumentUrl: doc, timeoutMs: 5000, getWaitingWindow: () => waiting
+                });
+                process.send({ fixture: 'armed' });
+            `, ownerModule, JSON.stringify(renderer)], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+            const exit = once(worker, 'exit');
+            caseTest.after(async () => {
+                if (worker.connected) worker.disconnect();
+                await exit;
+            });
+            assert.deepEqual((await once(worker, 'message'))[0], { fixture: 'armed' });
+            const baselineSha256 = '1'.repeat(64);
+            const proof = observeStartupRollback({
+                invalidatedLaunch, renderer, baselineSha256,
+                timeoutMs: scenario === 'missing-show' ? 100 : 5000,
+                observeExit: () => ({ ...renderer, exitObserved: true }),
+                observeWaiting: observeStartupWaitingOwner(worker),
+                verifySelection: async () => {
+                    if (scenario === 'hidden-before-recheck') {
+                        const hidden = once(worker, 'message');
+                        worker.send({ fixture: 'hide' });
+                        assert.deepEqual((await hidden)[0], { fixture: 'hidden' });
+                    }
+                    return { packageSha256: baselineSha256 };
+                }
+            });
+            if (scenario !== 'missing-show') worker.send({ fixture: 'show' });
+            assert.deepEqual(await proof, { rollbackVerified: scenario === 'restored' });
+            const inspected = once(worker, 'message');
+            worker.send({ fixture: 'listeners' });
+            assert.deepEqual((await inspected)[0], { fixture: 'listeners', count: 0 });
+            assert.equal(worker.listenerCount('message'), 0);
+        });
+    }
+});

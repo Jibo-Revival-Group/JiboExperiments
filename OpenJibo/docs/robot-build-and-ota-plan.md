@@ -306,9 +306,16 @@ local document is hidden. The observer requires that exact window and
 document to become visible through a show event. It invalidates the report
 if the window hides, closes, is replaced, or the document reloads before
 the coordinator finishes checking the baseline. The Linux fixture combines
-this event model with a real child exit. Wiring both adapters into the
-stock processes and confirming the actual display timing still need
-attended study acceptance.
+this event model with a real child exit.
+
+The [waiting-owner IPC adapter](../robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js)
+carries those events across a dedicated trusted channel. It binds one
+observation to the boot and launch and requires a fresh, correlated reply
+after the coordinator verifies the baseline. A child-process fixture
+sends a stale success reply before the current owner's refusal and verifies
+that rollback still fails. The fixture also checks observer release after a
+timeout. The channel and observers still need to be attached to the stock
+processes and exercised on the study unit.
 
 ### Study SSM 3.8.3 startup boundary
 

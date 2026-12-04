@@ -762,6 +762,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("You are underwhelming", "robot_negative_descriptor_reply", "OI_JBO_IsNegativeDescriptor")]
     [InlineData("I celebrate full moon", "robot_user_celebrates_full_moon", "KU_UserCelebratesThing")]
     [InlineData("We celebrate the full moon", "robot_user_celebrates_full_moon", "KU_UserCelebratesThing")]
+    [InlineData("What s your height", "robot_how_tall_are_you", "CCHowTallAreYou")]
+    [InlineData("What s your weight", "robot_how_much_do_you_weigh", "CCHowMuchDoYouWeigh")]
+    [InlineData("How tall is Jibo", "robot_how_tall_are_you", "CCHowTallAreYou")]
+    [InlineData("How heavy is Jibo", "robot_how_much_do_you_weigh", "CCHowMuchDoYouWeigh")]
+    [InlineData("What is Jibo's height", "robot_how_tall_are_you", "CCHowTallAreYou")]
+    [InlineData("What is Jibo's weight", "robot_how_much_do_you_weigh", "CCHowMuchDoYouWeigh")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

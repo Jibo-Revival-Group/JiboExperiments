@@ -20,8 +20,31 @@ spool when the attempt returns. An abrupt process exit can leave an incomplete
 spool in the private attempt directory. Recovery can inspect that directory
 while the marker continues to suppress blind replay.
 
-The supplied fixtures use synthetic capture and upload adapters. A stock
-archive export, a provider-authenticated upload adapter and physical recovery
+On Linux, callers can set `anonymousSpool: true`. The runner unlinks the file
+before capture and passes an in-process procfs path to the upload adapter. The
+adapter must finish reading before its upload promise settles. The kernel
+releases the file after process exit. The empty attempt directory survives
+and prevents replay. The loopback HTTPS transport supports this path. The
+forced-exit fixture kills the runner after reading the archive and verifies
+that the same ID is skipped and a fresh ID can complete.
+
+A local producer can pass a completed detached archive to
+openDetachedBackupCapture with the upload ID, byte count and SHA-256 it
+recorded. The archive must be a private regular file in an owned private
+directory. The adapter opens the file once, refuses links, and the runner
+checks the receipt against the staged bytes before invoking the upload adapter.
+The caller retains the producer's original file.
+
+Where the local producer has exclusive knowledge that the writer has
+finished, it can use publishDetachedBackupArchive to copy a private source
+into a private ready directory. The helper bounds the copy, checks for
+source changes, syncs the bytes, and publishes an upload-ID filename without
+overwriting a previous archive. It returns the pathname and receipt after
+syncing the ready directory. The helper depends on the producer's completion
+signal and does not invoke the stock backup operation or its uploader.
+
+The signed HTTPS fixture exercises this receipt-bound handoff with synthetic
+archive bytes. A stock archive producer, its data scope, and physical restore
 still need qualification before the runner can be installed.
 
 The signed HTTPS protocol is covered by a separate loopback fixture.

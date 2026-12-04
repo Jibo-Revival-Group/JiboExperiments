@@ -167,13 +167,34 @@ public static class PegasusQuipRoutes
     internal static bool IsSpokenJokeRequest(string phrase) =>
         phrase is "make me laugh" or "make us laugh" || JokeRequest.IsMatch(phrase);
 
-    private static readonly string[] EyeComplimentPhrases =
-        ["your eye is nice", "your eye is beautiful", "your eye looks nice", "i like your eye", "you have a nice eye"];
+    private static readonly IReadOnlyDictionary<string, string[]> LegacyPersonalityPhrases =
+        new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["robot_your_eye_is_nice"] =
+                ["your eye is nice", "your eye is beautiful", "your eye looks nice", "i like your eye", "you have a nice eye"],
+            ["robot_what_is_your_iq"] =
+                ["what is your iq", "what's your iq", "what s your iq", "what is your i q",
+                 "what is your intelligence quotient"],
+            ["robot_what_you_had_dinner_yesterday"] =
+                ["what did you have for dinner yesterday", "what did you eat for dinner yesterday",
+                 "what did you eat last night", "what did you have for dinner last night"]
+        };
 
-    internal static bool IsSpokenEyeCompliment(string phrase, bool allowEmbedded = false) =>
-        allowEmbedded
-            ? EyeComplimentPhrases.Any(compliment => phrase.Contains(compliment, StringComparison.Ordinal))
-            : EyeComplimentPhrases.Contains(phrase, StringComparer.Ordinal);
+    internal static bool HasLegacyPersonalityPhrases(string intent) => LegacyPersonalityPhrases.ContainsKey(intent);
+
+    internal static bool ContainsLegacyPersonalityPhrase(string intent, string transcript) =>
+        LegacyPersonalityPhrases.TryGetValue(intent, out var phrases) &&
+        phrases.Any(phrase => transcript.Contains(phrase, StringComparison.Ordinal));
+
+    private static string? ResolveLegacyPersonalityClause(string clause)
+    {
+        foreach (var (intent, phrases) in LegacyPersonalityPhrases)
+        {
+            if (phrases.Contains(clause, StringComparer.Ordinal)) return intent;
+        }
+
+        return null;
+    }
 
     internal static bool IsSpokenShuffleRequest(string phrase) => phrase is
         "entertain me" or "give me a surprise" or "share something fun" or
@@ -11892,7 +11913,7 @@ public static class PegasusQuipRoutes
             ["are you here", "are you still here", "are you there"],
             "isJiboDescriptor", "Location", "Here", PreserveAnimation: true),
         new("robot_knowledge", "JBO_HowMuchDoYouKnow",
-            ["how much do you know", "what do you know", "are you smart",
+            ["how much do you know", "what do you know", "how smart are you", "are you smart",
              "do you know everything"],
             "howDescriptorIsJibo", "GeneralDescriptor", "Smart", PreserveAnimation: true),
         new("robot_want_to_talk_about", "JBO_WhatDoYouWantTalkAbout",
@@ -15110,7 +15131,7 @@ public static class PegasusQuipRoutes
             "tell me the date" or "what is today's date" or "what is today s date" => "date",
         "what day is it" or "what day is today" or "what day of the week is it" => "day",
         _ when SeasonalHolidayRouteBuilder.IsHolidayCalendarQuestion(clause) => "seasonal_holidays",
-        _ when IsSpokenEyeCompliment(clause) => "robot_your_eye_is_nice",
+        _ when ResolveLegacyPersonalityClause(clause) is { } personalityIntent => personalityIntent,
         "where am i" or "where are we" or "where are you" or "what city are we in" or "what town are we in" or
             "what is our current location" or "what is the current location" or "what's the current location" or
             "what s the current location" or "what is current location" or "current location" => "current_location",

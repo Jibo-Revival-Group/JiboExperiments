@@ -13824,6 +13824,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("your eye is nice", "robot_your_eye_is_nice", "JBO_YourEyeIsNice")]
     [InlineData("your eye is beautiful", "robot_your_eye_is_nice", "JBO_YourEyeIsNice")]
     [InlineData("your eye looks nice", "robot_your_eye_is_nice", "JBO_YourEyeIsNice")]
+    [InlineData("what is your i q", "robot_what_is_your_iq", "JBO_WhatIsYourIQ")]
+    [InlineData("how smart are you", "robot_knowledge", "JBO_HowMuchDoYouKnow")]
+    [InlineData("what did you eat last night", "robot_what_you_had_dinner_yesterday", "JBO_WhatYouHaveDinnerYesterday")]
+    [InlineData("what did you have for dinner yesterday", "robot_what_you_had_dinner_yesterday", "JBO_WhatYouHaveDinnerYesterday")]
     public async Task BuildDecisionAsync_CompoundLegacyRequests_KeepStandaloneReplyBeforeRiddle(
         string firstPrompt, string intent, string? mimId = null)
     {

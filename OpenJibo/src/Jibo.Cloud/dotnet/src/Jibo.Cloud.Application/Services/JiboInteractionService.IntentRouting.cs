@@ -3732,7 +3732,7 @@ public sealed partial class JiboInteractionService
             return true;
         }
 
-        if (PegasusQuipRoutes.IsSpokenEyeCompliment(loweredTranscript, allowEmbedded: true))
+        if (PegasusQuipRoutes.ContainsLegacyPersonalityPhrase("robot_your_eye_is_nice", loweredTranscript))
         {
             semanticIntent = "robot_your_eye_is_nice";
             return true;
@@ -3744,14 +3744,7 @@ public sealed partial class JiboInteractionService
             return true;
         }
 
-        if (MatchesAny(
-                loweredTranscript,
-                "what is your iq",
-                "what's your iq",
-                "what s your iq",
-                "what is your i q",
-                "what is your intelligence quotient",
-                "how smart are you"))
+        if (PegasusQuipRoutes.ContainsLegacyPersonalityPhrase("robot_what_is_your_iq", loweredTranscript))
         {
             semanticIntent = "robot_what_is_your_iq";
             return true;
@@ -3810,12 +3803,7 @@ public sealed partial class JiboInteractionService
             return true;
         }
 
-        if (MatchesAny(
-                loweredTranscript,
-                "what did you have for dinner yesterday",
-                "what did you eat for dinner yesterday",
-                "what did you eat last night",
-                "what did you have for dinner last night"))
+        if (PegasusQuipRoutes.ContainsLegacyPersonalityPhrase("robot_what_you_had_dinner_yesterday", loweredTranscript))
         {
             semanticIntent = "robot_what_you_had_dinner_yesterday";
             return true;

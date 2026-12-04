@@ -10625,6 +10625,8 @@ public sealed class JiboInteractionServiceTests
         "isThingPossible", null, null)]
     [InlineData("What's the worst paper for origami?", "worst_thing_unknown", "KU_WhatIsTheWorst",
         "whichThingIsWorst", null, null)]
+    [InlineData("What is your worst memory?", "worst_thing_unknown", "KU_WhatIsTheWorst",
+        "whichThingIsWorst", null, null)]
     [InlineData("Where's the best place to fly a kite?", "best_place_unknown", "KU_WhereIsTheBest",
         "whichThingIsBest", "Location", "Park")]
     [InlineData("Who's the best kite designer?", "best_person_unknown", "KU_WhoIsTheBest",
@@ -10877,6 +10879,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("My new puppy is cute.", "robot_user_says_puppy_is_cute", "babies")]
     [InlineData("Did I tell you I adopted a kitten?", "robot_user_mentions_adopting_kitten", "hear about your kitten")]
     [InlineData("Have I introduced you to my friend?", "robot_asks_for_guests_name", "say their name")]
+    [InlineData("Have I introduced my boyfriend?", "robot_asks_for_guests_name", "say their name")]
+    [InlineData("Have I introduced my cousin’s great aunt?", "robot_asks_for_guests_name", "say their name")]
     [InlineData("I love supercalifragilisticexpialidocious.", "robot_user_loves_long_word", "I love penguins")]
     [InlineData("Do you love autumn?", "robot_likes_season", "the other three seasons")]
     [InlineData("That's too bad.", "robot_reacts_to_too_bad", "the next thing goes a little better")]
@@ -13841,6 +13845,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("how smart are you", "robot_knowledge", "JBO_HowMuchDoYouKnow")]
     [InlineData("what did you eat last night", "robot_what_you_had_dinner_yesterday", "JBO_WhatYouHaveDinnerYesterday")]
     [InlineData("what did you have for dinner yesterday", "robot_what_you_had_dinner_yesterday", "JBO_WhatYouHaveDinnerYesterday")]
+    [InlineData("are you my student", "robot_is_user_relation", "KU_AreYouMy")]
+    [InlineData("are you my unwavering leader", "robot_is_user_relation", "KU_AreYouMy")]
     [InlineData("explain your Be a Maker skill", "robot_what_is_be_a_maker", "JBO_WhatIsBeAMaker")]
     [InlineData("what robots do you look up to", "robot_what_robots_look_up_to", "JBO_WhatRobotsLookUpTo")]
     public async Task BuildDecisionAsync_CompoundLegacyRequests_KeepStandaloneReplyBeforeRiddle(

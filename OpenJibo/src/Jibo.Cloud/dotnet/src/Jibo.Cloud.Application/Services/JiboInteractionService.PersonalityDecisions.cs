@@ -1618,7 +1618,7 @@ public sealed partial class JiboInteractionService
         static bool IsPerformance(string intent) =>
             intent is "robot_sing" or "robot_sing_christmas_song" or "robot_knows_birthday_song" or
                 "robot_rap" or "robot_tell_poem" or "robot_tell_dream" or "robot_beatbox" or "robot_count_to_ten" or
-                "robot_show_off" or "robot_magic_trick" or "request_sneeze" or "fun_fact" or "classic_fun_fact" or
+                "robot_show_off" or "robot_magic_trick" or "robot_staring_contest" or "request_sneeze" or "fun_fact" or "classic_fun_fact" or
                 "robot_make_fox_sound" or "robot_recite_night_before_christmas" or "robot_tell_scifi_quote" or
                 "robot_pod_bay_doors" or "robot_beam_me_up" or
                 "robot_tell_haiku" or "robot_tell_palindrome" or "robot_tell_weird_word" or

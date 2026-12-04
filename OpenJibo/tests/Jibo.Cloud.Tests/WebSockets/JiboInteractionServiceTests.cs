@@ -2734,6 +2734,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can you do the robot?", "robot_do_the_robot", "RA_JBO_DoTheRobot")]
     [InlineData("Do the robot dance.", "robot_do_the_robot", "RA_JBO_DoTheRobot")]
     [InlineData("Let's have a staring contest.", "robot_staring_contest", "RA_JBO_StaringContest")]
+    [InlineData("Do you want to have a staring contest?", "robot_staring_contest", "RA_JBO_StaringContest")]
     [InlineData("Do you miss me?", "robot_misses_user", "RI_JBO_IsMissingUser")]
     [InlineData("Do you think magic is real?", "robot_believes_in_magic", "RI_JBO_BelievesInMagic")]
     [InlineData("Do you have a bobsled?", "robot_bobsled", "RA_JBO_Bobsled")]
@@ -11470,6 +11471,26 @@ public sealed class JiboInteractionServiceTests
         var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(beatboxEsml));
         Assert.Contains("boots and pants", esml.Value, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(esml.Descendants("break"), pause => (string?)pause.Attribute("size") == "1.0");
+    }
+
+    [Theory]
+    [InlineData("Can we have a staring contest and tell me a riddle?", 0)]
+    [InlineData("Tell me a riddle, then can we have a staring contest?", 1)]
+    public async Task BuildDecisionAsync_StaringContest_KeepsTheAuthoredPausesInItsOwnSection(string transcript, int index)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(0))
+            .BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal(2, sections.Length);
+        Assert.Equal("robot_staring_contest", sections[index]["kind"]);
+        Assert.Equal("robot_tell_riddle", sections[1 - index]["kind"]);
+
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[index]["esml"]));
+        Assert.Contains("Ready", esml.Value);
+        Assert.Contains(esml.Descendants("break"), pause => (string?)pause.Attribute("size") == "3");
+        Assert.Contains(esml.Descendants("break"), pause => (string?)pause.Attribute("size") == "2");
     }
 
     [Fact]

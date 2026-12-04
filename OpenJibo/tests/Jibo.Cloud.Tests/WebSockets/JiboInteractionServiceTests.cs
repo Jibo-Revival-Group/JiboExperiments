@@ -324,6 +324,18 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you play golf", "robot_can_play_sports", "RI_JBO_CanPlay_SS_Sport")]
     [InlineData("Do you play skiing", "robot_can_play_sports", "RI_JBO_CanPlay_SS_Sport")]
     [InlineData("Do you play softball", "robot_can_play_sports", "RI_JBO_CanPlay_SS_Sport")]
+    [InlineData("Can you drive boat", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
+    [InlineData("Can you drive motorcycle", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
+    [InlineData("Can you drive space shuttle", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
+    [InlineData("Do you know how to operate car", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
+    [InlineData("Do you know how to operate kayak", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
+    [InlineData("Do you know how to operate limo", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
+    [InlineData("Can you drive a boat", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
+    [InlineData("Can you drive a motorcycle", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
+    [InlineData("Can you drive the space shuttle", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
+    [InlineData("Do you know how to operate a car", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
+    [InlineData("Do you know how to operate a kayak", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
+    [InlineData("Do you know how to operate a limo", "robot_can_use_vehicle", "RI_JBO_CanUse_SS_Vehicle")]
     public async Task BuildDecisionAsync_PegasusQuestions_WorkWithRiddles(
         string question, string intent, string mimId)
     {

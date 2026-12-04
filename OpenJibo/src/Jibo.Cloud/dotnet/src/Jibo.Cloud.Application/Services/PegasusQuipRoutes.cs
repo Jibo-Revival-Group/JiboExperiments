@@ -14489,7 +14489,12 @@ public static class PegasusQuipRoutes
             if (joinerLength == 0 && !adjacentRequest) continue;
 
             var followUp = TrimClausePauses(tail[joinerLength..]);
-            if (followUp.Length > 0 && !IsClippedRequest(followUp)) continue;
+            if (followUp.Length > 0 && !IsClippedRequest(followUp))
+            {
+                if (CollapseImmediateRepeats(followUp) is not { } collapsed || !IsClippedRequest(collapsed))
+                    continue;
+                followUp = collapsed;
+            }
 
             var request = TrimClausePauses(phrase[..boundary]);
             var command = adjacentRequest

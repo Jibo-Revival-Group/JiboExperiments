@@ -432,7 +432,16 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you see the winter games of olympics", "robot_watched_winter_olympics", "RI_JBO_WatchedWinterOlympics")]
     [InlineData("Are you excited to watch the australian open tennis tournament", "robot_watches_australian_open", "RI_JBO_WatchesAustralianOpenTennis")]
     [InlineData("Would you see the winter x games", "robot_watches_winter_x_games", "RI_JBO_WatchesWinterXGames")]
-    public async Task BuildDecisionAsync_PegasusQuestions_WorkWithRiddles(
+    [InlineData("I am useless", "robot_user_is_incompetent", "OI_USR_IsIncompetent")]
+    [InlineData("I feel inefficient", "robot_user_is_incompetent", "OI_USR_IsIncompetent")]
+    [InlineData("I am abhorrent", "robot_user_is_terrible", "OI_USR_IsTerrible")]
+    [InlineData("I feel disgusting", "robot_user_is_terrible", "OI_USR_IsTerrible")]
+    [InlineData("I feel shameful", "robot_user_is_terrible", "OI_USR_IsTerrible")]
+    [InlineData("I don't feel rotten", "robot_user_is_not_terrible", "OI_USR_IsNotTerrible")]
+    [InlineData("I'm not awful", "robot_user_is_not_terrible", "OI_USR_IsNotTerrible")]
+    [InlineData("I am shiny", "robot_user_describes_jibo_body", "OI_USR_IsJiboBodyDescription")]
+    [InlineData("I feel smooth", "robot_user_describes_jibo_body", "OI_USR_IsJiboBodyDescription")]
+    public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());
@@ -4227,6 +4236,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("doesJiboLikeThing", "Food", "ChickenSoup", "robot_likes_chicken_soup")]
     [InlineData("didJiboLikeThing", "Food", "ChickenSoup", "robot_likes_chicken_soup")]
     [InlineData("doesJiboBelieveInThing", "FantasyCreature", "Ghost", "robot_believes_in_ghosts")]
+    [InlineData("userIsDescriptor", "GeneralDescriptor", "Incompetent", "robot_user_is_incompetent")]
+    [InlineData("userIsDescriptor", "GeneralDescriptor", "Terrible", "robot_user_is_terrible")]
+    [InlineData("userIsNotDescriptor", "GeneralDescriptor", "Terrible", "robot_user_is_not_terrible")]
+    [InlineData("userIsDescriptor", "JiboDescriptor", "JiboBodyDescription", "robot_user_describes_jibo_body")]
     [InlineData("requestShowImage", "Emoji", "MatzahBallSoup", "robot_show_matzah_ball_soup")]
     [InlineData("requestShowImage", "Emoji", "Gift", "robot_show_gift")]
     [InlineData("requestShowImage", "Emoji", "ShoppingBags", "robot_show_shopping_bags")]

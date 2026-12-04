@@ -8,6 +8,7 @@ const windowCreation = /^([ \t]+)this\.window = new electron_1\.BrowserWindow\(\
 const initialNavigation = /^([ \t]+)this\.window\.loadURL\('file:\/\/' \+ this\.indexPath\);$/gm;
 const waitingNavigation = /^([ \t]+)this\.skillWindow\.loadURL\('file:\/\/' \+ indexPath\);$/gm;
 const waitingInitialShow = /(\.once\('did-finish-load', \(\) => \{\r?\n[ \t]+)this\.skillWindow\.show\(\);/g;
+const waitingReady = /^([ \t]+)if \(!electron_1\.app\.isReady\(\)\) \{$/gm;
 
 function prepareSkill(text) {
     if (Array.from(text.matchAll(windowCreation)).length !== 1 ||
@@ -41,8 +42,9 @@ function prepareSkill(text) {
 
 function prepareWaiting(text) {
     if (Array.from(text.matchAll(waitingNavigation)).length !== 1 ||
-        Array.from(text.matchAll(waitingInitialShow)).length !== 1) {
-        throw new Error('Expected one waiting-window navigation and one initial show.');
+        Array.from(text.matchAll(waitingInitialShow)).length !== 1 ||
+        Array.from(text.matchAll(waitingReady)).length !== 1) {
+        throw new Error('Expected one stock ready handler, waiting-window navigation, and initial show.');
     }
     return text.replace(waitingNavigation, (original, indent) => [
         indent + 'var otaWaitingHost = this;',
@@ -51,7 +53,21 @@ function prepareWaiting(text) {
         indent + 'otaWaitingHook.registerWaitingWindow(',
         indent + '    function () { return otaWaitingHost.skillWindow; }, \'file://\' + indexPath);',
         original
-    ].join('\n')).replace(waitingInitialShow, '$1otaWaitingHook.showInitialWaitingWindow(otaWaitingWindow);');
+    ].join('\n')).replace(waitingInitialShow, '$1otaWaitingHook.showInitialWaitingWindow(otaWaitingWindow);')
+        .replace(waitingReady, (original, indent) => [
+            'if (process.env.OPENJIBO_STARTUP_OTA_RECOVERY === \'1\') {',
+            '    delete process.env.OPENJIBO_STARTUP_OTA_RECOVERY;',
+            '    function reportRecoveryFailure() { log.error(\'Open Jibo Startup recovery could not run.\'); }',
+            '    try {',
+            '        var recovery = require(\'./openjibo-startup-ota/stock-startup-waiting-recovery.js\');',
+            '        var recoveryConfig = require(\'./openjibo-startup-ota/waiting-recovery-config.js\');',
+            '        recovery.start(recoveryConfig).then(function (result) {',
+            '            if (result.state === \'rollback-pending\') log.error(\'Open Jibo Startup recovery remains pending.\');',
+            '        }).catch(reportRecoveryFailure);',
+            '    } catch (_) { reportRecoveryFailure(); }',
+            '}',
+            original.trim()
+        ].map((line) => indent + line).join('\n'));
 }
 
 const args = process.argv.slice(2);

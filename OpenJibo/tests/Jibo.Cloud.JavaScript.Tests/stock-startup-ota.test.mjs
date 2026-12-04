@@ -12,6 +12,8 @@ import stockProcess from '../../robot/startup-launcher/stock-startup-process.js'
 import observer from '../../robot/startup-launcher/ssm-startup-health-observer.js';
 import owner from '../../robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js';
 import supervisor from '../../robot/startup-launcher/stock-startup-supervisor.js';
+import waitingHook from '../../robot/startup-launcher/stock-startup-waiting-hook.js';
+import waitingRecovery from '../../robot/startup-launcher/stock-startup-waiting-recovery.js';
 import { prepareStockStartupApproval } from '../../scripts/bootstrap/prepare-stock-startup-ota.mjs';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -102,6 +104,32 @@ if (process.argv[2] === '--fixture-only') {
         waiting: { ...launch, systemBootId, waitingScreenVisible: true, isCurrent: () => Promise.resolve(true) },
     });
     const linux = { skip: process.platform !== 'linux' };
+
+    test('waiting-process startup recovers a persisted interrupted trial across boots', linux, async (t) => {
+        const { root, service, options, packets } = state(t);
+        assert.notEqual(stockProcess.currentBootId(), boot);
+        const launch = service.begin(packets[0], boot);
+        service.pinRenderer(launch, renderer(launch));
+
+        const recovering = waitingRecovery.start({ socketDirectory: root, timeoutMs: 2000, ota: options });
+        await new Promise(setImmediate);
+        const url = 'file:///fixture/waiting/index.html';
+        let shown = 0;
+        const waiting = Object.assign(new EventEmitter(), {
+            isVisible: () => shown > 0,
+            show() { shown++; this.emit('show'); },
+            webContents: Object.assign(new EventEmitter(), {
+                getURL: () => url, isLoadingMainFrame: () => false, isCrashed: () => false,
+            }),
+        });
+        waitingHook.registerWaitingWindow(() => waiting, url);
+        waitingHook.showInitialWaitingWindow(waiting);
+        assert.equal(shown, 0);
+        assert.equal((await recovering).state, 'baseline-restored');
+        assert.equal(shown, 1);
+        assert.equal(robot.open(options).selection().state, 'baseline');
+        assert.throws(() => service.begin(packets[0], stockProcess.currentBootId()), /already used/);
+    });
 
     test('confirms a pinned renderer and both current observations, then revalidates after reopen', linux, async (t) => {
         const { service, options, packets } = state(t);

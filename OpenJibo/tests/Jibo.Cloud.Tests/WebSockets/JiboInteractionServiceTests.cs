@@ -261,7 +261,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What was your favorite ice cream flavor", "robot_favorite_ice_cream_flavor_quip", "RI_JBO_HasFavoriteIceCreamFlavor")]
     [InlineData("What was your favorite NHL team", "robot_favorite_hockey_team_quip", "RI_JBO_HasFavoriteHockeyTeam")]
     [InlineData("Who was your favorite NHL hockey team", "robot_favorite_hockey_team_quip", "RI_JBO_HasFavoriteHockeyTeam")]
-    public async Task BuildDecisionAsync_PegasusPastFavoriteQuestion_KeepsTheRiddle(string question, string intent, string mimId)
+    [InlineData("What's your favorite NHL team", "robot_favorite_hockey_team_quip", "RI_JBO_HasFavoriteHockeyTeam")]
+    [InlineData("Who is your favorite NHL hockey team", "robot_favorite_hockey_team_quip", "RI_JBO_HasFavoriteHockeyTeam")]
+    [InlineData("What's your favorite part of Las Vegas", "robot_favorite_part_of_vegas_quip", "RI_JBO_HasFavoritePartOfVegas")]
+    [InlineData("What's your favorite thing from Vegas", "robot_favorite_part_of_vegas_quip", "RI_JBO_HasFavoritePartOfVegas")]
+    [InlineData("What vegetable is best", "robot_favorite_vegetable_quip", "RI_JBO_HasFavoriteVegetable")]
+    public async Task BuildDecisionAsync_PegasusAuthoredFavoriteQuestion_KeepsTheRiddle(string question, string intent, string mimId)
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());
         var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question });

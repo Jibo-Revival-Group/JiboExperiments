@@ -71,10 +71,13 @@ function channelFor(socket) {
 
 // The caller gives each trusted SSM owner a different address within a private
 // directory. The endpoint accepts one peer and unlinks immediately thereafter.
-function listen(directory, timeoutMs) {
+function listen(directory, timeoutMs, name) {
     privateDirectory(directory);
     deadline(timeoutMs);
-    var address = path.join(directory, randomBytes(8).toString('hex') + '.sock');
+    if (name !== undefined && (typeof name !== 'string' || !/^[a-z0-9-]+\.sock$/.test(name))) {
+        throw new TypeError('Expected a local owner socket name.');
+    }
+    var address = path.join(directory, name || randomBytes(8).toString('hex') + '.sock');
     if (Buffer.byteLength(address) > 107) throw new Error('Owner socket path is too long.');
     var resolvePeer;
     var peer = new Promise(function (resolve) { resolvePeer = resolve; });

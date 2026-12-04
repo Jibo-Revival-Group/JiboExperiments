@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
-import { chmod, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -11,6 +11,7 @@ import observer from '../../robot/startup-launcher/ssm-startup-health-observer.j
 import waitingIpc from '../../robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js';
 import ownerSocket from '../../robot/startup-launcher/ssm-startup-owner-socket.js';
 import waitingHook from '../../robot/startup-launcher/stock-startup-waiting-hook.js';
+import skillLaunch from '../../robot/startup-launcher/stock-startup-skill-launch.js';
 
 const { observeStartupWaitingOwner } = waitingIpc;
 import { observeStartupRollback } from '../../scripts/bootstrap/startup-ota-lab-installer.mjs';
@@ -139,6 +140,66 @@ test('paused skill hook navigates only on the private supervisor request',
                 await closed;
             }
         }
+    });
+
+test('skill launch derives a one-use socket from the approved path across processes',
+    { skip: process.platform !== 'linux' }, async (t) => {
+        const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-launch-'));
+        t.after(() => rm(root, { recursive: true, force: true }));
+        const launchDirectory = join(root, randomUUID().replaceAll('-', ''));
+        await mkdir(launchDirectory, { mode: 0o700 });
+        const indexPath = join(launchDirectory, 'skill', 'index.html');
+        const { address, expected } = skillLaunch.describe(root, indexPath, 3000);
+        assert.equal(skillLaunch.describe(root, join(root, 'skill', 'index.html'), 3000), null);
+        const abort = new AbortController();
+        t.after(() => abort.abort());
+        const cancel = { signal: abort.signal, get cancelled() { return abort.signal.aborted; } };
+        const modulePath = (name) => fileURLToPath(new URL('../../robot/startup-launcher/' + name, import.meta.url));
+        let child;
+        let exited;
+        const launch = skillLaunch.createLaunchAdapter(root, 3000, async (approved) => {
+            assert.equal(approved, expected);
+            assert.equal((await stat(address)).isSocket(), true);
+            child = spawn(process.execPath, ['-e', `
+                const { EventEmitter } = require('events');
+                const descriptor = require(process.argv[1]).describe(process.argv[3], process.argv[4], 3000);
+                const { armPausedStartup } = require(process.argv[2]);
+                const ipcMain = new EventEmitter();
+                let url = 'about:blank';
+                const webContents = Object.assign(new EventEmitter(), {
+                    getURL: () => url, isCrashed: () => false, isLoadingMainFrame: () => false,
+                    executeJavaScript: (_expression, _gesture, callback) => callback(process.pid),
+                });
+                const skill = { webContents, isVisible: () => url !== 'about:blank' };
+                armPausedStartup(descriptor, {
+                    ipcMain, getSkillWindow: () => skill,
+                    navigate() {
+                        webContents.emit('did-start-loading');
+                        url = 'file://' + process.argv[4];
+                        webContents.emit('did-navigate', {}, url);
+                        ipcMain.emit('init-done', { sender: webContents });
+                        process.stdout.write('navigated');
+                    },
+                    abandon() { process.exitCode = 1; },
+                }).catch(() => { process.exitCode = 1; });
+            `, modulePath('stock-startup-skill-launch.js'), modulePath('stock-startup-skill-hook.js'), root, indexPath],
+            { stdio: ['ignore', 'pipe', 'inherit'] });
+            exited = once(child, 'close');
+            t.after(async () => {
+                if (child.exitCode === null && child.signalCode === null) child.kill();
+                await exited;
+            });
+            assert.equal(String((await once(child.stdout, 'data'))[0]), 'navigated');
+        });
+        await assert.rejects(launch({ ...expected, launchId: 'f'.repeat(32) }, cancel), /approved candidate/);
+        const peer = await launch(expected, cancel);
+        await assert.rejects(stat(address), { code: 'ENOENT' });
+        let pid;
+        const report = await waitingIpc.observeStartupSkillOwner(peer)(expected, abort.signal, (childPid) => { pid = childPid; });
+        assert.equal(report.rendererVisible, true);
+        assert.equal(pid, child.pid);
+        abort.abort();
+        assert.deepEqual(await exited, [0, null]);
     });
 
 test('registered stock waiting window proves hide and restore over its owner socket',

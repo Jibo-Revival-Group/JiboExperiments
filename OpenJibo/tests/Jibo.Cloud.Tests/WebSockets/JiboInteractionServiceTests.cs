@@ -301,6 +301,31 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Who was your favorite reindeer", "Did you have a favorite pizza topping")]
+    [InlineData("Which was your favorite reindeers", "Did you have a favourite pizza topping")]
+    public async Task BuildDecisionAsync_PegasusReindeerAndPizzaPreferences_KeepsBothReplies(
+        string reindeerQuestion, string pizzaQuestion)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var reindeer = await service.BuildDecisionAsync(new TurnContext { RawTranscript = reindeerQuestion });
+        var pizza = await service.BuildDecisionAsync(new TurnContext { RawTranscript = pizzaQuestion });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{reindeerQuestion} and {pizzaQuestion}"
+        });
+
+        Assert.Equal("robot_favorite_reindeer_quip", reindeer.IntentName);
+        Assert.Equal("RI_JBO_HasFavoriteReindeer", reindeer.SkillPayload?["mim_id"]);
+        Assert.Equal("robot_favorite_pizza_topping_quip", pizza.IntentName);
+        Assert.Equal("RI_JBO_HasFavoritePizzaTopping", pizza.SkillPayload?["mim_id"]);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        Assert.Equal(new[] { reindeer.IntentName, pizza.IntentName },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(reindeer.ReplyText, combined.ReplyText);
+        Assert.EndsWith(pizza.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
     [InlineData("Tell me a fun fact and tell me a riddle", "A fact from the provider.", 0)]
     [InlineData("Tell me a riddle and give me a random fact", "A fact from the provider.", 1)]
     [InlineData("Tell me a joke, then give me a useless fact, then tell me a riddle", "A fact from the provider.", 1, true)]

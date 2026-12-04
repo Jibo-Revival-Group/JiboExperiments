@@ -478,7 +478,7 @@ public static class PegasusQuipRoutes
             ["do a prank", "do you have any pranks", "show us one of your pranks", "show me a prank"],
             "requestDoPrank", PreserveAnimation: true),
         new("robot_laugh", "RA_JBO_Laugh",
-            ["laugh", "laugh for me", "laugh for us"], "requestLaugh", PreserveAnimation: true),
+            ["laugh", "laugh for me", "laugh for us", "please laugh"], "requestLaugh", PreserveAnimation: true),
         new("robot_whistle", "RA_JBO_Whistle",
             ["whistle", "whistle for me", "whistle for us"], "requestWhistle"),
         new("robot_burp", "RA_JBO_Burp",
@@ -5063,7 +5063,7 @@ public static class PegasusQuipRoutes
                 "piano", "theramin", "theremin", "trumpet"),
             "doesJiboLikeThing", "MusicalInstrument", "SomeMusicalInstrument", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_can_laugh", "RI_JBO_CanLaugh",
-            ["are you capable of laughing", "are you able to laugh"],
+            ["are you capable of laughing", "are you able to laugh", "can you laugh", "do you laugh"],
             "canJiboAction", "Action", "Laugh", PreserveAnimation: true),
         new("robot_dislikes_any_colors", "RI_JBO_DislikesAnyColors",
             ["do you dislike any colors", "are there any colors you don't like"],
@@ -15212,7 +15212,7 @@ public static class PegasusQuipRoutes
             "robot_user_cant_sleep" or "robot_make_cat_sound" or "robot_make_dog_sound" or "robot_spin_dreidel" or
             "robot_throw_snowball" or "robot_figure_skate" or "robot_ice_skate" or "robot_ski" or
             "robot_snowboard" or "robot_bobsled" or "robot_shovel_snow" or "robot_wink" or "robot_look_up" or
-            "robot_can_wink" or "robot_can_exercise" or "robot_monster_scan" or
+            "robot_can_wink" or "robot_can_exercise" or "robot_monster_scan" or "robot_laugh" or "robot_can_laugh" or
             LoopTraitIntentPrefix + "afraid" or LoopTraitStatementIntentPrefix + "afraid" or
             LoopTraitIntentPrefix + "likable" or LoopTraitStatementIntentPrefix + "likable" ||
         ByIntent.GetValueOrDefault(intent)?.ClientIntent is "requestShowImage" or "requestShowFlag";

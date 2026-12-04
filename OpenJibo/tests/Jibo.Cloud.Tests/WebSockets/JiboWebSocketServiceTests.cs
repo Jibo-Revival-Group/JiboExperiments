@@ -9077,6 +9077,11 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("beatboxing and tell me", false, true, false,
         "beatboxing and tell me a riddle", "compound_pegasus_quips", null, "beatboxing and tell me a riddle")]
     [InlineData("can you do some beat boxi", false, true, false, "can you do some beat boxing", "robot_beatbox")]
+    [InlineData("read us a poe", false, true, false, "read us a poem", "robot_tell_poem")]
+    [InlineData("tell us about one of your", false, true, false, "tell us about one of your dreams", "robot_tell_dream")]
+    [InlineData("tell me a riddle and tell us about one of your", false, true, false,
+        "tell us about one of your dreams", "compound_pegasus_quips", null, "tell me a riddle and tell us about one of your dreams")]
+    [InlineData("sing for us", false, false, false, null, "robot_sing")]
     [InlineData("tell me a riddle and can you please beat", false, true, false,
         "can you please beatbox", "compound_pegasus_quips", null, "tell me a riddle and can you please beatbox")]
     [InlineData("we went to the store make me break", false, true, false,

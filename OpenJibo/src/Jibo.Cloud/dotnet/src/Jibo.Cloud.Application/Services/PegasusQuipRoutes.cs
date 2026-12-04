@@ -14243,6 +14243,35 @@ public static class PegasusQuipRoutes
             name.EndsWith(" s", StringComparison.Ordinal) ? name[..^2] : name;
     }
 
+    private static readonly IReadOnlyDictionary<string, string> SpokenPerformanceIntents =
+        new (string Intent, string[] Phrases)[]
+        {
+            ("robot_tell_poem",
+                ["read a poem", "tell me a poem", "recite a poem", "can you tell me a poem", "can you read a poem",
+                 "can you recite a poem", "read us a poem", "tell us a poem", "please read us a poem", "could you read us a poem"]),
+            ("robot_tell_dream",
+                ["did you dream", "did you have a dream", "did you have dream", "tell me a dream", "tell me about a dream",
+                 "tell me about one of your dreams", "tell us a dream", "tell us about one of your dreams", "please tell us a dream"]),
+            ("robot_rap",
+                ["rap", "rap for me", "rap for us", "can you rap", "could you rap", "let me see you rap",
+                 "be a rapper", "please rap for us", "would you rap for us"]),
+            ("robot_sing_christmas_song",
+                ["can you sing a christmas song", "can you sing christmas song", "will you sing a christmas song",
+                 "will you sing christmas song", "sing a christmas song", "sing christmas song", "can you sing a holiday song",
+                 "can you sing holiday song", "will you sing a holiday song", "will you sing holiday song", "sing a holiday song",
+                 "sing holiday song", "can you sing a christmas song for me", "can you sing any christmas songs",
+                 "do you sing christmas songs", "sing christmas songs", "do you want to sing a christmas song",
+                 "would you like to go caroling with us", "are you familiar with the song silent night",
+                 "do you want to sing silent night", "sing me the christmas song silent night",
+                 "will you sing the holiday song silent night", "do you know joy to the world christmas song",
+                 "play the christmas carol santa baby song", "sing the let it snow song", "please sing the let it snow song"]),
+            ("robot_sing",
+                ["sing", "sing a song", "sing me a song", "can you sing a song", "could you sing me a song",
+                 "will you sing me a song", "sing for me", "sing for us", "sing something", "please sing for us", "sing us a song"])
+        }
+        .SelectMany(group => group.Phrases.Select(phrase => (Phrase: phrase, group.Intent)))
+        .ToDictionary(entry => entry.Phrase, entry => entry.Intent, StringComparer.Ordinal);
+
     private static readonly HashSet<string> IncompleteRequests = BuildIncompleteRequests();
 
     private static readonly IReadOnlyDictionary<string, string> SupportedEventIntents = Routes
@@ -14268,9 +14297,10 @@ public static class PegasusQuipRoutes
     private static HashSet<string> BuildIncompleteRequests()
     {
         var prefixes = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var group in SpokenIntents)
+        var requests = SpokenIntents.Select(group => group.Key).Concat(SpokenPerformanceIntents.Keys)
+            .Select(NormalizeSpokenPhrase).ToArray();
+        foreach (var phrase in requests)
         {
-            var phrase = NormalizeSpokenPhrase(group.Key);
             var spaces = 0;
             var wordStart = 0;
             for (var i = 0; i < phrase.Length; i++)
@@ -14286,7 +14316,7 @@ public static class PegasusQuipRoutes
         }
 
         // A short alias may already be a complete request for another quip.
-        prefixes.ExceptWith(SpokenIntents.Select(group => NormalizeSpokenPhrase(group.Key)));
+        prefixes.ExceptWith(requests);
         return prefixes;
     }
 
@@ -14772,32 +14802,7 @@ public static class PegasusQuipRoutes
         text.StartsWith("and ", StringComparison.Ordinal) ? 4 :
         text.StartsWith("then ", StringComparison.Ordinal) ? 5 : 0;
 
-    internal static string? ResolveSpokenPerformance(string phrase) => phrase switch
-    {
-        "read a poem" or "tell me a poem" or "recite a poem" or "can you tell me a poem" or
-            "can you read a poem" or "can you recite a poem" or "read us a poem" or "tell us a poem" or
-            "please read us a poem" or "could you read us a poem" => "robot_tell_poem",
-        "did you dream" or "did you have a dream" or "did you have dream" or "tell me a dream" or
-            "tell me about a dream" or "tell me about one of your dreams" or "tell us a dream" or
-            "tell us about one of your dreams" or "please tell us a dream" => "robot_tell_dream",
-        "rap" or "rap for me" or "rap for us" or "can you rap" or "could you rap" or
-            "let me see you rap" or "be a rapper" or "please rap for us" or "would you rap for us" => "robot_rap",
-        "can you sing a christmas song" or "can you sing christmas song" or
-            "will you sing a christmas song" or "will you sing christmas song" or
-            "sing a christmas song" or "sing christmas song" or "can you sing a holiday song" or
-            "can you sing holiday song" or "will you sing a holiday song" or "will you sing holiday song" or
-        "sing a holiday song" or "sing holiday song" or "can you sing a christmas song for me" or
-        "can you sing any christmas songs" or "do you sing christmas songs" or "sing christmas songs" or
-        "do you want to sing a christmas song" or "would you like to go caroling with us" or
-        "are you familiar with the song silent night" or "do you want to sing silent night" or
-        "sing me the christmas song silent night" or "will you sing the holiday song silent night" or
-        "do you know joy to the world christmas song" or "play the christmas carol santa baby song" or
-        "sing the let it snow song" or "please sing the let it snow song" => "robot_sing_christmas_song",
-        "sing" or "sing a song" or "sing me a song" or "can you sing a song" or
-            "could you sing me a song" or "will you sing me a song" or "sing for me" or
-            "sing for us" or "sing something" or "please sing for us" or "sing us a song" => "robot_sing",
-        _ => null
-    };
+    internal static string? ResolveSpokenPerformance(string phrase) => SpokenPerformanceIntents.GetValueOrDefault(phrase);
 
     internal static string? ResolveSpokenUserAge(string phrase) => phrase switch
     {

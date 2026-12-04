@@ -11898,7 +11898,7 @@ public static class PegasusQuipRoutes
             ["did you go", "did you go anywhere"],
             "partialRecognition", "RecognizedPhrase", "DidYouGo"),
         new("robot_what_just_happened", "RN_WhatHappened",
-            ["what happened", "what just happened"],
+            ["what happened", "what just happened", "what was that", "what is this", "what is it"],
             "describeEvent", "Event"),
         new("robot_user_says_jibo_hurt_them", "RN_YouHurtMe",
             ["you hurt me", "you just hurt me"],

@@ -571,6 +571,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Good for you", "robot_user_compliments_jibo", "RN_GoodJob")]
     [InlineData("Sorry", "robot_user_apologizes", "RN_IAmSorry")]
     [InlineData("Sorry, Jibo", "robot_user_apologizes", "RN_IAmSorry")]
+    [InlineData("What was that", "robot_what_just_happened", "RN_WhatHappened")]
+    [InlineData("What is this", "robot_what_just_happened", "RN_WhatHappened")]
+    [InlineData("What is it", "robot_what_just_happened", "RN_WhatHappened")]
     [InlineData("Are you awake", "robot_is_awake", "RN_IsJiboAwake")]
     [InlineData("Are you awake already", "robot_is_awake", "RN_IsJiboAwake")]
     [InlineData("Are you awake now", "robot_is_awake", "RN_IsJiboAwake")]
@@ -19784,12 +19787,14 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains("I'm embarrassed to admit I don't remember", decision.ReplyText);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_WordOfDayOfferPrompt_SayWhatOpensTutorial()
+    [Theory]
+    [InlineData("Say what?")]
+    [InlineData("What was that?")]
+    public async Task BuildDecisionAsync_WordOfDayOfferPrompt_ClarificationOpensTutorial(string transcript)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "Say what?",
+            RawTranscript = transcript,
             Attributes = new Dictionary<string, object?>
             {
                 ["listenRules"] = new[] { "word-of-the-day/surprise", "globals/global_commands_launch" }

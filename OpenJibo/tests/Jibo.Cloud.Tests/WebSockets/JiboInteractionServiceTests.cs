@@ -17676,19 +17676,26 @@ public sealed class JiboInteractionServiceTests
     public async Task BuildDecisionAsync_PegasusNewYearsResolutionsFollowTheLocalDate(
         string transcript, string date, string route, string promptId, string reply)
     {
-        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        var service = CreateService();
+        var attributes = new Dictionary<string, object?>
         {
-            RawTranscript = transcript,
-            Attributes = new Dictionary<string, object?>
-            {
-                ["context"] = $"{{\"runtime\":{{\"location\":{{\"iso\":\"{date}T12:00:00-06:00\"}}}}}}"
-            }
+            ["context"] = $"{{\"runtime\":{{\"location\":{{\"iso\":\"{date}T12:00:00-06:00\"}}}}}}"
+        };
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"Tell me a riddle, then {transcript}",
+            Attributes = attributes
         });
 
         Assert.Equal($"seasonal_new_years_{route}", decision.IntentName);
         Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
         Assert.Contains(reply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("2018", decision.ReplyText);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        Assert.Equal(new[] { "robot_tell_riddle", decision.IntentName },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.EndsWith(decision.ReplyText, combined.ReplyText);
     }
 
     [Fact]

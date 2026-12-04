@@ -1561,6 +1561,7 @@ public sealed partial class JiboInteractionService
                 "robot_seen_loop_member_belonging" or "robot_looking_for_loop_member_belonging" or "robot_where_is_loop_member_belonging" or
                 "good_morning" or "good_afternoon" or "good_evening" or "good_night" or "hello" or "whats_up" or
                 "goodbye" or "welcome_back" or "seasonal_holiday_greeting" or
+                "seasonal_new_years_resolution" or "seasonal_new_years_update" or
                 "seasonal_holidays" or "seasonal_loop_holiday" or "seasonal_loop_holiday_date" or
                 "emotion_query" or "how_are_you" or "robot_identity" or "robot_name" or "robot_birthday" or "robot_how_old_are_you" or
                 "robot_what_color_are_you" or "robot_what_is_your_sign" or
@@ -1695,6 +1696,10 @@ public sealed partial class JiboInteractionService
 
             if (intent == "seasonal_holidays")
                 return FromDecision(BuildHolidayListDecision(turn, referenceLocalTime));
+
+            if (intent is "seasonal_new_years_resolution" or "seasonal_new_years_update")
+                return FromDecision(SeasonalHolidayRouteBuilder.BuildNewYearsResolutionDecision(
+                    catalog, randomizer, intent, referenceLocalTime));
 
             if (clause.LoopHoliday is { } holidayQuestion)
                 return TryBuildLoopHolidayDecision(turn, referenceLocalTime, holidayQuestion) is { } holidayReply

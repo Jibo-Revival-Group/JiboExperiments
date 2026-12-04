@@ -14966,6 +14966,7 @@ public static class PegasusQuipRoutes
             "what is our current location" or "what is the current location" or "what's the current location" or
             "what s the current location" or "what is current location" or "current location" => "current_location",
         _ when IsSpokenCityQuestion(clause) => "current_location",
+        _ when SeasonalHolidayRouteBuilder.ResolveSpokenNewYearsQuestion(clause) is { } resolution => resolution,
         "what is your cloud version" or "what's your cloud version" or "what s your cloud version" or
             "tell me your cloud version" => "cloud_version",
         "do you know me" or "who am i" or "what is my name" or "what's my name" or "what s my name" or

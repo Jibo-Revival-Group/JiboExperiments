@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
+import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -199,6 +200,68 @@ if (process.argv[2] === '--fixture-only') {
         assert.deepEqual(readFileSync(journal), before);
         assert.equal(service.selection().state, 'rollback-pending');
         assert.equal(skillLaunch.forSkillHost(options, baselineIndex, 1000), null);
+    });
+
+    test('waiting startup dispatches a confirmed release once through stock SSM after exact registration', linux, async (t) => {
+        const { root, service, options, packets } = state(t);
+        const confirmed = await service.runTrial(packets[0], boot, {
+            activate(launch, pin) { pin(renderer(launch)); return display(launch); },
+            restore: () => assert.fail('trial must confirm in the fixture'),
+        }, 1000);
+        const stockRecord = { name: 'openjibo-startup', path: confirmed.directory, version: '0.3.1', running: false };
+        const cases = [
+            { records: [stockRecord], launch: true },
+            { records: [stockRecord], rejected: true },
+            { records: [stockRecord], dropped: true },
+            { records: [{ ...stockRecord, path: join(root, 'other') }] },
+            { records: [stockRecord, stockRecord] },
+            { records: [stockRecord, { name: 'other', running: true }] },
+            { records: [stockRecord], drift: true },
+        ];
+        for (const scenario of cases) {
+            const calls = [];
+            const server = createServer(async (request, response) => {
+                calls.push(request.method + ' ' + request.url);
+                if (request.method === 'GET') {
+                    if (scenario.drift) writeFileSync(join(confirmed.directory, 'startup.js'), 'altered');
+                    response.end(JSON.stringify({ skills: scenario.records }));
+                } else {
+                    const chunks = [];
+                    for await (const chunk of request) chunks.push(chunk);
+                    calls.push(request.headers['content-type'], Buffer.concat(chunks).toString());
+                    if (scenario.dropped) response.destroy();
+                    else response.end(scenario.rejected ? '{"Status":"ERROR"}' : '{"Status":"OK"}');
+                }
+            });
+            server.listen(0, '127.0.0.1');
+            await once(server, 'listening');
+            try {
+                const url = 'file:///fixture/stock-waiting/index.html';
+                let visible = false;
+                const window = Object.assign(new EventEmitter(), {
+                    isVisible: () => visible,
+                    show() { visible = true; this.emit('show'); },
+                    webContents: Object.assign(new EventEmitter(), {
+                        getURL: () => url, isLoadingMainFrame: () => false, isCrashed: () => false,
+                    }),
+                });
+                waitingHook.registerWaitingWindow(() => window, url);
+                const starting = waitingRecovery.start({ socketDirectory: root, timeoutMs: 1000,
+                    ota: options, skillsServicePort: server.address().port });
+                await new Promise(setImmediate);
+                assert.deepEqual(calls, []);
+                waitingHook.showInitialWaitingWindow(window);
+                if (scenario.launch || scenario.rejected || scenario.dropped) {
+                    if (scenario.rejected) await assert.rejects(starting, /did not acknowledge/);
+                    else if (scenario.dropped) await assert.rejects(starting, { code: 'ECONNRESET' });
+                    else assert.deepEqual(await starting, { ...confirmed, launchAcknowledged: true });
+                    assert.deepEqual(calls, ['GET /skill/list', 'POST /launch-dev', 'text/plain', '{"command":"openjibo-startup"}']);
+                } else {
+                    await assert.rejects(starting);
+                    assert.deepEqual(calls, ['GET /skill/list']);
+                }
+            } finally { await new Promise((resolve) => server.close(resolve)); }
+        }
     });
 
     test('refuses tampering, wrong device, stale offer and replaced key without selecting a trial', linux, (t) => {

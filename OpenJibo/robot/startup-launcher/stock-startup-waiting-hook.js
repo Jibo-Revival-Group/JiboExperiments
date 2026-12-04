@@ -2,6 +2,7 @@
 
 var ownerSocket = require('./ssm-startup-owner-socket.js');
 var owner = require('./ssm-startup-waiting-rollback-ipc.js');
+var displays = new (require('events').EventEmitter)();
 var registration;
 var initialHold;
 
@@ -19,11 +20,47 @@ function showInitialWaitingWindow(window) {
     if (!current || current.getWindow() !== window || current.initialShowReady) return;
     current.initialShowReady = true;
     function show() {
-        if (registration === current && current.getWindow() === window &&
-            !(window.isDestroyed && window.isDestroyed())) window.show();
+        if (registration !== current || current.getWindow() !== window ||
+            (window.isDestroyed && window.isDestroyed())) return;
+        window.once('show', function () {
+            current.initialShown = true;
+            displays.emit('shown', current);
+        });
+        window.show();
     }
     if (initialHold && initialHold.ready(current, show)) return;
     show();
+}
+
+function matchesWindow(active, visible) {
+    var window = registration === active && active && active.getWindow();
+    var contents = window && window.webContents;
+    return !!contents && !(window.isDestroyed && window.isDestroyed()) &&
+        !(contents.isDestroyed && contents.isDestroyed()) && contents.getURL() === active.documentUrl &&
+        !contents.isLoadingMainFrame() && !contents.isCrashed() && window.isVisible() === visible;
+}
+
+function awaitInitialWaiting(timeoutMs) {
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) {
+        throw new TypeError('Expected a bounded stock waiting readiness check.');
+    }
+    return new Promise(function (resolve, reject) {
+        function cleanup() { clearTimeout(timer); displays.removeListener('shown', seen); }
+        function seen(active) {
+            function isCurrent() { return matchesWindow(active, true); }
+            cleanup();
+            try {
+                if (!isCurrent()) throw new Error('The initial stock waiting document is unavailable.');
+                resolve(isCurrent);
+            } catch (error) { reject(error); }
+        }
+        var timer = setTimeout(function () {
+            cleanup();
+            reject(new Error('Stock waiting screen did not become ready.'));
+        }, timeoutMs);
+        if (registration && registration.initialShown) seen(registration);
+        else displays.once('shown', seen);
+    });
 }
 
 function holdInitialShow(signal, timeoutMs) {
@@ -75,11 +112,7 @@ function createWaitingAdapter(directory, timeoutMs) {
         }
 
         function verifyWindow() {
-            var window = currentWindow();
-            var contents = window && window.webContents;
-            if (signal.aborted || !contents || (window.isDestroyed && window.isDestroyed()) ||
-                (contents.isDestroyed && contents.isDestroyed()) || contents.getURL() !== active.documentUrl ||
-                contents.isLoadingMainFrame() || contents.isCrashed() || window.isVisible() !== visible) {
+            if (signal.aborted || !matchesWindow(active, visible)) {
                 throw new Error('Stock waiting document is unavailable for the requested transition.');
             }
         }
@@ -131,4 +164,4 @@ function createWaitingAdapter(directory, timeoutMs) {
 }
 
 module.exports = { registerWaitingWindow: registerWaitingWindow, showInitialWaitingWindow: showInitialWaitingWindow,
-    createWaitingAdapter: createWaitingAdapter };
+    awaitInitialWaiting: awaitInitialWaiting, createWaitingAdapter: createWaitingAdapter };

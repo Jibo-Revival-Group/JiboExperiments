@@ -2313,6 +2313,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can you do some beatboxing?", "robot_beatbox", "RA_JBO_Beatbox")]
     [InlineData("Beat boxing.", "robot_beatbox", "RA_JBO_Beatbox")]
     [InlineData("Can you do a beat box?", "robot_beatbox", "RA_JBO_Beatbox")]
+    [InlineData("Can you beat box for me?", "robot_beatbox", "RA_JBO_Beatbox")]
+    [InlineData("Show me some beat boxing.", "robot_beatbox", "RA_JBO_Beatbox")]
+    [InlineData("Beat beat box.", "robot_beatbox", "RA_JBO_Beatbox")]
     [InlineData("Can you recite the poem Twas the Night Before Christmas?",
         "robot_recite_night_before_christmas", "RA_JBO_ReciteTwasNightBeforeChristmas")]
     [InlineData("What's a weird fact about humans?", "robot_tell_human_fact", "RA_JBO_TellHumanFact")]

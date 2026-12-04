@@ -7,10 +7,22 @@ public sealed class RuntimeProtocolAccessPolicy(ICloudStateStore store,IRuntimeA
 {
  public async Task<ProtocolEnvelope?> AuthorizeAsync(ProtocolEnvelope envelope,CancellationToken cancellation)
  {
-  if(!client.Enabled)return envelope;if(!client.IsReady||!key.IsReady)return null;
+  if(!client.Enabled)return envelope;
+  var identity=await AuthorizeIdentityAsync(envelope,false,cancellation);
+  if(identity is null)return null;
+  return new ProtocolEnvelope{RequestId=envelope.RequestId,ReceivedUtc=envelope.ReceivedUtc,Transport=envelope.Transport,Method=envelope.Method,HostName=envelope.HostName,Path=envelope.Path,ServicePrefix=envelope.ServicePrefix,Operation=envelope.Operation,DeviceId=identity.DeviceId,CorrelationId=envelope.CorrelationId,FirmwareVersion=envelope.FirmwareVersion,ApplicationVersion=envelope.ApplicationVersion,BodyText=envelope.BodyText,BodyBytes=envelope.BodyBytes,Headers=envelope.Headers,QueryParameters=envelope.QueryParameters};
+ }
+
+ internal Task<RuntimeAccessIdentity?> AuthorizeSignedOperationAsync(ProtocolEnvelope envelope,CancellationToken cancellation)
+  =>AuthorizeIdentityAsync(envelope,true,cancellation);
+
+ private async Task<RuntimeAccessIdentity?> AuthorizeIdentityAsync(ProtocolEnvelope envelope,bool requireSignedOperation,CancellationToken cancellation)
+ {
+  if(!client.Enabled||!client.IsReady||!key.IsReady)return null;
   string? tokenDeviceId=null;bool bearer=false;RuntimePairingCredentialEvidence? evidence;Func<CancellationToken,Task<bool>> current;
   if(envelope.Headers.TryGetValue("Authorization",out var value)&&value.StartsWith("Bearer ",StringComparison.OrdinalIgnoreCase))
   {
+   if(requireSignedOperation)return null;
    var token=value[7..];var issued=store.FindIssuedToken(token);
    if(issued is null||issued.Token!=token||!HubTokenCredentialBinding.TryRead(issued.Metadata,out var original))return null;
    bearer=true;tokenDeviceId=issued.DeviceId;
@@ -21,8 +33,10 @@ public sealed class RuntimeProtocolAccessPolicy(ICloudStateStore store,IRuntimeA
   else
   {
    var verifier=credentialVerifier??new AwsSigV4RequestVerifier(store);var verified=verifier.Verify(envelope);
-   evidence=verified.CredentialAuthenticated?verified.VerifiedProof?.CreatePairingCredentialEvidence(key):null;if(evidence is null)return null;
-   current=c=>{c.ThrowIfCancellationRequested();var again=verifier.Verify(envelope);return Task.FromResult(again.CredentialAuthenticated&&again.VerifiedProof?.CreatePairingCredentialEvidence(key)==evidence);};
+   bool IsAuthenticated(AwsSigV4Verification proof)=>proof.CredentialAuthenticated&&
+    (!requireSignedOperation||(proof.PayloadBound&&proof.TargetBound));
+   evidence=IsAuthenticated(verified)?verified.VerifiedProof?.CreatePairingCredentialEvidence(key):null;if(evidence is null)return null;
+   current=c=>{c.ThrowIfCancellationRequested();var again=verifier.Verify(envelope);return Task.FromResult(IsAuthenticated(again)&&again.VerifiedProof?.CreatePairingCredentialEvidence(key)==evidence);};
   }
   var identity=client.ResolveIdentity(evidence);if(identity is null||bearer&&tokenDeviceId!=identity.DeviceId)return null;
   if(envelope.DeviceId is {Length:>0} && envelope.DeviceId!=identity.DeviceId)return null;
@@ -31,6 +45,6 @@ public sealed class RuntimeProtocolAccessPolicy(ICloudStateStore store,IRuntimeA
    foreach(var field in new[]{"deviceId","serial_number","serialNumber","cpuid","cpuId","robotId","friendlyId"})
     if(body.Value.TryGetProperty(field,out var fieldValue)&&fieldValue.ValueKind==System.Text.Json.JsonValueKind.String&&fieldValue.GetString() is {Length:>0} presented&&presented!=identity.DeviceId&&presented!=identity.RobotId.ToString("D"))return null;
   if(!await new RuntimeAccessSession(client,evidence,RandomNumberGenerator.GetBytes(32),envelope.Operation=="CreateHubToken"?"hub-token":"protocol-http",current).CheckAsync(cancellation))return null;
-  return new ProtocolEnvelope{RequestId=envelope.RequestId,ReceivedUtc=envelope.ReceivedUtc,Transport=envelope.Transport,Method=envelope.Method,HostName=envelope.HostName,Path=envelope.Path,ServicePrefix=envelope.ServicePrefix,Operation=envelope.Operation,DeviceId=identity.DeviceId,CorrelationId=envelope.CorrelationId,FirmwareVersion=envelope.FirmwareVersion,ApplicationVersion=envelope.ApplicationVersion,BodyText=envelope.BodyText,BodyBytes=envelope.BodyBytes,Headers=envelope.Headers,QueryParameters=envelope.QueryParameters};
+  return identity;
  }
 }

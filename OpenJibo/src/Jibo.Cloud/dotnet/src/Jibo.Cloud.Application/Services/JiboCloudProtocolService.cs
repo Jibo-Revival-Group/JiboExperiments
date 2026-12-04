@@ -21,7 +21,8 @@ public sealed class JiboCloudProtocolService(
     ILogger<JiboCloudProtocolService>? logger = null,
     RobotIdentitySuggestionStore? identitySuggestionStore = null,
     RuntimeProtocolAccessPolicy? runtimeAccess = null,
-    LoopProfilePhotoService? loopProfilePhotos = null)
+    LoopProfilePhotoService? loopProfilePhotos = null,
+    IScheduledBackupCommandSource? scheduledBackupCommands = null)
 {
     private const int SchedulerBackupDelayMs = 250;
     private const int SchedulerDownloadTickMs = 100;
@@ -109,10 +110,41 @@ public sealed class JiboCloudProtocolService(
 
     public async Task<ProtocolDispatchResult> DispatchAsync(ProtocolEnvelope envelope,CancellationToken cancellationToken=default)
     {
+        if (envelope.Headers.TryGetValue("X-Amz-Target", out var target) &&
+            string.Equals(target, IScheduledBackupCommandSource.ProtocolTarget, StringComparison.Ordinal))
+            return await PollScheduledBackupAsync(envelope, cancellationToken);
+
         var authorized=runtimeAccess is null?envelope:await runtimeAccess.AuthorizeAsync(envelope,cancellationToken);
         if(authorized is null)return ProtocolDispatchResult.Raw(403,"", "application/json");
         return await DispatchAuthorizedAsync(authorized,cancellationToken);
     }
+    private async Task<ProtocolDispatchResult> PollScheduledBackupAsync(
+        ProtocolEnvelope envelope, CancellationToken cancellationToken)
+    {
+        ProtocolDispatchResult result;
+        if (scheduledBackupCommands is null || runtimeAccess is null)
+            result = ProtocolDispatchResult.Raw(404, string.Empty);
+        else if (envelope.Operation != "Poll" || envelope.BodyText.Length != 0
+            || envelope.BodyBytes is { Length: > 0 })
+            result = ProtocolDispatchResult.Raw(400, string.Empty);
+        else
+        {
+            var identity = await runtimeAccess.AuthorizeSignedOperationAsync(envelope, cancellationToken);
+            if (identity is null || identity.RobotId == Guid.Empty)
+                result = ProtocolDispatchResult.Raw(403, string.Empty);
+            else
+            {
+                var upload = await scheduledBackupCommands.PollAsync(identity.RobotId, cancellationToken);
+                result = upload is { } id && id != Guid.Empty
+                    ? ProtocolDispatchResult.Ok(new { uploadId = id })
+                    : ProtocolDispatchResult.NoContent();
+            }
+        }
+
+        result.Headers["Cache-Control"] = "no-store";
+        return result;
+    }
+
     private Task<ProtocolDispatchResult> DispatchAuthorizedAsync(ProtocolEnvelope envelope,
         CancellationToken cancellationToken = default)
     {

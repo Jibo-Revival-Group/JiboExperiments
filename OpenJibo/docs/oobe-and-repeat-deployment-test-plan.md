@@ -39,7 +39,7 @@ layouts/features stop that profile's admission; do not guess GPT labels or mount
 | OOBE-01 | A initial baseline | Observed installed release, mode, partition/filesystem mapping and device-specific recovery checks; no invented credential region |
 | WELCOME-01 | A local welcome and Wi-Fi | Welcome once per boot across two boots; input at the actual touchscreen size; Cancel after address assignment and before the DHCP handoff; verify return to the Wi-Fi and boot baselines |
 | OOBE-02 | A first provisioning | Owner/loop/robot association, issued credentials/tokens, selected API/Hub/DNS/TLS route, normal-mode transition and speech; exact logs/readback hashes |
-| OOBE-02A | Offline target and recovery binding | An explicit prepared target or recovery reference cannot be replaced at setup or reconnect. A mismatch returns 409 before the device or loop changes. The original preparation still works. |
+| OOBE-02A | Offline loop, target and recovery binding | Attempts to replace a selected loop, an explicit prepared target or a recovery reference return 409 before the device or loop changes. A completed token preserves the effective registration host across later request hosts. The original setup or retry still works. |
 | OOBE-02B | Offline interrupted setup and reconnect | Interrupt registration after loop creation. Restart the protocol service against the retained fixture store, prepare again, and finish with the same device, loop, target and recovery reference. The old token is refused. A fresh synthetic connection observation is required for the proof check. |
 | OOBE-03 | A interrupted/retried provisioning | Bounded failure/retry behavior; no duplicate ownership/loop/robot, partial secrets or false completion; retain the incomplete attempt |
 | REPEAT-01 | A same-target deployment repeat | Identity/ownership and calibration preserved, no unintended key rotation or duplicate enrollment; already-matching configuration treated explicitly |
@@ -236,7 +236,10 @@ The server accepts explicit setup/reconnect tokens only when issued by
 `PrepareRobot`. Legacy tokenless setup is a separate compatibility path; its
 implicit state cannot be presented as a prepared token. A successful first setup
 binds the completed token to that device. A first-setup planning alias remains
-compatible; attempts to move a completed token to another device are rejected.
+compatible. A prepared token keeps its selected loop across setup and retry,
+including a loop allocated by the first successful setup. After completion it
+also keeps the effective host used in the saved registration. This applies
+when developer mode inferred its host from the original setup request.
 
 Verified serial conflicts are checked before registration or loop mutation.
 Completion is recorded only after the synchronous registration operations succeed.

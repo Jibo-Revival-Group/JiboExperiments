@@ -512,6 +512,13 @@ public sealed class JiboCloudProtocolService(
         if (state.Complete && !string.Equals(state.DeviceId, robotId, StringComparison.OrdinalIgnoreCase))
             return ProtocolDispatchResult.Raw(409, "{\"error\":\"completed OOBE token belongs to another robot\"}", "application/json");
         var setupState = BuildTentativeSetupState(state, body, envelope, robotId);
+        if (hasPreparedToken && !string.IsNullOrWhiteSpace(state.LoopId))
+        {
+            if (!string.Equals(setupState.LoopId, state.LoopId, StringComparison.OrdinalIgnoreCase))
+                return ProtocolDispatchResult.Raw(409,
+                    "{\"error\":\"setup loop differs from the selected OOBE loop\"}", "application/json");
+            setupState.LoopId = state.LoopId;
+        }
         if (hasPreparedToken && !string.IsNullOrWhiteSpace(state.TargetHost))
         {
             if (setupState.TargetMode != state.TargetMode ||
@@ -595,7 +602,10 @@ public sealed class JiboCloudProtocolService(
         state.DeviceId = registeredDevice.DeviceId;
         state.LoopId = setupState.LoopId;
         state.TargetMode = setupState.TargetMode;
-        state.TargetHost = setupState.TargetHost;
+        // Keep the effective host used for registration, including a developer host inferred at setup.
+        state.TargetHost = hasPreparedToken
+            ? updatedRegistration.HostMappings["api.jibo.com"]
+            : setupState.TargetHost;
         state.RollbackSnapshotId = setupState.RollbackSnapshotId;
         state.BaselineEvidence = setupState.BaselineEvidence;
         state.VerifiedSerialEvidence = setupState.VerifiedSerialEvidence;

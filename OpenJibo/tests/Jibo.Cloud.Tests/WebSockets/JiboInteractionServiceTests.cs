@@ -5088,6 +5088,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What are your plans for NASCAR and tell me")]
     [InlineData("What are your plans for NASCAR and we go")]
     [InlineData("Show me ping pong and chess")]
+    [InlineData("Show me ping pong in chess")]
+    [InlineData("What is the weather in Boston?")]
     [InlineData("Tell me a riddle or do you celebrate Festivus")]
     [InlineData("Tell me a riddle and do you celebrate Festivus and what are your plans for NASCAR and spell Jibo")]
     [InlineData("Tell me a riddle and turn off your eyes and tell me a joke")]

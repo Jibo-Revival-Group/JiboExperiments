@@ -14694,9 +14694,11 @@ public static class PegasusQuipRoutes
         {
             var tail = phrase[(boundary + 1)..];
             var joinerLength = ReadUnfinishedClauseJoinerLength(tail);
-            var followUp = TrimClausePauses(tail[joinerLength..]);
+            var misheardJoinerLength = ReadMisheardCompoundJoinerLength(tail);
+            var followUp = TrimClausePauses(tail[(joinerLength + misheardJoinerLength)..]);
             var adjacentRequest = joinerLength == 0 &&
-                                  (StartsAdjacentRequest(tail) || IsClippedLegacyPersonalityClause(followUp));
+                                  (misheardJoinerLength > 0 || StartsAdjacentRequest(tail) ||
+                                   IsClippedLegacyPersonalityClause(followUp));
             if (joinerLength == 0 && !adjacentRequest) continue;
 
             if (followUp.Length > 0 && !IsClippedRequest(followUp))
@@ -14847,8 +14849,10 @@ public static class PegasusQuipRoutes
             {
                 var remaining = remainingPhrase.AsSpan(boundary + 1);
                 var separatorLength = ReadCompoundJoinerLength(remaining);
+                var misheardJoinerLength = ReadMisheardCompoundJoinerLength(remaining);
                 // An exact first request prevents a free-text clause from swallowing an explicit conjunction.
-                var adjacentPredecessor = separatorLength == 0 && StartsAdjacentRequest(remaining)
+                var adjacentPredecessor = separatorLength == 0 &&
+                                          (misheardJoinerLength > 0 || StartsAdjacentRequest(remaining))
                     ? FindRegisteredAdjacentPredecessor(TrimClausePauses(remainingPhrase[..boundary]))
                     : null;
                 var adjacentForecast = separatorLength == 0 &&
@@ -14868,7 +14872,7 @@ public static class PegasusQuipRoutes
                     continue;
 
                 clauses.Add(clause);
-                if (!FindMatches(remainingPhrase[(boundary + 1 + separatorLength)..])) return false;
+                if (!FindMatches(remainingPhrase[(boundary + 1 + separatorLength + misheardJoinerLength)..])) return false;
                 clauses.RemoveAt(clauses.Count - 1);
             }
 
@@ -15002,6 +15006,14 @@ public static class PegasusQuipRoutes
         ResolveLegacyPersonalityClause(text) is not null ||
         ((text.StartsWith("what", StringComparison.Ordinal) || text.StartsWith("do you ", StringComparison.Ordinal)) &&
          ResolveHolidayMediaQuestion(text.ToString()) is not null);
+
+    private static int ReadMisheardCompoundJoinerLength(ReadOnlySpan<char> text)
+    {
+        const string misheardAnd = "in ";
+        return text.StartsWith(misheardAnd, StringComparison.Ordinal) && StartsAdjacentRequest(text[misheardAnd.Length..])
+            ? misheardAnd.Length
+            : 0;
+    }
 
     private static int ReadCompoundJoinerLength(ReadOnlySpan<char> text, bool allowDangling = false)
     {

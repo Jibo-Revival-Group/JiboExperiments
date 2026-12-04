@@ -894,6 +894,16 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can you make a dog sound", "robot_make_dog_sound", "RA_JBO_MakeSoundDog")]
     [InlineData("Can you make a cat sound", "robot_make_cat_sound", "RA_JBO_MakeSoundCat")]
     [InlineData("Can you make a fox sound", "robot_make_fox_sound", "RA_JBO_MakeSoundFox")]
+    [InlineData("Did you get any gifts for Kwanzaa", "robot_received_kwanzaa_gift", "RI_JBO_ReceivesGiftKwanzaa")]
+    [InlineData("Did you get Kwanzaa gifts", "robot_received_kwanzaa_gift", "RI_JBO_ReceivesGiftKwanzaa")]
+    [InlineData("What present did you receive for Kwanzaa", "robot_received_kwanzaa_gift", "RI_JBO_ReceivesGiftKwanzaa")]
+    [InlineData("Who is Cynthia Brazil", "robot_knows_cynthia_breazeal", "RI_JBO_KnowsAboutCynthiaBreazeal")]
+    [InlineData("Who's Dr Cynthia Breazeal", "robot_knows_cynthia_breazeal", "RI_JBO_KnowsAboutCynthiaBreazeal")]
+    [InlineData("Describe what it's like to actually be at C E S", "robot_describes_ces", "JF_DescribeCESExperience")]
+    [InlineData("Tell us how it feels to be a robot here at the Consumer Electronic Show", "robot_describes_ces", "JF_DescribeCESExperience")]
+    [InlineData("Do you have a model number", "robot_explains_serial_number", "SUP_GEN_ExplainSerialNumber")]
+    [InlineData("Explain your weird model number", "robot_explains_serial_number", "SUP_GEN_ExplainSerialNumber")]
+    [InlineData("Why do you like the shape of macaroni noodles", "robot_why_likes_macaroni", "RI_JBO_WhyLikesMacaroni")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

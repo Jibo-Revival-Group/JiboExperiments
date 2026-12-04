@@ -14273,6 +14273,22 @@ public static class PegasusQuipRoutes
         .SelectMany(group => group.Phrases.Select(phrase => (Phrase: phrase, group.Intent)))
         .ToDictionary(entry => entry.Phrase, entry => entry.Intent, StringComparer.Ordinal);
 
+    private static readonly IReadOnlyDictionary<string, string> SpokenWeatherIntents =
+        new (string Intent, string[] Phrases)[]
+        {
+            ("weather",
+                ["tell me the weather", "how is the weather", "how's the weather", "how s the weather",
+                 "what is the weather", "what's the weather", "what s the weather",
+                 "tell me today's weather", "tell me today s weather", "tell me the weather today",
+                 "what is the weather today", "what's the weather today", "what s the weather today"]),
+            ("weather_tomorrow",
+                ["tell me tomorrow's weather", "tell me tomorrow s weather", "tell me the weather tomorrow",
+                 "what is the weather tomorrow", "what's the weather tomorrow", "what s the weather tomorrow",
+                 "what will the weather be tomorrow"])
+        }
+        .SelectMany(group => group.Phrases.Select(phrase => (Phrase: phrase, group.Intent)))
+        .ToDictionary(entry => entry.Phrase, entry => entry.Intent, StringComparer.Ordinal);
+
     private static readonly HashSet<string> IncompleteRequests = BuildIncompleteRequests();
 
     private static readonly IReadOnlyDictionary<string, string> SupportedEventIntents = Routes
@@ -14299,6 +14315,7 @@ public static class PegasusQuipRoutes
     {
         var prefixes = new HashSet<string>(StringComparer.Ordinal);
         var requests = SpokenIntents.Select(group => group.Key).Concat(SpokenPerformanceIntents.Keys)
+            .Concat(SpokenWeatherIntents.Keys)
             .Select(NormalizeSpokenPhrase).ToArray();
         foreach (var phrase in requests)
         {
@@ -14931,13 +14948,7 @@ public static class PegasusQuipRoutes
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
             "tell me the time" => "time",
-        "tell me the weather" or "how is the weather" or "how's the weather" or "how s the weather" or
-            "what is the weather" or "what's the weather" or "what s the weather" or
-            "tell me today's weather" or "tell me today s weather" or "tell me the weather today" or "what is the weather today" or
-            "what's the weather today" or "what s the weather today" => "weather",
-        "tell me tomorrow's weather" or "tell me tomorrow s weather" or "tell me the weather tomorrow" or
-            "what is the weather tomorrow" or "what's the weather tomorrow" or "what s the weather tomorrow" or
-            "what will the weather be tomorrow" => "weather_tomorrow",
+        _ when SpokenWeatherIntents.TryGetValue(clause, out var weatherIntent) => weatherIntent,
         "what is the date" or "what's the date" or "what s the date" or "what date is it" or
             "tell me the date" or "what is today's date" or "what is today s date" => "date",
         "what day is it" or "what day is today" or "what day of the week is it" => "day",

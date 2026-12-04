@@ -9139,6 +9139,13 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("what time is it and then tell me", false, true, false,
         "what time is it and then tell me the weather", "compound_conversation",
         null, "what time is it and then tell me the weather")]
+    [InlineData("what time is it and tell me the weath", false, true, false,
+        "tell me the weather", "compound_conversation", null, "what time is it and tell me the weather")]
+    [InlineData("tell me the weather today and tell me the weather tomor", false, true, false,
+        "tell me the weather tomorrow", "compound_conversation", null,
+        "tell me the weather today and tell me the weather tomorrow")]
+    [InlineData("what time is it and tell me the weather", false, false, false,
+        null, "compound_conversation", null, "what time is it and tell me the weather")]
     [InlineData("are you stubborn and spell your name and tell me", false, true, false,
         "are you stubborn and spell your name and tell me a riddle", "compound_pegasus_quips",
         null, "are you stubborn and spell your name and tell me a riddle")]

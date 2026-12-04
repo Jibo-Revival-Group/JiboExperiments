@@ -14781,6 +14781,8 @@ public static class PegasusQuipRoutes
         "search the web" or "can you search the web" or "could you search the web" or
             "look it up on the web" or "look up on the web" => "robot_search_web",
         "can you play guitar" or "do you play guitar" => "robot_can_play_guitar",
+        "can you speak dutch" or "can you speak german" or "can you speak mandarin" or
+            "can you speak spanish" => "robot_can_speak_language",
         "can you swim" or "can you go swimming" or "do you swim" or "do you do swimming" => "robot_can_swim",
         "can you cry" or "do you cry" => "robot_can_cry",
         "what is your favorite tv show" or "what's your favorite tv show" or "what s your favorite tv show" or

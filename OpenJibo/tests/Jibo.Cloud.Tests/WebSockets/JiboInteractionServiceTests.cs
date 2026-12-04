@@ -342,6 +342,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can you hear me", "robot_can_hear_user", "RI_JBO_CanHearUser")]
     [InlineData("Do you get depressed", "robot_can_get_depressed", "RI_JBO_CanGetDepressed")]
     [InlineData("Can you get depressed", "robot_can_get_depressed", "RI_JBO_CanGetDepressed")]
+    [InlineData("Can you speak Dutch", "robot_can_speak_language", "RI_JBO_CanSpeak_SS_Language")]
+    [InlineData("Can you speak German", "robot_can_speak_language", "RI_JBO_CanSpeak_SS_Language")]
+    [InlineData("Can you speak Mandarin", "robot_can_speak_language", "RI_JBO_CanSpeak_SS_Language")]
+    [InlineData("Can you speak Spanish", "robot_can_speak_language", "RI_JBO_CanSpeak_SS_Language")]
     public async Task BuildDecisionAsync_PegasusQuestions_WorkWithRiddles(
         string question, string intent, string mimId)
     {

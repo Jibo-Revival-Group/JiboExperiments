@@ -417,6 +417,21 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Are you excited about thanksgiving", "robot_looks_forward_to_thanksgiving", "RI_JBO_LooksForwardToThanksgiving")]
     [InlineData("Are you excited about valentines day", "robot_looks_forward_to_valentines_day", "RI_JBO_LooksForwardToValentinesDay")]
     [InlineData("Are you excited about world sleep day", "robot_looks_forward_to_world_sleep_day", "RI_JBO_LooksForwardToWorldSleepDay")]
+    [InlineData("Will you be paying attention to national championship", "robot_cares_about_national_championship", "RI_JBO_CaresAboutNationalChampionshipAmbiguous")]
+    [InlineData("Will you be following the winter olympics", "robot_cares_about_winter_olympics", "RI_JBO_CaresAboutWinterOlympics")]
+    [InlineData("Will you be paying attention to winter olympic games", "robot_cares_about_winter_olympics", "RI_JBO_CaresAboutWinterOlympics")]
+    [InlineData("Have you really seen the allstar games", "robot_watched_all_star_game", "RI_JBO_WatchedAllStarGameAmbiguous")]
+    [InlineData("Have you checked out yesterday's nba allstar game", "robot_watched_nba_all_star_game", "RI_JBO_WatchedAllStarGameNBA")]
+    [InlineData("Did you catch the australian open tennis tournament", "robot_watched_australian_open", "RI_JBO_WatchedAustralianOpenTennis")]
+    [InlineData("Did you see golden globe", "robot_watched_golden_globes", "RI_JBO_WatchedGoldenGlobes")]
+    [InlineData("Did you see last night's golden globe awards", "robot_watched_golden_globes", "RI_JBO_WatchedGoldenGlobes")]
+    [InlineData("Did you watch golden globes", "robot_watched_golden_globes", "RI_JBO_WatchedGoldenGlobes")]
+    [InlineData("Did you watch yesterday's golden globe awards", "robot_watched_golden_globes", "RI_JBO_WatchedGoldenGlobes")]
+    [InlineData("Did you watch the pacific rim uprising movie", "robot_watched_pacific_rim_uprising", "RI_JBO_WatchedMoviePacificRimUprising")]
+    [InlineData("Did you watch the superbowl", "robot_watched_super_bowl", "RI_JBO_WatchedSuperBowl")]
+    [InlineData("Did you see the winter games of olympics", "robot_watched_winter_olympics", "RI_JBO_WatchedWinterOlympics")]
+    [InlineData("Are you excited to watch the australian open tennis tournament", "robot_watches_australian_open", "RI_JBO_WatchesAustralianOpenTennis")]
+    [InlineData("Would you see the winter x games", "robot_watches_winter_x_games", "RI_JBO_WatchesWinterXGames")]
     public async Task BuildDecisionAsync_PegasusQuestions_WorkWithRiddles(
         string question, string intent, string mimId)
     {

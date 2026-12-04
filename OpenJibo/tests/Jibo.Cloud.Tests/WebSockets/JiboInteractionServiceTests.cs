@@ -885,6 +885,15 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What do you think of the other inventions at C E S", "robot_coolest_invention_at_ces", "JF_CoolestInventionAtCES")]
     [InlineData("What time should I schedule my dentist appointment", "robot_dentist_time_joke", "JF_WhatTimeGoToDentist")]
     [InlineData("What time should I go to the dentist", "robot_dentist_time_joke", "JF_WhatTimeGoToDentist")]
+    [InlineData("Could you tell me a poem", "robot_tell_poem", "RA_JBO_TellPoem")]
+    [InlineData("Could you tell me a dream", "robot_tell_dream", "RA_JBO_TellDream")]
+    [InlineData("Could you tell me about a dream you had", "robot_tell_dream", "RA_JBO_TellDream")]
+    [InlineData("Would you mind sharing a haiku", "robot_tell_haiku", "RA_JBO_TellHaiku")]
+    [InlineData("Give me my fortune", "robot_tell_fortune", "RA_JBO_TellFortune")]
+    [InlineData("Can you share a deep thought", "robot_tell_deep_thought", "RA_JBO_TellDeepThought")]
+    [InlineData("Can you make a dog sound", "robot_make_dog_sound", "RA_JBO_MakeSoundDog")]
+    [InlineData("Can you make a cat sound", "robot_make_cat_sound", "RA_JBO_MakeSoundCat")]
+    [InlineData("Can you make a fox sound", "robot_make_fox_sound", "RA_JBO_MakeSoundFox")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

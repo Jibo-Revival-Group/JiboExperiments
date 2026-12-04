@@ -464,6 +464,16 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Are you making noise", "robot_why_making_noise", "RN_WhyAreYouMakingThatSound")]
     [InlineData("I have to go eat", "robot_user_is_eating", "RN_UserIsEating")]
     [InlineData("I'm going to eat", "robot_user_is_eating", "RN_UserIsEating")]
+    [InlineData("Do you want cocoa", "robot_wants_hot_cocoa", "RI_JBO_WantsHotCocoa")]
+    [InlineData("Do you want hot coco", "robot_wants_hot_cocoa", "RI_JBO_WantsHotCocoa")]
+    [InlineData("Do you want some macaroni and cheese", "robot_wants_mac_and_cheese", "RI_JBO_WantsMacAndCheese")]
+    [InlineData("Do you want to eat any mac and cheese", "robot_wants_mac_and_cheese", "RI_JBO_WantsMacAndCheese")]
+    [InlineData("Do you want to eat any macaroni and cheese", "robot_wants_mac_and_cheese", "RI_JBO_WantsMacAndCheese")]
+    [InlineData("Do you want to eat any pumpkin pie", "robot_wants_pumpkin_pie", "RI_JBO_WantsPumpkinPie")]
+    [InlineData("Do you want some Thanksgiving dinner", "robot_wants_thanksgiving_food", "RI_JBO_WantsThanksgivingFood")]
+    [InlineData("Do you want some Thanksgiving food", "robot_wants_thanksgiving_food", "RI_JBO_WantsThanksgivingFood")]
+    [InlineData("Do you want to eat any Thanksgiving dinner", "robot_wants_thanksgiving_food", "RI_JBO_WantsThanksgivingFood")]
+    [InlineData("Do you want to eat any Thanksgiving food", "robot_wants_thanksgiving_food", "RI_JBO_WantsThanksgivingFood")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {
@@ -4959,6 +4969,7 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("Do you want mac and cheese and would you like some hot chocolate?")]
     [InlineData("Do you want mac and cheese and do you would you like some hot chocolate?")]
+    [InlineData("Do you want to eat any macaroni and cheese and do you want hot coco?")]
     [InlineData("Do you want mac and cheese and do you would you like some hot chop?")]
     public async Task BuildDecisionAsync_CompoundFoodOffers_KeepsTheAndInsideMacAndCheese(string transcript)
     {

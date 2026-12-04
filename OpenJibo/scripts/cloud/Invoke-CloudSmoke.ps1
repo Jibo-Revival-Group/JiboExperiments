@@ -54,10 +54,18 @@ function Invoke-JsonRequest {
     try {
         $response = Invoke-WebRequest @request
         $responseBody = $response.Content
+        # PowerShell treats the legacy application/x-amz-json-1.1 response as binary.
+        if ($responseBody -is [byte[]]) {
+            $responseBody = [System.Text.Encoding]::UTF8.GetString($responseBody)
+        }
         $parsedBody = $null
         if (-not [string]::IsNullOrWhiteSpace($responseBody)) {
             try {
-                $parsedBody = $responseBody | ConvertFrom-Json
+                if ($responseBody.TrimStart().StartsWith("[")) {
+                    $parsedBody = @(ConvertFrom-Json -InputObject $responseBody -ErrorAction Stop)
+                } else {
+                    $parsedBody = ConvertFrom-Json -InputObject $responseBody -ErrorAction Stop
+                }
             } catch {
                 $parsedBody = $responseBody
             }
@@ -72,22 +80,24 @@ function Invoke-JsonRequest {
         }
     } catch {
         $statusCode = $null
-        $bodyText = $null
+        $bodyText = $_.ErrorDetails.Message
 
         if ($_.Exception.Response) {
             if ($_.Exception.Response.StatusCode) {
                 $statusCode = [int]$_.Exception.Response.StatusCode
             }
 
-            try {
-                $stream = $_.Exception.Response.GetResponseStream()
-                if ($stream) {
-                    $reader = [System.IO.StreamReader]::new($stream)
-                    $bodyText = $reader.ReadToEnd()
-                    $reader.Dispose()
+            if ([string]::IsNullOrWhiteSpace($bodyText)) {
+                try {
+                    $stream = $_.Exception.Response.GetResponseStream()
+                    if ($stream) {
+                        $reader = [System.IO.StreamReader]::new($stream)
+                        $bodyText = $reader.ReadToEnd()
+                        $reader.Dispose()
+                    }
+                } catch {
+                    $bodyText = $null
                 }
-            } catch {
-                $bodyText = $null
             }
         }
 
@@ -257,6 +267,11 @@ $setup = Invoke-JsonRequest -Name "SetupRobot" -Method "POST" -Url "$BaseUrl/" -
 Add-Result $setup
 
 if (-not $setup.Success) {
+    if ($setup.StatusCode -eq 403 -and $setup.BodyText -like "*Deployment smoke identities cannot be created through OOBE.*") {
+        Write-Warning "SetupRobot rejected the deployment smoke identity as expected. Connection proof requires a real registration."
+        $results
+        return
+    }
     throw "SetupRobot failed with status code $($setup.StatusCode): $($setup.Error)"
 }
 

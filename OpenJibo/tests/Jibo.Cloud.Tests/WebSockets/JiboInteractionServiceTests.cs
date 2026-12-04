@@ -282,7 +282,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What was your favorite bird", "robot_favorite_bird", "penguin")]
     [InlineData("What was your favorite holiday", "robot_favorite_holiday", "Halloween")]
     [InlineData("What is your favourite holiday", "robot_favorite_holiday", "Halloween")]
-    public async Task BuildDecisionAsync_PegasusFavoriteBirdOrHoliday_KeepsTheAuthoredReply(
+    [InlineData("What Christmas movie do you like", "robot_favorite_christmas_movie", "Frosty")]
+    [InlineData("What is your favorite Christmas movie", "robot_favorite_christmas_movie", "Frosty")]
+    public async Task BuildDecisionAsync_PegasusFavoriteQuestion_KeepsTheExistingReplyAfterARiddle(
         string question, string intent, string replyFragment)
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());

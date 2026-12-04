@@ -14957,6 +14957,19 @@ public static class PegasusQuipRoutes
             ? PizzaMakingRequests.Any(request => phrase.Contains(request, StringComparison.Ordinal))
             : PizzaMakingRequests.Contains(phrase, StringComparer.Ordinal);
 
+    private static readonly string[] FavoriteChristmasMovieQuestions =
+    [
+        "what is your favorite christmas movie", "what's your favorite christmas movie",
+        "what s your favorite christmas movie", "what is your favourite christmas movie",
+        "what christmas movie do you like", "what holiday movie do you like",
+        "do you have a favorite christmas movie", "do you have a favourite christmas movie"
+    ];
+
+    internal static bool IsFavoriteChristmasMovieQuestion(string phrase, bool allowEmbedded = false) =>
+        allowEmbedded
+            ? FavoriteChristmasMovieQuestions.Any(question => phrase.Contains(question, StringComparison.Ordinal))
+            : FavoriteChristmasMovieQuestions.Contains(phrase, StringComparer.Ordinal);
+
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
@@ -15053,6 +15066,7 @@ public static class PegasusQuipRoutes
         _ when IsSpokenJokeRequest(clause) => "joke",
         _ when IsSpokenShuffleRequest(clause) => "surprise",
         _ when IsSpokenPizzaMakingRequest(clause) => "pizza",
+        _ when IsFavoriteChristmasMovieQuestion(clause) => "robot_favorite_christmas_movie",
         _ when SeasonalHolidayRouteBuilder.IsSantaTrackerRequest(clause) => "seasonal_santa_tracker",
         _ when JiboInteractionService.IsDanceQuestion(clause, allowAdditionalWords: false) => "dance_question",
         _ when JiboInteractionService.IsDanceCommand(clause, allowTrailingWords: false) => "dance",

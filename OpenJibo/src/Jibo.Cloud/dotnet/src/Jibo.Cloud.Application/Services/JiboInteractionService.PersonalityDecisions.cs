@@ -1429,6 +1429,10 @@ public sealed partial class JiboInteractionService
         BuildScriptedFavoriteAnimalDecision(catalog, "robot_favorite_bird", "we're so alike", "penguin impression",
             "best of the best", "can't go wrong with penguins", "penguin");
 
+    private JiboInteractionDecision BuildFavoriteChristmasMovieDecision(JiboExperienceCatalog catalog) =>
+        BuildScriptedPersonalityDecision(catalog, "robot_favorite_christmas_movie",
+            "Frosty the Snowman", "snowmen", "melting on me");
+
     private JiboInteractionDecision BuildScriptedFavoriteAnimalDecision(
         JiboExperienceCatalog catalog,
         string intentName,
@@ -1567,7 +1571,8 @@ public sealed partial class JiboInteractionService
                 "robot_what_color_are_you" or "robot_what_is_your_sign" or
                 "robot_what_do_you_drink" or "robot_who_is_your_boss" or "robot_what_are_you_made_of" or
                 "robot_how_do_you_work" or "robot_where_were_you_born" or "robot_what_do_you_like_to_do" or "robot_job" or
-                "robot_what_wants_to_do" or "robot_how_get_help" or "robot_favorite_bird" or "robot_favorite_holiday");
+                "robot_what_wants_to_do" or "robot_how_get_help" or "robot_favorite_bird" or "robot_favorite_holiday" or
+                "robot_favorite_christmas_movie");
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1667,6 +1672,9 @@ public sealed partial class JiboInteractionService
 
             if (intent == "robot_favorite_holiday")
                 return FromDecision(BuildScriptedPersonalityDecision(catalog, intent));
+
+            if (intent == "robot_favorite_christmas_movie")
+                return FromDecision(BuildFavoriteChristmasMovieDecision(catalog));
 
             if (intent is "good_morning" or "good_afternoon" or "good_evening" or "good_night")
             {

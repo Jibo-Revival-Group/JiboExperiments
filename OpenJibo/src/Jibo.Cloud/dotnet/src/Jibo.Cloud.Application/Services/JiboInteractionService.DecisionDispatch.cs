@@ -812,12 +812,7 @@ public sealed partial class JiboInteractionService
                 "Rudolph",
                 "red nose",
                 "nice reindeer"),
-            "robot_favorite_christmas_movie" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_christmas_movie",
-                "Frosty the Snowman",
-                "snowmen",
-                "melting on me"),
+            "robot_favorite_christmas_movie" => BuildFavoriteChristmasMovieDecision(catalog),
             "robot_favorite_halloween_candy" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_halloween_candy",

@@ -2363,16 +2363,7 @@ public sealed partial class JiboInteractionService
                 "do you have a favourite reindeer"))
             return "robot_favorite_reindeer";
 
-        if (MatchesAny(
-                loweredTranscript,
-                "what is your favorite christmas movie",
-                "what's your favorite christmas movie",
-                "what s your favorite christmas movie",
-                "what is your favourite christmas movie",
-                "what christmas movie do you like",
-                "what holiday movie do you like",
-                "do you have a favorite christmas movie",
-                "do you have a favourite christmas movie"))
+        if (PegasusQuipRoutes.IsFavoriteChristmasMovieQuestion(loweredTranscript, allowEmbedded: true))
             return "robot_favorite_christmas_movie";
 
         if (MatchesAny(

@@ -670,6 +670,18 @@ public sealed class JiboInteractionServiceTests
     [InlineData("How were your holidays", "robot_how_was_your_holiday_season", "RI_JBO_HowIsHolidaySeason")]
     [InlineData("How were your holidays like", "robot_how_was_your_holiday_season", "RI_JBO_HowIsHolidaySeason")]
     [InlineData("What're you doing on July 4th", "robot_plans_for_fourth_of_july", "RI_JBO_PlansForFourthOfJuly")]
+    [InlineData("Are you obese", "robot_personality_question_round", "RI_JBO_IsFat")]
+    [InlineData("Do you feel overweight", "robot_personality_question_round", "RI_JBO_IsFat")]
+    [InlineData("You seem heavy", "robot_comment_round", "OI_JBO_IsFat")]
+    [InlineData("I feel like you are sincere", "robot_comment_authentic", "OI_JBO_IsAuthentic")]
+    [InlineData("You are serene", "robot_comment_calm", "OI_JBO_IsCalm")]
+    [InlineData("I think you are competitive", "robot_comment_competitive", "OI_JBO_IsCompetitive")]
+    [InlineData("You are perplexing", "robot_comment_complex", "OI_JBO_IsComplex")]
+    [InlineData("I think you are well-dressed", "robot_comment_fashionable", "OI_JBO_IsFashionable")]
+    [InlineData("You are acting fancy", "robot_comment_formal", "OI_JBO_IsFormal")]
+    [InlineData("I think you are persistent", "robot_comment_hardworking", "OI_JBO_IsHardworking")]
+    [InlineData("I feel like you are intrigued", "robot_comment_intrigued", "OI_JBO_IsIntrigued")]
+    [InlineData("You seem unpretentious", "robot_comment_modest", "OI_JBO_IsModest")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

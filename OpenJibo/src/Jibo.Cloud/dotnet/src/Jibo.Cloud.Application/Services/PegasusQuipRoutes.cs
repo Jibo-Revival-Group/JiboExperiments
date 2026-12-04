@@ -5,6 +5,7 @@ namespace Jibo.Cloud.Application.Services;
 public static class PegasusQuipRoutes
 {
     private const string TriceratopsQuestion = "do you like triceratops";
+    private const int MaxTrailingSpeechWords = 10;
     private const string UserResolutionIntent = "robot_user_shares_new_years_resolution";
     private const string DinnerTimeIntent = "robot_user_announces_dinner_time";
     private const string MeetPetIntent = "robot_meet_pet";
@@ -14471,10 +14472,9 @@ public static class PegasusQuipRoutes
         if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
 
         // Try the longest command first, with at most ten trailing words.
-        const int maxTrailingWords = 10;
         phrase = SkipLeadingDisfluencies(NormalizeSpokenPhrase(phrase), sourceTranscript);
         var boundary = phrase.Length;
-        for (var trailingWords = 0; trailingWords <= maxTrailingWords && boundary > 0; trailingWords++)
+        for (var trailingWords = 0; trailingWords <= MaxTrailingSpeechWords && boundary > 0; trailingWords++)
         {
             var request = phrase[..boundary];
             if (request.AsSpan().Count(' ') < 2) return null;
@@ -14631,6 +14631,23 @@ public static class PegasusQuipRoutes
 
         phrase = NormalizeSpokenPhrase(phrase);
         if (SpokenIntents.Contains(phrase)) return null;
+        if (FindExactCompoundRequest(phrase) is { } exact) return exact;
+
+        var boundary = phrase.LastIndexOf(' ');
+        for (var trailingWords = 1; trailingWords <= MaxTrailingSpeechWords && boundary > 0; trailingWords++)
+        {
+            var tail = phrase[(boundary + 1)..];
+            if ((IsTrailingConversation(tail) || IsTrailingRecognitionNoise(tail)) &&
+                FindExactCompoundRequest(phrase[..boundary]) is { } recovered)
+                return recovered;
+            boundary = phrase.LastIndexOf(' ', boundary - 1);
+        }
+
+        return null;
+    }
+
+    private static CompoundClause[]? FindExactCompoundRequest(string phrase)
+    {
         // The recognizer can join these two complete questions without a conjunction.
         if (phrase is "do you know megatron do you know me" or "do you know megatron then separately do you know me")
             return [new("robot_knows_megatron"), new("memory_get_name")];

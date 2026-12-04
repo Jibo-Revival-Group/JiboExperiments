@@ -6610,6 +6610,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("please read read us a poem and tell us about one of your dreams", "robot_tell_poem", "robot_tell_dream")]
     [InlineData("tell me a riddle and please rap for us", "robot_tell_riddle", "robot_rap")]
     [InlineData("please sing for us and tell me a riddle", "robot_sing")]
+    [InlineData("read us a poem and tell me a riddle and we go to the circus", "robot_tell_poem")]
+    [InlineData("tell me a riddle and please rap for us and she said", "robot_tell_riddle", "robot_rap")]
     [InlineData("dance for me and tell me a riddle", "dance")]
     [InlineData("dance again jibo and tell me a riddle", "dance")]
     [InlineData("do another dance and tell me a riddle", "dance")]

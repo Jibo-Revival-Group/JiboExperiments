@@ -4637,6 +4637,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Sing us a song, um", "robot_sing")]
     [InlineData("Read us a poem and chess", "not_understood")]
     [InlineData("Read us a poem and we go to the circus then play chess", "not_understood")]
+    [InlineData("Read us a poem and tell me a riddle and chess", "not_understood")]
+    [InlineData("Read us a poem and tell me a riddle and we go to the circus then play chess", "not_understood")]
     [InlineData("Please do not read us a poem", "chat")]
     public async Task BuildDecisionAsync_PegasusQuip_DistinguishesTrailingSpeechFromCompoundRequests(
         string transcript, string expectedIntent)

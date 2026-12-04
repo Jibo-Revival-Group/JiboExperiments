@@ -146,7 +146,8 @@ test('registered stock waiting window proves hide and restore over its owner soc
         const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-waiting-'));
         t.after(() => rm(root, { recursive: true, force: true }));
         const url = 'file:///fixture/stock-waiting/index.html';
-        const expected = { bootId: randomUUID(), launchId: randomUUID(), systemBootId: randomUUID() };
+        const bootId = randomUUID();
+        const expected = { bootId, launchId: randomUUID(), systemBootId: bootId };
         const waiting = Object.assign(new EventEmitter(), {
             visible: true,
             isVisible() { return this.visible; },
@@ -185,6 +186,68 @@ test('registered stock waiting window proves hide and restore over its owner soc
         const restoreClosed = once(restorePeer, 'disconnect');
         restore.abort();
         await restoreClosed;
+    });
+
+test('reboot recovery observes the first stock show and releases it when arming fails',
+    { skip: process.platform !== 'linux' }, async (t) => {
+        const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-reboot-'));
+        t.after(() => rm(root, { recursive: true, force: true }));
+        const url = 'file:///fixture/stock-waiting/index.html';
+        const expected = { bootId: randomUUID(), launchId: randomUUID(), systemBootId: randomUUID() };
+        function newWindow() {
+            let shows = 0;
+            const window = Object.assign(new EventEmitter(), {
+                showCount: () => shows,
+                isVisible: () => shows > 0,
+                show() { shows++; this.emit('show'); },
+                webContents: Object.assign(new EventEmitter(), {
+                    getURL: () => url, isLoadingMainFrame: () => false, isCrashed: () => false,
+                }),
+            });
+            waitingHook.registerWaitingWindow(() => window, url);
+            return window;
+        }
+        const signal = new AbortController();
+        t.after(() => signal.abort());
+        const adapter = waitingHook.createWaitingAdapter(root, 1000);
+        const window = newWindow();
+        const armed = adapter.armRestoreWaiting(expected, signal);
+        await Promise.resolve();
+        waitingHook.showInitialWaitingWindow(window);
+        assert.equal(window.isVisible(), false);
+        const peer = await armed;
+        const restored = await observeStartupWaitingOwner(peer)(expected, signal.signal);
+        assert.equal(restored.systemBootId, expected.systemBootId);
+        assert.equal(restored.waitingScreenVisible, true);
+        assert.equal(await restored.isCurrent(), true);
+        waitingHook.showInitialWaitingWindow(window);
+        assert.equal(window.showCount(), 1);
+        signal.abort();
+        await assert.rejects(adapter.armRestoreWaiting(expected, new AbortController()), /missed the initial show/);
+
+        const retry = newWindow();
+        const unavailable = waitingHook.createWaitingAdapter(join(root, 'missing'), 1000);
+        const armingFailure = unavailable.armRestoreWaiting(expected, new AbortController());
+        await Promise.resolve();
+        waitingHook.showInitialWaitingWindow(retry);
+        await assert.rejects(armingFailure, { code: 'ENOENT' });
+        assert.equal(retry.isVisible(), true);
+
+        const delayed = newWindow();
+        const abandoned = waitingHook.createWaitingAdapter(root, 20).armRestoreWaiting(expected, new AbortController());
+        await assert.rejects(abandoned, /expired before the initial show/);
+        waitingHook.showInitialWaitingWindow(delayed);
+        assert.equal(delayed.isVisible(), true);
+
+        const displaced = newWindow();
+        const replacing = adapter.armRestoreWaiting(expected, new AbortController());
+        await Promise.resolve();
+        waitingHook.showInitialWaitingWindow(displaced);
+        const replacement = newWindow();
+        waitingHook.showInitialWaitingWindow(replacement);
+        await assert.rejects(replacing, /unavailable/);
+        assert.equal(displaced.isVisible(), false);
+        assert.equal(replacement.isVisible(), true);
     });
 
 test('an armed SSM owner releases the channel if the coordinator never connects', async (t) => {

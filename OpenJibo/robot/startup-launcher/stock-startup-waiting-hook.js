@@ -3,6 +3,7 @@
 var ownerSocket = require('./ssm-startup-owner-socket.js');
 var owner = require('./ssm-startup-waiting-rollback-ipc.js');
 var registration;
+var initialHold;
 
 // Called from the waiting process for each new stock window. The supervisor
 // adapter in that process is the only caller allowed to arm an observation.
@@ -13,11 +14,56 @@ function registerWaitingWindow(getWindow, documentUrl) {
     registration = { getWindow: getWindow, documentUrl: documentUrl };
 }
 
+function showInitialWaitingWindow(window) {
+    var current = registration;
+    if (!current || current.getWindow() !== window || current.initialShowReady) return;
+    current.initialShowReady = true;
+    function show() {
+        if (registration === current && current.getWindow() === window &&
+            !(window.isDestroyed && window.isDestroyed())) window.show();
+    }
+    if (initialHold && initialHold.ready(current, show)) return;
+    show();
+}
+
+function holdInitialShow(signal, timeoutMs) {
+    if (signal.aborted || initialHold || (registration && registration.initialShowReady)) {
+        throw new Error('Stock waiting recovery missed the initial show.');
+    }
+    var release;
+    var ready = new Promise(function (resolve, reject) {
+        var show;
+        function finish() {
+            if (initialHold !== hold) return;
+            initialHold = null;
+            clearTimeout(timer);
+            signal.removeEventListener('abort', finish);
+            if (show) show();
+            else reject(new Error('Stock waiting recovery expired before the initial show.'));
+        }
+        var hold = { ready: function (current, display) {
+            if (show) return false;
+            show = display;
+            resolve(current);
+            return true;
+        } };
+        var timer = setTimeout(finish, timeoutMs);
+        initialHold = hold;
+        release = finish;
+        signal.addEventListener('abort', finish);
+    });
+    return { ready: ready, release: release };
+}
+
 function createWaitingAdapter(directory, timeoutMs) {
-    function arm(expected, cancellation, visible, bind) {
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) {
+        throw new TypeError('Expected one bounded waiting-window observation.');
+    }
+    function arm(expected, cancellation, visible, bind, afterReboot) {
         var active = registration;
         var listener;
         var signal = cancellation.signal;
+        var hold;
 
         function currentWindow() {
             return registration === active && active ? active.getWindow() : null;
@@ -39,6 +85,11 @@ function createWaitingAdapter(directory, timeoutMs) {
         }
 
         return Promise.resolve().then(function () {
+            if (afterReboot) {
+                hold = holdInitialShow(signal, timeoutMs);
+                return hold.ready.then(function (current) { active = current; });
+            }
+        }).then(function () {
             verifyWindow();
             return ownerSocket.listen(directory, timeoutMs);
         }).then(function (endpoint) {
@@ -59,9 +110,11 @@ function createWaitingAdapter(directory, timeoutMs) {
         }).then(function (peer) {
             if (!peer || !peer.connected || signal.aborted) throw new Error('Stock waiting observer connection expired.');
             peer.once('disconnect', close);
+            if (hold) hold.release();
             return peer;
         }).catch(function (error) {
             close();
+            if (hold) hold.release();
             throw error;
         });
     }
@@ -71,9 +124,11 @@ function createWaitingAdapter(directory, timeoutMs) {
             return arm(expected, cancellation, true, owner.bindStartupLaunchWaitingOwner);
         },
         armRestoreWaiting: function (expected, cancellation) {
-            return arm(expected, cancellation, false, owner.bindStartupWaitingOwner);
+            return arm(expected, cancellation, false, owner.bindStartupWaitingOwner,
+                expected.bootId !== expected.systemBootId);
         }
     };
 }
 
-module.exports = { registerWaitingWindow: registerWaitingWindow, createWaitingAdapter: createWaitingAdapter };
+module.exports = { registerWaitingWindow: registerWaitingWindow, showInitialWaitingWindow: showInitialWaitingWindow,
+    createWaitingAdapter: createWaitingAdapter };

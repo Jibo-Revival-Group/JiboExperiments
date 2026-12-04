@@ -7,6 +7,7 @@ const waitingSha256 = '5dcad186368b4034ae18d7a1276a3170dc721dccb4e7eb914d22c7df1
 const windowCreation = /^([ \t]+)this\.window = new electron_1\.BrowserWindow\(\{$/gm;
 const initialNavigation = /^([ \t]+)this\.window\.loadURL\('file:\/\/' \+ this\.indexPath\);$/gm;
 const waitingNavigation = /^([ \t]+)this\.skillWindow\.loadURL\('file:\/\/' \+ indexPath\);$/gm;
+const waitingInitialShow = /(\.once\('did-finish-load', \(\) => \{\r?\n[ \t]+)this\.skillWindow\.show\(\);/g;
 
 function prepareSkill(text) {
     if (Array.from(text.matchAll(windowCreation)).length !== 1 ||
@@ -39,15 +40,18 @@ function prepareSkill(text) {
 }
 
 function prepareWaiting(text) {
-    if (Array.from(text.matchAll(waitingNavigation)).length !== 1) {
-        throw new Error('Expected one waiting-window navigation.');
+    if (Array.from(text.matchAll(waitingNavigation)).length !== 1 ||
+        Array.from(text.matchAll(waitingInitialShow)).length !== 1) {
+        throw new Error('Expected one waiting-window navigation and one initial show.');
     }
     return text.replace(waitingNavigation, (original, indent) => [
         indent + 'var otaWaitingHost = this;',
-        indent + 'require(\'./openjibo-startup-ota/stock-startup-waiting-hook.js\').registerWaitingWindow(',
+        indent + 'var otaWaitingWindow = this.skillWindow;',
+        indent + 'var otaWaitingHook = require(\'./openjibo-startup-ota/stock-startup-waiting-hook.js\');',
+        indent + 'otaWaitingHook.registerWaitingWindow(',
         indent + '    function () { return otaWaitingHost.skillWindow; }, \'file://\' + indexPath);',
         original
-    ].join('\n'));
+    ].join('\n')).replace(waitingInitialShow, '$1otaWaitingHook.showInitialWaitingWindow(otaWaitingWindow);');
 }
 
 const args = process.argv.slice(2);

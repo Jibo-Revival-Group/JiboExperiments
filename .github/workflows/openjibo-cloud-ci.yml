@@ -113,6 +113,9 @@ jobs:
       - name: Check source stack launchers with a Docker stub
         working-directory: OpenJibo
         run: python -B -m unittest discover -s tests -p test_self_hosted_stack_launchers.py
+      - name: Validate restore isolation with synthetic fixtures
+        working-directory: OpenJibo
+        run: python -I -B -m unittest discover -s tests -p test_published_linux_rehearsal.py
       - name: Rehearse the published conversion guide on macOS
         if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch'
         shell: bash

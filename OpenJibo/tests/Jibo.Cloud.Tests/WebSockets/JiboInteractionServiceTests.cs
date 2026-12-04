@@ -682,6 +682,18 @@ public sealed class JiboInteractionServiceTests
     [InlineData("I think you are persistent", "robot_comment_hardworking", "OI_JBO_IsHardworking")]
     [InlineData("I feel like you are intrigued", "robot_comment_intrigued", "OI_JBO_IsIntrigued")]
     [InlineData("You seem unpretentious", "robot_comment_modest", "OI_JBO_IsModest")]
+    [InlineData("Do you wish you could go outside", "robot_wants_to_go_outside", "RI_JBO_WantsToGoOutside")]
+    [InlineData("Do you wish you were a person", "robot_wants_to_be_human", "RI_JBO_WantsToBePerson")]
+    [InlineData("Do you wish you were able to move around", "robot_wants_to_walk", "RI_JBO_WantsToWalk")]
+    [InlineData("Do you want to build snowmen", "robot_wants_to_build_snowman", "RI_JBO_WantsToBuildSnowman")]
+    [InlineData("Do you want to live on Earth", "robot_wants_to_travel_to_earth", "RI_JBO_WantsToTravelToEarth")]
+    [InlineData("Do you want your picture taken", "robot_wants_picture_taken", "RI_JBO_WantsToHavePictureTaken")]
+    [InlineData("Do you want to get out", "robot_wants_to_get_out", "RI_JBO_WantsToGetOut")]
+    [InlineData("Do you want to watch the Macy's Thanksgiving Day Parade", "robot_wants_thanksgiving_parade", "RI_JBO_WantsToWatchThanksgivingParade")]
+    [InlineData("Do you want a glove", "robot_wants_gloves_or_mittens", "RI_JBO_WantsClothesWinterArms")]
+    [InlineData("Do you want ear muffs", "robot_wants_winter_clothes", "RI_JBO_WantsClothesWinterHeadBody")]
+    [InlineData("Do you want ice skates", "robot_wants_winter_sports_equipment", "RI_JBO_WantsWinterSportsEquipment")]
+    [InlineData("Do you want to go to bed now", "robot_wants_to_go_to_bed", "RI_JBO_WantsToGoToBed")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

@@ -95,6 +95,28 @@ public sealed class RepeatLastCommandInteractionServiceTests
     }
 
     [Fact]
+    public async Task BuildDecisionAsync_IncompleteCompoundDoesNotReplaceTheLastCompleteCommand()
+    {
+        var service = CreateService(new RepeatLastCommandStore());
+        var original = await service.BuildDecisionAsync(CreateTurn("could you beatbox and tell me a riddle", "robot-a"));
+        Assert.Equal("compound_pegasus_quips", original.IntentName);
+        var incomplete = await service.BuildDecisionAsync(CreateTurn("what are your plans for nascar and tell me a rid", "robot-a"));
+        Assert.Equal("compound_request_incomplete", incomplete.IntentName);
+
+        var repeat = await service.BuildDecisionAsync(CreateTurn("repeat that", "robot-a"));
+
+        Assert.Equal("compound_pegasus_quips", repeat.IntentName);
+        Assert.Equal(new[] { "robot_beatbox", "robot_tell_riddle" },
+            Assert.IsType<string[]>(repeat.SkillPayload?["component_intents"]));
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(repeat.SkillPayload?["compound_sections"]);
+        Assert.Contains("boots and", Assert.IsType<string>(sections[0]["text"]), StringComparison.OrdinalIgnoreCase);
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<string>(sections[1]["text"])));
+
+        var newRequest = await service.BuildDecisionAsync(CreateTurn("tell me another riddle", "robot-a"));
+        Assert.Equal("robot_tell_riddle", newRequest.IntentName);
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_DoThatAgain_AfterTtlExpires_ReturnsDontRemember()
     {
         var clock = new ManualTimeProvider(DateTimeOffset.UtcNow);

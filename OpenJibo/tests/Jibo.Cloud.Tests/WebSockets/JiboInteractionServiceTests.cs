@@ -350,6 +350,15 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What was your favorite type of food", "robot_favorite_food_quip", "RI_JBO_HasFavoriteFood")]
     [InlineData("What's your favorite thing to drink", "robot_favorite_drink_quip", "RI_JBO_HasFavoriteDrink")]
     [InlineData("What was your favorite thing to drink", "robot_favorite_drink_quip", "RI_JBO_HasFavoriteDrink")]
+    [InlineData("Do you believe in dragon", "robot_believes_in_fantasy_creatures", "RI_JBO_BelievesIn_SS_FantasyCreature")]
+    [InlineData("Do you believe in Loch Ness Monster", "robot_believes_in_fantasy_creatures", "RI_JBO_BelievesIn_SS_FantasyCreature")]
+    [InlineData("Is dragon real", "robot_believes_in_fantasy_creatures", "RI_JBO_BelievesIn_SS_FantasyCreature")]
+    [InlineData("Is elves real", "robot_believes_in_fantasy_creatures", "RI_JBO_BelievesIn_SS_FantasyCreature")]
+    [InlineData("Is Loch Ness Monster real", "robot_believes_in_fantasy_creatures", "RI_JBO_BelievesIn_SS_FantasyCreature")]
+    [InlineData("Do you believe Santa's real", "robot_believes_in_santa", "RI_JBO_BelievesInSanta")]
+    [InlineData("Does Santa actually exist", "robot_believes_in_santa", "RI_JBO_BelievesInSanta")]
+    [InlineData("Is Santa Claus a real person", "robot_believes_in_santa", "RI_JBO_BelievesInSanta")]
+    [InlineData("Do you believe there is really an afterlife", "robot_believes_in_afterlife", "RI_JBO_BelievesInAfterlife")]
     public async Task BuildDecisionAsync_PegasusQuestions_WorkWithRiddles(
         string question, string intent, string mimId)
     {
@@ -4211,6 +4220,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("doesJiboBelieveInThing", "Person", "God", "robot_believes_in_god")]
     [InlineData("doesJiboBelieveInThing", "FantasyCreature", "Unicorn", "robot_believes_in_fantasy_creatures")]
     [InlineData("doesJiboBelieveInThing", "FantasyCreature", "Dragon", "robot_believes_in_fantasy_creatures")]
+    [InlineData("doesJiboBelieveInThing", "FantasyCreature", "LochNessMonster", "robot_believes_in_fantasy_creatures")]
     [InlineData("whyIsJiboDescriptor", "GeneralDescriptor", "White", "robot_why_is_white")]
     [InlineData("isJiboDescriptor", "GeneralDescriptor", "Brave", "robot_is_brave")]
     [InlineData("isJiboDescriptor", "GeneralDescriptor", "Patient", "robot_is_patient")]

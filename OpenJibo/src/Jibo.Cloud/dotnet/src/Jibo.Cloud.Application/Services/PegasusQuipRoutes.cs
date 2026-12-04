@@ -14688,10 +14688,11 @@ public static class PegasusQuipRoutes
         {
             var tail = phrase[(boundary + 1)..];
             var joinerLength = ReadUnfinishedClauseJoinerLength(tail);
-            var adjacentRequest = joinerLength == 0 && StartsAdjacentRequest(tail);
+            var followUp = TrimClausePauses(tail[joinerLength..]);
+            var adjacentRequest = joinerLength == 0 &&
+                                  (StartsAdjacentRequest(tail) || IsClippedLegacyPersonalityClause(followUp));
             if (joinerLength == 0 && !adjacentRequest) continue;
 
-            var followUp = TrimClausePauses(tail[joinerLength..]);
             if (followUp.Length > 0 && !IsClippedRequest(followUp))
             {
                 if (CollapseImmediateRepeats(followUp) is not { } collapsed || !IsClippedRequest(collapsed))
@@ -14750,6 +14751,10 @@ public static class PegasusQuipRoutes
         bool IsCompleteClause(string clause) =>
             SpokenIntents.Contains(clause) || ResolveDynamicClause(clause) is not null ||
             FindCompoundRequest(clause, sourceTranscript) is { Length: 2 };
+
+        static bool IsClippedLegacyPersonalityClause(string clause) =>
+            IncompleteRequests.Contains(clause) && LegacyPersonalityPhrases.Values.Any(phrases =>
+                phrases.Any(phrase => phrase.StartsWith(clause, StringComparison.Ordinal)));
 
         static bool IsClippedRequest(string phrase)
         {

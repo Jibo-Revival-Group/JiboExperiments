@@ -5,6 +5,8 @@
 var crypto = require('crypto');
 var EventEmitter = require('events').EventEmitter;
 var fs = require('fs');
+// Stock Electron embeds Node 5.10, which exports these via constants.
+var flags = require('constants');
 var path = require('path');
 
 var names = ['LICENSE', 'index.html', 'openjibo-hero.png', 'package.json', 'startup.js'];
@@ -45,7 +47,8 @@ function privateDir(directory) {
 }
 
 function read(file, maximum) {
-    var flags = fs.constants;
+    requireMatch(typeof flags.O_RDONLY === 'number' && flags.O_NOFOLLOW > 0 && flags.O_NONBLOCK > 0,
+        'Stock Node cannot safely open OTA state files.');
     var fd = fs.openSync(file, flags.O_RDONLY | flags.O_NOFOLLOW | flags.O_NONBLOCK);
     try {
         var info = fs.fstatSync(fd);

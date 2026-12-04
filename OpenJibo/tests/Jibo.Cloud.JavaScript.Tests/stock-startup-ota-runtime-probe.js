@@ -7,6 +7,7 @@ var EventEmitter = require('events').EventEmitter;
 var fs = require('fs');
 var http = require('http');
 var path = require('path');
+var vm = require('vm');
 var ota = require('../../robot/startup-launcher/stock-startup-ota.js');
 var stock = require('../../robot/startup-launcher/stock-startup-process.js');
 var waitingHook = require('../../robot/startup-launcher/stock-startup-waiting-hook.js');
@@ -111,6 +112,22 @@ function checkRestart() {
     });
 }
 
+function checkLegacyFileFlags() {
+    var options = state('legacy-flags');
+    var legacyFs = Object.create(fs);
+    Object.defineProperty(legacyFs, 'constants', { value: undefined });
+    var source = fs.readFileSync(require.resolve('../../robot/startup-launcher/stock-startup-ota.js'), 'utf8');
+    var loaded = { exports: {} };
+    vm.runInThisContext('(function (require, module) {\n' + source + '\n})')(function (name) {
+        return name === 'fs' ? legacyFs : require(name);
+    }, loaded);
+    assert.strictEqual(loaded.exports.open(options).selection().state, 'baseline');
+    var journal = path.join(options.root, 'ota-state.json');
+    fs.renameSync(journal, journal + '.original');
+    fs.symlinkSync(journal + '.original', journal);
+    assert.throws(function () { loaded.exports.open(options).selection(); }, /ELOOP/);
+}
+
 function checkStockTransport() {
     var options = state('transport');
     var developerRoot = path.join(scratch, 'dev');
@@ -198,10 +215,11 @@ function checkStockTransport() {
     });
 }
 
-Promise.resolve().then(checkConfirmation).then(checkTimeout).then(checkRestart).then(checkStockTransport).then(function () {
+Promise.resolve().then(checkConfirmation).then(checkTimeout).then(checkRestart)
+    .then(checkLegacyFileFlags).then(checkStockTransport).then(function () {
     console.log(JSON.stringify({ mode: args[0], arch: process.arch, node: process.version,
         signatureRefusal: true, confirmedOnReopen: true, timeoutRestored: true,
-        replayRefused: true, interruptedBootRestored: true, stockTransportConfirmed: true }));
+        replayRefused: true, interruptedBootRestored: true, legacyFlagsSymlinkRefused: true, stockTransportConfirmed: true }));
 }, function (error) {
     console.error(error.stack);
     process.exitCode = 1;

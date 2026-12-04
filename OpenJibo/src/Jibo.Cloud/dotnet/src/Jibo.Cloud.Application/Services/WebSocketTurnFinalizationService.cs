@@ -990,19 +990,28 @@ public sealed class WebSocketTurnFinalizationService(
         try
         {
             var sttResult = await strategy.TranscribeAsync(turn, cancellationToken);
-            if (strategy is IBufferedAudioSttRetry retry &&
-                IsHotphraseLaunchTurn(turn) && HasReceivedOggEndOfStream(session.TurnState) &&
+            SttHypothesis? selectedAlternative = null;
+            if (IsHotphraseLaunchTurn(turn) && HasReceivedOggEndOfStream(session.TurnState) &&
                 string.Equals(ReadAttribute(turn, "transID"), session.TurnState.TransId, StringComparison.Ordinal) &&
                 PegasusQuipRoutes.IsGarbledBeatboxAndRiddle(
                     NormalizeBufferedAudioTranscript(turn, sttResult.Text), sttResult.Text))
             {
-                // The first probe may have started before the final buffered audio arrived.
-                var completedTurn = ProtocolToTurnContextMapper.MapListenMessage(envelope, session, "AUTO_FINALIZE");
-                var secondResult = await TryRetryBeatboxAndRiddleAsync(retry, completedTurn, cancellationToken);
-                if (secondResult is not null)
+                selectedAlternative = sttResult.Alternatives.FirstOrDefault(alternative =>
+                    IsBeatboxAndRiddle(turn, alternative.Text));
+                if (selectedAlternative is not null)
                 {
-                    sttResult = secondResult;
-                    turn = completedTurn;
+                    logger.LogDebug("Recovered beatbox and riddle from speech alternatives turnId={TurnId}", turn.TurnId);
+                }
+                else if (strategy is IBufferedAudioSttRetry retry)
+                {
+                    // The first probe may have started before the final buffered audio arrived.
+                    var completedTurn = ProtocolToTurnContextMapper.MapListenMessage(envelope, session, "AUTO_FINALIZE");
+                    var secondResult = await TryRetryBeatboxAndRiddleAsync(retry, completedTurn, cancellationToken);
+                    if (secondResult is not null)
+                    {
+                        sttResult = secondResult;
+                        turn = completedTurn;
+                    }
                 }
             }
             session.TurnState.LastSttError = null;
@@ -1013,17 +1022,17 @@ public sealed class WebSocketTurnFinalizationService(
                 turn.TurnId,
                 sttResult.Provider,
                 sttResult.Locale ?? turn.Locale,
-                sttResult.Text);
+                selectedAlternative?.Text ?? sttResult.Text);
 
             var attributes = new Dictionary<string, object?>(turn.Attributes, StringComparer.OrdinalIgnoreCase)
             {
                 ["sttProvider"] = sttResult.Provider,
-                ["sttConfidence"] = sttResult.Confidence
+                ["sttConfidence"] = selectedAlternative?.Confidence ?? sttResult.Confidence
             };
 
             foreach (var pair in sttResult.Metadata) attributes[$"stt:{pair.Key}"] = pair.Value;
 
-            var rawTranscript = sttResult.Text.Trim();
+            var rawTranscript = (selectedAlternative?.Text ?? sttResult.Text).Trim();
             var normalizedTranscript = NormalizeBufferedAudioTranscript(turn, rawTranscript);
 
             var resolvedTurn = new TurnContext
@@ -1076,9 +1085,7 @@ public sealed class WebSocketTurnFinalizationService(
         {
             var candidate = await retry.TranscribeWithWiderSearchAsync(turn, timeout.Token);
             if (candidate is null) return null;
-            var command = NormalizeBufferedAudioTranscript(turn, candidate.Text);
-            if (PegasusQuipRoutes.FindCompoundRequest(command, candidate.Text) is
-                [{ Intent: "robot_beatbox" }, { Intent: "robot_tell_riddle" }])
+            if (IsBeatboxAndRiddle(turn, candidate.Text))
             {
                 logger.LogDebug("Recovered beatbox and riddle with a wider speech search turnId={TurnId}", turn.TurnId);
                 return candidate;
@@ -1091,6 +1098,10 @@ public sealed class WebSocketTurnFinalizationService(
 
         return null;
     }
+
+    private static bool IsBeatboxAndRiddle(TurnContext turn, string transcript) =>
+        PegasusQuipRoutes.FindCompoundRequest(NormalizeBufferedAudioTranscript(turn, transcript), transcript) is
+            [{ Intent: "robot_beatbox" }, { Intent: "robot_tell_riddle" }];
 
     private static void PersistTurnHints(CloudSession session, string? text)
     {

@@ -89,8 +89,10 @@ public sealed class AzureSpeechBufferedAudioSttStrategyTests
         Assert.False(strategy.CanHandle(turn));
     }
 
-    [Fact]
-    public async Task TranscribeAsync_UsesAzureSpeechWhenConfigured()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TranscribeAsync_UsesAzureSpeechWhenConfigured(bool detailedResponse)
     {
         var tempDirectory = Path.Combine(Path.GetTempPath(), $"openjibo-stt-test-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDirectory);
@@ -103,16 +105,19 @@ public sealed class AzureSpeechBufferedAudioSttStrategyTests
                 {
                     Assert.Equal(HttpMethod.Post, request.Method);
                     Assert.Contains("eastus.stt.speech.microsoft.com", request.RequestUri!.Host, StringComparison.OrdinalIgnoreCase);
+                    Assert.Contains("format=detailed", request.RequestUri.Query, StringComparison.Ordinal);
+                    var body = detailedResponse
+                        ? """
+                          {"RecognitionStatus":"Success","NBest":[
+                            {"Confidence":0.91,"Display":"Tell me a joke."},
+                            {"Confidence":0.90,"Display":"Tell me a joke."},
+                            {"Confidence":0.86,"Display":"Tell me a riddle."}
+                          ]}
+                          """
+                        : """{"RecognitionStatus":"Success","DisplayText":"Tell me a joke."}""";
                     return new HttpResponseMessage(HttpStatusCode.OK)
                     {
-                        Content = new StringContent(
-                            JsonSerializer.Serialize(new
-                            {
-                                RecognitionStatus = "Success",
-                                DisplayText = "Tell me a joke."
-                            }),
-                            Encoding.UTF8,
-                            "application/json")
+                        Content = new StringContent(body, Encoding.UTF8, "application/json")
                     };
                 });
 
@@ -148,6 +153,15 @@ public sealed class AzureSpeechBufferedAudioSttStrategyTests
             Assert.Single(runner.Calls);
             Assert.Equal("ffmpeg", runner.Calls[0].FileName);
             Assert.Equal("eastus", result.Metadata["azureSpeechRegion"]);
+            if (detailedResponse)
+            {
+                Assert.Equal(new SttHypothesis("tell me a riddle", 0.86f), Assert.Single(result.Alternatives));
+                Assert.DoesNotContain("Tell me a riddle", Assert.IsType<string>(result.Metadata["azureSpeechResponse"]));
+            }
+            else
+            {
+                Assert.Empty(result.Alternatives);
+            }
         }
         finally
         {

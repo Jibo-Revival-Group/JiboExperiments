@@ -9525,11 +9525,16 @@ public sealed class JiboWebSocketServiceTests
         "can you beat box and tell me a riddle", false, false)]
     [InlineData("could you please be boss",
         "can you beat box and tell me a riddle", false, false)]
+    [InlineData("can you use a b's b box and tell me a riddle i will get a",
+        "can you beat box and tell me a riddle", false, true, true)]
+    [InlineData("can you use a b's b box and tell me a riddle and tell me the weather",
+        "can you beat box and tell me a riddle", false, false, true)]
     public async Task BufferedHotphraseOggAudio_RetriesOnlyGarbledBeatboxAndRiddle(
-        string firstTranscript, string retryTranscript, bool shouldRetry, bool shouldUseRetry)
+        string firstTranscript, string retryTranscript, bool shouldRetry, bool shouldUseRetry,
+        bool candidateInFirstResponse = false)
     {
         var store = new InMemoryCloudStateStore();
-        var stt = new RetryableBufferedAudioSttStrategy(firstTranscript, retryTranscript);
+        var stt = new RetryableBufferedAudioSttStrategy(firstTranscript, retryTranscript, candidateInFirstResponse);
         var service = CreateService(store, sttStrategies: [stt]);
         const string token = "hub-beatbox-wider-search";
         WebSocketMessageEnvelope Envelope(string? text = null, byte[]? binary = null) => new()
@@ -12075,7 +12080,7 @@ public sealed class JiboWebSocketServiceTests
         }
     }
 
-    private sealed class RetryableBufferedAudioSttStrategy(string first, string alternate)
+    private sealed class RetryableBufferedAudioSttStrategy(string first, string alternate, bool candidateInFirstResponse)
         : ISttStrategy, IBufferedAudioSttRetry
     {
         public string Name => "retryable-buffered-audio";
@@ -12084,7 +12089,14 @@ public sealed class JiboWebSocketServiceTests
         public bool CanHandle(TurnContext turn) => turn.Attributes.ContainsKey("bufferedAudioFrames");
 
         public Task<SttResult> TranscribeAsync(TurnContext turn, CancellationToken cancellationToken) =>
-            Task.FromResult(new SttResult { Text = first, Provider = Name });
+            Task.FromResult(new SttResult
+            {
+                Text = first,
+                Provider = Name,
+                Alternatives = candidateInFirstResponse
+                    ? [new SttHypothesis("can you beat box", 0.81f), new SttHypothesis(alternate, 0.79f)]
+                    : []
+            });
 
         public Task<SttResult?> TranscribeWithWiderSearchAsync(TurnContext turn, CancellationToken cancellationToken)
         {

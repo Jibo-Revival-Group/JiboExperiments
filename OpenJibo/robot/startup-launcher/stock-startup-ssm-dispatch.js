@@ -66,7 +66,15 @@ function list(port, remaining) {
 
 function startupRecords(record) {
     if (!record || !Array.isArray(record.skills)) throw new Error('Stock SSM refused the registered skill list.');
-    return record.skills.filter(function (skill) { return skill && skill.name === skillName; });
+    return record.skills.filter(function (skill) { return skill && skill.name === skillName; }).map(function (skill) {
+        // Poco can render a directory with a terminal separator. Preserve
+        // every other character for the exact candidate path comparison.
+        var directory = skill.path;
+        if (typeof directory === 'string' && directory.length > 1 && directory.slice(-1) === '/') {
+            return Object.assign({}, skill, { path: directory.slice(0, -1) });
+        }
+        return skill;
+    });
 }
 
 function requireRegistration(record, directory, alias, allowAbsent) {

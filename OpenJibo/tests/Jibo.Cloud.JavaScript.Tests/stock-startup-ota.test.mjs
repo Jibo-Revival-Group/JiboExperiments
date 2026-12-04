@@ -216,10 +216,11 @@ if (process.argv[2] === '--fixture-only') {
         }, 1000);
         const stockRecord = { name: 'openjibo-startup', path: confirmed.directory, version: '0.3.1', running: false };
         const cases = [
-            { records: [stockRecord], launch: true },
+            { records: [{ ...stockRecord, path: stockRecord.path + '/' }], launch: true },
             { records: [stockRecord], rejected: true },
             { records: [stockRecord], dropped: true },
             { records: [{ ...stockRecord, path: join(root, 'other') }] },
+            { records: [{ ...stockRecord, path: stockRecord.path + '/..' }] },
             { records: [stockRecord, stockRecord] },
             { records: [stockRecord, { name: 'other', running: true }] },
             { records: [stockRecord], drift: true },
@@ -287,7 +288,7 @@ if (process.argv[2] === '--fixture-only') {
             if (request.url === '/skill/list') response.end(JSON.stringify({ skills: records }));
             else if (request.url === '/skill/refresh') {
                 const manifest = JSON.parse(readFileSync(join(alias, 'package.json'), 'utf8'));
-                records = [other, { name: manifest.name, version: manifest.version, path: alias, running: false }];
+                records = [other, { name: manifest.name, version: manifest.version, path: alias + '/', running: false }];
                 response.writeHead(204).end();
             } else {
                 const chunks = [];
@@ -360,7 +361,7 @@ if (process.argv[2] === '--fixture-only') {
             calls.push(request.method + ' ' + request.url);
             if (request.url === '/skill/list') {
                 response.end(JSON.stringify({ skills: listed ? [
-                    { name: 'openjibo-startup', path: wrongPath ? '/fixture/other' : alias,
+                    { name: 'openjibo-startup', path: wrongPath ? '/fixture/other' : alias + '/',
                         version: '0.3.1', running },
                 ] : [] }));
             } else if (request.url === '/terminate') {

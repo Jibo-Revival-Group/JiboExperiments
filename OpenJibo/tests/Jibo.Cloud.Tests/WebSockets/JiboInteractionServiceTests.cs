@@ -904,6 +904,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you have a model number", "robot_explains_serial_number", "SUP_GEN_ExplainSerialNumber")]
     [InlineData("Explain your weird model number", "robot_explains_serial_number", "SUP_GEN_ExplainSerialNumber")]
     [InlineData("Why do you like the shape of macaroni noodles", "robot_why_likes_macaroni", "RI_JBO_WhyLikesMacaroni")]
+    [InlineData("Did you get any Kwanzaa gifts", "robot_received_kwanzaa_gift", "RI_JBO_ReceivesGiftKwanzaa")]
+    [InlineData("So who's doctor Cynthia Brazil", "robot_knows_cynthia_breazeal", "RI_JBO_KnowsAboutCynthiaBreazeal")]
+    [InlineData("Describe what it's like to actually be at CES", "robot_describes_ces", "JF_DescribeCESExperience")]
+    [InlineData("Tell us how it feels to be a robot here at the Consumer Electronics Show", "robot_describes_ces", "JF_DescribeCESExperience")]
+    [InlineData("Now explain your rear model number", "robot_explains_serial_number", "SUP_GEN_ExplainSerialNumber")]
+    [InlineData("But why do you like the shape of macaroni noodles", "robot_why_likes_macaroni", "RI_JBO_WhyLikesMacaroni")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

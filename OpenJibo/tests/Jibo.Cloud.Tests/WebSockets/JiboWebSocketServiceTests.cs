@@ -9112,6 +9112,8 @@ public sealed class JiboWebSocketServiceTests
         "tell me a riddle", "compound_pegasus_quips", null, "can you beatbox and tell me a riddle")]
     [InlineData("how are things tell me", false, true, false,
         "tell me a riddle", "compound_pegasus_quips", null, "how are things and tell me a riddle")]
+    [InlineData("can you beatbox and tell me a", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "can you beatbox and tell me a riddle")]
     [InlineData("beatboxing tell me", false, true, false,
         "tell me a riddle", "compound_pegasus_quips", null, "beatboxing and tell me a riddle")]
     [InlineData("beatboxing and tell me", false, true, false,
@@ -9568,6 +9570,10 @@ public sealed class JiboWebSocketServiceTests
         "give me a riddle then could you beatbox", false, false, true)]
     [InlineData("give me a riddle then could you please meet boss",
         "give me a riddle then could you please beatbox", false, false, true)]
+    [InlineData("can you beatbox and tell mia rental",
+        "can you beatbox and tell me a riddle", false, true, true)]
+    [InlineData("can you beatbox and tell me about a rental",
+        "can you beatbox and tell me a riddle", false, false, true)]
     public async Task BufferedHotphraseOggAudio_RecoversBeatboxConservatively(
         string firstTranscript, string retryTranscript, bool shouldRetry, bool shouldUseRetry,
         bool candidateInFirstResponse = false, string expectedIntent = "compound_pegasus_quips")

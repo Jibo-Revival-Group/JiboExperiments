@@ -4970,7 +4970,8 @@ public static class PegasusQuipRoutes
             "jiboGivesUserGiftHoliday", "Holiday", "Kwanzaa", PreserveAnimation: true, PreservePitch: true),
         new("robot_received_kwanzaa_gift", "RI_JBO_ReceivesGiftKwanzaa",
             ["did you get a kwanzaa gift", "did you get anything for kwanzaa", "what did you get for kwanzaa",
-             "did you get any gifts for kwanzaa", "did you get kwanzaa gifts", "what present did you receive for kwanzaa"],
+             "did you get any gifts for kwanzaa", "did you get kwanzaa gifts", "did you get any kwanzaa gifts",
+             "what present did you receive for kwanzaa"],
             "willJiboReceiveHolidayGift", "Holiday", "Kwanzaa", PreserveAnimation: true, PreservePitch: true),
         new("robot_wants_kwanzaa_gift", "RI_JBO_WhatGiftWantsKwanzaa",
             ["what do you want for kwanzaa", "what gift do you want for kwanzaa", "what would you like for kwanzaa"],
@@ -4992,7 +4993,8 @@ public static class PegasusQuipRoutes
             "howCanJiboAction", "Action", "WatchTV"),
         new("robot_knows_cynthia_breazeal", "RI_JBO_KnowsAboutCynthiaBreazeal",
             ["do you know cynthia breazeal", "who is cynthia breazeal", "do you know who cynthia breazeal is",
-             "who is cynthia brazil", "who's dr cynthia breazeal"],
+             "who is cynthia brazil", "who's dr cynthia breazeal", "who's doctor cynthia breazeal",
+             "who's doctor cynthia brazil", "so who's doctor cynthia brazil"],
             "doesJiboKnowPersonThing", "Person", "CynthiaBreazeal", AlternateClientIntents: ["whoIsPerson"]),
         new("robot_knows_daryl", "RI_JBO_KnowsAboutDaryl",
             ["do you know daryl", "do you know about daryl", "do you know the robot from daryl"],
@@ -13883,7 +13885,9 @@ public static class PegasusQuipRoutes
             ["describe the c e s experience", "describe the ces experience", "what's it like being a robot at ces",
              "what was it like being a robot at ces", "what was it like at c e s", "what was it like at ces",
              "explain your experience at c e s", "describe what it's like to actually be at c e s",
-             "tell us how it feels to be a robot here at the consumer electronic show"], "describeEvent", "Event", "CES"),
+             "describe what it's like to actually be at ces",
+             "tell us how it feels to be a robot here at the consumer electronic show",
+             "tell us how it feels to be a robot here at the consumer electronics show"], "describeEvent", "Event", "CES"),
         new("robot_is_excited_about_ces", "RI_JBO_FeelsExcitedAboutCES",
             ["are you excited about ces", "are you excited for ces", "are you excited about c e s",
              "are you excited for c e s", "are you excited about the consumer electronics show"],
@@ -14007,7 +14011,7 @@ public static class PegasusQuipRoutes
         new("robot_explains_serial_number", "SUP_GEN_ExplainSerialNumber",
             ["do you have a serial number", "what's your serial number", "what is your serial number",
              "where's your id number", "where can i find your serial number", "do you have a model number",
-             "explain your weird model number"],
+             "explain your weird model number", "now explain your rear model number"],
             "describeJiboFeature", "JiboFeature", "SerialNumber"),
         new("robot_explains_volume_settings", "SUP_SET_HowChangeVolume",
             ["how do i change your volume", "how can i change your volume", "how do i adjust your volume"],
@@ -14413,7 +14417,8 @@ public static class PegasusQuipRoutes
              "why do you ask me if i slept", "why would you question me about how i slept"],
             "whyDidJiboAction", "Action", "AskAboutUserSleep"),
         new("robot_why_likes_macaroni", "RI_JBO_WhyLikesMacaroni",
-            ["why do you like macaroni", "why do you love macaroni", "why do you like the shape of macaroni noodles"],
+            ["why do you like macaroni", "why do you love macaroni", "why do you like the shape of macaroni noodles",
+             "but why do you like the shape of macaroni noodles"],
             "whyDoesJiboLikeThing", "Food", "Macaroni"),
         new("robot_why_likes_ground_rule_doubles", "RI_JBO_WhyLikesGroundRuleDoubles",
             ["why do you like ground rule doubles", "why do you like a ground rule double"],
@@ -14905,7 +14910,7 @@ public static class PegasusQuipRoutes
                 PegasusEmotionReplies.ResolvePhrase(phrase) is not null)
                 return false;
 
-            return phrase is "tell" or "tell me" or "tell me your" or "tell me your cloud" or
+            return phrase is "tell" or "tell me" or "tell me a" or "tell me your" or "tell me your cloud" or
                 "show me" or "give me" or "can you show me" or "can you tell me" or "can you give me" ||
                 (SpellCommandParser.TryParse(phrase, out var spelling) && spelling is null) ||
                 HowLongUntilCommandParser.IsMissingTarget(phrase) ||
@@ -14958,7 +14963,8 @@ public static class PegasusQuipRoutes
 
             var first = TrimClausePauses(phrase[..boundary]);
             var second = TrimClausePauses(tail[joinerLength..].ToString());
-            if (SoundsLikeBeatbox(first) && IsRiddleWithBackground(second))
+            if (SoundsLikeBeatbox(first) && (IsRiddleWithBackground(second) ||
+                SpokenIntents[first].Contains("robot_beatbox") && second == "tell mia rental"))
                 return FindCompoundRequest(phrase, sourceTranscript) is null ? BeatboxRiddleOrder.BeatboxFirst : null;
 
             if (SpokenIntents[first].Contains("robot_tell_riddle") &&

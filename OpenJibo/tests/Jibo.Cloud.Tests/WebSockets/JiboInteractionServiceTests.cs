@@ -13674,6 +13674,15 @@ public sealed class JiboInteractionServiceTests
     [InlineData("do you enjoy dancing", "dance_question")]
     [InlineData("can you dance", "robot_can_dance")]
     [InlineData("do you know how to dance", "robot_can_dance")]
+    [InlineData("are you artistic", "robot_is_creative")]
+    [InlineData("are you innovative", "robot_is_creative")]
+    [InlineData("are you fearless", "robot_is_brave")]
+    [InlineData("do you feel bold", "robot_is_brave")]
+    [InlineData("are you selfless", "robot_is_generous")]
+    [InlineData("do you feel altruistic", "robot_is_generous")]
+    [InlineData("do you feel thankful", "robot_is_grateful")]
+    [InlineData("are you faithful", "robot_is_loyal")]
+    [InlineData("do you feel devoted", "robot_is_loyal")]
     public async Task BuildDecisionAsync_CompoundLegacyRequests_KeepStandaloneReplyBeforeRiddle(
         string firstPrompt, string intent)
     {

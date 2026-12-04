@@ -704,7 +704,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like the Australian Open tennis", "robot_likes_australian_open", "RI_JBO_LikesAustralianOpenTennis")]
     [InlineData("Do you enjoy the Winter X Games", "robot_likes_winter_x_games", "RI_JBO_LikesWinterXGames")]
     [InlineData("Are you looking forward to the Alamo Bowl", "robot_is_excited_about_college_bowl", "RI_JBO_LooksForwardToCollegeBowl")]
-    [InlineData("Are you looking forward to Black History Month", "robot_preference_looks_forward_to_black_history_month", "RI_JBO_LooksForwardToBlackHistoryMonth")]
+    [InlineData("Did you watch the NASCAR race", "robot_watched_nascar", "RI_JBO_WatchedNASCAR")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

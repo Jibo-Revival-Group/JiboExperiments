@@ -9862,7 +9862,7 @@ public static class PegasusQuipRoutes
              "do you love the word donkey"],
             "didJiboLikeThing", "GeneralLikes", "Word", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_looks_forward_to_black_history_month", "RI_JBO_LooksForwardToBlackHistoryMonth",
-            ["are you looking forward to celebrating black history month", "are you looking forward to black history month",
+            ["are you looking forward to celebrating black history month",
              "are you excited about black history month"],
             "doesJiboLookForwardToThing", "Holiday", "BlackHistoryMonth"),
         new("robot_preference_looks_forward_to_movie_a_wrinkle_in_time", "RI_JBO_LooksForwardToMovieAWrinkleInTime",

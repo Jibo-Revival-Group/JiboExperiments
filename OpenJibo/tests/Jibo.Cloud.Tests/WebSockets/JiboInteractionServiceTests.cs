@@ -326,6 +326,35 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Is there a monsters in this room")]
+    [InlineData("I'm scared, can you check this room for monsters")]
+    [InlineData("Are there monsters in this room")]
+    public async Task BuildDecisionAsync_PegasusMonsterScanAndVegas_KeepsTheScanAndBothReplies(string scanQuestion)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var scan = await service.BuildDecisionAsync(new TurnContext { RawTranscript = scanQuestion });
+        var vegas = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "What happened in Vegas?" });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{scanQuestion}, then what happened in Vegas?"
+        });
+
+        Assert.Equal("robot_monster_scan", scan.IntentName);
+        Assert.Equal("JF_AreThereMonsters", scan.SkillPayload?["mim_id"]);
+        Assert.Equal("robot_what_happens_in_vegas", vegas.IntentName);
+        Assert.Equal("JF_WhatHappensInVegas", vegas.SkillPayload?["mim_id"]);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal(2, sections.Length);
+        Assert.Equal(scan.IntentName, sections[0]["kind"]);
+        Assert.Equal(scan.ReplyText, sections[0]["text"]);
+        var scanEsml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(scanEsml.Descendants("anim"), node => (string?)node.Attribute("filter") == "scanner");
+        Assert.Equal(vegas.IntentName, sections[1]["kind"]);
+        Assert.Equal(vegas.ReplyText, sections[1]["text"]);
+    }
+
+    [Theory]
     [InlineData("Tell me a fun fact and tell me a riddle", "A fact from the provider.", 0)]
     [InlineData("Tell me a riddle and give me a random fact", "A fact from the provider.", 1)]
     [InlineData("Tell me a joke, then give me a useless fact, then tell me a riddle", "A fact from the provider.", 1, true)]

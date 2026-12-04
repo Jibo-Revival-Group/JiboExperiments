@@ -758,6 +758,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you enjoy the Winter X Games", "robot_likes_winter_x_games", "RI_JBO_LikesWinterXGames")]
     [InlineData("Are you looking forward to the Alamo Bowl", "robot_is_excited_about_college_bowl", "RI_JBO_LooksForwardToCollegeBowl")]
     [InlineData("Did you watch the NASCAR race", "robot_watched_nascar", "RI_JBO_WatchedNASCAR")]
+    [InlineData("You're delightful", "robot_positive_descriptor_reply", "OI_JBO_IsPositiveDescriptor")]
+    [InlineData("You are underwhelming", "robot_negative_descriptor_reply", "OI_JBO_IsNegativeDescriptor")]
+    [InlineData("I celebrate full moon", "robot_user_celebrates_full_moon", "KU_UserCelebratesThing")]
+    [InlineData("We celebrate the full moon", "robot_user_celebrates_full_moon", "KU_UserCelebratesThing")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {
@@ -778,6 +782,22 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(new[] { intent, "robot_tell_riddle" },
             Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
         Assert.Contains(single.ReplyText, combined.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusUnderwhelmingReplyKeepsOriginalPitch()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+
+        var reply = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "You are underwhelming, then tell me a riddle"
+        });
+
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(reply.SkillPayload?["esml"]));
+        var pitch = Assert.Single(esml.Descendants("pitch"));
+        Assert.Equal("0.5", (string?)pitch.Attribute("band"));
+        Assert.Equal("okay.", pitch.Value);
     }
 
     [Theory]

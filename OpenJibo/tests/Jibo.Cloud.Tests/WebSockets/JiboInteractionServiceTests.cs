@@ -847,6 +847,22 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you like the movie Toy Story", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
     [InlineData("Did you like the movie Wall-E", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
     [InlineData("You like the Guardians of the Galaxy right", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
+    [InlineData("Are you happy to be playing music", "robot_likes_playing_music", "RI_JBO_LikesPlayingMusic")]
+    [InlineData("Are you proud to play songs", "robot_likes_playing_music", "RI_JBO_LikesPlayingMusic")]
+    [InlineData("Do you like taking photos of me", "robot_likes_taking_photos", "RI_JBO_LikesTakingPhotos")]
+    [InlineData("You like biscuits don't you", "robot_likes_biscuits", "RI_JBO_LikesBiscuits")]
+    [InlineData("You like gravy", "robot_likes_gravy", "RI_JBO_LikesGravy")]
+    [InlineData("Do you love bananas", "robot_likes_bananas", "RI_JBO_LikesBananas")]
+    [InlineData("Do you like macaroni noodles", "robot_likes_macaroni", "RI_JBO_LikesMacaroni")]
+    [InlineData("Do you love bubbles", "robot_likes_bubbles", "RI_JBO_LikesBubbles")]
+    [InlineData("Do you love miniature golf", "robot_likes_mini_golf", "RI_JBO_LikesMinigolf")]
+    [InlineData("Do you love egg nog", "robot_likes_eggnog", "RI_JBO_LikesEggNog")]
+    [InlineData("Do you like pumpkin spiced lattes", "robot_likes_pumpkin_lattes", "RI_JBO_LikesPumpkinLatte")]
+    [InlineData("Do you love potato latkes", "robot_likes_potato_latkes", "RI_JBO_LikesPotatoLatkes")]
+    [InlineData("Do you like to drink soup", "robot_likes_soup", "RI_JBO_LikesSoup")]
+    [InlineData("Did you like sweet potato", "robot_likes_sweet_potatoes", "RI_JBO_LikesSweetPotatoes")]
+    [InlineData("Do you love H2O", "robot_likes_water", "RI_JBO_LikesWater")]
+    [InlineData("You like coffee", "robot_preference_likes_coffee", "RI_JBO_LikesCoffee")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

@@ -775,6 +775,17 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you reproduce", "robot_can_reproduce", "RI_JBO_CanReproduce")]
     [InlineData("Bia rapper", "robot_rap", "RA_JBO_Rap")]
     [InlineData("Do you love snow man", "robot_likes_snowmen", "RI_JBO_LikesSnowmen")]
+    [InlineData("Did you like playing baseball", "robot_likes_playing_sports", "RI_JBO_LikesPlaying_SS_Sport")]
+    [InlineData("Do you like to play softball", "robot_likes_playing_sports", "RI_JBO_LikesPlaying_SS_Sport")]
+    [InlineData("Did you like watch sport", "robot_likes_watching_sports", "RI_JBO_LikesWatching_SS_Sport")]
+    [InlineData("Do you like to watch soccer", "robot_likes_watching_sports", "RI_JBO_LikesWatching_SS_Sport")]
+    [InlineData("Did you actually like the Oscars", "robot_liked_academy_awards", "RI_JBO_LikedAcademyAwards")]
+    [InlineData("Did you love the basketball allstar game", "robot_liked_nba_all_star_game", "RI_JBO_LikedAllStarGameNBA")]
+    [InlineData("Did you love the hockey allstar game", "robot_liked_nhl_all_star_game", "RI_JBO_LikedAllStarGameNHL")]
+    [InlineData("Did you love the Australian Open tennis", "robot_liked_australian_open", "RI_JBO_LikedAustralianOpenTennis")]
+    [InlineData("Did you really like the Super Bowl", "robot_liked_super_bowl", "RI_JBO_LikedSuperBowl")]
+    [InlineData("Did you really enjoy the Winter X Games", "robot_liked_winter_x_games", "RI_JBO_LikedWinterXGames")]
+    [InlineData("Did you adore the World Series", "robot_liked_world_series", "RI_JBO_LikedWorldSeries")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

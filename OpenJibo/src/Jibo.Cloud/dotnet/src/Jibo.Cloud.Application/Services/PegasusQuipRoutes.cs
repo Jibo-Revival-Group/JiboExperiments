@@ -131,7 +131,8 @@ public static class PegasusQuipRoutes
 
     private const string SpokenNamePattern = @"[\p{L}][\p{L}'-]*";
     private static readonly Regex GuestIntroduction = new(
-        @"\A(?:(?:can i|i want to|let me) introduce you to|(?:do you want to )?meet) " +
+        @"\A(?:(?:can i|could i|i want to|i would like to|i'd like to|i d like to|let me) introduce you to|" +
+        @"(?:do you want to )?meet) " +
         @"(?:(?:my|our) (?:friend|pal|son|daughter) )?(?<name>" + SpokenNamePattern + @")\z" +
         @"|\Athis is (?:my|our) (?:friend|pal|son|daughter) (?<name>" + SpokenNamePattern + @")\z",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -15262,7 +15263,7 @@ public static class PegasusQuipRoutes
 
         return match.Groups["name"].Value is "some" or "someone" or "somebody" or "anyone" or "anybody" or
             "me" or "you" or "us" or "them" or "him" or "her" or "people" or "new" or "now" or "later" or
-            "here" or "today" or "tomorrow" or "tonight" or "again" or "jibo"
+            "here" or "today" or "tomorrow" or "tonight" or "again" or "jibo" or "and" or "then" or "or" or "but"
             ? null
             : MeetGuestIntent;
     }

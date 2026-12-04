@@ -2837,6 +2837,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Meet Joe.", "robot_meets_guest", "RA_JBO_MeetNonLM")]
     [InlineData("Meet our friend Henry.", "robot_meets_guest", "RA_JBO_MeetNonLM")]
     [InlineData("Can I introduce you to Sally?", "robot_meets_guest", "RA_JBO_MeetNonLM")]
+    [InlineData("Could I introduce you to Sally?", "robot_meets_guest", "RA_JBO_MeetNonLM")]
+    [InlineData("I'd like to introduce you to my friend Sally.", "robot_meets_guest", "RA_JBO_MeetNonLM")]
+    [InlineData("I would like to introduce you to my friend Sally.", "robot_meets_guest", "RA_JBO_MeetNonLM")]
     [InlineData("This is my son Peter.", "robot_meets_guest", "RA_JBO_MeetNonLM")]
     [InlineData("Are you a good robot?", "robot_is_a_good_robot", "CCAreYouGood")]
     [InlineData("You're a good robot.", "robot_comment_good_robot", "OI_JBO_IsGoodRobot")]
@@ -12004,6 +12007,7 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("Meet my friend Taylor", "robot_meets_guest", "Oh hi, it's very nice to meet you.")]
+    [InlineData("I'd like to introduce you to my friend Taylor", "robot_meets_guest", "Oh hi, it's very nice to meet you.")]
     [InlineData("Say hello to Adam", "robot_says_hello", "Okay, here goes.")]
     public async Task BuildDecisionAsync_CompoundGuestGreeting_GreetsBeforeTellingRiddle(
         string greeting, string firstIntent, string firstReply)
@@ -12017,6 +12021,15 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(new[] { firstIntent, "robot_tell_riddle" },
             Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
         Assert.StartsWith(firstReply, decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("meet and")]
+    [InlineData("meet my friend then")]
+    [InlineData("i d like to introduce you to my daughter or")]
+    public void PegasusGuestIntroduction_ClippedJoinerIsNotAName(string transcript)
+    {
+        Assert.Null(PegasusQuipRoutes.ResolveGuestIntroduction(transcript));
     }
 
     [Fact]

@@ -1,8 +1,10 @@
 'use strict';
 
 var randomBytes = require('crypto').randomBytes;
-var observeRestoredStartupWaiting = require('./ssm-startup-health-observer.js').observeRestoredStartupWaiting;
-var protocol = 'openjibo-startup-waiting-rollback.v1';
+var observer = require('./ssm-startup-health-observer.js');
+var rollbackProtocol = 'openjibo-startup-waiting-rollback.v1';
+var skillProtocol = 'openjibo-startup-skill-health.v1';
+var waitingProtocol = 'openjibo-startup-waiting-health.v1';
 var nonce = /^[0-9a-f]{32}$/;
 
 function matchesLaunch(expected, message) {
@@ -19,42 +21,57 @@ function send(channel, message, completed) {
 
 // Attach to the waiting window's owner before starting rollback. Use a
 // dedicated channel whose peer is the trusted local rollback coordinator.
-function bindStartupWaitingOwner(channel, options) {
+function bindOwner(channel, options, protocol, observe) {
     var expected = {
         bootId: options.expected.bootId, launchId: options.expected.launchId, systemBootId: options.expected.systemBootId
     };
     var observationId;
+    var observing;
     var pending;
     var report;
+    var rendererPid;
     var stopped = false;
-    var release = observeRestoredStartupWaiting({
-        expected: expected, waitingDocumentUrl: options.waitingDocumentUrl,
-        timeoutMs: options.timeoutMs, getWaitingWindow: options.getWaitingWindow
-    }, function (observed) {
+    var deadline;
+    var observationOptions = protocol === skillProtocol
+        ? Object.assign({}, options, { awaitNavigation: true, onRendererPid: function (pid) {
+            if (stopped || rendererPid) return;
+            rendererPid = pid;
+            if (observing) reply(observing, 'renderer', { pid: pid });
+            flush();
+        } }) : options;
+    var release = observe(observationOptions, function (observed) {
         report = observed;
-        if (pending) {
+        flush();
+    });
+
+    function flush() {
+        if (pending && report !== undefined && (protocol !== skillProtocol || !report || rendererPid)) {
             var request = pending;
             pending = null;
-            reply(request);
+            replyCurrent(request);
         }
-    });
+    }
+
+    function replyCurrent(request) {
+        reply(request, request.phase, { current: !!report && report.isCurrent() === true });
+    }
 
     function stop() {
         if (stopped) return;
         stopped = true;
         pending = null;
+        clearTimeout(deadline);
         release();
         channel.removeListener('message', receive);
         channel.removeListener('disconnect', stop);
     }
 
-    function reply(request) {
-        send(channel, {
-            protocol: protocol, direction: 'reply', phase: request.phase,
+    function reply(request, phase, fields) {
+        send(channel, Object.assign({
+            protocol: protocol, direction: 'reply', phase: phase,
             observationId: observationId, requestId: request.requestId,
-            bootId: expected.bootId, launchId: expected.launchId, systemBootId: expected.systemBootId,
-            current: !!report && report.isCurrent() === true
-        }, function (error) { if (error) stop(); });
+            bootId: expected.bootId, launchId: expected.launchId, systemBootId: expected.systemBootId
+        }, fields), function (error) { if (error) stop(); });
     }
 
     function receive(message) {
@@ -65,23 +82,26 @@ function bindStartupWaitingOwner(channel, options) {
 
         if (message.phase === 'observe' && !observationId) {
             observationId = message.observationId;
-            if (report === undefined) pending = message;
-            else reply(message);
+            observing = message;
+            if (rendererPid) reply(message, 'renderer', { pid: rendererPid });
+            pending = message;
+            flush();
         } else if (message.observationId === observationId) {
             if (message.phase === 'release') stop();
-            else if (message.phase === 'recheck' && report !== undefined) reply(message);
+            else if (message.phase === 'recheck' && report !== undefined) replyCurrent(message);
         }
     }
 
     channel.on('message', receive);
     channel.on('disconnect', stop);
+    deadline = setTimeout(stop, options.timeoutMs);
     return stop;
 }
 
 // The caller's rollback deadline supplies the AbortSignal for observation,
 // recheck, and release. Recheck replies must match their own request ID.
-function observeStartupWaitingOwner(channel) {
-    return function (expected, signal) {
+function observeOwner(channel, protocol, receipt) {
+    return function (expected, signal, onRendererPid) {
         if (signal.aborted) return Promise.resolve(null);
         var observationId = randomBytes(16).toString('hex');
 
@@ -114,9 +134,14 @@ function observeStartupWaitingOwner(channel) {
 
                 function receive(message) {
                     if (!matchesLaunch(expected, message) || message.protocol !== protocol ||
-                        message.direction !== 'reply' || message.phase !== phase ||
+                        message.direction !== 'reply' ||
                         message.observationId !== observationId || message.requestId !== outgoing.requestId) return;
-                    finish(message.current === true);
+                    if (message.phase === 'renderer' && phase === 'observe' && onRendererPid) {
+                        try { onRendererPid(message.pid); }
+                        catch (_) { finish(false); }
+                    } else if (message.phase === phase) {
+                        finish(message.current === true);
+                    }
                 }
 
                 channel.on('message', receive);
@@ -130,16 +155,39 @@ function observeStartupWaitingOwner(channel) {
         signal.addEventListener('abort', release, { once: true });
         return request('observe').then(function (current) {
             if (!current || signal.aborted) return null;
-            return {
-                bootId: expected.bootId, launchId: expected.launchId, systemBootId: expected.systemBootId,
-                waitingScreenVisible: true,
+            return Object.assign({}, receipt(expected), {
                 isCurrent: function () { return request('recheck'); }
-            };
+            });
         });
     };
 }
 
 module.exports = {
-    bindStartupWaitingOwner: bindStartupWaitingOwner,
-    observeStartupWaitingOwner: observeStartupWaitingOwner
+    bindStartupWaitingOwner: function (channel, options) {
+        return bindOwner(channel, options, rollbackProtocol, observer.observeRestoredStartupWaiting);
+    },
+    observeStartupWaitingOwner: function (channel) {
+        return observeOwner(channel, rollbackProtocol, function (expected) {
+            return { bootId: expected.bootId, launchId: expected.launchId, systemBootId: expected.systemBootId,
+                waitingScreenVisible: true };
+        });
+    },
+    bindStartupSkillOwner: function (channel, options) {
+        return bindOwner(channel, options, skillProtocol, observer.observeStartupSkill);
+    },
+    observeStartupSkillOwner: function (channel) {
+        return observeOwner(channel, skillProtocol, function (expected) {
+            return { bootId: expected.bootId, launchId: expected.launchId, skillName: expected.skillName,
+                version: expected.version, loadedDirectory: expected.loadedDirectory,
+                initDone: true, rendererVisible: true };
+        });
+    },
+    bindStartupLaunchWaitingOwner: function (channel, options) {
+        return bindOwner(channel, options, waitingProtocol, observer.observeStartupWaiting);
+    },
+    observeStartupLaunchWaitingOwner: function (channel) {
+        return observeOwner(channel, waitingProtocol, function (expected) {
+            return { bootId: expected.bootId, launchId: expected.launchId, waitingScreenHidden: true };
+        });
+    }
 };

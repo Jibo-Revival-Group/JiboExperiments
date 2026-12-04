@@ -317,6 +317,40 @@ that rollback still fails. The fixture also checks observer release after a
 timeout. The channel and observers still need to be attached to the stock
 processes and exercised on the study unit.
 
+### Stock Startup OTA adapter
+
+The offline adapter stages a Startup skill update from 0.3.0 to 0.3.1 for an opted-in converted robot on the `ssm-3.8.3-int-developer` profile. It updates the local launcher selection and leaves firmware, system services, and cloud settings outside the trial.
+
+1. Use Node 22 and Python 3.12 in a detached lab. The existing verifier checks the publisher's Ed25519 signature and the ZIP digest. `prepare-stock-startup-ota.mjs` materializes the approved ZIP and uses a separate RSA delegation key to sign a manifest binding the target device, profile, baseline hashes, archive digest, all five file digests, sequence, and expiration. Keep the private delegation key in the lab.
+2. Establish the baseline and pin the delegation public key through trusted local configuration. The stock-side `stock-startup-ota.js` uses RSA/SHA-256 and a private Linux directory. A single local supervisor must hold exclusive access to that directory. The adapter verifies both releases, stages the candidate, and records the selection and sequence together. Reopening after an interrupted trial selects the verified baseline for recovery. A used sequence remains retired after rollback.
+3. The supervisor must arm the SSM observers before activation, record the actual renderer PID and process start ticks, and confirm only after the selected document acknowledges `init-done`, becomes visible, and the original waiting screen hides. A timeout invalidates the trial. Recovery requires proof that the pinned renderer is gone and that the current stock waiting screen is visible. Supply the current boot ID to `recover` and bind both reports to that boot and the invalidated launch. A trial without a recorded renderer stays pending for attended reconciliation.
+
+Run the detached fixture on Linux from the repository root with Node 22 and Python 3.12:
+
+```sh
+node --test OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/stock-startup-ota.test.mjs OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/ssm-startup-health-observer.test.mjs
+```
+
+The Startup OTA CI workflow runs the detached signing and stock adapter tests on Windows and Linux. Its Linux probe uses host Node and disposable state. The separate ARMv7 probe below uses the retained stock runtime.
+
+For runtime qualification, use a Linux host with local `qemu-arm` and `readelf`, and a detached copy of the stock root filesystem that preserves Linux symlinks. The current Linux host must be able to execute the files in the detached copy. The wrapper creates the signed fixture with host Node 22 and runs the probe with stock ARMv7 Node and its own loader and libraries:
+
+```sh
+sh OpenJibo/scripts/bootstrap/qualify-stock-startup-ota.sh /path/to/detached-stock-rootfs
+```
+
+A passing ARM receipt covers package signature rejection, confirmed selection after reopen, timeout rollback, replay refusal, and interrupted-boot recovery. The separate Linux integration fixture exercises `stock-startup-process.js` with a real child process and the stock waiting-window observer. The process adapter reads the current kernel boot ID and pins the renderer PID and start ticks supplied by the SSM launch owner. It waits for that exact process to disappear and never signals it. After a reboot, the changed kernel boot ID establishes that the previously pinned process is gone. The waiting-window report must still come from the current boot.
+
+`stock-startup-supervisor.js` coordinates the existing SSM observers over dedicated local channels. The waiting and skill owners arm before launch. The skill owner supplies the renderer PID before confirmation. Rollback arms the waiting owner before requesting baseline restoration, then waits for that display and the pinned process exit. The coordinator releases observation listeners after confirmation or timeout. The fixtures use disposable keys.
+
+Before a study trial, attach those hooks in the reviewed SSM entry points and verify their timing on the exact stock build. Confirm target clock behavior and the supervisor's exclusive access before accepting offers.
+
+Read-only inspection of the detached study image found SSM 3.8.3. The skill process creates its BrowserWindow before the single initial navigation and handles `init-done` separately. The waiting process owns its own show/hide path. The inspected skill spawn site uses standard streams and has no configured Node IPC channel. The fixture's dedicated channel is therefore an integration dependency. Validate that the exact Electron build can transport owner reports and expose the renderer PID before relying on either in an update. A skill-host PID and a renderer PID can refer to different processes. On a new boot, the waiting owner must arm before its initial show if that show supplies the rollback observation.
+
+`ssm-startup-owner-socket.js` provides a separate single-peer Unix socket for each trusted owner. It requires an owner-only directory, closes the listener on first connection, bounds JSON messages and closes on timeout. The detached integration test launches a second Linux process and obtains a fresh waiting-window reply and recheck over the socket. The approved coordinator and SSM owners must share a trusted local user. Use the dedicated address only for the owner it was created for.
+
+The retained Electron 1.0.1 executable and resource archive contain the callback-based `executeJavaScript` bridge. Neither contains a `getOSProcessId` marker. The skill owner queries `process.pid` in the exact committed, publisher-verified Startup document and forwards it over the launch-bound channel only while that document remains current. The supervisor checks it against the current boot and Linux process identity before confirming the package. Validate callback timing and the reported OS PID on the exact Electron build before physical use.
+
 ### Study SSM 3.8.3 startup boundary
 
 Read-only inspection of the study backup found two Electron entry points.

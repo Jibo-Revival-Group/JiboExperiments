@@ -2,15 +2,95 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import observer from '../../robot/startup-launcher/ssm-startup-health-observer.js';
 import waitingIpc from '../../robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js';
+import ownerSocket from '../../robot/startup-launcher/ssm-startup-owner-socket.js';
 
 const { observeStartupWaitingOwner } = waitingIpc;
 import { observeStartupRollback } from '../../scripts/bootstrap/startup-ota-lab-installer.mjs';
 import { pinLinuxStartupProcess } from '../../scripts/bootstrap/startup-ota-lab-linux-exit.mjs';
+
+test('private Unix socket carries stock waiting reports between separate processes',
+    { skip: process.platform !== 'linux' }, async (t) => {
+        const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-owner-'));
+        t.after(() => rm(root, { recursive: true, force: true }));
+        await chmod(root, 0o755);
+        assert.throws(() => ownerSocket.listen(root, 3000), /private Linux owner socket/);
+        await chmod(root, 0o700);
+        const listener = await ownerSocket.listen(root, 3000);
+        t.after(listener.close);
+        const modulePath = (name) => fileURLToPath(new URL('../../robot/startup-launcher/' + name, import.meta.url));
+        const expected = { bootId: randomUUID(), launchId: randomUUID(), systemBootId: randomUUID() };
+        const child = spawn(process.execPath, ['-e', `
+            const { EventEmitter } = require('events');
+            const { connect } = require(process.argv[1]);
+            const { bindStartupWaitingOwner } = require(process.argv[2]);
+            const expected = JSON.parse(process.argv[4]);
+            connect(process.argv[3], 2000).then((channel) => {
+                const url = 'file:///fixture/waiting.html';
+                const waiting = Object.assign(new EventEmitter(), {
+                    visible: false, isVisible() { return this.visible; },
+                    webContents: Object.assign(new EventEmitter(), {
+                        getURL: () => url, isCrashed: () => false, isLoadingMainFrame: () => false,
+                    }),
+                });
+                bindStartupWaitingOwner(channel, { expected, getWaitingWindow: () => waiting,
+                    waitingDocumentUrl: url, timeoutMs: 2000 });
+                process.stdin.once('data', () => {
+                    waiting.visible = true;
+                    waiting.emit('show');
+                    process.stdin.pause();
+                });
+                process.stdout.write('armed');
+            }).catch((error) => { console.error(error); process.exitCode = 1; });
+        `, modulePath('ssm-startup-owner-socket.js'), modulePath('ssm-startup-waiting-rollback-ipc.js'),
+        listener.address, JSON.stringify(expected)], { stdio: ['pipe', 'pipe', 'inherit'] });
+        const exited = once(child, 'exit');
+        t.after(async () => {
+            if (child.exitCode === null && child.signalCode === null) child.kill();
+            await exited;
+        });
+        const armed = once(child.stdout, 'data');
+        const channel = await listener.peer;
+        assert.ok(channel);
+        assert.equal(String((await armed)[0]), 'armed');
+        assert.throws(() => ownerSocket.connect(listener.address, 2000), { code: 'ENOENT' });
+        const abort = new AbortController();
+        const receipt = observeStartupWaitingOwner(channel)(expected, abort.signal);
+        child.stdin.end('show');
+        const report = await receipt;
+        assert.equal(report.waitingScreenVisible, true);
+        assert.equal(await report.isCurrent(), true);
+        abort.abort();
+        listener.close();
+        assert.deepEqual(await exited, [0, null]);
+    });
+
+test('an armed SSM owner releases the channel if the coordinator never connects', async (t) => {
+    const channel = new EventEmitter();
+    const waiting = Object.assign(new EventEmitter(), { isVisible: () => true });
+    const observed = new Promise((resolve) => {
+        channel.on('removeListener', (event) => {
+            if (event === 'disconnect') resolve();
+        });
+    });
+    const stop = waitingIpc.bindStartupLaunchWaitingOwner(channel, {
+        expected: { bootId: randomUUID(), launchId: randomUUID(), systemBootId: randomUUID() },
+        timeoutMs: 30,
+        getWaitingWindow: () => waiting,
+    });
+    t.after(stop);
+    assert.equal(channel.listenerCount('message'), 1);
+    assert.equal(waiting.listenerCount('hide'), 1);
+    await observed;
+    assert.equal(channel.listenerCount('message'), 0);
+    assert.equal(waiting.listenerCount('hide'), 0);
+});
 
 test('Linux pins the original Startup process and proves its exit before rollback acceptance',
     { skip: process.platform !== 'linux' }, async (t) => {

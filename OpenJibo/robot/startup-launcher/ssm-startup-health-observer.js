@@ -71,6 +71,16 @@ function observe(options, callback, skillOnly) {
     function committed(_event, url) {
         if (!awaitingCommit || !loadingStarted || url !== expectedUrl || !stillCurrent()) { invalidate(); return; }
         awaitingCommit = false;
+        if (options.onRendererPid) {
+            var expression = 'document.URL === ' + JSON.stringify(expectedUrl) + ' && process.pid';
+            try {
+                contents.executeJavaScript(expression, false, function (pid) {
+                    if (!stopped && stillCurrent() && Number.isInteger(pid) && pid > 0 && pid <= 0x7fffffff) {
+                        options.onRendererPid(pid);
+                    }
+                });
+            } catch (_) { invalidate(); }
+        }
     }
 
     function stillCurrent() {

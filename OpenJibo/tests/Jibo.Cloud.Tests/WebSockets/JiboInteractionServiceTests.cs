@@ -4631,6 +4631,13 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Show me ping pong and show me chess", "not_understood")]
     [InlineData("Show me ping pong and we go upstairs", "not_understood")]
     [InlineData("Show me ping pong probably not", "not_understood")]
+    [InlineData("Read us a poem and we go to the circus", "robot_tell_poem")]
+    [InlineData("Tell us us a dream, I think", "robot_tell_dream")]
+    [InlineData("Please rap for us and she said", "robot_rap")]
+    [InlineData("Sing us a song, um", "robot_sing")]
+    [InlineData("Read us a poem and chess", "not_understood")]
+    [InlineData("Read us a poem and we go to the circus then play chess", "not_understood")]
+    [InlineData("Please do not read us a poem", "chat")]
     public async Task BuildDecisionAsync_PegasusQuip_DistinguishesTrailingSpeechFromCompoundRequests(
         string transcript, string expectedIntent)
     {

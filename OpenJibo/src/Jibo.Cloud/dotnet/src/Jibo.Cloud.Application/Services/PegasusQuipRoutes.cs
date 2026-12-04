@@ -14479,9 +14479,9 @@ public static class PegasusQuipRoutes
             var request = phrase[..boundary];
             if (request.AsSpan().Count(' ') < 2) return null;
 
-            var intents = SpokenIntents[request];
+            var intents = GetRequestIntents(request);
             if (!intents.Any() && CollapseImmediateRepeats(request) is { } withoutRepeats)
-                intents = SpokenIntents[withoutRepeats];
+                intents = GetRequestIntents(withoutRepeats);
 
             if (intents.Any())
             {
@@ -14499,6 +14499,12 @@ public static class PegasusQuipRoutes
         }
 
         return null;
+
+        static IEnumerable<string> GetRequestIntents(string request)
+        {
+            var intents = SpokenIntents[request];
+            return !intents.Any() && ResolveSpokenPerformance(request) is { } performance ? [performance] : intents;
+        }
     }
 
     internal readonly record struct UnfinishedClause(

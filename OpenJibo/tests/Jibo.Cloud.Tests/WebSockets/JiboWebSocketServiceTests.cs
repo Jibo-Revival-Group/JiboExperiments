@@ -6589,6 +6589,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("could you beat box and tell me a riddle", "robot_beatbox")]
     [InlineData("could you beat box for me and tell me a riddle", "robot_beatbox")]
     [InlineData("would you beat beat box for us and tell me a riddle", "robot_beatbox")]
+    [InlineData("would you beat box for me and then and tell me a riddle", "robot_beatbox")]
+    [InlineData("tell me a riddle and would you please beat box", "robot_tell_riddle", "robot_beatbox")]
     [InlineData("tell me a riddle and can you please beatbox", "robot_tell_riddle", "robot_beatbox")]
     [InlineData("good for you and would you beatbox for us", "robot_user_compliments_jibo", "robot_beatbox")]
     [InlineData("why are you so friendly and please beatbox", "robot_why_is_positive_descriptor", "robot_beatbox")]

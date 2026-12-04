@@ -3536,9 +3536,9 @@ public sealed class WebSocketTurnFinalizationService(
         }
 
         var bufferedAudioGrew = turnState.BufferedAudioBytes > ReadProbedAudioBytes(turn, turnState);
-        // Both a complete two-clause prefix and a clipped third clause can come
-        // from a probe that missed audio that is already buffered.
-        if (bufferedAudioGrew && turnState.IncompletePegasusDeferralCount < 3 && turnAge < hardAge &&
+        // STT can finish after the capture deadline even though the rest of the
+        // command arrived before it. Retry the newer buffer without extending capture.
+        if (bufferedAudioGrew && turnState.IncompletePegasusDeferralCount < 3 &&
             IsHotphraseOggProbeCandidate(turnState) &&
             (unfinishedClause is not null ||
              PegasusQuipRoutes.FindCompoundRequest(continuedBackgroundRequest ?? normalized, sourceTranscript) is { Length: 2 }))

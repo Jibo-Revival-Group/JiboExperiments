@@ -9426,6 +9426,63 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal(0, session.TurnState.IncompletePegasusDeferralCount);
     }
 
+    [Theory]
+    [InlineData("what are your plans for nascar and tell me",
+        "what are your plans for nascar and tell me a riddle")]
+    [InlineData("tell me the weather today then tell me the weather tomorrow",
+        "tell me the weather today then tell me the weather tomorrow then tell me your cloud version")]
+    public async Task BufferedHotphraseOggAudio_RetriesNewerAudioAfterProbeOutlastsCaptureDeadline(
+        string partialTranscript, string fullTranscript)
+    {
+        var stateStore = new InMemoryCloudStateStore();
+        var stt = new QueuedBufferedAudioSttStrategy(partialTranscript, fullTranscript);
+        var service = CreateService(stateStore, sttStrategies: [stt]);
+        const string token = "hub-stale-compound-probe";
+        WebSocketMessageEnvelope Envelope(string? text = null, byte[]? binary = null) => new()
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = token,
+            Text = text,
+            Binary = binary
+        };
+
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"LISTEN","transID":"trans-stale-compound-probe","data":{"hotphrase":true,"rules":["launch"]}}"""));
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"CONTEXT","transID":"trans-stale-compound-probe","data":{"hotphrase":true}}"""));
+        foreach (var frame in new[]
+                 {
+                     BuildOggFrame(0x02, "OpusHead"), BuildOggFrame(0x00, "OpusTags"),
+                     BuildOggFrame(0x00), BuildOggFrame(0x00), BuildOggFrame(0x00),
+                     BuildOggFrame(0x00), BuildOggFrame(0x00), BuildOggFrame(0x00)
+                 })
+            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: frame)));
+
+        var session = stateStore.FindSessionByToken(token);
+        Assert.NotNull(session);
+        session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddMilliseconds(-3100);
+        session.TurnState.LastAudioReceivedUtc = DateTimeOffset.UtcNow;
+        stt.BeforeTranscriptAsync = async probe =>
+        {
+            if (probe != 1) return;
+            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x00))));
+            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x04))));
+            session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddSeconds(-10);
+        };
+
+        Assert.Empty(await service.HandleIdleAsync(session, Envelope()));
+        Assert.True(session.TurnState.AwaitingTurnCompletion);
+        Assert.Equal(1, session.TurnState.IncompletePegasusDeferralCount);
+        Assert.Null(session.LastIntent);
+
+        Assert.Equal(3, (await service.HandleIdleAsync(session, Envelope())).Count);
+        Assert.Equal(fullTranscript, session.LastTranscript);
+        Assert.StartsWith("compound_", session.LastIntent);
+        Assert.False(session.TurnState.AwaitingTurnCompletion);
+    }
+
     [Fact]
     public async Task BufferedHotphraseOggAudio_ContinuousStreamEarlyProbesBeforeHardTimeout()
     {

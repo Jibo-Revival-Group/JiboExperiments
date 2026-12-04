@@ -995,11 +995,11 @@ public sealed class WebSocketTurnFinalizationService(
                 string.Equals(ReadAttribute(turn, "transID"), session.TurnState.TransId, StringComparison.Ordinal))
             {
                 var primary = NormalizeBufferedAudioTranscript(turn, sttResult.Text);
-                var hasRiddle = PegasusQuipRoutes.IsGarbledBeatboxAndRiddle(primary, sttResult.Text);
-                if (hasRiddle)
+                var requestedOrder = PegasusQuipRoutes.GetGarbledBeatboxRiddleOrder(primary, sttResult.Text);
+                if (requestedOrder is { } order)
                 {
                     selectedAlternative = sttResult.Alternatives.FirstOrDefault(alternative =>
-                        IsBeatboxAndRiddle(turn, alternative.Text));
+                        IsBeatboxAndRiddle(turn, alternative.Text, order));
                 }
                 else if (PegasusQuipRoutes.IsGarbledStandaloneBeatbox(primary, sttResult.Text))
                 {
@@ -1013,12 +1013,12 @@ public sealed class WebSocketTurnFinalizationService(
                     logger.LogDebug("Recovered beatbox request from speech alternatives turnId={TurnId}", turn.TurnId);
                 }
                 else if (strategy is IBufferedAudioSttRetry retry &&
-                         (hasRiddle || (sttResult.Alternatives.Count == 0 &&
+                         (requestedOrder.HasValue || (sttResult.Alternatives.Count == 0 &&
                              primary == "could you please be boss" && sttResult.Text.IndexOfAny(['"', '“', '”']) < 0)))
                 {
                     // The first probe may have started before the final buffered audio arrived.
                     var completedTurn = ProtocolToTurnContextMapper.MapListenMessage(envelope, session, "AUTO_FINALIZE");
-                    var secondResult = await TryRetryBeatboxAsync(retry, completedTurn, hasRiddle, cancellationToken);
+                    var secondResult = await TryRetryBeatboxAsync(retry, completedTurn, requestedOrder, cancellationToken);
                     if (secondResult is not null)
                     {
                         sttResult = secondResult;
@@ -1088,7 +1088,8 @@ public sealed class WebSocketTurnFinalizationService(
     }
 
     private async Task<SttResult?> TryRetryBeatboxAsync(
-        IBufferedAudioSttRetry retry, TurnContext turn, bool hasRiddle, CancellationToken cancellationToken)
+        IBufferedAudioSttRetry retry, TurnContext turn, PegasusQuipRoutes.BeatboxRiddleOrder? requestedOrder,
+        CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(6));
@@ -1096,10 +1097,10 @@ public sealed class WebSocketTurnFinalizationService(
         try
         {
             // The standalone sound-alike can survive a wider search after gain and silence filtering.
-            var candidate = await retry.TranscribeWithWiderSearchAsync(turn, timeout.Token, applyAudioPreprocessing: hasRiddle);
+            var candidate = await retry.TranscribeWithWiderSearchAsync(turn, timeout.Token, applyAudioPreprocessing: requestedOrder.HasValue);
             if (candidate is null) return null;
-            var recovered = hasRiddle
-                ? IsBeatboxAndRiddle(turn, candidate.Text)
+            var recovered = requestedOrder is { } order
+                ? IsBeatboxAndRiddle(turn, candidate.Text, order)
                 : NormalizeBufferedAudioTranscript(turn, candidate.Text) is
                     "could you please beatbox" or "could you please beat box";
             if (recovered)
@@ -1116,9 +1117,13 @@ public sealed class WebSocketTurnFinalizationService(
         return null;
     }
 
-    private static bool IsBeatboxAndRiddle(TurnContext turn, string transcript) =>
-        PegasusQuipRoutes.FindCompoundRequest(NormalizeBufferedAudioTranscript(turn, transcript), transcript) is
-            [{ Intent: "robot_beatbox" }, { Intent: "robot_tell_riddle" }];
+    private static bool IsBeatboxAndRiddle(TurnContext turn, string transcript, PegasusQuipRoutes.BeatboxRiddleOrder order) =>
+        PegasusQuipRoutes.FindCompoundRequest(NormalizeBufferedAudioTranscript(turn, transcript), transcript) switch
+        {
+            [{ Intent: "robot_beatbox" }, { Intent: "robot_tell_riddle" }] => order is PegasusQuipRoutes.BeatboxRiddleOrder.BeatboxFirst,
+            [{ Intent: "robot_tell_riddle" }, { Intent: "robot_beatbox" }] => order is PegasusQuipRoutes.BeatboxRiddleOrder.RiddleFirst,
+            _ => false
+        };
 
     private static void PersistTurnHints(CloudSession session, string? text)
     {

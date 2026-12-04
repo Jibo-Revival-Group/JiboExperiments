@@ -14929,9 +14929,15 @@ public static class PegasusQuipRoutes
         (phrase.Contains("beatbox", StringComparison.Ordinal) || phrase.Contains("beat box", StringComparison.Ordinal)) &&
         SpokenIntents[phrase].Contains("robot_beatbox");
 
-    internal static bool IsGarbledBeatboxAndRiddle(string phrase, string sourceTranscript)
+    internal enum BeatboxRiddleOrder
     {
-        if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return false;
+        BeatboxFirst,
+        RiddleFirst
+    }
+
+    internal static BeatboxRiddleOrder? GetGarbledBeatboxRiddleOrder(string phrase, string sourceTranscript)
+    {
+        if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
 
         for (var boundary = phrase.IndexOf(' '); boundary >= 0;
              boundary = phrase.IndexOf(' ', boundary + 1))
@@ -14939,14 +14945,19 @@ public static class PegasusQuipRoutes
             var tail = phrase.AsSpan(boundary + 1);
             var joinerLength = ReadCompoundJoinerLength(tail);
             joinerLength += ReadPotentialMisheardAndLength(tail[joinerLength..]);
-            if (joinerLength == 0 || !SoundsLikeBeatbox(TrimClausePauses(phrase[..boundary]))) continue;
+            if (joinerLength == 0) continue;
 
-            var followUp = TrimClausePauses(tail[joinerLength..].ToString());
-            if (IsRiddleWithBackground(followUp))
-                return FindCompoundRequest(phrase, sourceTranscript) is null;
+            var first = TrimClausePauses(phrase[..boundary]);
+            var second = TrimClausePauses(tail[joinerLength..].ToString());
+            if (SoundsLikeBeatbox(first) && IsRiddleWithBackground(second))
+                return FindCompoundRequest(phrase, sourceTranscript) is null ? BeatboxRiddleOrder.BeatboxFirst : null;
+
+            if (SpokenIntents[first].Contains("robot_tell_riddle") &&
+                (SoundsLikeBeatbox(second) || second == "could you please beat boss"))
+                return FindCompoundRequest(phrase, sourceTranscript) is null ? BeatboxRiddleOrder.RiddleFirst : null;
         }
 
-        return false;
+        return null;
 
         static bool SoundsLikeBeatbox(string request)
         {

@@ -9550,6 +9550,16 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("could you please be boss", "could you please be boss", true, false, false, "robot_beatbox")]
     [InlineData("could you please be the boss", "could you please beat box", false, false, false, "robot_beatbox")]
     [InlineData("could you please be boss", "could you please beat box and tell me a riddle", true, false, false, "robot_beatbox")]
+    [InlineData("tell me a riddle then could you please beat boss",
+        "tell me a riddle then could you please beatbox", true, true)]
+    [InlineData("give me a riddle then could you b box",
+        "give me a riddle then could you beatbox", false, true, true)]
+    [InlineData("give me a riddle then could you b box",
+        "could you beatbox then give me a riddle", true, false, true)]
+    [InlineData("give me a riddle then could you b box and tell me the weather",
+        "give me a riddle then could you beatbox", false, false, true)]
+    [InlineData("give me a riddle then could you please meet boss",
+        "give me a riddle then could you please beatbox", false, false, true)]
     public async Task BufferedHotphraseOggAudio_RecoversBeatboxConservatively(
         string firstTranscript, string retryTranscript, bool shouldRetry, bool shouldUseRetry,
         bool candidateInFirstResponse = false, string expectedIntent = "compound_pegasus_quips")

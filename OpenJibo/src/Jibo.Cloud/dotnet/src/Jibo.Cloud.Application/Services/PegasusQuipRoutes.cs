@@ -185,7 +185,18 @@ public static class PegasusQuipRoutes
                  "how is be a maker used", "tell me about be a maker", "explain your be a maker skill",
                  "explain be a maker"],
             ["robot_what_robots_look_up_to"] =
-                ["what robots do you look up to", "what robots do you admire", "what robots do you aspire to be like"]
+                ["what robots do you look up to", "what robots do you admire", "what robots do you aspire to be like"],
+            ["robot_favorite_reindeer"] =
+                ["what is your favorite reindeer", "what's your favorite reindeer", "what s your favorite reindeer",
+                 "what is your favourite reindeer", "who is your favorite reindeer", "who is your favourite reindeer",
+                 "what reindeer do you like", "do you have a favorite reindeer", "do you have a favourite reindeer"],
+            ["robot_favorite_pizza_topping"] =
+                ["what is your favorite pizza topping", "what's your favorite pizza topping",
+                 "what s your favorite pizza topping", "what is your favourite pizza topping",
+                 "what's your favourite pizza topping", "what pizza topping do you like",
+                 "what kind of pizza topping do you like", "do you like olives", "do you like sliced olives",
+                 "do you like olives on pizza", "do you have a favorite pizza topping",
+                 "do you have a favourite pizza topping"]
         };
 
     internal static bool HasLegacyPersonalityPhrases(string intent) => LegacyPersonalityPhrases.ContainsKey(intent);

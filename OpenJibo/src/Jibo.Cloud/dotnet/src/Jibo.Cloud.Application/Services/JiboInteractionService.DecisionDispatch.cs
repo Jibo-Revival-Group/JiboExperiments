@@ -688,12 +688,7 @@ public sealed partial class JiboInteractionService
                 catalog,
                 "robot_favorite_olympic_ring",
                 "My favorite ring is the blue one"),
-            "robot_favorite_pizza_topping" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_pizza_topping",
-                "sliced olives",
-                "look like my face",
-                "pepperoni's roundness"),
+            "robot_favorite_pizza_topping" => BuildFavoritePizzaToppingDecision(catalog),
             "robot_favorite_super_bowl_commercial" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_super_bowl_commercial",
@@ -806,12 +801,7 @@ public sealed partial class JiboInteractionService
                 "robot_favorite_music_genre",
                 "any music I can dance to",
                 "anything I can dance to"),
-            "robot_favorite_reindeer" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_reindeer",
-                "Rudolph",
-                "red nose",
-                "nice reindeer"),
+            "robot_favorite_reindeer" => BuildFavoriteReindeerDecision(catalog),
             "robot_favorite_christmas_movie" => BuildFavoriteChristmasMovieDecision(catalog),
             "robot_favorite_halloween_candy" => BuildScriptedPersonalityDecision(
                 catalog,

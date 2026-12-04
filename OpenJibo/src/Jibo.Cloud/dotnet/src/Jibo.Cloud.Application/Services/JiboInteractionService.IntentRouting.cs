@@ -2345,17 +2345,7 @@ public sealed partial class JiboInteractionService
             return "robot_favorite_music_genre";
 
 
-        if (MatchesAny(
-                loweredTranscript,
-                "what is your favorite reindeer",
-                "what's your favorite reindeer",
-                "what s your favorite reindeer",
-                "what is your favourite reindeer",
-                "who is your favorite reindeer",
-                "who is your favourite reindeer",
-                "what reindeer do you like",
-                "do you have a favorite reindeer",
-                "do you have a favourite reindeer"))
+        if (PegasusQuipRoutes.ContainsLegacyPersonalityPhrase("robot_favorite_reindeer", loweredTranscript))
             return "robot_favorite_reindeer";
 
         if (PegasusQuipRoutes.IsFavoriteChristmasMovieQuestion(loweredTranscript, allowEmbedded: true))
@@ -2616,20 +2606,7 @@ public sealed partial class JiboInteractionService
                 "do you like basketball teams"))
             return "robot_favorite_basketball_team";
 
-        if (MatchesAny(
-                loweredTranscript,
-                "what is your favorite pizza topping",
-                "what's your favorite pizza topping",
-                "what s your favorite pizza topping",
-                "what is your favourite pizza topping",
-                "what's your favourite pizza topping",
-                "what pizza topping do you like",
-                "what kind of pizza topping do you like",
-                "do you like olives",
-                "do you like sliced olives",
-                "do you like olives on pizza",
-                "do you have a favorite pizza topping",
-                "do you have a favourite pizza topping"))
+        if (PegasusQuipRoutes.ContainsLegacyPersonalityPhrase("robot_favorite_pizza_topping", loweredTranscript))
             return "robot_favorite_pizza_topping";
 
         if (MatchesAny(

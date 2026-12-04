@@ -1437,6 +1437,13 @@ public sealed partial class JiboInteractionService
         BuildScriptedPersonalityDecision(catalog, "robot_favorite_holiday_song",
             "Frosty the Snowman", "friendly snowman", "great snowman");
 
+    private JiboInteractionDecision BuildFavoritePizzaToppingDecision(JiboExperienceCatalog catalog) =>
+        BuildScriptedPersonalityDecision(catalog, "robot_favorite_pizza_topping",
+            "sliced olives", "look like my face", "pepperoni's roundness");
+
+    private JiboInteractionDecision BuildFavoriteReindeerDecision(JiboExperienceCatalog catalog) =>
+        BuildScriptedPersonalityDecision(catalog, "robot_favorite_reindeer", "Rudolph", "red nose", "nice reindeer");
+
     private JiboInteractionDecision BuildScriptedFavoriteAnimalDecision(
         JiboExperienceCatalog catalog,
         string intentName,
@@ -1782,6 +1789,12 @@ public sealed partial class JiboInteractionService
                 return FromDecision(BuildRobotHobbiesDecision(catalog));
             if (intent == "robot_job")
                 return FromDecision(ChitchatStateMachine.BuildRobotJobDecision(catalog, randomizer));
+
+            if (intent == "robot_favorite_pizza_topping")
+                return FromDecision(BuildFavoritePizzaToppingDecision(catalog));
+
+            if (intent == "robot_favorite_reindeer")
+                return FromDecision(BuildFavoriteReindeerDecision(catalog));
 
             if (PegasusQuipRoutes.HasLegacyPersonalityPhrases(intent) ||
                 intent is "robot_can_play_guitar" or "robot_can_swim" or "robot_can_cry" or "robot_when_wakes_up" or

@@ -14775,11 +14775,13 @@ public static class PegasusQuipRoutes
     internal static string? ResolveSpokenPerformance(string phrase) => phrase switch
     {
         "read a poem" or "tell me a poem" or "recite a poem" or "can you tell me a poem" or
-            "can you read a poem" or "can you recite a poem" => "robot_tell_poem",
+            "can you read a poem" or "can you recite a poem" or "read us a poem" or "tell us a poem" or
+            "please read us a poem" or "could you read us a poem" => "robot_tell_poem",
         "did you dream" or "did you have a dream" or "did you have dream" or "tell me a dream" or
-            "tell me about a dream" or "tell me about one of your dreams" => "robot_tell_dream",
+            "tell me about a dream" or "tell me about one of your dreams" or "tell us a dream" or
+            "tell us about one of your dreams" or "please tell us a dream" => "robot_tell_dream",
         "rap" or "rap for me" or "rap for us" or "can you rap" or "could you rap" or
-            "let me see you rap" or "be a rapper" => "robot_rap",
+            "let me see you rap" or "be a rapper" or "please rap for us" or "would you rap for us" => "robot_rap",
         "can you sing a christmas song" or "can you sing christmas song" or
             "will you sing a christmas song" or "will you sing christmas song" or
             "sing a christmas song" or "sing christmas song" or "can you sing a holiday song" or
@@ -14793,7 +14795,7 @@ public static class PegasusQuipRoutes
         "sing the let it snow song" or "please sing the let it snow song" => "robot_sing_christmas_song",
         "sing" or "sing a song" or "sing me a song" or "can you sing a song" or
             "could you sing me a song" or "will you sing me a song" or "sing for me" or
-            "sing for us" or "sing something" => "robot_sing",
+            "sing for us" or "sing something" or "please sing for us" or "sing us a song" => "robot_sing",
         _ => null
     };
 

@@ -279,6 +279,28 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What was your favorite bird", "robot_favorite_bird", "penguin")]
+    [InlineData("What was your favorite holiday", "robot_favorite_holiday", "Halloween")]
+    [InlineData("What is your favourite holiday", "robot_favorite_holiday", "Halloween")]
+    public async Task BuildDecisionAsync_PegasusFavoriteBirdOrHoliday_KeepsTheAuthoredReply(
+        string question, string intent, string replyFragment)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"Tell me a riddle, then {question}"
+        });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Contains(replyFragment, standalone.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        Assert.Equal(new[] { "robot_tell_riddle", intent },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.EndsWith(standalone.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
     [InlineData("Tell me a fun fact and tell me a riddle", "A fact from the provider.", 0)]
     [InlineData("Tell me a riddle and give me a random fact", "A fact from the provider.", 1)]
     [InlineData("Tell me a joke, then give me a useless fact, then tell me a riddle", "A fact from the provider.", 1, true)]

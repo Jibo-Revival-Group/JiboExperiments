@@ -123,9 +123,11 @@ internal static class SeasonalHolidayRouteBuilder
         if (MatchesAny(
                 loweredTranscript,
                 "what is your favorite holiday",
+                "what was your favorite holiday",
                 "what's your favorite holiday",
                 "what s your favorite holiday",
                 "what is your favourite holiday",
+                "what was your favourite holiday",
                 "what's your favourite holiday",
                 "what s your favourite holiday",
                 "what holiday do you like best",

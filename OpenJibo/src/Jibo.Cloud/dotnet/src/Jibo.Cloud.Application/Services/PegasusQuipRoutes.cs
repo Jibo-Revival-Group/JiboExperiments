@@ -14917,6 +14917,12 @@ public static class PegasusQuipRoutes
         "can you cry" or "do you cry" => "robot_can_cry",
         "what is your favorite tv show" or "what's your favorite tv show" or "what s your favorite tv show" or
             "what was your favorite tv show" => "robot_favorite_tv_show",
+        "what is your favorite bird" or "what's your favorite bird" or "what s your favorite bird" or
+            "what was your favorite bird" => "robot_favorite_bird",
+        "what is your favorite holiday" or "what's your favorite holiday" or "what s your favorite holiday" or
+            "what was your favorite holiday" or "what is your favourite holiday" or "what's your favourite holiday" or
+            "what s your favourite holiday" or "what was your favourite holiday" or "what holiday do you like best" or
+            "do you have a favorite holiday" or "do you have a favourite holiday" => "robot_favorite_holiday",
         "what do you drink" or "do you drink" or "what do you like to drink" or
             "are you able to drink" => "robot_what_do_you_drink",
         "who is your boss" or "who's your boss" or "who s your boss" or

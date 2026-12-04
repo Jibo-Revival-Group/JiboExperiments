@@ -1052,14 +1052,7 @@ public sealed partial class JiboInteractionService
                 "great things",
                 "vegetables are good",
                 "good for you"),
-            "robot_favorite_bird" => BuildScriptedFavoriteAnimalDecision(
-                catalog,
-                "robot_favorite_bird",
-                "we're so alike",
-                "penguin impression",
-                "best of the best",
-                "can't go wrong with penguins",
-                "penguin"),
+            "robot_favorite_bird" => BuildFavoriteBirdDecision(catalog),
             "robot_likes_penguins" => BuildScriptedFavoriteAnimalDecision(
                 catalog,
                 "robot_likes_penguins",

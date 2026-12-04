@@ -3072,6 +3072,7 @@ public sealed partial class JiboInteractionService
         if (MatchesAny(
                 loweredTranscript,
                 "what is your favorite bird",
+                "what was your favorite bird",
                 "what's your favorite bird",
                 "what s your favorite bird"))
             return "robot_favorite_bird";

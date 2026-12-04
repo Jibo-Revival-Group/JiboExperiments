@@ -3607,8 +3607,8 @@ public sealed class WebSocketTurnFinalizationService(
             // The later probe can also hear only the now-complete second command.
             // Require the previously heard prefix and a valid combined request.
             var raw = turn.RawTranscript ?? transcript;
-            if (previous.RejoinPrefix is { } prefix && normalized.Length > prefix.Length &&
-                normalized.StartsWith(prefix, StringComparison.Ordinal) &&
+            if (previous.RejoinPrefix is { } prefix &&
+                PegasusQuipRoutes.MatchesClippedClauseContinuation(prefix, normalized) &&
                 TranscriptTextNormalizer.StripLeadingWakePhrase(raw) == TranscriptTextNormalizer.NormalizeLooseText(raw) &&
                 PegasusQuipRoutes.FindCompoundRequest(normalized, raw) is null)
             {

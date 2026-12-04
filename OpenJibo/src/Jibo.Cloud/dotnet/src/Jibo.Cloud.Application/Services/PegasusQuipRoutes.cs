@@ -14466,6 +14466,13 @@ public static class PegasusQuipRoutes
     internal readonly record struct UnfinishedClause(
         string Request, bool HasSecondCommandWords, string? RejoinPrefix = null);
 
+    internal static bool MatchesClippedClauseContinuation(string prefix, string transcript) =>
+        ExtendsPrefix(transcript, prefix) ||
+        CollapseImmediateRepeats(transcript) is { } collapsed && ExtendsPrefix(collapsed, prefix);
+
+    private static bool ExtendsPrefix(string transcript, string prefix) =>
+        transcript.Length > prefix.Length && transcript.StartsWith(prefix, StringComparison.Ordinal);
+
     internal static UnfinishedClause? FindUnfinishedClause(
         string phrase, string sourceTranscript)
     {

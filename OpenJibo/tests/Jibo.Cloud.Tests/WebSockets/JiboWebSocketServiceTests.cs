@@ -9079,6 +9079,10 @@ public sealed class JiboWebSocketServiceTests
         null, "show me christmas lights and tell me a riddle")]
     [InlineData("show me christmas lights and tell tell me a rid", false, true, false,
         "tell me a riddle", "compound_pegasus_quips", null, "show me christmas lights and tell me a riddle")]
+    [InlineData("show me christmas lights and tell tell me a rid", false, true, false,
+        "tell tell me a riddle", "compound_pegasus_quips", null, "show me christmas lights and tell tell me a riddle")]
+    [InlineData("show me christmas lights and tell me a rid", false, true, false,
+        "tell me me a riddle", "compound_pegasus_quips", null, "show me christmas lights and tell me me a riddle")]
     [InlineData("show me christmas lights and show me me christmas stock", false, true, false,
         "show me christmas stockings", "compound_pegasus_quips", null, "show me christmas lights and show me christmas stockings")]
     [InlineData("show me christmas lights and tell tell me a rid", true, false, false,

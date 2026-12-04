@@ -374,6 +374,32 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Are you gonna attend the Purim party")]
+    [InlineData("Are you invited to this year's Christmas party")]
+    [InlineData("Are you gonna go to the St. Patty Day party")]
+    [InlineData("Are you going to go to the Valentines Day party")]
+    public async Task BuildDecisionAsync_PegasusHolidayParty_KeepsItsDanceBeforeTheRiddle(string question)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{question} and tell me a riddle"
+        });
+
+        Assert.Equal("robot_is_going_to_holiday_party", standalone.IntentName);
+        Assert.Equal("RI_JBO_IsGoingToHolidayParty", standalone.SkillPayload?["mim_id"]);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal(2, sections.Length);
+        Assert.Equal(standalone.IntentName, sections[0]["kind"]);
+        Assert.Equal(standalone.ReplyText, sections[0]["text"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(esml.Descendants("anim"), node => (string?)node.Attribute("cat") == "dance");
+        Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
+    }
+
+    [Theory]
     [InlineData("Tell me a fun fact and tell me a riddle", "A fact from the provider.", 0)]
     [InlineData("Tell me a riddle and give me a random fact", "A fact from the provider.", 1)]
     [InlineData("Tell me a joke, then give me a useless fact, then tell me a riddle", "A fact from the provider.", 1, true)]

@@ -236,6 +236,23 @@ calibration data. Unknown device layouts require an audit result, not guessed wr
 | Rebuild a self-hosted OpenJibo server | Use the [server backup and recovery guide](self-hosted-recovery.md) to capture its data and configuration. Retain the matching recovery material for that installation. |
 | Recover supported device data from a managed backup | Scheduled robot backup and assisted restore are in qualification. Keep your device recovery image available while that path is being tested. |
 
+## Recover after setup fails
+
+Start with the last change you made. Keep your original robot backup and
+verification receipt, the server's previous address and software version, and
+any setup notes you already have.
+
+| What happened | First check |
+| --- | --- |
+| Jibo stopped at the welcome or waiting screen after a device change | Record the screen and the last completed step. Use the recovery instructions for that exact robot and tool version. If you are unsure that the backup belongs to this robot or that its verification passed, ask the [Jibo Revival community](https://www.jiborevival.com/) before writing to the device. |
+| A self-hosted server started, but Jibo cannot connect | Use the server address you intend Jibo to reach. Check that the server starts and follow the configuration checks in the [self-hosted readiness guide](self-hosted-readiness.md). A loopback address such as `127.0.0.1` only reaches the computer it is run on. Keep the previous working server available while checking the new one. |
+| A self-hosted server lost data or settings after an update | Keep the original volumes and matching keys. Verify the saved backup and rehearse its restore in a separate project before changing the existing installation. Follow the [self-hosted recovery guide](self-hosted-recovery.md#rehearse-recovery-into-a-separate-installation). |
+| A managed or community provider stopped accepting your connection | Check the account, server address, and any service notice with that provider. If you are considering a change of provider, start with the [community server directory](https://servers.jiborevival.com/) and confirm support for your Jibo's installed software. |
+
+When asking for help, share the screen text, tool version, and last successful
+step. Keep passwords, credentials, recovery images, and private backup receipts
+out of public posts.
+
 ## Delivery checklist
 
 | Milestone | Acceptance required before calling it delivered |

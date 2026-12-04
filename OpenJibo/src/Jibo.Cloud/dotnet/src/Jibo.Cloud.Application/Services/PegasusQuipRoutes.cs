@@ -14643,10 +14643,10 @@ public static class PegasusQuipRoutes
 
     private static int ReadUnfinishedClauseJoinerLength(string tail)
     {
-        if (tail is "and" or "and then" or "then" or "but" or "or") return tail.Length;
+        if (tail is "but" or "or") return tail.Length;
         if (tail.StartsWith("but ", StringComparison.Ordinal)) return 4;
         if (tail.StartsWith("or ", StringComparison.Ordinal)) return 3;
-        return ReadCompoundJoinerLength(tail);
+        return ReadCompoundJoinerLength(tail, allowDangling: true);
     }
 
     internal readonly record struct CompoundClause(
@@ -14866,10 +14866,26 @@ public static class PegasusQuipRoutes
         ((text.StartsWith("what", StringComparison.Ordinal) || text.StartsWith("do you ", StringComparison.Ordinal)) &&
          ResolveHolidayMediaQuestion(text.ToString()) is not null);
 
-    private static int ReadCompoundJoinerLength(ReadOnlySpan<char> text) =>
-        text.StartsWith("and then ", StringComparison.Ordinal) ? 9 :
-        text.StartsWith("and ", StringComparison.Ordinal) ? 4 :
-        text.StartsWith("then ", StringComparison.Ordinal) ? 5 : 0;
+    private static int ReadCompoundJoinerLength(ReadOnlySpan<char> text, bool allowDangling = false)
+    {
+        var length = 0;
+        // Speech recognition can retain a repeated joiner when a speaker restarts the next clause.
+        for (var words = 0; words < 3; words++)
+        {
+            int consumed;
+            if (text.StartsWith("and ", StringComparison.Ordinal))
+                consumed = 4;
+            else if (text.StartsWith("then ", StringComparison.Ordinal))
+                consumed = 5;
+            else
+                return allowDangling && text is ("and" or "then") ? length + text.Length : length;
+
+            length += consumed;
+            text = text[consumed..];
+        }
+
+        return length;
+    }
 
     internal static string? ResolveSpokenPerformance(string phrase) => SpokenPerformanceIntents.GetValueOrDefault(phrase);
 

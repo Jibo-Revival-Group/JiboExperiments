@@ -6618,6 +6618,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("tell me a riddle and please rap for us", "robot_tell_riddle", "robot_rap")]
     [InlineData("please sing for us and tell me a riddle", "robot_sing")]
     [InlineData("read us a poem and tell me a riddle and we go to the circus", "robot_tell_poem")]
+    [InlineData("read us a poem and and tell me a riddle", "robot_tell_poem")]
+    [InlineData("read us a poem and then then tell me a riddle", "robot_tell_poem")]
     [InlineData("tell me a riddle and please rap for us and she said", "robot_tell_riddle", "robot_rap")]
     [InlineData("we went to the store read us a poem and tell me a riddle", "robot_tell_poem")]
     [InlineData("we went to the store read us a poem and tell me a riddle and she said", "robot_tell_poem")]
@@ -9121,6 +9123,11 @@ public sealed class JiboWebSocketServiceTests
         null, "show me christmas lights and tell me a riddle")]
     [InlineData("show me christmas lights and tell tell me a rid", false, true, false,
         "tell me a riddle", "compound_pegasus_quips", null, "show me christmas lights and tell me a riddle")]
+    [InlineData("show me christmas lights and and tell tell me a rid", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "show me christmas lights and tell me a riddle")]
+    [InlineData("show me christmas lights and and", false, true, false,
+        "show me christmas lights and tell me a riddle", "compound_pegasus_quips",
+        null, "show me christmas lights and tell me a riddle")]
     [InlineData("show me christmas lights and tell tell me a rid", false, true, false,
         "tell tell me a riddle", "compound_pegasus_quips", null, "show me christmas lights and tell tell me a riddle")]
     [InlineData("show me christmas lights and tell me a rid", false, true, false,

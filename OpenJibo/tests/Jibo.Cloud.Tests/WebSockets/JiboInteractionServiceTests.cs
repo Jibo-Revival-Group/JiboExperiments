@@ -4702,6 +4702,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Please rap for us and she said", "robot_rap")]
     [InlineData("Sing us a song, um", "robot_sing")]
     [InlineData("Read us a poem and chess", "not_understood")]
+    [InlineData("Read us a poem and and chess", "not_understood")]
     [InlineData("Read us a poem and we go to the circus then play chess", "not_understood")]
     [InlineData("Read us a poem and tell me a riddle and chess", "not_understood")]
     [InlineData("Read us a poem and tell me a riddle and we go to the circus then play chess", "not_understood")]

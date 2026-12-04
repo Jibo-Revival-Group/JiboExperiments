@@ -105,6 +105,91 @@ test('waiting report requires the visible original window and is revoked on reap
     assert.deepEqual(waiting.eventNames(), []);
 });
 
+
+function rollbackWaitingFixture(timeoutMs = 500) {
+    const settings = { bootId: 'old-boot', launchId: 'old-launch', systemBootId: 'system-boot' };
+    const waitingDocumentUrl = 'file:///fixture/waiting/index.html';
+    const contents = Object.assign(new EventEmitter(), {
+        url: waitingDocumentUrl,
+        getURL() { return this.url; },
+        isCrashed: () => false,
+        isLoadingMainFrame: () => false
+    });
+    const waiting = Object.assign(new EventEmitter(), {
+        visible: false, webContents: contents,
+        isVisible() { return this.visible; }
+    });
+    let current = waiting;
+    const reports = [];
+    function start(overrides) {
+        return observer.observeRestoredStartupWaiting({
+            expected: settings, waitingDocumentUrl, timeoutMs, getWaitingWindow: () => current, ...overrides
+        }, (report) => reports.push(report));
+    }
+    function show() { waiting.visible = true; waiting.emit('show'); }
+    return { settings, contents, waiting, reports, start, show, replace: () => { current = { ...waiting }; } };
+}
+
+test('rollback waiting observation requires the originally hidden document to show', () => {
+    const fixture = rollbackWaitingFixture();
+    const cancel = fixture.start();
+    try {
+        assert.deepEqual(fixture.reports, []);
+        fixture.show();
+        const { isCurrent, ...report } = fixture.reports[0];
+        assert.deepEqual(report, { ...fixture.settings, waitingScreenVisible: true });
+        assert.equal(isCurrent(), true);
+        fixture.waiting.emit('show');
+        assert.equal(fixture.reports.length, 1);
+        fixture.waiting.emit('hide');
+        fixture.show();
+        assert.equal(isCurrent(), false);
+        assert.deepEqual(fixture.waiting.eventNames(), []);
+        assert.deepEqual(fixture.contents.eventNames(), []);
+    } finally {
+        cancel();
+    }
+});
+
+test('rollback waiting observation refuses stale and substituted document or window state', () => {
+    const alreadyVisible = rollbackWaitingFixture();
+    alreadyVisible.show();
+    alreadyVisible.start();
+    assert.deepEqual(alreadyVisible.reports, [null]);
+
+    const wrong = rollbackWaitingFixture();
+    wrong.contents.url = 'file:///elsewhere/index.html';
+    wrong.start();
+    assert.deepEqual(wrong.reports, [null]);
+
+    for (const invalidate of [
+        (fixture) => fixture.replace(),
+        (fixture) => fixture.contents.emit('did-start-loading'),
+        (fixture) => fixture.waiting.emit('minimize')
+    ]) {
+        const fixture = rollbackWaitingFixture();
+        fixture.start();
+        fixture.show();
+        invalidate(fixture);
+        assert.equal(fixture.reports[0].isCurrent(), false);
+        assert.deepEqual(fixture.waiting.eventNames(), []);
+        assert.deepEqual(fixture.contents.eventNames(), []);
+    }
+});
+
+test('rollback waiting observation times out even if visibility changes without a show event', async () => {
+    const fixture = rollbackWaitingFixture(15);
+    const receipt = new Promise((resolve) => {
+        observer.observeRestoredStartupWaiting({
+            expected: fixture.settings, waitingDocumentUrl: fixture.contents.url,
+            timeoutMs: 15, getWaitingWindow: () => fixture.waiting
+        }, resolve);
+    });
+    fixture.waiting.visible = true;
+    assert.equal(await receipt, null);
+    assert.deepEqual(fixture.waiting.eventNames(), []);
+});
+
 test('observes the exact sender and waits for the stock visibility changes', async () => {
     const runtime = fixture();
     const { receipt } = runtime.observe();

@@ -292,10 +292,30 @@ provide no evidence that Electron unloaded the previous package.
 The detached rollback observer binds the invalidated launch to the old
 process ID and start marker in the original system boot. It requires a
 matching exit report, a fresh check of the selected baseline package, and
-a separately observed stock waiting window that is still visible. A real
-child process in the fixture proves that restoring the baseline selection
-while the old process runs leaves rollback verification false. Native
-process and window adapters still need study acceptance.
+a separately observed stock waiting window that is still visible. The
+[Linux process adapter](../scripts/bootstrap/startup-ota-lab-linux-exit.mjs)
+pins the PID and kernel start time in the local PID namespace before
+rollback. It reports exit after that PID disappears or is reused, with
+the same system boot and launch identifiers. A fresh study run must pin
+the exact child owned by the launch adapter. See
+[Linux process start time](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)
+and [signal-zero existence checks](https://man7.org/linux/man-pages/man2/kill.2.html).
+
+The waiting-window owner arms the restoration observer while its reviewed
+local document is hidden. The observer requires that exact window and
+document to become visible through a show event. It invalidates the report
+if the window hides, closes, is replaced, or the document reloads before
+the coordinator finishes checking the baseline. The Linux fixture combines
+this event model with a real child exit.
+
+The [waiting-owner IPC adapter](../robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js)
+carries those events across a dedicated trusted channel. It binds one
+observation to the boot and launch and requires a fresh, correlated reply
+after the coordinator verifies the baseline. A child-process fixture
+sends a stale success reply before the current owner's refusal and verifies
+that rollback still fails. The fixture also checks observer release after a
+timeout. The channel and observers still need to be attached to the stock
+processes and exercised on the study unit.
 
 ### Study SSM 3.8.3 startup boundary
 

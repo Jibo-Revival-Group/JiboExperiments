@@ -204,8 +204,88 @@ function observeStartupWaiting(options, callback) {
     return cancel;
 }
 
+// Arm in the stock waiting window's owner while the candidate is visible.
+// The owner supplies the reviewed document URL and current system boot ID.
+function observeRestoredStartupWaiting(options, callback) {
+    var expected = options.expected;
+    var bootId = expected.bootId;
+    var launchId = expected.launchId;
+    var systemBootId = expected.systemBootId;
+    var documentUrl = options.waitingDocumentUrl;
+    var timeout = options.timeoutMs;
+    if (typeof bootId !== 'string' || !bootId || typeof launchId !== 'string' || !launchId ||
+        typeof systemBootId !== 'string' || !systemBootId || typeof documentUrl !== 'string' ||
+        !/^file:\/\/\/.+/.test(documentUrl) || typeof timeout !== 'number' ||
+        timeout % 1 !== 0 || timeout < 1 || timeout > 30000) {
+        throw new TypeError('Expected one bounded Startup waiting-window restoration observation');
+    }
+
+    var waiting = options.getWaitingWindow();
+    var contents = waiting && waiting.webContents;
+    var stopped = false;
+    var subscribed = false;
+    var reported = false;
+    var deadline;
+    var invalidWindowEvents = ['hide', 'closed', 'minimize', 'unresponsive'];
+    var invalidContentEvents = ['did-start-loading', 'did-navigate', 'did-navigate-in-page',
+        'did-fail-load', 'crashed', 'destroyed'];
+
+    function matches(visible) {
+        try {
+            return !stopped && waiting && contents && options.getWaitingWindow() === waiting &&
+                waiting.webContents === contents && !(waiting.isDestroyed && waiting.isDestroyed()) &&
+                !(waiting.isMinimized && waiting.isMinimized()) &&
+                !(contents.isDestroyed && contents.isDestroyed()) && !contents.isCrashed() &&
+                !contents.isLoadingMainFrame() && contents.getURL() === documentUrl &&
+                waiting.isVisible() === visible;
+        } catch (_) { return false; }
+    }
+
+    function cancel() {
+        if (stopped) return;
+        stopped = true;
+        clearTimeout(deadline);
+        if (!subscribed) return;
+        waiting.removeListener('show', shown);
+        invalidWindowEvents.forEach(function (event) { waiting.removeListener(event, invalidate); });
+        invalidContentEvents.forEach(function (event) { contents.removeListener(event, invalidate); });
+    }
+
+    function invalidate() {
+        if (stopped) return;
+        cancel();
+        if (!reported) callback(null);
+    }
+
+    function isCurrent() {
+        if (reported && matches(true)) return true;
+        invalidate();
+        return false;
+    }
+
+    function shown() {
+        if (!matches(true)) { invalidate(); return; }
+        if (reported) return;
+        reported = true;
+        callback({ bootId: bootId, launchId: launchId, systemBootId: systemBootId,
+            waitingScreenVisible: true, isCurrent: isCurrent });
+    }
+
+    if (!matches(false)) {
+        invalidate();
+        return cancel;
+    }
+    waiting.on('show', shown);
+    invalidWindowEvents.forEach(function (event) { waiting.on(event, invalidate); });
+    invalidContentEvents.forEach(function (event) { contents.on(event, invalidate); });
+    subscribed = true;
+    deadline = setTimeout(invalidate, timeout);
+    return cancel;
+}
+
 module.exports = {
     observeStartupHealth: function (options, callback) { return observe(options, callback, false); },
     observeStartupSkill: function (options, callback) { return observe(options, callback, true); },
-    observeStartupWaiting: observeStartupWaiting
+    observeStartupWaiting: observeStartupWaiting,
+    observeRestoredStartupWaiting: observeRestoredStartupWaiting
 };

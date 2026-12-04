@@ -8,6 +8,7 @@ on:
       - 'LICENSE'
       - 'OpenJibo/robot/skills/openjibo-startup/**'
       - 'OpenJibo/robot/startup-launcher/ssm-startup-health-observer.js'
+      - 'OpenJibo/robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js'
       - 'OpenJibo/scripts/bootstrap/*startup-ota-lab*'
       - 'OpenJibo/scripts/bootstrap/check-startup-ota-signing-request.mjs'
       - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/*startup*.mjs'
@@ -64,6 +65,7 @@ jobs:
           tests/Jibo.Cloud.JavaScript.Tests/verify-startup-ota-lab.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/startup-ota-release-handoff.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/startup-ota-lab-delivery.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/startup-ota-linux-exit.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/ssm-startup-health-observer.test.mjs
       - name: Retain unsigned lab source verification
         uses: actions/upload-artifact@v4

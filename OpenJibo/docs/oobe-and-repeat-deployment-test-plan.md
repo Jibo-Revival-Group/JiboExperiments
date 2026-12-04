@@ -43,6 +43,8 @@ layouts/features stop that profile's admission; do not guess GPT labels or mount
 | OOBE-02B | Offline interrupted setup and reconnect | Interrupt registration after loop creation. Restart the protocol service against the retained fixture store, prepare again, and finish with the same device, loop, target and recovery reference. The old token is refused. A fresh synthetic connection observation is required for the proof check. |
 | OOBE-03 | A interrupted/retried provisioning | Bounded failure/retry behavior; no duplicate ownership/loop/robot, partial secrets or false completion; retain the incomplete attempt |
 | REPEAT-01 | A same-target deployment repeat | Identity/ownership and calibration preserved, no unintended key rotation or duplicate enrollment; already-matching configuration treated explicitly |
+| OTA-01 | A separate attended Startup OTA trial | Match the SSM profile and signed offer to A's recorded baseline. Require both display observations within one launch before confirming. |
+| OTA-02 | A separate attended OTA recovery trial | Verify the old renderer exited, the original waiting screen returned, and the pinned baseline is selected. Record low-storage recovery and a newer-offer retry as separate results. |
 | REGRESSION-01 | Existing robot | Current voice/socket/game behavior compared with its original baseline; track Word of the Day final blue-ring/no-input sound separately |
 | OOBE-04 | B independent first deployment | Repeat the admitted first-deployment procedure from B's own baseline; verify the result without importing A's identity/recovery material |
 | MULTI-01 | A/B/existing across selected instances | Issued-token client isolation, concurrent sockets, ownership boundaries and credential separation; tokenless one-client mode cannot qualify this case |
@@ -92,6 +94,35 @@ speech commands from the [native workflow](../../.github/workflows/openjibo-spee
 with the test server's loopback port. Verify that the transcript came from
 local Whisper and record the FFmpeg profile. Keep the test server isolated
 from both robots. Hosted ARM64 runner results are a separate record.
+
+### OTA-01 and OTA-02 · Startup confirmation and rollback
+
+Use the [Startup OTA lab](robot-build-and-ota-plan.md#reproducible-startup-ota-lab)
+to verify the exact source bundle and detached publisher signature before an
+attended run. Keep the eligible starting version, package and baseline
+digests, and the authorized trial scope with the receipt.
+
+1. For OTA-01, correlate the skill window load and the original waiting
+   window's hide event to one launch. Confirm the candidate only after both
+   observations are current and within the same deadline.
+2. For OTA-02, record the system boot, launch ID, PID and kernel start time
+   of the old skill process. Arm the waiting-window observer while the
+   reviewed waiting document is hidden. Do both before invalidating the launch.
+3. Verify that late health from the old launch fails and that its process
+   exits. Verify the waiting document's show event and ask its owner for a
+   fresh recheck over the trusted local channel after verifying the selected
+   baseline bytes. Record separate outcomes for display, process exit,
+   and package selection. A reply from an earlier request cannot close the
+   current attempt.
+4. Keep low-storage recovery as a separate result. Use the detached
+   injected-write fixture first. For a later approved study fault test,
+   record the target filesystem and fault boundary, the baseline readback,
+   retirement of the failed sequence, and fresh admission for a newer
+   signed offer after capacity is restored.
+
+Keep raw process/window evidence private. The detached rehearsal can validate
+the receipt and modeled behavior. Native SSM and physical storage results
+are pending until these observations are collected on the study unit.
 
 ## Rehearse provisioning against a verified backup
 

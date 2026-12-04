@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -14,6 +14,7 @@ import owner from '../../robot/startup-launcher/ssm-startup-waiting-rollback-ipc
 import supervisor from '../../robot/startup-launcher/stock-startup-supervisor.js';
 import waitingHook from '../../robot/startup-launcher/stock-startup-waiting-hook.js';
 import waitingRecovery from '../../robot/startup-launcher/stock-startup-waiting-recovery.js';
+import skillLaunch from '../../robot/startup-launcher/stock-startup-skill-launch.js';
 import { prepareStockStartupApproval } from '../../scripts/bootstrap/prepare-stock-startup-ota.mjs';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -161,6 +162,43 @@ if (process.argv[2] === '--fixture-only') {
         assert.throws(() => service.begin(packets[0], boot), /baseline/);
         writeFileSync(join(result.directory, 'startup.js'), 'drift');
         assert.equal(robot.open(options).selection().state, 'rollback-pending');
+    });
+
+    test('skill host reopens only the exact confirmed release without a trial socket', linux, async (t) => {
+        const { root, service, options, packets } = state(t);
+        const baselineIndex = join(root, 'baseline', 'index.html');
+        assert.equal(skillLaunch.forSkillHost(options, baselineIndex, 1000), null);
+        let indexPath;
+        const currentBoot = stockProcess.currentBootId();
+        assert.notEqual(currentBoot, boot);
+        const confirmed = await service.runTrial(packets[0], boot, {
+            activate(launch, pin) {
+                indexPath = join(launch.loadedDirectory, 'index.html');
+                assert.throws(() => skillLaunch.forSkillHost(options, indexPath, 1000), /not selected for this boot/);
+                assert.equal(service.verifySkillLaunch(launch.loadedDirectory, boot), 'trial');
+                assert.throws(() => skillLaunch.forSkillHost(options, baselineIndex, 1000), /Baseline Startup is not selected/);
+                pin(renderer(launch));
+                return display(launch);
+            },
+            restore: () => assert.fail('trial must confirm in the fixture'),
+        }, 1000);
+        assert.equal(confirmed.state, 'confirmed');
+        assert.equal(skillLaunch.forSkillHost({ ...options, now: () => now + 60000 }, indexPath, 1000), null);
+        assert.throws(() => skillLaunch.forSkillHost(options, join(root, 'b'.repeat(32), 'skill', 'index.html'), 1000),
+            /not selected for this boot/);
+        const aliases = scratch();
+        t.after(() => rmSync(aliases, { recursive: true, force: true }));
+        const alias = join(aliases, 'index.html');
+        assert.equal(skillLaunch.forSkillHost(options, alias, 1000), null);
+        symlinkSync(indexPath, alias);
+        assert.throws(() => skillLaunch.forSkillHost(options, alias, 1000), /exact managed Startup index path/);
+        const journal = join(root, 'ota-state.json');
+        const before = readFileSync(journal);
+        writeFileSync(join(confirmed.directory, 'startup.js'), 'drift');
+        assert.throws(() => skillLaunch.forSkillHost(options, indexPath, 1000));
+        assert.deepEqual(readFileSync(journal), before);
+        assert.equal(service.selection().state, 'rollback-pending');
+        assert.equal(skillLaunch.forSkillHost(options, baselineIndex, 1000), null);
     });
 
     test('refuses tampering, wrong device, stale offer and replaced key without selecting a trial', linux, (t) => {

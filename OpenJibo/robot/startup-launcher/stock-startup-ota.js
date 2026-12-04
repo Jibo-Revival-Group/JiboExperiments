@@ -240,6 +240,24 @@ function open(options) {
         verifyBaseline();
         return { state: 'baseline', directory: baseline };
     }
+    // The skill host may verify a launch, but only the supervisor changes state.
+    function verifySkillLaunch(directory, systemBootId) {
+        var state = readState();
+        if (directory === baseline) {
+            requireMatch(state.phase === 'baseline' || state.phase === 'rollback', 'Baseline Startup is not selected.');
+            verifyBaseline();
+        } else {
+            requireMatch(state.launch && state.launch.loadedDirectory === directory &&
+                (state.phase === 'confirmed' || state.phase === 'trial' && state.launch.bootId === systemBootId),
+                'Managed Startup is not selected for this boot.');
+            var offer = verifyRelease(state);
+            if (state.phase === 'trial') requireMatch(offer.expiresAtMs > time(), 'Startup trial approval expired.');
+        }
+        var current = readState();
+        requireMatch(current.phase === state.phase && current.floor === state.floor &&
+            (!state.launch || matches(state.launch, current.launch)), 'Startup selection changed during verification.');
+        return state.phase;
+    }
     function begin(packet, systemBootId) {
         var state = readState();
         requireMatch(state.phase === 'baseline', 'Restore and verify the baseline before a new Startup trial.');
@@ -356,7 +374,7 @@ function open(options) {
     // No new boot may reuse an interrupted launch. The caller must reconcile
     // renderer exit and the original waiting screen before clearing rollback.
     verifyBaseline();
-    return { begin: begin, pinRenderer: pinRenderer, selection: selection,
+    return { begin: begin, pinRenderer: pinRenderer, selection: selection, verifySkillLaunch: verifySkillLaunch,
         recover: recover, runTrial: runTrial };
 }
 

@@ -1,8 +1,10 @@
 'use strict';
 
 var path = require('path');
+var fs = require('fs');
 var ownerSocket = require('./ssm-startup-owner-socket.js');
 var stockProcess = require('./stock-startup-process.js');
+var ota = require('./stock-startup-ota.js');
 var socketName = 'stock-owner.sock';
 
 function describe(root, indexPath, timeoutMs) {
@@ -17,6 +19,30 @@ function describe(root, indexPath, timeoutMs) {
         expected: { bootId: boot, systemBootId: boot, launchId: match[1],
             skillName: 'openjibo-startup', version: '0.3.1', loadedDirectory: path.dirname(indexPath) }
     };
+}
+
+function forSkillHost(options, indexPath, timeoutMs) {
+    var root = options.root;
+    var descriptor = describe(root, indexPath, timeoutMs);
+    if (descriptor) {
+        var phase = ota.open(options).verifySkillLaunch(descriptor.expected.loadedDirectory, descriptor.expected.systemBootId);
+        return phase === 'trial' ? descriptor : null;
+    }
+    if (indexPath === path.join(root, 'baseline', 'index.html')) {
+        ota.open(options).verifySkillLaunch(path.dirname(indexPath), stockProcess.currentBootId());
+        return null;
+    }
+    function belowRoot(file) {
+        var relative = path.relative(root, file);
+        return relative === '' || (!path.isAbsolute(relative) && relative !== '..' && relative.indexOf('../') !== 0);
+    }
+    var resolved;
+    try { resolved = fs.realpathSync(indexPath); }
+    catch (error) { if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error; }
+    if (belowRoot(indexPath) || (resolved && belowRoot(resolved))) {
+        throw new Error('Expected the exact managed Startup index path.');
+    }
+    return null;
 }
 
 // dispatch is the trusted adapter that registers the approved directory and
@@ -56,4 +82,4 @@ function createLaunchAdapter(root, timeoutMs, dispatch) {
     };
 }
 
-module.exports = { describe: describe, createLaunchAdapter: createLaunchAdapter };
+module.exports = { describe: describe, forSkillHost: forSkillHost, createLaunchAdapter: createLaunchAdapter };

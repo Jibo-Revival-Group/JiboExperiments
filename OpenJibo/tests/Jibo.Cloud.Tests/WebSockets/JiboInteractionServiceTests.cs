@@ -571,6 +571,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Good for you", "robot_user_compliments_jibo", "RN_GoodJob")]
     [InlineData("Why are you so funny", "robot_why_is_positive_descriptor", "RI_JBO_WhyIsPositiveDescriptor")]
     [InlineData("Why are you so helpful", "robot_why_is_positive_descriptor", "RI_JBO_WhyIsPositiveDescriptor")]
+    [InlineData("Why are you so nosy", "robot_why_is_negative_descriptor", "RI_JBO_WhyIsNegativeDescriptor")]
+    [InlineData("Why are you so bossy", "robot_why_is_negative_descriptor", "RI_JBO_WhyIsNegativeDescriptor")]
     [InlineData("Sorry", "robot_user_apologizes", "RN_IAmSorry")]
     [InlineData("Sorry, Jibo", "robot_user_apologizes", "RN_IAmSorry")]
     [InlineData("What was that", "robot_what_just_happened", "RN_WhatHappened")]

@@ -257,6 +257,28 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What was your favorite food", "robot_favorite_food_quip", "RI_JBO_HasFavoriteFood")]
+    [InlineData("What was your favorite ice cream flavor", "robot_favorite_ice_cream_flavor_quip", "RI_JBO_HasFavoriteIceCreamFlavor")]
+    [InlineData("What was your favorite NHL team", "robot_favorite_hockey_team_quip", "RI_JBO_HasFavoriteHockeyTeam")]
+    [InlineData("Who was your favorite NHL hockey team", "robot_favorite_hockey_team_quip", "RI_JBO_HasFavoriteHockeyTeam")]
+    public async Task BuildDecisionAsync_PegasusPastFavoriteQuestion_KeepsTheRiddle(string question, string intent, string mimId)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{question}, then tell me a riddle"
+        });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
+        Assert.False(string.IsNullOrWhiteSpace(standalone.ReplyText));
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
     [InlineData("Tell me a fun fact and tell me a riddle", "A fact from the provider.", 0)]
     [InlineData("Tell me a riddle and give me a random fact", "A fact from the provider.", 1)]
     [InlineData("Tell me a joke, then give me a useless fact, then tell me a riddle", "A fact from the provider.", 1, true)]
@@ -4113,6 +4135,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("doesJiboHaveFavorite", "FavoriteCategory", "Hobby", "robot_favorite_hobby_quip")]
     [InlineData("didJiboHaveFavorite", "FavoriteCategory", "Hobby", "robot_favorite_hobby_quip")]
     [InlineData("doesJiboHaveFavorite", "FavoriteCategory", "IceCreamFlavor", "robot_favorite_ice_cream_flavor_quip")]
+    [InlineData("didJiboHaveFavorite", "FavoriteCategory", "IceCreamFlavor", "robot_favorite_ice_cream_flavor_quip")]
     [InlineData("doesJiboHaveFavorite", "FavoriteCategory", "MusicGenre", "robot_favorite_music_genre_quip")]
     [InlineData("doesJiboHaveFavorite", "FavoriteCategory", "PartOfCES", "robot_favorite_part_of_ces_quip")]
     [InlineData("doesJiboHaveFavorite", "FavoriteCategory", "PartOfTodayShow", "robot_favorite_part_of_today_show_quip")]

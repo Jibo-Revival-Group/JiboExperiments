@@ -1147,12 +1147,7 @@ public sealed partial class JiboInteractionService
                 "do you like the halloween holiday"))
             return "seasonal_likes_halloween";
 
-        if (MatchesAny(
-                loweredTranscript,
-                "do you like holiday music",
-                "do you like christmas music",
-                "do you like christmas songs",
-                "do you like holiday songs"))
+        if (SeasonalHolidayRouteBuilder.IsHolidayMusicQuestion(loweredTranscript, allowEmbedded: true))
             return "seasonal_likes_holiday_music";
 
         if (MatchesAny(
@@ -2463,19 +2458,7 @@ public sealed partial class JiboInteractionService
                 "do you have a favourite country musician"))
             return "robot_favorite_country_musician";
 
-        if (MatchesAny(
-                loweredTranscript,
-                "what is your favorite holiday song",
-                "what's your favorite holiday song",
-                "what s your favorite holiday song",
-                "what is your favourite holiday song",
-                "what is your favorite christmas song",
-                "what's your favorite christmas song",
-                "what s your favorite christmas song",
-                "what christmas song do you like",
-                "what holiday song do you like",
-                "do you have a favorite holiday song",
-                "do you have a favourite holiday song"))
+        if (PegasusQuipRoutes.IsFavoriteHolidaySongQuestion(loweredTranscript, allowEmbedded: true))
             return "robot_favorite_holiday_song";
 
         if (MatchesAny(

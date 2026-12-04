@@ -402,6 +402,26 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What is your favorite Christmas song", "Do you like Christmas music", "robot_favorite_holiday_song", "seasonal_likes_holiday_music")]
+    [InlineData("Do you like holiday songs", "What holiday song do you like", "seasonal_likes_holiday_music", "robot_favorite_holiday_song")]
+    public async Task BuildDecisionAsync_PegasusHolidayMusicCombination_KeepsTheStandaloneReplies(
+        string first, string second, string firstIntent, string secondIntent)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var firstReply = await service.BuildDecisionAsync(new TurnContext { RawTranscript = first });
+        var secondReply = await service.BuildDecisionAsync(new TurnContext { RawTranscript = second });
+        var combined = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{first} and {second}" });
+
+        Assert.Equal(firstIntent, firstReply.IntentName);
+        Assert.Equal(secondIntent, secondReply.IntentName);
+        Assert.Equal("compound_pegasus_quips", combined.IntentName);
+        Assert.Equal(new[] { firstIntent, secondIntent },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(firstReply.ReplyText, combined.ReplyText);
+        Assert.EndsWith(secondReply.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
     [InlineData("Tell me a fun fact and tell me a riddle", "A fact from the provider.", 0)]
     [InlineData("Tell me a riddle and give me a random fact", "A fact from the provider.", 1)]
     [InlineData("Tell me a joke, then give me a useless fact, then tell me a riddle", "A fact from the provider.", 1, true)]

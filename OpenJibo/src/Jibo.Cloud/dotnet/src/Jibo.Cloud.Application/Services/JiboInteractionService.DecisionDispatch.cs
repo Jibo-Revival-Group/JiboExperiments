@@ -842,12 +842,7 @@ public sealed partial class JiboInteractionService
                 "Dolly",
                 "Parton",
                 "country radio"),
-            "robot_favorite_holiday_song" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_holiday_song",
-                "Frosty the Snowman",
-                "friendly snowman",
-                "great snowman"),
+            "robot_favorite_holiday_song" => BuildFavoriteHolidaySongDecision(catalog),
             "robot_favorite_thanksgiving_food" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_thanksgiving_food",

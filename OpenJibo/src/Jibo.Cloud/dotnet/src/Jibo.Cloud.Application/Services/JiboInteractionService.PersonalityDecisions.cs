@@ -1433,6 +1433,10 @@ public sealed partial class JiboInteractionService
         BuildScriptedPersonalityDecision(catalog, "robot_favorite_christmas_movie",
             "Frosty the Snowman", "snowmen", "melting on me");
 
+    private JiboInteractionDecision BuildFavoriteHolidaySongDecision(JiboExperienceCatalog catalog) =>
+        BuildScriptedPersonalityDecision(catalog, "robot_favorite_holiday_song",
+            "Frosty the Snowman", "friendly snowman", "great snowman");
+
     private JiboInteractionDecision BuildScriptedFavoriteAnimalDecision(
         JiboExperienceCatalog catalog,
         string intentName,
@@ -1572,7 +1576,7 @@ public sealed partial class JiboInteractionService
                 "robot_what_do_you_drink" or "robot_who_is_your_boss" or "robot_what_are_you_made_of" or
                 "robot_how_do_you_work" or "robot_where_were_you_born" or "robot_what_do_you_like_to_do" or "robot_job" or
                 "robot_what_wants_to_do" or "robot_how_get_help" or "robot_favorite_bird" or "robot_favorite_holiday" or
-                "robot_favorite_christmas_movie");
+                "robot_favorite_christmas_movie" or "robot_favorite_holiday_song" or "seasonal_likes_holiday_music");
         var payload = new Dictionary<string, object?>
         {
             ["esml"] = new XElement("speak", segments.SelectMany(segment => segment.Playback.Nodes()))
@@ -1675,6 +1679,12 @@ public sealed partial class JiboInteractionService
 
             if (intent == "robot_favorite_christmas_movie")
                 return FromDecision(BuildFavoriteChristmasMovieDecision(catalog));
+
+            if (intent == "robot_favorite_holiday_song")
+                return FromDecision(BuildFavoriteHolidaySongDecision(catalog));
+
+            if (intent == "seasonal_likes_holiday_music")
+                return FromDecision(SeasonalHolidayRouteBuilder.BuildHolidayMusicPreferenceDecision(catalog, randomizer));
 
             if (intent is "good_morning" or "good_afternoon" or "good_evening" or "good_night")
             {

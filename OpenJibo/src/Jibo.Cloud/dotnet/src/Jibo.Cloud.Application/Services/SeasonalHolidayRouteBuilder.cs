@@ -7,6 +7,13 @@ internal static class SeasonalHolidayRouteBuilder
 {
     private const string SeasonalAdviceIntentPrefix = "seasonal_advice:";
     internal const string BlackHistoryMonthFactIntent = "seasonal_black_history_month_fact";
+    private static readonly string[] HolidayMusicQuestions =
+        ["do you like holiday music", "do you like christmas music", "do you like christmas songs", "do you like holiday songs"];
+
+    internal static bool IsHolidayMusicQuestion(string phrase, bool allowEmbedded = false) =>
+        allowEmbedded
+            ? MatchesAny(phrase, HolidayMusicQuestions)
+            : HolidayMusicQuestions.Contains(phrase, StringComparer.Ordinal);
 
     private static readonly string[] NewYearsResolutionQuestions =
     [
@@ -83,12 +90,7 @@ internal static class SeasonalHolidayRouteBuilder
             return true;
         }
 
-        if (MatchesAny(
-                loweredTranscript,
-                "do you like holiday music",
-                "do you like christmas music",
-                "do you like christmas songs",
-                "do you like holiday songs"))
+        if (IsHolidayMusicQuestion(loweredTranscript, allowEmbedded: true))
         {
             semanticIntent = "seasonal_likes_holiday_music";
             return true;
@@ -596,13 +598,7 @@ internal static class SeasonalHolidayRouteBuilder
                 "halloween is my favorite holiday",
                 "scary but also fun",
                 "jack-o-lantern"),
-            "seasonal_likes_holiday_music" => ScriptedResponseDecisionBuilder.BuildScriptedPersonalityDecision(
-                catalog,
-                randomizer,
-                semanticIntent,
-                "holiday music",
-                "sing a few of them",
-                "frosty the snowman"),
+            "seasonal_likes_holiday_music" => BuildHolidayMusicPreferenceDecision(catalog, randomizer),
             "seasonal_likes_holiday_parties" => ScriptedResponseDecisionBuilder.BuildScriptedPersonalityDecision(
                 catalog,
                 randomizer,
@@ -640,6 +636,11 @@ internal static class SeasonalHolidayRouteBuilder
 
         return decision is not null;
     }
+
+    internal static JiboInteractionDecision BuildHolidayMusicPreferenceDecision(
+        JiboExperienceCatalog catalog, IJiboRandomizer randomizer) =>
+        ScriptedResponseDecisionBuilder.BuildScriptedPersonalityDecision(catalog, randomizer,
+            "seasonal_likes_holiday_music", "holiday music", "sing a few of them", "frosty the snowman");
 
     internal static JiboInteractionDecision BuildNewYearsResolutionDecision(
         JiboExperienceCatalog catalog, IJiboRandomizer randomizer, string intent, DateTimeOffset? referenceLocalTime)

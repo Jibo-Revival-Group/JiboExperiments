@@ -14970,6 +14970,20 @@ public static class PegasusQuipRoutes
             ? FavoriteChristmasMovieQuestions.Any(question => phrase.Contains(question, StringComparison.Ordinal))
             : FavoriteChristmasMovieQuestions.Contains(phrase, StringComparer.Ordinal);
 
+    private static readonly string[] FavoriteHolidaySongQuestions =
+    [
+        "what is your favorite holiday song", "what's your favorite holiday song", "what s your favorite holiday song",
+        "what is your favourite holiday song", "what's your favourite holiday song",
+        "what is your favorite christmas song", "what's your favorite christmas song", "what s your favorite christmas song",
+        "what is your favourite christmas song", "what christmas song do you like", "what holiday song do you like",
+        "do you have a favorite holiday song", "do you have a favourite holiday song"
+    ];
+
+    internal static bool IsFavoriteHolidaySongQuestion(string phrase, bool allowEmbedded = false) =>
+        allowEmbedded
+            ? FavoriteHolidaySongQuestions.Any(question => phrase.Contains(question, StringComparison.Ordinal))
+            : FavoriteHolidaySongQuestions.Contains(phrase, StringComparer.Ordinal);
+
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
@@ -15067,6 +15081,8 @@ public static class PegasusQuipRoutes
         _ when IsSpokenShuffleRequest(clause) => "surprise",
         _ when IsSpokenPizzaMakingRequest(clause) => "pizza",
         _ when IsFavoriteChristmasMovieQuestion(clause) => "robot_favorite_christmas_movie",
+        _ when IsFavoriteHolidaySongQuestion(clause) => "robot_favorite_holiday_song",
+        _ when SeasonalHolidayRouteBuilder.IsHolidayMusicQuestion(clause) => "seasonal_likes_holiday_music",
         _ when SeasonalHolidayRouteBuilder.IsSantaTrackerRequest(clause) => "seasonal_santa_tracker",
         _ when JiboInteractionService.IsDanceQuestion(clause, allowAdditionalWords: false) => "dance_question",
         _ when JiboInteractionService.IsDanceCommand(clause, allowTrailingWords: false) => "dance",

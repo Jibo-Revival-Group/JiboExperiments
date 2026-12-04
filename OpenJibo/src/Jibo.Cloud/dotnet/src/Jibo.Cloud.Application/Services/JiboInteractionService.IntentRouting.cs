@@ -1371,7 +1371,8 @@ public sealed partial class JiboInteractionService
                 "do you like tv",
                 "do you like tv shows") ||
             (spokenRequest.Length == 0 &&
-             string.Equals(clientIntent, "doesJiboHaveFavorite", StringComparison.OrdinalIgnoreCase) &&
+             (string.Equals(clientIntent, "doesJiboHaveFavorite", StringComparison.OrdinalIgnoreCase) ||
+              string.Equals(clientIntent, "didJiboHaveFavorite", StringComparison.OrdinalIgnoreCase)) &&
              string.Equals(clientEntities.GetValueOrDefault("FavoriteCategory"), "TVShow", StringComparison.OrdinalIgnoreCase)))
             return "robot_favorite_tv_show";
 
@@ -4100,6 +4101,7 @@ public sealed partial class JiboInteractionService
             "singer" => "robot_favorite_singer",
             "song" => "robot_favorite_song",
             "sport" => "robot_favorite_sport",
+            "tv show" => "robot_favorite_tv_show",
             "video game" => "robot_favorite_video_game",
             "weather" => "robot_favorite_weather",
             _ => "robot_did_you_have_a_favorite"

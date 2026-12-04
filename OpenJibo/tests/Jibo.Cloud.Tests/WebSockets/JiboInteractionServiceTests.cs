@@ -305,7 +305,13 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Are you able to eat with us on Thanksgiving", "robot_can_eat_thanksgiving_food", "RI_JBO_CanEatThanksgivingFood")]
     [InlineData("Do you eat food on Thanksgiving", "robot_can_eat_thanksgiving_food", "RI_JBO_CanEatThanksgivingFood")]
     [InlineData("Do you feel at all", "robot_can_feel_anything", "RI_JBO_CanFeelAnything")]
-    public async Task BuildDecisionAsync_PegasusCapabilitiesAndWakeUpTime_WorkWithRiddles(
+    [InlineData("What was your favorite Christmas movie", "robot_favorite_christmas_movie_quip", "RI_JBO_HasFavoriteChristmasMovie")]
+    [InlineData("What is your favorite Christmas carol", "robot_favorite_holiday_song_quip", "RI_JBO_HasFavoriteHolidaySong")]
+    [InlineData("What was your favorite Christmas carol", "robot_favorite_holiday_song_quip", "RI_JBO_HasFavoriteHolidaySong")]
+    [InlineData("What was your favorite Christmas song", "robot_favorite_holiday_song_quip", "RI_JBO_HasFavoriteHolidaySong")]
+    [InlineData("What was your favorite TV show", "robot_favorite_tv_show", "RI_JBO_HasFavoriteTVShow")]
+    [InlineData("What's your favorite TV show", "robot_favorite_tv_show", "RI_JBO_HasFavoriteTVShow")]
+    public async Task BuildDecisionAsync_PegasusQuestions_WorkWithRiddles(
         string question, string intent, string mimId)
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());
@@ -4184,6 +4190,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("whatActionDoesJiboWant", "Activities", "Conversation", "robot_want_to_talk_about")]
     [InlineData("howDoesThingWork", "OtherPerson", "Jibo", "robot_how_do_you_work")]
     [InlineData("doesJiboHaveFavorite", "FavoriteCategory", "TVShow", "robot_favorite_tv_show")]
+    [InlineData("didJiboHaveFavorite", "FavoriteCategory", "TVShow", "robot_favorite_tv_show")]
     [InlineData("canJiboAction", "GeneralAction", "Work", "robot_can_work")]
     [InlineData("hasJiboDoneAction", "GeneralAction", "BeenInLove", "robot_have_you_been_in_love")]
     [InlineData("whatDidJiboAction", "GeneralAction", "See", "robot_what_are_you_looking_at")]

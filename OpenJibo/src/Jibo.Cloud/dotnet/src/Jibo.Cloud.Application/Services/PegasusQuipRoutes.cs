@@ -1272,11 +1272,13 @@ public static class PegasusQuipRoutes
             "doesJiboWatchThing", "Event", "NFLPlayoffs", PreserveAnimation: true),
         new("robot_favorite_christmas_movie_quip", "RI_JBO_HasFavoriteChristmasMovie",
             ["what christmas movies do you like", "what christmas movie did you like",
-             "what christmas movies did you like"],
+             "what christmas movies did you like", "what was your favorite christmas movie"],
             "doesJiboHaveFavorite", "FavoriteCategory", "ChristmasMovie", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboHaveFavorite"]),
         new("robot_favorite_holiday_song_quip", "RI_JBO_HasFavoriteHolidaySong",
-            ["do you have any favorite holiday tunes", "did you have any favorite holiday tunes"],
+            ["do you have any favorite holiday tunes", "did you have any favorite holiday tunes",
+             "what is your favorite christmas carol", "what was your favorite christmas carol",
+             "what was your favorite christmas song"],
             "doesJiboHaveFavorite", "FavoriteCategory", "HolidaySong", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboHaveFavorite"]),
         new("robot_favorite_number_quip", "RI_JBO_HasFavoriteNumber",
@@ -14769,6 +14771,8 @@ public static class PegasusQuipRoutes
         "can you play guitar" or "do you play guitar" => "robot_can_play_guitar",
         "can you swim" or "can you go swimming" or "do you swim" or "do you do swimming" => "robot_can_swim",
         "can you cry" or "do you cry" => "robot_can_cry",
+        "what is your favorite tv show" or "what's your favorite tv show" or "what s your favorite tv show" or
+            "what was your favorite tv show" => "robot_favorite_tv_show",
         "what do you drink" or "do you drink" or "what do you like to drink" or
             "are you able to drink" => "robot_what_do_you_drink",
         "who is your boss" or "who's your boss" or "who s your boss" or

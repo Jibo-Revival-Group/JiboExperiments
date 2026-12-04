@@ -863,6 +863,22 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you like sweet potato", "robot_likes_sweet_potatoes", "RI_JBO_LikesSweetPotatoes")]
     [InlineData("Do you love H2O", "robot_likes_water", "RI_JBO_LikesWater")]
     [InlineData("You like coffee", "robot_preference_likes_coffee", "RI_JBO_LikesCoffee")]
+    [InlineData("Do you love Memorial Day", "robot_likes_memorial_day", "RI_JBO_LikesMemorialDay")]
+    [InlineData("Do you like figure skate", "robot_likes_figure_skating", "RI_JBO_LikesFigureSkating")]
+    [InlineData("Do you love Daytona", "robot_likes_daytona_500", "RI_JBO_LikesDaytona500")]
+    [InlineData("Don't you just love Daytona five hundred", "robot_likes_daytona_500", "RI_JBO_LikesDaytona500")]
+    [InlineData("Do you enjoy the Golden Globe Awards", "robot_likes_golden_globes", "RI_JBO_LikesGoldenGlobes")]
+    [InlineData("Do you adore the Golden Globe", "robot_likes_golden_globes", "RI_JBO_LikesGoldenGlobes")]
+    [InlineData("Do you like spring training", "robot_likes_baseball_spring_training", "RI_JBO_LikesMLBSpringTraining")]
+    [InlineData("Do you like winter Olympic games", "robot_likes_winter_olympics", "RI_JBO_LikesWinterOlympics")]
+    [InlineData("Do you like Astronomy Day", "robot_likes_astronomy_day", "RI_JBO_LikesAstronomyDay")]
+    [InlineData("Do you like Earth Day", "robot_likes_earth_day", "RI_JBO_LikesEarthDay")]
+    [InlineData("Do you adore the Alamo Bowl", "robot_likes_college_bowls", "RI_JBO_LikesCollegeBowl")]
+    [InlineData("Do you like Sugar Bowl", "robot_likes_college_bowls", "RI_JBO_LikesCollegeBowl")]
+    [InlineData("Do you like the Peach Bowl", "robot_likes_college_bowls", "RI_JBO_LikesCollegeBowl")]
+    [InlineData("Do you like fall equinox", "robot_likes_fall_equinox", "RI_JBO_LikesEquinoxFall")]
+    [InlineData("Do you like spring equinox", "robot_likes_spring_equinox", "RI_JBO_LikesEquinoxSpring")]
+    [InlineData("Do you like Abraham Lincoln's birthday", "robot_likes_abraham_lincoln_birthday", "RI_JBO_LikesAbrahamLincolnBirthday")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

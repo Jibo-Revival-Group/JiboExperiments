@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import observer from '../../robot/startup-launcher/ssm-startup-health-observer.js';
 import waitingIpc from '../../robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js';
 import ownerSocket from '../../robot/startup-launcher/ssm-startup-owner-socket.js';
+import waitingHook from '../../robot/startup-launcher/stock-startup-waiting-hook.js';
 
 const { observeStartupWaitingOwner } = waitingIpc;
 import { observeStartupRollback } from '../../scripts/bootstrap/startup-ota-lab-installer.mjs';
@@ -138,6 +139,52 @@ test('paused skill hook navigates only on the private supervisor request',
                 await closed;
             }
         }
+    });
+
+test('registered stock waiting window proves hide and restore over its owner socket',
+    { skip: process.platform !== 'linux' }, async (t) => {
+        const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-waiting-'));
+        t.after(() => rm(root, { recursive: true, force: true }));
+        const url = 'file:///fixture/stock-waiting/index.html';
+        const expected = { bootId: randomUUID(), launchId: randomUUID(), systemBootId: randomUUID() };
+        const waiting = Object.assign(new EventEmitter(), {
+            visible: true,
+            isVisible() { return this.visible; },
+            webContents: Object.assign(new EventEmitter(), {
+                getURL: () => url, isCrashed: () => false, isLoadingMainFrame: () => false,
+            }),
+        });
+        const adapter = waitingHook.createWaitingAdapter(root, 2000);
+        waitingHook.registerWaitingWindow(() => waiting, url);
+
+        const launch = new AbortController();
+        t.after(() => launch.abort());
+        await assert.rejects(adapter.armRestoreWaiting(expected, launch), /unavailable/);
+        const launchPeer = await adapter.armLaunchWaiting(expected, launch);
+        const hidden = waitingIpc.observeStartupLaunchWaitingOwner(launchPeer)(expected, launch.signal);
+        waiting.visible = false;
+        waiting.emit('hide');
+        const launched = await hidden;
+        assert.equal(await launched.isCurrent(), true);
+        waiting.webContents.emit('did-start-loading');
+        assert.equal(await launched.isCurrent(), false);
+        const launchClosed = once(launchPeer, 'disconnect');
+        launch.abort();
+        await launchClosed;
+
+        const restore = new AbortController();
+        t.after(() => restore.abort());
+        const restorePeer = await adapter.armRestoreWaiting(expected, restore);
+        const shown = observeStartupWaitingOwner(restorePeer)(expected, restore.signal);
+        waiting.visible = true;
+        waiting.emit('show');
+        const restored = await shown;
+        assert.equal(await restored.isCurrent(), true);
+        waitingHook.registerWaitingWindow(() => waiting, url);
+        assert.equal(await restored.isCurrent(), false);
+        const restoreClosed = once(restorePeer, 'disconnect');
+        restore.abort();
+        await restoreClosed;
     });
 
 test('an armed SSM owner releases the channel if the coordinator never connects', async (t) => {

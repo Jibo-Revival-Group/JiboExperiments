@@ -3541,7 +3541,8 @@ public sealed class WebSocketTurnFinalizationService(
         if (bufferedAudioGrew && turnState.IncompletePegasusDeferralCount < 3 &&
             IsHotphraseOggProbeCandidate(turnState) &&
             (unfinishedClause is not null ||
-             PegasusQuipRoutes.FindCompoundRequest(continuedBackgroundRequest ?? normalized, sourceTranscript) is { Length: 2 }))
+             PegasusQuipRoutes.FindCompoundRequest(continuedBackgroundRequest ?? normalized, sourceTranscript) is { Length: 2 } &&
+             !HasOnlyComfortNoiseEndPageSinceProbe(turn, turnState)))
         {
             reason = "pegasus_request_incomplete";
             return true;
@@ -3580,6 +3581,23 @@ public sealed class WebSocketTurnFinalizationService(
 
         reason = "clock_command_incomplete";
         return true;
+    }
+
+    private static bool HasOnlyComfortNoiseEndPageSinceProbe(TurnContext turn, WebSocketTurnState turnState)
+    {
+        // A complete request can finish while the encoder sends its final silence.
+        // Reuse the transcript only when the only addition is a self-contained EOS frame.
+        if (!turn.Attributes.TryGetValue("bufferedAudioFrames", out var frames) || frames is not byte[][] probedFrames ||
+            turnState.BufferedAudioFrames.Count != probedFrames.Length + 1 ||
+            !HasReceivedOggEndOfStream(turnState))
+            return false;
+
+        var endFrame = turnState.BufferedAudioFrames[probedFrames.Length];
+        if ((endFrame[5] & 0x01) != 0) return false;
+
+        var packets = OggOpusAudioNormalizer.EnumerateAudioPackets([endFrame]).ToArray();
+        return packets.Length > 0 && packets.All(static packet =>
+            packet.ByteLength <= OpusSpeechActivityDetector.AbsoluteSilencePacketBytes);
     }
 
     private static int ReadProbedAudioBytes(TurnContext turn, WebSocketTurnState turnState) =>

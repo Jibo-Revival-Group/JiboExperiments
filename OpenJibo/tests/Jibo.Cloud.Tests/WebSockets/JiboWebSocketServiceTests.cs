@@ -9431,8 +9431,10 @@ public sealed class JiboWebSocketServiceTests
         "what are your plans for nascar and tell me a riddle")]
     [InlineData("tell me the weather today then tell me the weather tomorrow",
         "tell me the weather today then tell me the weather tomorrow then tell me your cloud version")]
-    public async Task BufferedHotphraseOggAudio_RetriesNewerAudioAfterProbeOutlastsCaptureDeadline(
-        string partialTranscript, string fullTranscript)
+    [InlineData("do you want your picture taken and tell me a riddle",
+        "do you want your picture taken and tell me a riddle", true)]
+    public async Task BufferedHotphraseOggAudio_DistinguishesNewSpeechFromSilentEndPageAfterSlowProbe(
+        string partialTranscript, string fullTranscript, bool onlyComfortNoise = false)
     {
         var stateStore = new InMemoryCloudStateStore();
         var stt = new QueuedBufferedAudioSttStrategy(partialTranscript, fullTranscript);
@@ -9467,12 +9469,39 @@ public sealed class JiboWebSocketServiceTests
         stt.BeforeTranscriptAsync = async probe =>
         {
             if (probe != 1) return;
-            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x00))));
-            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x04))));
+
+            byte[] endFrame;
+            if (onlyComfortNoise)
+            {
+                endFrame = new byte[31];
+                "OggS"u8.CopyTo(endFrame);
+                endFrame[5] = 0x04;
+                endFrame[26] = 1;
+                endFrame[27] = 3;
+                byte[] comfortNoisePacket = [0xf8, 0xff, 0xfe];
+                comfortNoisePacket.CopyTo(endFrame.AsSpan(28));
+            }
+            else
+            {
+                Assert.Empty(await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x00))));
+                endFrame = BuildOggFrame(0x04);
+            }
+
+            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: endFrame)));
             session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddSeconds(-10);
         };
 
-        Assert.Empty(await service.HandleIdleAsync(session, Envelope()));
+        var firstReplies = await service.HandleIdleAsync(session, Envelope());
+        if (onlyComfortNoise)
+        {
+            Assert.Equal(3, firstReplies.Count);
+            Assert.Equal(fullTranscript, session.LastTranscript);
+            Assert.Equal("compound_pegasus_quips", session.LastIntent);
+            Assert.False(session.TurnState.AwaitingTurnCompletion);
+            return;
+        }
+
+        Assert.Empty(firstReplies);
         Assert.True(session.TurnState.AwaitingTurnCompletion);
         Assert.Equal(1, session.TurnState.IncompletePegasusDeferralCount);
         Assert.Null(session.LastIntent);

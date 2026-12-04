@@ -483,6 +483,38 @@ export async function runReleaseSmoke({
     }
   });
 
+  await runStep("CLIENT_ASR beatbox and riddle playback order", async () => {
+    const socket = await openSocket(WebSocketImpl,
+      websocketUrl(baseUrl, `/v1/listen/${encodeURIComponent(hubToken)}`), "NeoHub paired performances",
+      loadOptions.timeoutMs);
+    const cases = [
+      ["Can you beatbox and tell me a riddle?", "beatbox-first", "Compoundrobotbeatbox_AN_01", "Compoundrobottellriddle_AN_01"],
+      ["Tell me a riddle, then do some beatboxing.", "riddle-first", "Compoundrobottellriddle_AN_01", "Compoundrobotbeatbox_AN_01"],
+    ];
+    try {
+      for (const [text, label, first, second] of cases) {
+        const repliesPromise = readReplyTypes(socket, 3, label, loadOptions.timeoutMs);
+        socket.send(JSON.stringify({
+          type: "CLIENT_ASR",
+          transID: `${robotPrefix}-${label}`,
+          data: { text, rules: ["wake-word"] },
+        }));
+        const replies = await repliesPromise;
+        assertReplyOrder(replies, ["LISTEN", "EOS", "SKILL_ACTION"], label);
+        assert(replies[0]?.data?.nlu?.intent === "compound_pegasus_quips",
+          `${label} did not recognize both requests.`);
+        const sequence = replies[2]?.data?.action?.config?.jcp;
+        const prompts = sequence?.children?.map((child) => child.config?.play?.meta?.prompt_id);
+        assert(sequence?.type === "SEQUENCE" && prompts?.length === 2 &&
+          prompts[0] === first && prompts[1] === second,
+        `${label} did not return the requested playback order: ${JSON.stringify(prompts)}.`);
+      }
+      return "verified two separate playback sections in both orders";
+    } finally {
+      await closeSocket(socket);
+    }
+  });
+
   await runStep("Malformed frame recovery and CLIENT_NLU clock turn", async () => {
     const transID = `${robotPrefix}-clock`;
     const socket = await openSocket(WebSocketImpl,

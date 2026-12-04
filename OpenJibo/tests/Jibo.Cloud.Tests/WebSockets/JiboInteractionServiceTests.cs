@@ -404,13 +404,16 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("What is your favorite Christmas song", "Do you like Christmas music", "robot_favorite_holiday_song", "seasonal_likes_holiday_music")]
     [InlineData("Do you like holiday songs", "What holiday song do you like", "seasonal_likes_holiday_music", "robot_favorite_holiday_song")]
+    [InlineData("What is your favorite Christmas song", "Do you like Christmas music", "robot_favorite_holiday_song", "seasonal_likes_holiday_music", " ")]
+    [InlineData("Do you like holiday songs", "What Christmas movie do you like", "seasonal_likes_holiday_music", "robot_favorite_christmas_movie", " ")]
+    [InlineData("What Christmas movie do you like", "Tell me a riddle", "robot_favorite_christmas_movie", "robot_tell_riddle", " ")]
     public async Task BuildDecisionAsync_PegasusHolidayMusicCombination_KeepsTheStandaloneReplies(
-        string first, string second, string firstIntent, string secondIntent)
+        string first, string second, string firstIntent, string secondIntent, string joiner = " and ")
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());
         var firstReply = await service.BuildDecisionAsync(new TurnContext { RawTranscript = first });
         var secondReply = await service.BuildDecisionAsync(new TurnContext { RawTranscript = second });
-        var combined = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{first} and {second}" });
+        var combined = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{first}{joiner}{second}" });
 
         Assert.Equal(firstIntent, firstReply.IntentName);
         Assert.Equal(secondIntent, secondReply.IntentName);

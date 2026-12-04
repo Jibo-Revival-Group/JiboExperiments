@@ -14854,14 +14854,17 @@ public static class PegasusQuipRoutes
 
         static bool IsExactAdjacentPredecessor(string phrase) =>
             SpokenIntents.Contains(phrase) || ResolveSpokenPartOfDayGreeting(phrase) is not null ||
-            ResolveSpokenCasualGreeting(phrase) is not null || IsSpokenMoodSmallTalk(phrase);
+            ResolveSpokenCasualGreeting(phrase) is not null || IsSpokenMoodSmallTalk(phrase) ||
+            ResolveHolidayMediaQuestion(phrase) is not null;
     }
 
     private static bool StartsAdjacentRequest(ReadOnlySpan<char> text) =>
         text is "tell me" or "show me" or "give me" ||
         text.StartsWith("tell me ", StringComparison.Ordinal) ||
         text.StartsWith("show me ", StringComparison.Ordinal) ||
-        text.StartsWith("give me ", StringComparison.Ordinal);
+        text.StartsWith("give me ", StringComparison.Ordinal) ||
+        ((text.StartsWith("what", StringComparison.Ordinal) || text.StartsWith("do you ", StringComparison.Ordinal)) &&
+         ResolveHolidayMediaQuestion(text.ToString()) is not null);
 
     private static int ReadCompoundJoinerLength(ReadOnlySpan<char> text) =>
         text.StartsWith("and then ", StringComparison.Ordinal) ? 9 :
@@ -14984,6 +14987,13 @@ public static class PegasusQuipRoutes
             ? FavoriteHolidaySongQuestions.Any(question => phrase.Contains(question, StringComparison.Ordinal))
             : FavoriteHolidaySongQuestions.Contains(phrase, StringComparer.Ordinal);
 
+    private static string? ResolveHolidayMediaQuestion(string phrase)
+    {
+        if (IsFavoriteChristmasMovieQuestion(phrase)) return "robot_favorite_christmas_movie";
+        if (IsFavoriteHolidaySongQuestion(phrase)) return "robot_favorite_holiday_song";
+        return SeasonalHolidayRouteBuilder.IsHolidayMusicQuestion(phrase) ? "seasonal_likes_holiday_music" : null;
+    }
+
     private static string? ResolveCompoundSpokenIntent(string clause) => clause switch
     {
         "what time is it" or "what is the time" or "what's the time" or "what s the time" or
@@ -15080,9 +15090,7 @@ public static class PegasusQuipRoutes
         _ when IsSpokenJokeRequest(clause) => "joke",
         _ when IsSpokenShuffleRequest(clause) => "surprise",
         _ when IsSpokenPizzaMakingRequest(clause) => "pizza",
-        _ when IsFavoriteChristmasMovieQuestion(clause) => "robot_favorite_christmas_movie",
-        _ when IsFavoriteHolidaySongQuestion(clause) => "robot_favorite_holiday_song",
-        _ when SeasonalHolidayRouteBuilder.IsHolidayMusicQuestion(clause) => "seasonal_likes_holiday_music",
+        _ when ResolveHolidayMediaQuestion(clause) is { } holidayMedia => holidayMedia,
         _ when SeasonalHolidayRouteBuilder.IsSantaTrackerRequest(clause) => "seasonal_santa_tracker",
         _ when JiboInteractionService.IsDanceQuestion(clause, allowAdditionalWords: false) => "dance_question",
         _ when JiboInteractionService.IsDanceCommand(clause, allowTrailingWords: false) => "dance",

@@ -26,7 +26,9 @@ internal static class SeasonalHolidayRouteBuilder
         "what is your new years resolution", "what is your new year's resolution", "what is your new year s resolution",
         "what are your new years resolutions", "what are your new year's resolutions", "what are your new year s resolutions",
         "do you have any new years resolutions", "what's your new year's resolution", "what s your new year s resolution",
-        "what are your other new year's resolutions", "what other new year's resolution do you have",
+        "what are your other new year's resolutions", "what are your other new year s resolutions",
+        "what are your other new year's resolution", "what are your other new year s resolution",
+        "what other new year's resolution do you have",
         "what other new year s resolution do you have"
     ];
 

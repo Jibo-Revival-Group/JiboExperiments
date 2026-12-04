@@ -13817,6 +13817,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("are you insincere", "robot_is_unfair", "RI_JBO_IsUnfair")]
     [InlineData("are you unfaithful", "robot_is_unfair", "RI_JBO_IsUnfair")]
     [InlineData("do you feel unfaithful", "robot_is_unfair", "RI_JBO_IsUnfair")]
+    [InlineData("are you sure", "robot_personality_question_certain", "RI_JBO_IsCertain")]
+    [InlineData("what time go to dentist", "robot_dentist_time_joke", "JF_WhatTimeGoToDentist")]
+    [InlineData("when should you go to the dentist", "robot_dentist_time_joke", "JF_WhatTimeGoToDentist")]
+    [InlineData("what are your other new year's resolution", "seasonal_new_years_resolution")]
     public async Task BuildDecisionAsync_CompoundLegacyRequests_KeepStandaloneReplyBeforeRiddle(
         string firstPrompt, string intent, string? mimId = null)
     {

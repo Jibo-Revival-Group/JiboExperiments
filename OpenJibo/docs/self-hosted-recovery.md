@@ -170,6 +170,13 @@ left the original markers intact. The run used synthetic records and loopback
 ports. Encrypted integration content, post-restore robot sockets and hardware
 recovery require their own evidence.
 
+The [signed portable Linux x86-64 rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/47271459347)
+verified the mounted recovery volumes before restoring. Distinct synthetic
+writes to both recovered databases and the API volume survived restarting
+both recovery services. The original markers remained unchanged, and both
+fixture projects were stopped. This run used the signed
+`runtime-preview-41768412801` build and loopback ports.
+
 The command deliberately provides no automatic restore. Before an upgrade,
 rehearse the following on a new Compose project with fresh, separate volumes,
 loopback-only ports and robot traffic disconnected:

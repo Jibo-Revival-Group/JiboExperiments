@@ -43,9 +43,10 @@ jobs:
           bundle_sha=e8cc6b0d20e55d78f43cc8197610230028f2678d462a38eab4b5d025cb2de76b
           python3 -B "$lab/build-offline-provisioning-lab.py" "$bundle"
           printf '%s  %s\n' "$bundle_sha" "$bundle" | sha256sum --strict -c -
-          cp "$lab/run-provisioning-rehearsal.sh" "$lab/rehearse-study-backup.sh" "$kit/"
+          cp "$lab/run-provisioning-rehearsal.sh" "$lab/rehearse-study-backup.sh" \
+            "$lab/verify-provisioning-receipt.py" "$kit/"
           (cd "$kit" && sha256sum run-provisioning-rehearsal.sh rehearse-study-backup.sh \
-            openjibo-provisioning-offline-v3.zip > SHA256SUMS)
+            verify-provisioning-receipt.py openjibo-provisioning-offline-v3.zip > SHA256SUMS)
 
           mkdir -p "$work/services/etc" "$work/services/bin/jibo-ssm/lib" "$work/var/jibo"
           printf '%s\n' '{"NotificationSubsystem":{"serverURLSuffix":"-stock.example.test"}}' \
@@ -122,9 +123,28 @@ jobs:
           PY
 
           receipt_sha=$(sed -n 's/^Rehearsal receipt SHA-256 //p' "$work/transcript.txt")
-          python3 -B "$lab/verify-provisioning-receipt.py" "$copy/rehearsal-receipt.json" \
-            --receipt-sha256 "$receipt_sha" --backup-sha256 "$image_sha" --bundle-sha256 "$bundle_sha" \
-            --inventory "$copy/ssm-baseline.json"
+          bash "$kit/run-provisioning-rehearsal.sh" --verify-receipt "$copy/rehearsal-receipt.json" \
+            "$receipt_sha" "$image_sha" "$copy/ssm-baseline.json" | tee "$work/kit-review.json"
+          python3 - "$work/kit-review.json" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          assert json.loads(Path(sys.argv[1]).read_bytes()) == {
+              'receiptVerified': True, 'baselineRestored': True, 'loopDisposition': 'owned-loop-detached',
+              'ssmInventoryVerified': True, 'ssmInventoryComplete': True,
+          }
+          PY
+          # A copied kit must refuse verification if its verifier changed on transfer.
+          cp -r "$kit" "$work/altered-kit"
+          printf '\n# changed\n' >> "$work/altered-kit/verify-provisioning-receipt.py"
+          if bash "$work/altered-kit/run-provisioning-rehearsal.sh" --verify-receipt \
+            "$copy/rehearsal-receipt.json" "$receipt_sha" "$image_sha" \
+            > "$work/altered-kit.stdout" 2> "$work/altered-kit.stderr"; then
+            echo 'A changed kit verifier must block receipt review.' >&2
+            exit 1
+          fi
+          test ! -s "$work/altered-kit.stdout"
+          grep -F 'verify-provisioning-receipt.py: FAILED' "$work/altered-kit.stderr"
           python3 -B -m unittest discover -s "$lab" -p test_provisioning_receipt.py
 
           # Simulate a successful detach request that leaves the loop attached.
@@ -166,9 +186,8 @@ jobs:
           borrowed_copy=$(sed -n 's/^Private rehearsal directory is //p' "$work/borrowed-loop.log")
           [[ "$borrowed_copy" =~ ^/tmp/openjibo-study-rehearsal\.[a-zA-Z0-9]+$ ]]
           borrowed_sha=$(sed -n 's/^Rehearsal receipt SHA-256 //p' "$work/borrowed-loop.log")
-          python3 -B "$lab/verify-provisioning-receipt.py" "$borrowed_copy/rehearsal-receipt.json" \
-            --receipt-sha256 "$borrowed_sha" --backup-sha256 "$image_sha" --bundle-sha256 "$bundle_sha" \
-            --inventory "$borrowed_copy/ssm-baseline.json" | grep -F '"loopDisposition": "existing-loop-retained"'
+          bash "$kit/run-provisioning-rehearsal.sh" --verify-receipt "$borrowed_copy/rehearsal-receipt.json" \
+            "$borrowed_sha" "$image_sha" "$borrowed_copy/ssm-baseline.json" | grep -F '"loopDisposition": "existing-loop-retained"'
           cleanup_image_loop
           trap - EXIT
           attached=$(sudo -n losetup --associated "$image" --list --noheadings --raw --output NAME)

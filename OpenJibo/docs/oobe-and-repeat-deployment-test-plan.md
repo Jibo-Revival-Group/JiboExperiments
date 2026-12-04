@@ -168,8 +168,25 @@ run `sha256sum rehearsal-receipt.json` and compare it with that retained
 digest. Older kits retain the individual `apply.json`, `final-status.json`,
 and `source-backup-status.json` instead.
 
-From the `OpenJibo` directory of a reviewed checkout, run the
-[receipt verifier](../robot/startup-launcher/verify-provisioning-receipt.py).
+On kits that include `verify-provisioning-receipt.py`, run the review
+from the verified kit directory. This command needs only the transferred
+receipt, independently retained digests, and optional inventory file.
+It needs no backup image, loop device, network access, or `sudo`.
+
+```bash
+read -r -e -p 'Transferred rehearsal-receipt.json path: ' receipt
+read -r -p 'Receipt SHA-256 printed by the rehearsal: ' receipt_sha
+read -r -p 'Verified source backup SHA-256: ' backup_sha
+bash ./run-provisioning-rehearsal.sh --verify-receipt \
+  "$receipt" "$receipt_sha" "$backup_sha"
+```
+
+To verify the transferred SSM inventory too, add its path as the final
+argument. The wrapper supplies the kit's pinned lab ZIP digest.
+
+If you downloaded the older pinned kit above, use the
+[receipt verifier](../robot/startup-launcher/verify-provisioning-receipt.py)
+from the `OpenJibo` directory of a reviewed source checkout.
 Enter the three hashes from your retained notes, using the hash printed during
 the rehearsal for the receipt. Use the ZIP hash for the bundle, rather than
 the hash of its enclosing GitHub artifact or of `SHA256SUMS`.

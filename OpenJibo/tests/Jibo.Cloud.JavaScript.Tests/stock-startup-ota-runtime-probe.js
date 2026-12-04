@@ -3,15 +3,23 @@
 // Runs inside the selected Node runtime. The detached host creates the fixture.
 var assert = require('assert');
 var crypto = require('crypto');
+var EventEmitter = require('events').EventEmitter;
 var fs = require('fs');
+var http = require('http');
 var path = require('path');
 var ota = require('../../robot/startup-launcher/stock-startup-ota.js');
+var stock = require('../../robot/startup-launcher/stock-startup-process.js');
+var waitingHook = require('../../robot/startup-launcher/stock-startup-waiting-hook.js');
+var waitingRecovery = require('../../robot/startup-launcher/stock-startup-waiting-recovery.js');
+var registration = require('../../robot/startup-launcher/stock-startup-registration.js');
+var skillHook = require('../../robot/startup-launcher/stock-startup-skill-hook.js');
+var skillLaunch = require('../../robot/startup-launcher/stock-startup-skill-launch.js');
 
 var args = process.argv.slice(2);
-var stock = args[0] === 'stock-armv7';
-assert(args.length === 3 && (stock || args[0] === 'host-fixture'));
+var arm = args[0] === 'stock-armv7';
+assert(args.length === 3 && (arm || args[0] === 'host-fixture'));
 assert.strictEqual(process.platform, 'linux');
-if (stock) {
+if (arm) {
     assert.strictEqual(process.arch, 'arm');
     assert(/^v6\./.test(process.version), 'Expected the qualified stock Node major version');
 }
@@ -103,10 +111,97 @@ function checkRestart() {
     });
 }
 
-Promise.resolve().then(checkConfirmation).then(checkTimeout).then(checkRestart).then(function () {
+function checkStockTransport() {
+    var options = state('transport');
+    var developerRoot = path.join(scratch, 'dev');
+    fs.mkdirSync(developerRoot, 448);
+    var alias = registration.location(developerRoot);
+    var expectedWaitingUrl = 'file:///fixture/waiting/index.html';
+    var waiting = Object.assign(new EventEmitter(), {
+        visible: true, isVisible: function () { return this.visible; },
+        webContents: Object.assign(new EventEmitter(), {
+            getURL: function () { return expectedWaitingUrl; },
+            isCrashed: function () { return false; }, isLoadingMainFrame: function () { return false; }
+        })
+    });
+    waitingHook.registerWaitingWindow(function () { return waiting; }, expectedWaitingUrl);
+
+    var records = [];
+    var requests = [];
+    var index;
+    var server = http.createServer(function (req, res) {
+        var route = req.method + ' ' + req.url;
+        requests.push(route);
+        if (route === 'GET /skill/list') { res.end(JSON.stringify({ skills: records })); return; }
+        if (route === 'POST /skill/refresh') {
+            var manifest = JSON.parse(fs.readFileSync(path.join(alias, 'package.json'), 'utf8'));
+            records = [{ name: manifest.name, version: manifest.version, path: alias, running: false }];
+            res.writeHead(204); res.end(); return;
+        }
+        if (route !== 'POST /launch-dev') { res.writeHead(500); res.end(); return; }
+        var body = '';
+        req.setEncoding('utf8');
+        req.on('data', function (text) { body += text; });
+        req.on('end', function () {
+            Promise.resolve().then(function () {
+                assert.strictEqual(req.headers['content-type'], 'text/plain');
+                assert.strictEqual(body, '{"command":"openjibo-startup"}');
+                index = registration.resolveIndex(options, developerRoot, path.join(alias, 'index.html'));
+                var descriptor = skillLaunch.forSkillHost(options, index, 8000);
+                var url = 'about:blank';
+                var ipc = new EventEmitter();
+                var contents = Object.assign(new EventEmitter(), {
+                    getURL: function () { return url; },
+                    isCrashed: function () { return false; }, isLoadingMainFrame: function () { return false; },
+                    executeJavaScript: function (_, gesture, callback) {
+                        assert.strictEqual(gesture, false);
+                        setImmediate(function () { callback(process.pid); });
+                    }
+                });
+                var window = { webContents: contents, isVisible: function () { return url !== 'about:blank'; } };
+                return skillHook.armPausedStartup(descriptor, {
+                    ipcMain: ipc, getSkillWindow: function () { return window; },
+                    navigate: function () {
+                        contents.emit('did-start-loading');
+                        url = 'file://' + index;
+                        contents.emit('did-navigate', {}, url);
+                        waiting.visible = false;
+                        waiting.emit('hide');
+                        ipc.emit('init-done', { sender: contents });
+                    },
+                    abandon: function () { assert.fail('Approved renderer was abandoned.'); }
+                });
+            }).then(function () { res.end('{"Status":"OK"}'); }, function (error) {
+                res.writeHead(500); res.end();
+                console.error(error.stack);
+                process.exitCode = 1;
+            });
+        });
+    });
+    return new Promise(function (resolve, reject) {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', function () {
+            var port = server.address().port;
+            resolve(waitingRecovery.open({ ota: options, developerSkillRoot: developerRoot,
+                socketDirectory: scratch, timeoutMs: 8000, skillsServicePort: port, systemManagerPort: port
+            }).run(fixture.packets[0]));
+        });
+    }).then(function (result) {
+        server.close();
+        assert.strictEqual(result.state, 'confirmed');
+        assert.strictEqual(waiting.visible, false);
+        assert.strictEqual(skillLaunch.forSkillHost(options, index, 8000), null);
+        assert.deepStrictEqual(requests, ['GET /skill/list', 'POST /skill/refresh', 'GET /skill/list', 'POST /launch-dev']);
+    }, function (error) {
+        server.close();
+        throw error;
+    });
+}
+
+Promise.resolve().then(checkConfirmation).then(checkTimeout).then(checkRestart).then(checkStockTransport).then(function () {
     console.log(JSON.stringify({ mode: args[0], arch: process.arch, node: process.version,
         signatureRefusal: true, confirmedOnReopen: true, timeoutRestored: true,
-        replayRefused: true, interruptedBootRestored: true }));
+        replayRefused: true, interruptedBootRestored: true, stockTransportConfirmed: true }));
 }, function (error) {
     console.error(error.stack);
     process.exitCode = 1;

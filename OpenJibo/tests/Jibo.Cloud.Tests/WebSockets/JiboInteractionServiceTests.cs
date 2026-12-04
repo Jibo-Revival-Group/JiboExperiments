@@ -13717,6 +13717,22 @@ public sealed class JiboInteractionServiceTests
     [InlineData("are you late", "robot_is_late", "RI_JBO_IsLate")]
     [InlineData("are you running behind", "robot_is_late", "RI_JBO_IsLate")]
     [InlineData("do you feel boring", "robot_is_boring", "RI_JBO_IsBoring")]
+    [InlineData("are you fortunate", "robot_is_lucky", "RI_JBO_IsLucky")]
+    [InlineData("do you feel lucky", "robot_is_lucky", "RI_JBO_IsLucky")]
+    [InlineData("are you cowardly", "robot_is_cautious", "RI_JBO_IsCautious")]
+    [InlineData("are you wary", "robot_is_cautious", "RI_JBO_IsCautious")]
+    [InlineData("do you feel cowardly", "robot_is_cautious", "RI_JBO_IsCautious")]
+    [InlineData("do you feel tentative", "robot_is_cautious", "RI_JBO_IsCautious")]
+    [InlineData("are you humble", "robot_is_modest", "RI_JBO_IsModest")]
+    [InlineData("do you feel unpretentious", "robot_is_modest", "RI_JBO_IsModest")]
+    [InlineData("are you relaxed", "robot_is_calm", "RI_JBO_IsCalm")]
+    [InlineData("are you zen", "robot_is_calm", "RI_JBO_IsCalm")]
+    [InlineData("do you feel calm", "robot_is_calm", "RI_JBO_IsCalm")]
+    [InlineData("are you swift", "robot_is_fast", "RI_JBO_IsFast")]
+    [InlineData("do you feel full", "robot_is_full", "RI_JBO_IsFull")]
+    [InlineData("do you feel impatient", "robot_is_impatient", "RI_JBO_IsImpatient")]
+    [InlineData("are you gullible", "robot_is_naive", "RI_JBO_IsNaive")]
+    [InlineData("do you feel innocent", "robot_is_naive", "RI_JBO_IsNaive")]
     public async Task BuildDecisionAsync_CompoundLegacyRequests_KeepStandaloneReplyBeforeRiddle(
         string firstPrompt, string intent, string? mimId = null)
     {

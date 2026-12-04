@@ -288,7 +288,7 @@ jobs:
         shell: bash
         run: |
           bash ./scripts/cloud/initialize-openjibo-compose-env.sh
-          docker compose build --build-arg USE_AZURE_APT_MIRROR=true api
+          docker compose build --build-arg USE_UBUNTU_HTTPS=true api
           bash ./scripts/cloud/invoke-openjibo-self-hosted-stack.sh --run-migration --skip-build
         env:
           OPENJIBO_POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}

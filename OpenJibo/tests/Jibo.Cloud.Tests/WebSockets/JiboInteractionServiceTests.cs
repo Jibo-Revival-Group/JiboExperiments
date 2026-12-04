@@ -694,6 +694,17 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you want ear muffs", "robot_wants_winter_clothes", "RI_JBO_WantsClothesWinterHeadBody")]
     [InlineData("Do you want ice skates", "robot_wants_winter_sports_equipment", "RI_JBO_WantsWinterSportsEquipment")]
     [InlineData("Do you want to go to bed now", "robot_wants_to_go_to_bed", "RI_JBO_WantsToGoToBed")]
+    [InlineData("Did you catch the NASCAR race", "robot_watched_nascar", "RI_JBO_WatchedNASCAR")]
+    [InlineData("Did you catch the Australian Open", "robot_watched_australian_open", "RI_JBO_WatchedAustralianOpenTennis")]
+    [InlineData("Were you able to see the World Series yesterday", "robot_watched_world_series", "RI_JBO_WatchedWorldSeries")]
+    [InlineData("What was your favorite reindeer", "robot_favorite_reindeer_quip", "RI_JBO_HasFavoriteReindeer")]
+    [InlineData("Are you looking forward to President's Day", "robot_looks_forward_to_presidents_day", "RI_JBO_LooksForwardToPresidentsDay")]
+    [InlineData("Do you like the basketball all-star game", "robot_likes_nba_all_star_game", "RI_JBO_LikesAllStarGameNBA")]
+    [InlineData("Do you like the hockey all-star game", "robot_likes_nhl_all_star_game", "RI_JBO_LikesAllStarGameNHL")]
+    [InlineData("Do you like the Australian Open tennis", "robot_likes_australian_open", "RI_JBO_LikesAustralianOpenTennis")]
+    [InlineData("Do you enjoy the Winter X Games", "robot_likes_winter_x_games", "RI_JBO_LikesWinterXGames")]
+    [InlineData("Are you looking forward to the Alamo Bowl", "robot_is_excited_about_college_bowl", "RI_JBO_LooksForwardToCollegeBowl")]
+    [InlineData("Are you looking forward to Black History Month", "robot_preference_looks_forward_to_black_history_month", "RI_JBO_LooksForwardToBlackHistoryMonth")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {

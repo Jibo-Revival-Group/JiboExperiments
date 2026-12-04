@@ -9262,6 +9262,12 @@ public sealed class JiboWebSocketServiceTests
         "what robots do you look up to", "compound_pegasus_quips", null, "tell me a riddle and what robots do you look up to")]
     [InlineData("what robots do you admire and tell me about be a mak", false, true, false,
         "tell me about be a maker", "compound_pegasus_quips", null, "what robots do you admire and tell me about be a maker")]
+    [InlineData("what robots do you admire tell me about be a mak", false, true, false,
+        "tell me about be a maker", "compound_pegasus_quips", null, "what robots do you admire and tell me about be a maker")]
+    [InlineData("what robots do you admire tell me a riddle", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("tell me a riddle what is your i q", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("what robots do you admire what is be a maker", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("your eye looks nice tell me a riddle", false, false, false, null, "compound_pegasus_quips")]
     [InlineData("tell me a riddle and what did you have for din", false, true, false,
         "what did you have for dinner yesterday", "compound_pegasus_quips", null, "tell me a riddle and what did you have for dinner yesterday")]
     [InlineData("tell me a riddle and what robots do you look", false, true, false,

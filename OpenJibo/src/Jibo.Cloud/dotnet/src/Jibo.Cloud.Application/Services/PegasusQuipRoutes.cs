@@ -193,11 +193,14 @@ public static class PegasusQuipRoutes
         LegacyPersonalityPhrases.TryGetValue(intent, out var phrases) &&
         phrases.Any(phrase => transcript.Contains(phrase, StringComparison.Ordinal));
 
-    private static string? ResolveLegacyPersonalityClause(string clause)
+    private static string? ResolveLegacyPersonalityClause(ReadOnlySpan<char> clause)
     {
         foreach (var (intent, phrases) in LegacyPersonalityPhrases)
         {
-            if (phrases.Contains(clause, StringComparer.Ordinal)) return intent;
+            foreach (var phrase in phrases)
+            {
+                if (clause.SequenceEqual(phrase)) return intent;
+            }
         }
 
         return null;
@@ -14977,7 +14980,7 @@ public static class PegasusQuipRoutes
         static bool IsExactAdjacentPredecessor(string phrase) =>
             SpokenIntents.Contains(phrase) || ResolveSpokenPartOfDayGreeting(phrase) is not null ||
             ResolveSpokenCasualGreeting(phrase) is not null || IsSpokenMoodSmallTalk(phrase) ||
-            ResolveHolidayMediaQuestion(phrase) is not null;
+            ResolveHolidayMediaQuestion(phrase) is not null || ResolveLegacyPersonalityClause(phrase) is not null;
     }
 
     private static bool StartsAdjacentRequest(ReadOnlySpan<char> text) =>
@@ -14985,6 +14988,7 @@ public static class PegasusQuipRoutes
         text.StartsWith("tell me ", StringComparison.Ordinal) ||
         text.StartsWith("show me ", StringComparison.Ordinal) ||
         text.StartsWith("give me ", StringComparison.Ordinal) ||
+        ResolveLegacyPersonalityClause(text) is not null ||
         ((text.StartsWith("what", StringComparison.Ordinal) || text.StartsWith("do you ", StringComparison.Ordinal)) &&
          ResolveHolidayMediaQuestion(text.ToString()) is not null);
 

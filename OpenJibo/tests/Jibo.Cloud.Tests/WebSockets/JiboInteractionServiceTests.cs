@@ -13701,6 +13701,18 @@ public sealed class JiboInteractionServiceTests
     [InlineData("do you like bass", "robot_likes_fish", "RI_JBO_Likes_SS_Fish")]
     [InlineData("do you like to drink lemonade", "robot_likes_drinks", "RI_JBO_Likes_SS_Drink")]
     [InlineData("do you love rain", "robot_likes_weather", "RI_JBO_Likes_SS_Weather")]
+    [InlineData("are you sincere", "robot_is_authentic", "RI_JBO_IsAuthentic")]
+    [InlineData("are you truthful", "robot_is_authentic", "RI_JBO_IsAuthentic")]
+    [InlineData("are you gauche", "robot_is_awkward", "RI_JBO_IsAwkward")]
+    [InlineData("do you feel awkward", "robot_is_awkward", "RI_JBO_IsAwkward")]
+    [InlineData("are you impressed", "robot_is_intrigued", "RI_JBO_IsIntrigued")]
+    [InlineData("do you feel intrigued", "robot_is_intrigued", "RI_JBO_IsIntrigued")]
+    [InlineData("are you pompous", "robot_is_arrogant", "RI_JBO_IsArrogant")]
+    [InlineData("do you feel cocky", "robot_is_arrogant", "RI_JBO_IsArrogant")]
+    [InlineData("do you feel swamped", "robot_is_busy", "RI_JBO_IsBusy")]
+    [InlineData("are you late", "robot_is_late", "RI_JBO_IsLate")]
+    [InlineData("are you running behind", "robot_is_late", "RI_JBO_IsLate")]
+    [InlineData("do you feel boring", "robot_is_boring", "RI_JBO_IsBoring")]
     public async Task BuildDecisionAsync_CompoundLegacyRequests_KeepStandaloneReplyBeforeRiddle(
         string firstPrompt, string intent, string? mimId = null)
     {

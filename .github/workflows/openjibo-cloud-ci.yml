@@ -87,6 +87,22 @@ jobs:
           path: ${{ runner.temp }}/credential-delivery
           if-no-files-found: error
 
+  scheduled-backup-client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['6.9.2', '24']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Test detached backup capture and upload receipt
+        run: node OpenJibo/scripts/bootstrap/test-scheduled-backup-client.cjs
+
   host-prerequisites:
     strategy:
       fail-fast: false

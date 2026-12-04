@@ -70,10 +70,10 @@ repeat polls of the same lease. This identifier correlates a scheduled upload.
 It grants no storage access on its own. The runtime returns HTTP 404 when no
 command source is configured.
 
-This operation is covered by an offline HTTP fixture. A robot-side poller,
-the durable command-source adapter, and the archive upload flow still need an
-integrated rehearsal. The stock `Backup_*` operations retain their existing
-behavior.
+This operation is covered by an offline HTTP fixture. The robot-side runner has
+a separate detached fixture for capture and upload receipts. The stock
+`Backup_*` operations retain their existing behavior.
+[Detached scheduled backup runner](scheduled-backup-client.md)
 
 ## WebSocket Flows
 

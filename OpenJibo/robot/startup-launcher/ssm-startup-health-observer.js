@@ -71,6 +71,16 @@ function observe(options, callback, skillOnly) {
     function committed(_event, url) {
         if (!awaitingCommit || !loadingStarted || url !== expectedUrl || !stillCurrent()) { invalidate(); return; }
         awaitingCommit = false;
+        if (options.onRendererPid) {
+            var expression = 'document.URL === ' + JSON.stringify(expectedUrl) + ' && process.pid';
+            try {
+                contents.executeJavaScript(expression, false, function (pid) {
+                    if (!stopped && stillCurrent() && Number.isInteger(pid) && pid > 0 && pid <= 0x7fffffff) {
+                        options.onRendererPid(pid);
+                    }
+                });
+            } catch (_) { invalidate(); }
+        }
     }
 
     function stillCurrent() {
@@ -156,6 +166,10 @@ function observeStartupWaiting(options, callback) {
         throw new TypeError('Expected one bounded Startup waiting-window observation');
     }
     var waiting = options.getWaitingWindow();
+    var documentUrl = options.waitingDocumentUrl;
+    var contents = documentUrl && waiting && waiting.webContents;
+    var documentEvents = ['did-start-loading', 'did-navigate', 'did-navigate-in-page',
+        'did-fail-load', 'crashed', 'destroyed'];
     var stopped = false;
     var subscribed = false;
     var reported = false;
@@ -164,7 +178,10 @@ function observeStartupWaiting(options, callback) {
     function matchesVisibility(visible) {
         try {
             return !stopped && waiting && options.getWaitingWindow() === waiting &&
-                !(waiting.isDestroyed && waiting.isDestroyed()) && waiting.isVisible() === visible;
+                !(waiting.isDestroyed && waiting.isDestroyed()) && waiting.isVisible() === visible &&
+                (!documentUrl || (contents && waiting.webContents === contents &&
+                    !(contents.isDestroyed && contents.isDestroyed()) && !contents.isCrashed() &&
+                    !contents.isLoadingMainFrame() && contents.getURL() === documentUrl));
         } catch (_) { return false; }
     }
 
@@ -176,6 +193,7 @@ function observeStartupWaiting(options, callback) {
         waiting.removeListener('hide', hidden);
         waiting.removeListener('show', invalidate);
         waiting.removeListener('closed', invalidate);
+        if (contents) documentEvents.forEach(function (event) { contents.removeListener(event, invalidate); });
     }
 
     function invalidate() {
@@ -199,6 +217,7 @@ function observeStartupWaiting(options, callback) {
     waiting.on('hide', hidden);
     waiting.on('show', invalidate);
     waiting.on('closed', invalidate);
+    if (contents) documentEvents.forEach(function (event) { contents.on(event, invalidate); });
     subscribed = true;
     deadline = setTimeout(invalidate, timeout);
     return cancel;
@@ -271,7 +290,8 @@ function observeRestoredStartupWaiting(options, callback) {
             waitingScreenVisible: true, isCurrent: isCurrent });
     }
 
-    if (!matches(false)) {
+    var wasVisible = options.allowInitiallyVisible === true && bootId === systemBootId && matches(true);
+    if (!wasVisible && !matches(false)) {
         invalidate();
         return cancel;
     }
@@ -280,6 +300,7 @@ function observeRestoredStartupWaiting(options, callback) {
     invalidContentEvents.forEach(function (event) { contents.on(event, invalidate); });
     subscribed = true;
     deadline = setTimeout(invalidate, timeout);
+    if (wasVisible) shown();
     return cancel;
 }
 

@@ -2,15 +2,343 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import observer from '../../robot/startup-launcher/ssm-startup-health-observer.js';
 import waitingIpc from '../../robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js';
+import ownerSocket from '../../robot/startup-launcher/ssm-startup-owner-socket.js';
+import waitingHook from '../../robot/startup-launcher/stock-startup-waiting-hook.js';
+import skillLaunch from '../../robot/startup-launcher/stock-startup-skill-launch.js';
 
 const { observeStartupWaitingOwner } = waitingIpc;
 import { observeStartupRollback } from '../../scripts/bootstrap/startup-ota-lab-installer.mjs';
 import { pinLinuxStartupProcess } from '../../scripts/bootstrap/startup-ota-lab-linux-exit.mjs';
+
+test('private Unix socket carries stock waiting reports between separate processes',
+    { skip: process.platform !== 'linux' }, async (t) => {
+        const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-owner-'));
+        t.after(() => rm(root, { recursive: true, force: true }));
+        await chmod(root, 0o755);
+        assert.throws(() => ownerSocket.listen(root, 3000), /private Linux owner socket/);
+        await chmod(root, 0o700);
+        const listener = await ownerSocket.listen(root, 3000);
+        t.after(listener.close);
+        const modulePath = (name) => fileURLToPath(new URL('../../robot/startup-launcher/' + name, import.meta.url));
+        const expected = { bootId: randomUUID(), launchId: randomUUID(), systemBootId: randomUUID() };
+        const child = spawn(process.execPath, ['-e', `
+            const { EventEmitter } = require('events');
+            const { connect } = require(process.argv[1]);
+            const { bindStartupWaitingOwner } = require(process.argv[2]);
+            const expected = JSON.parse(process.argv[4]);
+            connect(process.argv[3], 2000).then((channel) => {
+                const url = 'file:///fixture/waiting.html';
+                const waiting = Object.assign(new EventEmitter(), {
+                    visible: false, isVisible() { return this.visible; },
+                    webContents: Object.assign(new EventEmitter(), {
+                        getURL: () => url, isCrashed: () => false, isLoadingMainFrame: () => false,
+                    }),
+                });
+                bindStartupWaitingOwner(channel, { expected, getWaitingWindow: () => waiting,
+                    waitingDocumentUrl: url, timeoutMs: 2000 });
+                process.stdin.once('data', () => {
+                    waiting.visible = true;
+                    waiting.emit('show');
+                    process.stdin.pause();
+                });
+                process.stdout.write('armed');
+            }).catch((error) => { console.error(error); process.exitCode = 1; });
+        `, modulePath('ssm-startup-owner-socket.js'), modulePath('ssm-startup-waiting-rollback-ipc.js'),
+        listener.address, JSON.stringify(expected)], { stdio: ['pipe', 'pipe', 'inherit'] });
+        const exited = once(child, 'exit');
+        t.after(async () => {
+            if (child.exitCode === null && child.signalCode === null) child.kill();
+            await exited;
+        });
+        const armed = once(child.stdout, 'data');
+        const channel = await listener.peer;
+        assert.ok(channel);
+        assert.equal(String((await armed)[0]), 'armed');
+        assert.throws(() => ownerSocket.connect(listener.address, 2000), { code: 'ENOENT' });
+        const abort = new AbortController();
+        const receipt = observeStartupWaitingOwner(channel)(expected, abort.signal);
+        child.stdin.end('show');
+        const report = await receipt;
+        assert.equal(report.waitingScreenVisible, true);
+        assert.equal(await report.isCurrent(), true);
+        abort.abort();
+        listener.close();
+        assert.deepEqual(await exited, [0, null]);
+    });
+
+test('paused skill hook navigates only on the private supervisor request',
+    { skip: process.platform !== 'linux' }, async (t) => {
+        const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-skill-'));
+        t.after(() => rm(root, { recursive: true, force: true }));
+        const expected = { bootId: randomUUID(), launchId: randomUUID(), systemBootId: randomUUID(),
+            loadedDirectory: '/fixture/openjibo-startup', skillName: 'openjibo-startup', version: '0.3.1' };
+        const hook = fileURLToPath(new URL('../../robot/startup-launcher/stock-startup-skill-hook.js', import.meta.url));
+
+        for (const authorize of [true, false]) {
+            const listener = await ownerSocket.listen(root, 4000);
+            const child = spawn(process.execPath, ['-e', `
+                const { EventEmitter } = require('events');
+                const { armPausedStartup } = require(process.argv[1]);
+                const descriptor = JSON.parse(process.argv[2]);
+                const ipcMain = new EventEmitter();
+                let url = 'about:blank';
+                let visible = false;
+                const webContents = Object.assign(new EventEmitter(), {
+                    getURL: () => url, isCrashed: () => false, isLoadingMainFrame: () => false,
+                    executeJavaScript: (_code, _gesture, callback) => callback(process.pid),
+                });
+                const skill = { webContents, isVisible: () => visible };
+                armPausedStartup(descriptor, {
+                    ipcMain, getSkillWindow: () => skill,
+                    navigate() {
+                        process.stdout.write('navigated');
+                        webContents.emit('did-start-loading');
+                        url = 'file://' + descriptor.expected.loadedDirectory + '/index.html';
+                        webContents.emit('did-navigate', {}, url);
+                        visible = true;
+                        ipcMain.emit('init-done', { sender: webContents });
+                    },
+                    abandon() { process.stdout.write('abandoned'); },
+                }).then(() => process.stdout.write('armed')).catch((error) => {
+                    console.error(error);
+                    process.exitCode = 1;
+                });
+            `, hook, JSON.stringify({ address: listener.address, expected, timeoutMs: 3000 })],
+            { stdio: ['ignore', 'pipe', 'inherit'] });
+            const closed = once(child, 'close');
+            const armed = once(child.stdout, 'data');
+            let output = '';
+            child.stdout.on('data', (chunk) => { output += chunk; });
+            try {
+                const channel = await listener.peer;
+                assert.ok(channel);
+                assert.equal(String((await armed)[0]), 'armed');
+                if (authorize) {
+                    const abort = new AbortController();
+                    let pid;
+                    const report = await waitingIpc.observeStartupSkillOwner(channel)(expected, abort.signal,
+                        (observedPid) => { pid = observedPid; });
+                    assert.equal(report.rendererVisible, true);
+                    assert.equal(pid, child.pid);
+                    assert.equal(await report.isCurrent(), true);
+                    abort.abort();
+                } else {
+                    listener.close();
+                }
+                assert.deepEqual(await closed, [0, null]);
+                assert.equal(output, authorize ? 'armednavigated' : 'armedabandoned');
+            } finally {
+                listener.close();
+                if (child.exitCode === null && child.signalCode === null) child.kill();
+                await closed;
+            }
+        }
+    });
+
+test('skill launch derives a one-use socket from the approved path across processes',
+    { skip: process.platform !== 'linux' }, async (t) => {
+        const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-launch-'));
+        t.after(() => rm(root, { recursive: true, force: true }));
+        const launchDirectory = join(root, randomUUID().replaceAll('-', ''));
+        await mkdir(launchDirectory, { mode: 0o700 });
+        const indexPath = join(launchDirectory, 'skill', 'index.html');
+        const { address, expected } = skillLaunch.describe(root, indexPath, 3000);
+        assert.equal(skillLaunch.describe(root, join(root, 'skill', 'index.html'), 3000), null);
+        const abort = new AbortController();
+        t.after(() => abort.abort());
+        const cancel = { signal: abort.signal, get cancelled() { return abort.signal.aborted; } };
+        const modulePath = (name) => fileURLToPath(new URL('../../robot/startup-launcher/' + name, import.meta.url));
+        let child;
+        let exited;
+        const launch = skillLaunch.createLaunchAdapter(root, 3000, async (approved) => {
+            assert.equal(approved, expected);
+            assert.equal((await stat(address)).isSocket(), true);
+            child = spawn(process.execPath, ['-e', `
+                const { EventEmitter } = require('events');
+                const descriptor = require(process.argv[1]).describe(process.argv[3], process.argv[4], 3000);
+                const { armPausedStartup } = require(process.argv[2]);
+                const ipcMain = new EventEmitter();
+                let url = 'about:blank';
+                const webContents = Object.assign(new EventEmitter(), {
+                    getURL: () => url, isCrashed: () => false, isLoadingMainFrame: () => false,
+                    executeJavaScript: (_expression, _gesture, callback) => callback(process.pid),
+                });
+                const skill = { webContents, isVisible: () => url !== 'about:blank' };
+                armPausedStartup(descriptor, {
+                    ipcMain, getSkillWindow: () => skill,
+                    navigate() {
+                        webContents.emit('did-start-loading');
+                        url = 'file://' + process.argv[4];
+                        webContents.emit('did-navigate', {}, url);
+                        ipcMain.emit('init-done', { sender: webContents });
+                        process.stdout.write('navigated');
+                    },
+                    abandon() { process.exitCode = 1; },
+                }).catch(() => { process.exitCode = 1; });
+            `, modulePath('stock-startup-skill-launch.js'), modulePath('stock-startup-skill-hook.js'), root, indexPath],
+            { stdio: ['ignore', 'pipe', 'inherit'] });
+            exited = once(child, 'close');
+            t.after(async () => {
+                if (child.exitCode === null && child.signalCode === null) child.kill();
+                await exited;
+            });
+            assert.equal(String((await once(child.stdout, 'data'))[0]), 'navigated');
+        });
+        await assert.rejects(launch({ ...expected, launchId: 'f'.repeat(32) }, cancel), /approved candidate/);
+        const peer = await launch(expected, cancel);
+        await assert.rejects(stat(address), { code: 'ENOENT' });
+        let pid;
+        const report = await waitingIpc.observeStartupSkillOwner(peer)(expected, abort.signal, (childPid) => { pid = childPid; });
+        assert.equal(report.rendererVisible, true);
+        assert.equal(pid, child.pid);
+        abort.abort();
+        assert.deepEqual(await exited, [0, null]);
+    });
+
+test('registered stock waiting window proves hide and restore over its owner socket',
+    { skip: process.platform !== 'linux' }, async (t) => {
+        const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-waiting-'));
+        t.after(() => rm(root, { recursive: true, force: true }));
+        const url = 'file:///fixture/stock-waiting/index.html';
+        const bootId = randomUUID();
+        const expected = { bootId, launchId: randomUUID(), systemBootId: bootId };
+        const waiting = Object.assign(new EventEmitter(), {
+            visible: true,
+            isVisible() { return this.visible; },
+            webContents: Object.assign(new EventEmitter(), {
+                getURL: () => url, isCrashed: () => false, isLoadingMainFrame: () => false,
+            }),
+        });
+        const adapter = waitingHook.createWaitingAdapter(root, 2000);
+        waitingHook.registerWaitingWindow(() => waiting, url);
+
+        const stillVisible = new AbortController();
+        t.after(() => stillVisible.abort());
+        const visiblePeer = await adapter.armRestoreWaiting(expected, stillVisible);
+        const unchanged = await observeStartupWaitingOwner(visiblePeer)(expected, stillVisible.signal);
+        assert.equal(await unchanged.isCurrent(), true);
+        const visibleClosed = once(visiblePeer, 'disconnect');
+        stillVisible.abort();
+        await visibleClosed;
+
+        const launch = new AbortController();
+        t.after(() => launch.abort());
+        const launchPeer = await adapter.armLaunchWaiting(expected, launch);
+        const hidden = waitingIpc.observeStartupLaunchWaitingOwner(launchPeer)(expected, launch.signal);
+        waiting.visible = false;
+        waiting.emit('hide');
+        const launched = await hidden;
+        assert.equal(await launched.isCurrent(), true);
+        waiting.webContents.emit('did-start-loading');
+        assert.equal(await launched.isCurrent(), false);
+        const launchClosed = once(launchPeer, 'disconnect');
+        launch.abort();
+        await launchClosed;
+
+        const restore = new AbortController();
+        t.after(() => restore.abort());
+        const restorePeer = await adapter.armRestoreWaiting(expected, restore);
+        const shown = observeStartupWaitingOwner(restorePeer)(expected, restore.signal);
+        waiting.visible = true;
+        waiting.emit('show');
+        const restored = await shown;
+        assert.equal(await restored.isCurrent(), true);
+        waitingHook.registerWaitingWindow(() => waiting, url);
+        assert.equal(await restored.isCurrent(), false);
+        const restoreClosed = once(restorePeer, 'disconnect');
+        restore.abort();
+        await restoreClosed;
+    });
+
+test('reboot recovery observes the first stock show and releases it when arming fails',
+    { skip: process.platform !== 'linux' }, async (t) => {
+        const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-reboot-'));
+        t.after(() => rm(root, { recursive: true, force: true }));
+        const url = 'file:///fixture/stock-waiting/index.html';
+        const expected = { bootId: randomUUID(), launchId: randomUUID(), systemBootId: randomUUID() };
+        function newWindow() {
+            let shows = 0;
+            const window = Object.assign(new EventEmitter(), {
+                showCount: () => shows,
+                isVisible: () => shows > 0,
+                show() { shows++; this.emit('show'); },
+                webContents: Object.assign(new EventEmitter(), {
+                    getURL: () => url, isLoadingMainFrame: () => false, isCrashed: () => false,
+                }),
+            });
+            waitingHook.registerWaitingWindow(() => window, url);
+            return window;
+        }
+        const signal = new AbortController();
+        t.after(() => signal.abort());
+        const adapter = waitingHook.createWaitingAdapter(root, 1000);
+        const window = newWindow();
+        const armed = adapter.armRestoreWaiting(expected, signal);
+        await Promise.resolve();
+        waitingHook.showInitialWaitingWindow(window);
+        assert.equal(window.isVisible(), false);
+        const peer = await armed;
+        const restored = await observeStartupWaitingOwner(peer)(expected, signal.signal);
+        assert.equal(restored.systemBootId, expected.systemBootId);
+        assert.equal(restored.waitingScreenVisible, true);
+        assert.equal(await restored.isCurrent(), true);
+        waitingHook.showInitialWaitingWindow(window);
+        assert.equal(window.showCount(), 1);
+        signal.abort();
+        await assert.rejects(adapter.armRestoreWaiting(expected, new AbortController()), /missed the initial show/);
+
+        const retry = newWindow();
+        const unavailable = waitingHook.createWaitingAdapter(join(root, 'missing'), 1000);
+        const armingFailure = unavailable.armRestoreWaiting(expected, new AbortController());
+        await Promise.resolve();
+        waitingHook.showInitialWaitingWindow(retry);
+        await assert.rejects(armingFailure, { code: 'ENOENT' });
+        assert.equal(retry.isVisible(), true);
+
+        const delayed = newWindow();
+        const abandoned = waitingHook.createWaitingAdapter(root, 20).armRestoreWaiting(expected, new AbortController());
+        await assert.rejects(abandoned, /expired before the initial show/);
+        waitingHook.showInitialWaitingWindow(delayed);
+        assert.equal(delayed.isVisible(), true);
+
+        const displaced = newWindow();
+        const replacing = adapter.armRestoreWaiting(expected, new AbortController());
+        await Promise.resolve();
+        waitingHook.showInitialWaitingWindow(displaced);
+        const replacement = newWindow();
+        waitingHook.showInitialWaitingWindow(replacement);
+        await assert.rejects(replacing, /unavailable/);
+        assert.equal(displaced.isVisible(), false);
+        assert.equal(replacement.isVisible(), true);
+    });
+
+test('an armed SSM owner releases the channel if the coordinator never connects', async (t) => {
+    const channel = new EventEmitter();
+    const waiting = Object.assign(new EventEmitter(), { isVisible: () => true });
+    const observed = new Promise((resolve) => {
+        channel.on('removeListener', (event) => {
+            if (event === 'disconnect') resolve();
+        });
+    });
+    const stop = waitingIpc.bindStartupLaunchWaitingOwner(channel, {
+        expected: { bootId: randomUUID(), launchId: randomUUID(), systemBootId: randomUUID() },
+        timeoutMs: 30,
+        getWaitingWindow: () => waiting,
+    });
+    t.after(stop);
+    assert.equal(channel.listenerCount('message'), 1);
+    assert.equal(waiting.listenerCount('hide'), 1);
+    await observed;
+    assert.equal(channel.listenerCount('message'), 0);
+    assert.equal(waiting.listenerCount('hide'), 0);
+});
 
 test('Linux pins the original Startup process and proves its exit before rollback acceptance',
     { skip: process.platform !== 'linux' }, async (t) => {

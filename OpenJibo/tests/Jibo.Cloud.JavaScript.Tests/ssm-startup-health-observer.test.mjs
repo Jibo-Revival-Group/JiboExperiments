@@ -37,12 +37,12 @@ function fixture() {
         waiting.visible = false;
         skill.visible = true;
     }
-    function observeSkill(timeoutMs = 500) {
+    function observeSkill(timeoutMs = 500, overrides = {}) {
         let cancel;
         const reports = [];
         const receipt = new Promise((resolve) => {
             cancel = observer.observeStartupSkill({
-                expected, ipcMain, getSkillWindow: () => current, timeoutMs
+                expected, ipcMain, getSkillWindow: () => current, timeoutMs, ...overrides
             }, (report) => { reports.push(report); resolve(report); });
         });
         return { receipt, cancel, reports };
@@ -50,6 +50,27 @@ function fixture() {
     return { ipcMain, contents, observe, observeSkill, show, showSkill: () => { skill.visible = true; },
         replace: () => { current = { ...skill }; } };
 }
+
+test('renderer PID from a replaced document is discarded before the owner can pin it', (t) => {
+    const runtime = fixture();
+    const url = runtime.contents.url;
+    runtime.contents.url = 'about:blank';
+    let callback;
+    runtime.contents.executeJavaScript = (_, userGesture, complete) => {
+        assert.equal(userGesture, false);
+        callback = complete;
+    };
+    const seen = [];
+    const { cancel } = runtime.observeSkill(500, { awaitNavigation: true, onRendererPid: (pid) => seen.push(pid) });
+    t.after(cancel);
+    runtime.contents.emit('did-start-loading');
+    runtime.contents.url = url;
+    runtime.contents.emit('did-navigate', {}, url);
+    assert.equal(typeof callback, 'function');
+    runtime.contents.emit('did-start-loading');
+    callback(4321);
+    assert.deepEqual(seen, []);
+});
 
 test('reports the skill independently and invalidates it if the same document reloads', async () => {
     const runtime = fixture();

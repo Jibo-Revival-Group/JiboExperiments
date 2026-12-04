@@ -1,0 +1,53 @@
+import { execFileSync } from 'node:child_process';
+import { createHash, KeyObject, sign } from 'node:crypto';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import robot from '../../robot/startup-launcher/stock-startup-ota.js';
+import { verifyStartupLabOffer, parseStartupLabOffer } from './verify-startup-ota-lab.mjs';
+
+const materializer = fileURLToPath(new URL('./materialize-startup-ota-lab.py', import.meta.url));
+const digest = (data) => createHash('sha256').update(data).digest('hex');
+
+// Run only in the detached lab. The independently provisioned delegation key
+// authorizes the exact publisher-verified files for one opted-in study target.
+export function prepareStockStartupApproval({ device, baselineHashes, publisherOffer, delegationKey,
+    python = process.platform === 'win32' ? 'python' : 'python3' }) {
+    const length = delegationKey instanceof KeyObject && delegationKey.asymmetricKeyDetails?.modulusLength;
+    if (typeof device !== 'string' || device.length !== 32 || !/^[a-f0-9]+$/.test(device) ||
+        !baselineHashes || Object.keys(baselineHashes).length !== robot.fileNames.length ||
+        robot.fileNames.some((name) => typeof baselineHashes[name] !== 'string' ||
+            baselineHashes[name].length !== 64 || !/^[a-f0-9]+$/.test(baselineHashes[name])) ||
+        delegationKey?.type !== 'private' || delegationKey.asymmetricKeyType !== 'rsa' ||
+        !Number.isInteger(length) || length < 2048 || length > 4096) {
+        throw new Error('Invalid detached Startup delegation configuration.');
+    }
+    const verified = verifyStartupLabOffer(publisherOffer);
+    if (!verified.accepted) throw new Error('Startup publisher offer was refused.');
+    const { offer } = parseStartupLabOffer(publisherOffer.metadata);
+    const dir = mkdtempSync(join(realpathSync.native(tmpdir()), 'openjibo-stock-approval-'));
+    try {
+        const result = JSON.parse(execFileSync(python, ['-I', '-B', materializer, 'prepare', dir, offer.toVersion],
+            { input: publisherOffer.packageBytes, encoding: 'utf8', timeout: 15000 }));
+        const relative = 'releases/' + offer.sha256;
+        if (result.relativeDirectory !== relative || result.packageSha256 !== offer.sha256 ||
+            result.version !== offer.toVersion) throw new Error('Detached materialization differs from the verified offer.');
+        const files = Object.fromEntries(robot.fileNames.map((name) => [name, readFileSync(join(dir, relative, name))]));
+        const sortedBaseline = Object.fromEntries(robot.fileNames.map((name) => [name, baselineHashes[name]]));
+        const metadata = Buffer.from(JSON.stringify({
+            schema: 'openjibo.stock-startup-approval.v1',
+            device,
+            profile: offer.profile,
+            version: offer.toVersion,
+            sequence: offer.sequence,
+            expiresAtMs: offer.expiresAtMs,
+            archiveSha256: offer.sha256,
+            baselineSha256: digest(Buffer.from(JSON.stringify(sortedBaseline))),
+            files: Object.fromEntries(robot.fileNames.map((name) => [name, digest(files[name])])),
+        }));
+        return { metadata, signature: sign('RSA-SHA256', metadata, delegationKey), files };
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+}

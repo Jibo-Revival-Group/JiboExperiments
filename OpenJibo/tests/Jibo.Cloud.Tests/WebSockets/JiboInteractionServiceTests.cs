@@ -311,6 +311,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What was your favorite Christmas song", "robot_favorite_holiday_song_quip", "RI_JBO_HasFavoriteHolidaySong")]
     [InlineData("What was your favorite TV show", "robot_favorite_tv_show", "RI_JBO_HasFavoriteTVShow")]
     [InlineData("What's your favorite TV show", "robot_favorite_tv_show", "RI_JBO_HasFavoriteTVShow")]
+    [InlineData("Do you plan to follow the Oscar awards", "robot_cares_about_oscars", "RI_JBO_CaresAboutAcademyAwards")]
+    [InlineData("Do you plan to follow the Rose Bowl game", "robot_cares_about_college_bowl", "RI_JBO_CaresAboutCollegeBowl")]
+    [InlineData("Will you pay attention to the college bowl game", "robot_cares_about_college_bowl", "RI_JBO_CaresAboutCollegeBowl")]
+    [InlineData("Are you paying attention to the Grammys", "robot_cares_about_grammys", "RI_JBO_CaresAboutGrammys")]
+    [InlineData("Do you follow Grammys awards", "robot_cares_about_grammys", "RI_JBO_CaresAboutGrammys")]
+    [InlineData("Will you follow the Grammys", "robot_cares_about_grammys", "RI_JBO_CaresAboutGrammys")]
     public async Task BuildDecisionAsync_PegasusQuestions_WorkWithRiddles(
         string question, string intent, string mimId)
     {

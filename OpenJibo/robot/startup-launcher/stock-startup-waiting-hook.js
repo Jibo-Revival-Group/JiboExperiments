@@ -101,6 +101,7 @@ function createWaitingAdapter(directory, timeoutMs) {
         var listener;
         var signal = cancellation.signal;
         var hold;
+        var allowInitiallyVisible = !visible && !afterReboot;
 
         function currentWindow() {
             return registration === active && active ? active.getWindow() : null;
@@ -112,7 +113,8 @@ function createWaitingAdapter(directory, timeoutMs) {
         }
 
         function verifyWindow() {
-            if (signal.aborted || !matchesWindow(active, visible)) {
+            if (signal.aborted || (!matchesWindow(active, visible) &&
+                !(allowInitiallyVisible && matchesWindow(active, true)))) {
                 throw new Error('Stock waiting document is unavailable for the requested transition.');
             }
         }
@@ -134,7 +136,8 @@ function createWaitingAdapter(directory, timeoutMs) {
             try {
                 verifyWindow();
                 bind(localChannel, { expected: expected, timeoutMs: timeoutMs,
-                    getWaitingWindow: currentWindow, waitingDocumentUrl: active.documentUrl });
+                    getWaitingWindow: currentWindow, waitingDocumentUrl: active.documentUrl,
+                    allowInitiallyVisible: allowInitiallyVisible });
             } catch (error) {
                 localChannel.close();
                 throw error;

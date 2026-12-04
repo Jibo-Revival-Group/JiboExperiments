@@ -219,9 +219,17 @@ test('registered stock waiting window proves hide and restore over its owner soc
         const adapter = waitingHook.createWaitingAdapter(root, 2000);
         waitingHook.registerWaitingWindow(() => waiting, url);
 
+        const stillVisible = new AbortController();
+        t.after(() => stillVisible.abort());
+        const visiblePeer = await adapter.armRestoreWaiting(expected, stillVisible);
+        const unchanged = await observeStartupWaitingOwner(visiblePeer)(expected, stillVisible.signal);
+        assert.equal(await unchanged.isCurrent(), true);
+        const visibleClosed = once(visiblePeer, 'disconnect');
+        stillVisible.abort();
+        await visibleClosed;
+
         const launch = new AbortController();
         t.after(() => launch.abort());
-        await assert.rejects(adapter.armRestoreWaiting(expected, launch), /unavailable/);
         const launchPeer = await adapter.armLaunchWaiting(expected, launch);
         const hidden = waitingIpc.observeStartupLaunchWaitingOwner(launchPeer)(expected, launch.signal);
         waiting.visible = false;

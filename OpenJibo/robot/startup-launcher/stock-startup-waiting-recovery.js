@@ -8,18 +8,29 @@ var dispatch = require('./stock-startup-ssm-dispatch.js');
 var registration = require('./stock-startup-registration.js');
 var path = require('path');
 
-// Called by the trusted waiting process before its ready handler runs.
-function start(config) {
+function open(config) {
     var adapter = waitingHook.createWaitingAdapter(config.socketDirectory, config.timeoutMs);
-    adapter.restore = function (pending) {
+    var registrationConfigured = config.developerSkillRoot && config.systemManagerPort && config.skillsServicePort;
+    if (registrationConfigured) adapter.startSkillPaused = dispatch.createTrialLauncher(config);
+    adapter.restore = function (pending, cancellation, exit) {
+        if (registrationConfigured) return dispatch.restoreTrial(config, pending, cancellation, exit);
         if (pending.invalidatedLaunch.bootId === stockProcess.currentBootId()) {
-            throw new Error('Automatic startup recovery requires a new Linux boot.');
+            throw new Error('Stock Startup same-boot recovery requires the configured registration adapter.');
         }
         // The new stock process owns the baseline waiting display. Its first
         // show is released by the arm hook. The supervisor verifies that show
         // and the previous boot's renderer exit independently.
     };
-    return supervisor.open(config.ota, adapter, config.timeoutMs).recover().then(function (selection) {
+    var controller = supervisor.open(config.ota, adapter, config.timeoutMs);
+    if (!registrationConfigured) controller.run = function () {
+        return Promise.reject(new Error('Stock Startup trial registration is unavailable.'));
+    };
+    return controller;
+}
+
+// Called by the trusted waiting process before its ready handler runs.
+function start(config) {
+    return open(config).recover().then(function (selection) {
         if (selection.state !== 'confirmed' || config.skillsServicePort === undefined) return selection;
         return waitingHook.awaitInitialWaiting(config.timeoutMs).then(function (isCurrent) {
             var alias = config.developerSkillRoot && registration.location(config.developerSkillRoot);
@@ -37,4 +48,4 @@ function start(config) {
     });
 }
 
-module.exports = { start: start };
+module.exports = { start: start, open: open };

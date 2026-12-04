@@ -290,7 +290,8 @@ function observeRestoredStartupWaiting(options, callback) {
             waitingScreenVisible: true, isCurrent: isCurrent });
     }
 
-    if (!matches(false)) {
+    var wasVisible = options.allowInitiallyVisible === true && bootId === systemBootId && matches(true);
+    if (!wasVisible && !matches(false)) {
         invalidate();
         return cancel;
     }
@@ -299,6 +300,7 @@ function observeRestoredStartupWaiting(options, callback) {
     invalidContentEvents.forEach(function (event) { contents.on(event, invalidate); });
     subscribed = true;
     deadline = setTimeout(invalidate, timeout);
+    if (wasVisible) shown();
     return cancel;
 }
 

@@ -4,6 +4,7 @@ var http = require('http');
 var path = require('path');
 var registration = require('./stock-startup-registration.js');
 var skillLaunch = require('./stock-startup-skill-launch.js');
+var stockProcess = require('./stock-startup-process.js');
 var skillName = 'openjibo-startup';
 
 function request(port, method, route, body, remaining, status) {
@@ -63,9 +64,13 @@ function list(port, remaining) {
     });
 }
 
-function requireRegistration(record, directory, alias, allowAbsent) {
+function startupRecords(record) {
     if (!record || !Array.isArray(record.skills)) throw new Error('Stock SSM refused the registered skill list.');
-    var matches = record.skills.filter(function (skill) { return skill && skill.name === skillName; });
+    return record.skills.filter(function (skill) { return skill && skill.name === skillName; });
+}
+
+function requireRegistration(record, directory, alias, allowAbsent) {
+    var matches = startupRecords(record);
     if (record.skills.some(function (skill) { return skill && skill.running === true; }) ||
         !(allowAbsent && matches.length === 0) && (matches.length !== 1 ||
             (matches[0].path !== directory && (!alias || matches[0].path !== alias)) ||
@@ -123,9 +128,71 @@ function launchTrial(config, expected, cancellation) {
 }
 
 function createTrialLauncher(config) {
+    deadline(config.skillsServicePort, config.timeoutMs);
+    deadline(config.systemManagerPort, config.timeoutMs);
+    registration.location(config.developerSkillRoot);
     return skillLaunch.createLaunchAdapter(config.ota.root, config.timeoutMs, function (expected, cancellation) {
         return launchTrial(config, expected, cancellation);
     });
 }
 
-module.exports = { launchConfirmed: launchConfirmed, launchTrial: launchTrial, createTrialLauncher: createTrialLauncher };
+function restoreTrial(config, pending, cancellation, exit) {
+    var port = config.skillsServicePort;
+    var manager = config.systemManagerPort;
+    var remaining = deadline(port, config.timeoutMs);
+    deadline(manager, config.timeoutMs);
+    var launch = pending.invalidatedLaunch;
+    var directory = launch.loadedDirectory;
+    var alias = registration.location(config.developerSkillRoot);
+    var boot = stockProcess.currentBootId();
+
+    function requireActive() {
+        if (cancellation.cancelled || stockProcess.currentBootId() !== boot) {
+            throw new Error('Stock Startup rollback is no longer active.');
+        }
+    }
+
+    return list(port, remaining).then(function (record) {
+        requireActive();
+        var matches = startupRecords(record);
+        if (record.skills.some(function (skill) { return skill && skill.name !== skillName && skill.running === true; }) ||
+            matches.length > 1 || matches.length === 1 && (matches[0].version !== '0.3.1' ||
+                (matches[0].path !== directory && matches[0].path !== alias) || typeof matches[0].running !== 'boolean')) {
+            throw new Error('Stock SSM registration changed before rollback.');
+        }
+        if (!matches.length || !matches[0].running) return;
+        if (launch.bootId !== boot || !pending.renderer ||
+            stockProcess.pin(launch, pending.renderer.pid).startTicks !== pending.renderer.startTicks ||
+            registration.resolveIndex(config.ota, config.developerSkillRoot, path.join(alias, 'index.html')) !==
+                path.join(directory, 'index.html')) {
+            throw new Error('Stock SSM no longer owns the pinned Startup trial.');
+        }
+        // The stock handler returns 204 even when its native terminate fails.
+        // A lost response is likewise ambiguous. Exit and the waiting display
+        // are verified independently, and the terminate request is sent once.
+        return request(port, 'POST', '/terminate', JSON.stringify({ command: skillName }), remaining, 204)
+            .catch(function () {});
+    }).then(function () { return exit; }).then(function (observed) {
+        requireActive();
+        if (!pending.renderer || !observed || observed.exitObserved !== true || observed.bootId !== launch.bootId ||
+            observed.systemBootId !== boot || observed.launchId !== launch.launchId ||
+            observed.pid !== pending.renderer.pid || observed.startTicks !== pending.renderer.startTicks) {
+            throw new Error('Stock Startup rollback could not prove the original renderer exited.');
+        }
+        return list(port, remaining);
+    }).then(function (record) {
+        requireActive();
+        requireRegistration(record, directory, alias, true);
+        registration.remove(config.developerSkillRoot, directory);
+        return request(manager, 'POST', '/skill/refresh', undefined, remaining, 204);
+    }).then(function () {
+        requireActive();
+        return list(port, remaining);
+    }).then(function (record) {
+        requireActive();
+        if (startupRecords(record).length) throw new Error('Stock SSM still reports the rolled-back Startup registration.');
+    });
+}
+
+module.exports = { launchConfirmed: launchConfirmed, launchTrial: launchTrial, createTrialLauncher: createTrialLauncher,
+    restoreTrial: restoreTrial };

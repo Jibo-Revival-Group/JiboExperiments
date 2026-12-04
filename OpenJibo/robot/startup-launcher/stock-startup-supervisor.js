@@ -53,7 +53,7 @@ function open(options, ssm, timeoutMs) {
             requireActive(cancellation);
             var waiting = owner.observeStartupWaitingOwner(channel)(expected, cancellation.signal);
             var exit = proc.observeExit(pending, cancellation, systemBootId);
-            return Promise.all([exit, waiting, ssm.restore(pending, cancellation)]);
+            return Promise.all([exit, waiting, ssm.restore(pending, cancellation, exit)]);
         }).then(function (reports) { return { exit: reports[0], waiting: reports[1] }; });
     }
 

@@ -113,6 +113,9 @@ if (process.argv[2] === '--fixture-only') {
     test('waiting-process startup recovers a persisted interrupted trial across boots', linux, async (t) => {
         const { root, service, options, packets } = state(t);
         assert.notEqual(stockProcess.currentBootId(), boot);
+        await assert.rejects(waitingRecovery.open({ socketDirectory: root, timeoutMs: 2000, ota: options }).run(packets[0]),
+            /registration is unavailable/);
+        assert.equal(service.selection().state, 'baseline');
         const launch = service.begin(packets[0], boot);
         service.pinRenderer(launch, renderer(launch));
 
@@ -323,6 +326,77 @@ if (process.argv[2] === '--fixture-only') {
         assert.equal(registration.remove(developerSkillRoot, launch.loadedDirectory), true);
         assert.equal(registration.remove(developerSkillRoot, launch.loadedDirectory), false);
         abort.abort();
+    });
+
+    test('same-boot rollback stops only its pinned trial and verifies cleanup after a lost terminate reply', linux, async (t) => {
+        const { root, service, options, packets } = state(t);
+        const developerSkillRoot = scratch();
+        t.after(() => rmSync(developerSkillRoot, { recursive: true, force: true }));
+        const launch = service.begin(packets[0], stockProcess.currentBootId());
+        const child = spawn(process.execPath, ['-e', 'process.stdin.resume(); process.stdout.write("ready");'],
+            { stdio: ['pipe', 'pipe', 'inherit'] });
+        const exited = once(child, 'exit');
+        t.after(async () => {
+            if (child.exitCode === null && child.signalCode === null) child.kill();
+            await exited;
+        });
+        await once(child.stdout, 'data');
+        service.pinRenderer(launch, stockProcess.pin(launch, child.pid));
+        const alias = registration.publish(options, developerSkillRoot, launch.loadedDirectory);
+        let running = true;
+        let wrongPath = true;
+        let listed = true;
+        let visible = false;
+        const url = 'file:///fixture/stock-waiting/index.html';
+        const window = Object.assign(new EventEmitter(), {
+            isVisible: () => visible,
+            webContents: Object.assign(new EventEmitter(), {
+                getURL: () => url, isLoadingMainFrame: () => false, isCrashed: () => false,
+            }),
+        });
+        waitingHook.registerWaitingWindow(() => window, url);
+        const calls = [];
+        const server = createServer(async (request, response) => {
+            calls.push(request.method + ' ' + request.url);
+            if (request.url === '/skill/list') {
+                response.end(JSON.stringify({ skills: listed ? [
+                    { name: 'openjibo-startup', path: wrongPath ? '/fixture/other' : alias,
+                        version: '0.3.1', running },
+                ] : [] }));
+            } else if (request.url === '/terminate') {
+                const chunks = [];
+                for await (const chunk of request) chunks.push(chunk);
+                calls.push(Buffer.concat(chunks).toString());
+                child.kill();
+                await exited;
+                running = false;
+                visible = true;
+                window.emit('show');
+                response.destroy();
+            } else if (request.url === '/skill/refresh') {
+                assert.throws(() => readFileSync(join(alias, 'package.json')), { code: 'ENOENT' });
+                listed = false;
+                response.writeHead(204).end();
+            }
+        });
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        t.after(() => new Promise((resolve) => server.close(resolve)));
+        const port = server.address().port;
+        const controller = waitingRecovery.open({ ota: options, developerSkillRoot, socketDirectory: root,
+            timeoutMs: 1500, skillsServicePort: port, systemManagerPort: port });
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+        assert.deepEqual(calls, ['GET /skill/list']);
+        assert.equal(child.exitCode, null);
+        assert.equal(JSON.parse(readFileSync(join(alias, 'package.json'))).name, 'openjibo-startup');
+        wrongPath = false;
+        calls.length = 0;
+        assert.equal((await controller.recover()).state, 'baseline-restored');
+        assert.deepEqual(calls, ['GET /skill/list', 'POST /terminate', '{"command":"openjibo-startup"}',
+            'GET /skill/list', 'POST /skill/refresh', 'GET /skill/list']);
+        assert.equal(visible, true);
+        assert.equal(service.selection().state, 'baseline');
+        assert.throws(() => service.begin(packets[0], stockProcess.currentBootId()), /already used/);
     });
 
     test('refuses tampering, wrong device, stale offer and replaced key without selecting a trial', linux, (t) => {

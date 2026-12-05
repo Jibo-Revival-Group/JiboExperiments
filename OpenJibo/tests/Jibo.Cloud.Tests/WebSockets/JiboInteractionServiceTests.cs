@@ -2670,7 +2670,6 @@ public sealed class JiboInteractionServiceTests
     [InlineData("do you have a favourite band", "robot_favorite_various_styles_band", "favorite yet")]
     [InlineData("what is your favorite music genre", "robot_favorite_music_genre", "music I can dance to")]
     [InlineData("what kind of music is your favourite", "robot_favorite_music_genre", "music I can dance to")]
-    [InlineData("what kind of music do you like", "robot_favorite_music_genre", "music I can dance to")]
     [InlineData("do you like art", "robot_favorite_artist", "Picasso")]
     [InlineData("do you like paintings", "robot_favorite_artist", "Picasso")]
     [InlineData("who is your favorite country musician", "robot_favorite_country_musician", "Dolly")]

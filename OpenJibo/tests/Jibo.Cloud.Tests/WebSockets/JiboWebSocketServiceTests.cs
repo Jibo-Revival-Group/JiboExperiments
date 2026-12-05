@@ -6471,7 +6471,7 @@ public sealed class JiboWebSocketServiceTests
         var play = payload.RootElement.GetProperty("data").GetProperty("action")
             .GetProperty("config").GetProperty("jcp").GetProperty("config").GetProperty("play");
         Assert.Equal(mimId, play.GetProperty("meta").GetProperty("mim_id").GetString());
-        var esml = System.Xml.Linq.XElement.Parse(play.GetProperty("esml").GetString()!);
+        var esml = ParseStockAnimationEsml(play.GetProperty("esml").GetString()!);
         Assert.Contains(esml.Descendants("anim"), node => animationName is not null
             ? (string?)node.Attribute("name") == animationName ||
               alternateAnimationName is not null && (string?)node.Attribute("name") == alternateAnimationName
@@ -6485,6 +6485,10 @@ public sealed class JiboWebSocketServiceTests
         }
         Assert.Equal(intent, _store.FindSessionByToken("hub-pegasus-quip-token")?.LastIntent);
     }
+
+    // The stock renderer accepts literal conjunction operators in animation filters.
+    private static System.Xml.Linq.XElement ParseStockAnimationEsml(string esml) =>
+        System.Xml.Linq.XElement.Parse(esml.Replace("&(", "&amp;(", StringComparison.Ordinal));
 
     private static System.Xml.Linq.XElement ReadEsml(JsonElement child) => System.Xml.Linq.XElement.Parse(
         child.GetProperty("config").GetProperty("play").GetProperty("esml").GetString()!);
@@ -6710,7 +6714,7 @@ public sealed class JiboWebSocketServiceTests
         var children = sequence.GetProperty("children");
         Assert.Equal(2, children.GetArrayLength());
         var play = children[0].GetProperty("config").GetProperty("play");
-        var esml = System.Xml.Linq.XElement.Parse(play.GetProperty("esml").GetString()!);
+        var esml = ParseStockAnimationEsml(play.GetProperty("esml").GetString()!);
         Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute(animationAttribute) == animationValue);
         var riddle = children[1].GetProperty("config").GetProperty("play");
         Assert.Equal("Compoundrobottellriddle_AN_01", riddle.GetProperty("meta").GetProperty("prompt_id").GetString());
@@ -7060,6 +7064,37 @@ public sealed class JiboWebSocketServiceTests
         Assert.NotNull(session);
         Assert.Equal("twerk", session.LastIntent);
         Assert.Equal("can you twerk", session.LastTranscript);
+    }
+
+    [Theory]
+    [InlineData("can you twerk", "&(music, twerk), !(short)", false)]
+    [InlineData("can you dance", "&(music),!(beat-box,house,short)", false)]
+    [InlineData("tell me a riddle and can you twerk", "&(music, twerk), !(short)", true)]
+    public async Task Listen_DanceAnimationFilter_UsesStockEsmlOperator(
+        string transcript, string filter, bool compound)
+    {
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = "hub-dance-filter",
+            Text = JsonSerializer.Serialize(new
+            {
+                type = "LISTEN", transID = "dance-filter",
+                data = new { text = transcript, rules = new[] { "launch", "globals/global_commands_launch" } }
+            })
+        });
+
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var action = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp");
+        var clip = compound ? action.GetProperty("children")[1] : action;
+        var esml = clip.GetProperty("config").GetProperty("play").GetProperty("esml").GetString();
+
+        Assert.Contains(filter, esml, StringComparison.Ordinal);
+        Assert.DoesNotContain("&amp;(", esml, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -10145,7 +10180,7 @@ public sealed class JiboWebSocketServiceTests
             .GetProperty("esml")
             .GetString();
 
-        var animation = Assert.Single(System.Xml.Linq.XElement.Parse(esml!).Descendants("anim"));
+        var animation = Assert.Single(ParseStockAnimationEsml(esml!).Descendants("anim"));
         Assert.Equal("dance", (string?)animation.Attribute("cat"));
         Assert.Equal("&(music),!(beat-box,house,short)", (string?)animation.Attribute("filter"));
         Assert.Equal("chitchat-skill",

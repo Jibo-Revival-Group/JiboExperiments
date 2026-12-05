@@ -7,6 +7,15 @@ namespace Jibo.Cloud.Application.Services;
 
 public sealed class ResponsePlanToSocketMessagesMapper
 {
+    // The stock ESML parser passes animation filter attributes through without XML entity decoding.
+    // Restore the conjunction operator at the wire boundary, leaving escaped speech intact.
+    private static string FormatStockAnimationFilters(string esml) =>
+        Regex.Replace(esml, """<anim\b[^<>]*?\sfilter\s*=\s*(["'])(.*?)\1""",
+            match => match.Value[..(match.Groups[2].Index - match.Index)] +
+                     match.Groups[2].Value.Replace("&amp;(", "&(", StringComparison.Ordinal) +
+                     match.Groups[1].Value,
+            RegexOptions.CultureInvariant);
+
     public static IReadOnlyList<SocketReplyPlan> Map(ResponsePlan plan, TurnContext turn, CloudSession session,
         bool emitSkillActions)
     {
@@ -999,7 +1008,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
         var listenAsrHints = ReadPayloadStringArray(skillPayload, "listen_asr_hints");
         var playConfig = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
-            ["esml"] = esml,
+            ["esml"] = FormatStockAnimationFilters(esml),
             ["meta"] = new
             {
                 prompt_id = promptId,
@@ -1560,7 +1569,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
             {
                 ["play"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["esml"] = esml,
+                    ["esml"] = FormatStockAnimationFilters(esml),
                     ["meta"] = new
                     {
                         prompt_id = $"{promptPrefix}{promptLabel}_AN_01",

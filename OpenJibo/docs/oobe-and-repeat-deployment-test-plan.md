@@ -159,6 +159,16 @@ recovery. Carry the detached writer-contest receipt into the attended
 record. It checks refusal of a second writer, read-only access by the skill
 host, and recovery access after the first writer exits.
 
+The read-only Ubuntu preflight comes before installing any OTA hooks. Run
+the [capture command](../scripts/bootstrap/capture-study-startup-ota.py) with
+the previously verified study SSH target while the study waiting screen is
+visible. Leave the existing host key pinned. The receipt compares the stock
+SSM entries, Electron package marker, OTA registration slot, and exact
+writer helper. It brackets the study clock against the Ubuntu clock.
+Authentication and transport time can widen the bracket. Use a trusted UTC
+reference and retain the comparison before an offer is admitted. The
+preflight never acquires the lock, starts a skill, or changes the robot.
+
 Keep raw process and window evidence private. Keep the detached results with
 the source revision and record the study-unit display, reconnect and physical
 storage results separately. The Welcome touchscreen dropdown remains

@@ -102,6 +102,18 @@ to verify the exact source bundle and detached publisher signature before an
 attended run. Keep the eligible starting version, package and baseline
 digests, and the authorized trial scope with the receipt.
 
+Run the [detached stock runtime probes](robot-build-and-ota-plan.md#stock-startup-ota-adapter) first.
+Retain the exact source revision and three separate results.
+
+- Stock ARMv7 Node reports `stock-armv7` and `stockTransportConfirmed: true`.
+  This verifies the stock runtime with synthetic SSM services.
+- Stock Electron reports `stock-armv7-electron`, a separate pinned renderer,
+  `initDone`, and both waiting-window transitions.
+- Detached native System Manager verifies discovery and launch of the exact
+  staged path, then removes that registration on rollback. Retain the
+  independent renderer-exit and registry receipts alongside the display
+  receipt. A launch or terminate acknowledgment is only transport evidence.
+
 1. For OTA-01, correlate the skill window load and the original waiting
    window's hide event to one launch. Confirm the candidate only after both
    observations are current and within the same deadline.
@@ -120,9 +132,10 @@ digests, and the authorized trial scope with the receipt.
    retirement of the failed sequence, and fresh admission for a newer
    signed offer after capacity is restored.
 
-Keep raw process/window evidence private. The detached rehearsal can validate
-the receipt and modeled behavior. Native SSM and physical storage results
-are pending until these observations are collected on the study unit.
+Keep raw process and window evidence private. Keep the detached results with
+the source revision and record the study-unit display, reconnect and physical
+storage results separately. The Welcome touchscreen dropdown remains
+WELCOME-01E in the next Welcome trial.
 
 ## Rehearse provisioning against a verified backup
 

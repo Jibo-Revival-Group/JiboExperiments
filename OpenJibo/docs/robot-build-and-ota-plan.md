@@ -407,7 +407,20 @@ The expected receipt is `stock-armv7-webgl` with `result: pixel-verified` and ex
 
 The skill host hook in `stock-startup-skill-hook.js` uses the private Unix socket address from the supervisor. It closes the channel and abandons the paused window if the coordinator disconnects before navigation. The Linux test exercises both the disconnect and the successful navigation handoff across two processes. The combined ARMv7 rehearsal verified the successful handoff through stock SSM. The attended trial still needs to check this on the study unit’s installed services and display.
 
-Before a study trial, attach those hooks in the reviewed SSM entry points and verify their timing on the exact stock build. The launch owner must dispose of a cancelled preparation while its window is still paused. After navigation, the rollback hook owns renderer shutdown. Confirm target clock behavior and the supervisor's exclusive access before accepting offers.
+Before a study trial, attach those hooks in the reviewed SSM entry points and verify their timing on the exact stock build. The launch owner must dispose of a cancelled preparation while its window is still paused. After navigation, the rollback hook owns renderer shutdown. Confirm the target clock before accepting offers.
+
+The waiting supervisor holds a Linux `flock` for initialization, each signed
+trial, and recovery through any ensuing confirmed launch. All waiting
+supervisors for one OTA state directory use the same persistent
+`.writer.lock` file. Stock Node passes an open descriptor to the retained
+`/usr/bin/flock` and keeps its own descriptor until the operation ends.
+Another writer fails before dispatch. Process exit releases the lock for
+recovery, and the file stays in place. Confirm that the installed helper and
+the owner-only local state directory match the reviewed study profile before
+the attended trial. The detached stock ARMv7 rehearsal rejected a second
+ARM process at the lock, allowed read-only verification, and completed signed
+apply and rollback. A separate Linux regression killed the writer and verified
+that a new supervisor could recover afterward.
 
 For the detached skill-host rehearsal, run `node OpenJibo/scripts/bootstrap/prepare-stock-startup-skill-host.mjs DETACHED_STOCK_JS NEW_CANDIDATE_JS`. Add `--waiting` before the paths to prepare the separate SSM waiting-process entry. The preparer requires the reviewed SSM 3.8.3 source hash for the selected role and creates a new private candidate file. Keep stock source and generated candidates in the detached lab. Place the owned hooks and their local dependencies in `openjibo-startup-ota` beside the candidates.
 

@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -109,6 +109,51 @@ if (process.argv[2] === '--fixture-only') {
         waiting: { ...launch, systemBootId, waitingScreenVisible: true, isCurrent: () => Promise.resolve(true) },
     });
     const linux = { skip: process.platform !== 'linux' };
+
+    test('a second supervisor cannot mutate the journal and a killed writer releases the lock', linux, async (t) => {
+        const { options, root, packets } = state(t);
+        const journal = join(root, 'ota-state.json');
+        const before = readFileSync(journal);
+        const source = fileURLToPath(new URL('../../robot/startup-launcher/stock-startup-supervisor.js', import.meta.url));
+        const child = spawn(process.execPath, ['-e', `
+            const options = JSON.parse(process.argv[2], (_, value) =>
+                value?.type === 'Buffer' ? Buffer.from(value.data) : value);
+            require(process.argv[1]).open(options, {}, 2000).recover(() => new Promise(() => {
+                setInterval(() => {}, 1000);
+                process.send('locked');
+            })).catch(error => { console.error(error); process.exit(1); });
+        `, source, JSON.stringify(options)], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+        const closed = once(child, 'exit');
+        const contender = supervisor.open(options, {}, 2000);
+        try {
+            await Promise.race([
+                once(child, 'message').then(([message]) => assert.equal(message, 'locked')),
+                closed.then(() => assert.fail('The writer exited before locking the journal')),
+            ]);
+            await assert.rejects(contender.recover(), /already active/);
+            await assert.rejects(contender.run(packets[0]), /already active/);
+            assert.equal(robot.open(options).verifySkillLaunch(join(root, 'baseline'), boot), 'baseline');
+            assert.deepEqual(readFileSync(journal), before);
+        } finally {
+            if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+            await closed;
+        }
+        assert.equal((await contender.recover()).state, 'baseline');
+        await assert.rejects(contender.recover(() => { throw new Error('dispatch failed'); }), /dispatch failed/);
+        assert.equal((await contender.recover()).state, 'baseline');
+        assert.deepEqual(readFileSync(journal), before);
+    });
+
+    test('refuses a symlink in the writer lock slot without touching the journal', linux, async (t) => {
+        const { options, root } = state(t);
+        const lock = join(root, '.writer.lock');
+        const journal = join(root, 'ota-state.json');
+        const before = readFileSync(journal);
+        unlinkSync(lock);
+        symlinkSync(journal, lock);
+        await assert.rejects(supervisor.open(options, {}, 2000).recover(), { code: 'ELOOP' });
+        assert.deepEqual(readFileSync(journal), before);
+    });
 
     test('waiting-process startup recovers a persisted interrupted trial across boots', linux, async (t) => {
         const { root, service, options, packets } = state(t);

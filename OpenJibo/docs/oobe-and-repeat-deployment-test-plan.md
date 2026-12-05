@@ -153,6 +153,12 @@ fixture for the expiry boundary. It verifies refusal to confirm when an offer
 expires during startup, successful rollback, and sequence retirement after
 the clock moves back.
 
+Verify that the installed waiting supervisor uses the reviewed local
+`/usr/bin/flock` and the same private OTA state directory for launch and
+recovery. Carry the detached writer-contest receipt into the attended
+record. It checks refusal of a second writer, read-only access by the skill
+host, and recovery access after the first writer exits.
+
 Keep raw process and window evidence private. Keep the detached results with
 the source revision and record the study-unit display, reconnect and physical
 storage results separately. The Welcome touchscreen dropdown remains

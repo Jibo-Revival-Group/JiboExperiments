@@ -92,7 +92,8 @@ test('paused skill hook navigates only on the private supervisor request',
                 let visible = false;
                 const webContents = Object.assign(new EventEmitter(), {
                     getURL: () => url, isCrashed: () => false, isLoadingMainFrame: () => false,
-                    executeJavaScript: (_code, _gesture, callback) => callback(process.pid),
+                    send: (_, channel) => ipcMain.emit(channel,
+                        { sender: webContents }, process.pid),
                 });
                 const skill = { webContents, isVisible: () => visible };
                 armPausedStartup(descriptor, {
@@ -168,7 +169,8 @@ test('skill launch derives a one-use socket from the approved path across proces
                 let url = 'about:blank';
                 const webContents = Object.assign(new EventEmitter(), {
                     getURL: () => url, isCrashed: () => false, isLoadingMainFrame: () => false,
-                    executeJavaScript: (_expression, _gesture, callback) => callback(process.pid),
+                    send: (_, channel) => ipcMain.emit(channel,
+                        { sender: webContents }, process.pid),
                 });
                 const skill = { webContents, isVisible: () => url !== 'about:blank' };
                 armPausedStartup(descriptor, {

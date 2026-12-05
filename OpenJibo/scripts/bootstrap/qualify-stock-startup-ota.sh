@@ -32,8 +32,8 @@ case "$root" in
     /|/proc|/proc/*|/sys|/sys/*|/dev|/dev/*) exit 2 ;;
 esac
 loader=$(realpath -e -- "$root/lib/ld-linux-armhf.so.3")
-stock_node=$(realpath -e -- "$root/usr/bin/node")
-for binary in "$loader" "$stock_node"; do
+electron=$(realpath -e -- "$root/usr/local/electron/electron")
+for binary in "$loader" "$electron"; do
     case "$binary" in
         "$root"/*) ;;
         *) printf '%s\n' 'Stock executable resolves outside the detached root.' >&2; exit 2 ;;
@@ -56,6 +56,7 @@ if [ -z "$fixture" ]; then
     fixture="$scratch/fixture.json"
     node "$tests/stock-startup-ota.test.mjs" --fixture-only > "$fixture"
 fi
-timeout 45s qemu-arm -cpu cortex-a15 -L "$root" "$loader" \
-    --inhibit-cache --library-path "$root/lib:$root/usr/lib" "$stock_node" \
+timeout 45s qemu-arm -B 0x10000000 -cpu cortex-a15 -L "$root" \
+    -E ELECTRON_RUN_AS_NODE=1 \
+    -E LD_LIBRARY_PATH="$root/usr/local/electron:$root/lib:$root/usr/lib:$root/usr/local/lib" "$electron" \
     "$tests/stock-startup-ota-runtime-probe.js" stock-armv7 "$fixture" "$scratch/state"

@@ -47,18 +47,22 @@ function fileUrl(file) { return 'file://' + file.split('/').map(encodeURICompone
 
 electron.app.once('ready', function () {
     var waiting = new electron.BrowserWindow({ show: false, width: 320, height: 240 });
-    var skill = new electron.BrowserWindow({ show: false, width: 320, height: 240 });
+    var skill = new electron.BrowserWindow({ show: false, width: 320, height: 240, webPreferences: {
+        preload: require.resolve('../../robot/startup-launcher/stock-startup-renderer-preload.js')
+    } });
     var waitingUrl = fileUrl(waitingIndex);
     var launch = cancellation();
     var restore = cancellation();
     var adapter = waitingOwner.createWaitingAdapter(scratch, timeout);
     var listener;
     var pin;
+    var trace = [];
     var deadline = setTimeout(function () { finish(new Error('Electron acceptance probe expired.')); }, 2 * timeout);
     var finished = false;
 
     function showSkill(event) {
         if (event.sender !== skill.webContents) return;
+        trace.push('init-done');
         waiting.hide();
         skill.show();
     }
@@ -76,6 +80,13 @@ electron.app.once('ready', function () {
     }
 
     electron.ipcMain.on('init-done', showSkill);
+    ['did-start-loading', 'did-navigate', 'did-finish-load', 'did-fail-load', 'crashed'].forEach(function (event) {
+        skill.webContents.on(event, function () { if (trace.length < 20) trace.push(event); });
+    });
+    skill.webContents.on('did-navigate', function (_event, url) {
+        trace.push('commit-url-match=' + (url === fileUrl(skillIndex)) +
+            ' current-url-match=' + (skill.webContents.getURL() === fileUrl(skillIndex)));
+    });
     waitingOwner.registerWaitingWindow(function () { return waiting; }, waitingUrl);
     waiting.webContents.once('did-finish-load', function () { waitingOwner.showInitialWaitingWindow(waiting); });
     waiting.loadURL(waitingUrl);
@@ -88,18 +99,20 @@ electron.app.once('ready', function () {
             return skillOwner.armPausedStartup({ address: endpoint.address, expected: expected, timeoutMs: timeout }, {
                 ipcMain: electron.ipcMain,
                 getSkillWindow: function () { return skill; },
-                navigate: function () { skill.loadURL(fileUrl(skillIndex)); },
+                navigate: function () { trace.push('release-navigation'); skill.loadURL(fileUrl(skillIndex)); },
                 abandon: function () { if (!skill.isDestroyed()) skill.destroy(); }
             });
         }).then(function () { return listener.peer; }).then(function (peer) {
             assert(peer, 'The real Electron owner did not attach.');
             return Promise.all([hidden, ipc.observeStartupSkillOwner(peer)(expected, launch.signal, function (pid) {
+                trace.push('renderer-pid-reported');
                 assert.notStrictEqual(pid, process.pid, 'Expected a separate renderer process.');
                 pin = stockProcess.pin(expected, pid);
             })]);
         });
     }).then(function (reports) {
-        assert(pin && reports[0] && reports[1] && reports[1].initDone && reports[1].rendererVisible);
+        assert(pin && reports[0] && reports[1] && reports[1].initDone && reports[1].rendererVisible,
+            'Startup display proof incomplete. Events: ' + trace.join(', '));
         return Promise.all([reports[0].isCurrent(), reports[1].isCurrent()]);
     }).then(function (current) {
         assert.deepStrictEqual(current, [true, true]);

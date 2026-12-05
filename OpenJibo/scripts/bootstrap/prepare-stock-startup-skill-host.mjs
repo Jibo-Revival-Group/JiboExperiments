@@ -16,10 +16,8 @@ function prepareSkill(text) {
         throw new Error('Expected one stock skill window and one initial navigation.');
     }
     return text.replace(windowCreation, (original, indent) => [
-        indent + 'var otaDescriptor = process.env.OPENJIBO_STARTUP_OTA_OWNER;',
-        indent + 'delete process.env.OPENJIBO_STARTUP_OTA_OWNER;',
-        original
-    ].join('\n')).replace(initialNavigation, (_original, indent) => [
+        'var otaDescriptor = process.env.OPENJIBO_STARTUP_OTA_OWNER;',
+        'delete process.env.OPENJIBO_STARTUP_OTA_OWNER;',
         'var otaDescriptorData;',
         'var otaIndexPath = this.indexPath;',
         'var otaConfigPath = require(\'path\').join(__dirname, \'openjibo-startup-ota/waiting-recovery-config.js\');',
@@ -34,6 +32,11 @@ function prepareSkill(text) {
         '} else if (otaDescriptor) {',
         '    otaDescriptorData = JSON.parse(otaDescriptor);',
         '}',
+        original.trim(),
+        '    webPreferences: otaDescriptorData ? {',
+        '        preload: require(\'path\').join(__dirname, \'openjibo-startup-ota/stock-startup-renderer-preload.js\')',
+        '    } : undefined,'
+    ].map((line) => indent + line).join('\n')).replace(initialNavigation, (_original, indent) => [
         'if (!otaDescriptorData) {',
         '    this.window.loadURL(\'file://\' + otaIndexPath);',
         '} else {',

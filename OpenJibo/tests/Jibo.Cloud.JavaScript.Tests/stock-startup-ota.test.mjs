@@ -552,10 +552,10 @@ if (process.argv[2] === '--fixture-only') {
                 const waitingDoc = 'file:///fixture/stock-waiting/index.html';
                 const waiting = window(waitingDoc, true);
                 const skill = window('about:blank', false);
-                skill.webContents.executeJavaScript = (expression, userGesture, callback) => {
-                    assert.equal(userGesture, false);
-                    assert.ok(expression.includes('document.URL') && expression.includes('process.pid'));
-                    setImmediate(() => callback(child.pid));
+                skill.webContents.send = (event, channelName, expectedUrl) => {
+                    assert.equal(event, 'openjibo-startup-renderer-identity');
+                    assert.equal(expectedUrl, skill.webContents.url);
+                    setImmediate(() => ipcMain.emit(channelName, { sender: skill.webContents }, child.pid));
                 };
                 const ipcMain = new EventEmitter();
                 const skillChannel = channel();
@@ -582,6 +582,7 @@ if (process.argv[2] === '--fixture-only') {
                                 skill.webContents.emit('did-start-loading');
                                 skill.webContents.url = pathToFileURL(join(expected.loadedDirectory, 'index.html')).href;
                                 skill.webContents.emit('did-navigate', {}, skill.webContents.url);
+                                skill.webContents.emit('did-finish-load');
                                 skill.visible = true;
                                 if (healthy) ipcMain.emit('init-done', { sender: skill.webContents });
                             },

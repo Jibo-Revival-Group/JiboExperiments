@@ -117,6 +117,31 @@ provider. Do not duplicate the robot protocol in the commercial application.
 
 ## Exit gate and delivery order
 
+### Firmware VM feasibility and Joshua’s ownership
+
+Joshua owns the firmware VM investigation and the decision to proceed or pivot.
+The detached ARMv7 OTA lab gives him a known-good starting point. It runs
+stock userspace under QEMU user-mode emulation, including Electron, SSM, and
+native System Manager and NLU. It has verified WebGL readback and a signed
+Startup apply and same-boot rollback. It uses software graphics and local
+fixtures for hardware services. Booting the stock kernel and modeling the
+robot’s hardware are separate feasibility questions.
+
+Start from a detached copy of the verified firmware and map the interfaces
+needed to boot, mount storage, start System Manager, and reach the stock
+SSM waiting screen. Check which interfaces the VM can provide and which
+require a service fixture or a device model. That includes the boot and
+storage path, display, audio, touch, sensors, and motor control. Use the
+existing SSM readiness and signed OTA checks as comparison points once the
+guest userspace is running.
+
+Keep one reusable lab for stock userspace and OTA regression work. Joshua
+can extend it with firmware boot or hardware models as the investigation
+warrants. If the hardware dependencies make a full VM impractical, the
+detached lab remains usable for software regressions and the attended
+study-unit plan covers device behavior. Keep stock images and raw receipts
+in the private lab.
+
 ### Reproducible Startup OTA lab
 
 From `OpenJibo`, build the offline Startup 0.3.0 baseline and 0.3.1
@@ -353,11 +378,34 @@ timeout 30s xvfb-run -a "$STOCK_ELECTRON" \
 
 The probe puts its profile and two synthetic documents in the scratch directory. The retained binary passed under QEMU with a `stock-armv7-electron` receipt, Node 5.10.0, a separately pinned renderer, `initDone`, and both waiting-screen transitions. The test used synthetic pages, an authenticated Xvfb display, and namespace-local ARM interpreter registration for the renderer subprocesses. The detached browser needed the retained udev and NSS modules that it loads dynamically.
 
-The retained native System Manager and registry also passed a separate offline ARMv7 rehearsal. The manager discovered the owned directory link, returned its discovery path in the skill list, launched a synthetic child, and reported the registration stopped after the child exited. Removing the exact link and refreshing restored the original registry and file hashes. A native manager restart kept the restored registry. This run used synthetic local configuration and a WPA control fixture. The complete SSM-to-System-Manager OTA workflow still needs a combined detached rehearsal.
+The retained native System Manager and registry passed an offline ARMv7 rehearsal. The manager discovered the owned directory link, returned its discovery path in the skill list, launched a synthetic child, and reported the registration stopped after the child exited. Removing the exact link and refreshing restored the original registry and file hashes. A native manager restart kept the restored registry. This run used synthetic local configuration and a WPA control fixture.
+
+A subsequent detached ARMv7 run confirmed and rolled back the same signed offer. The stock Electron 1.0.1 embedded Node runtime ran the OTA adapter, which refused an invalid signature before staging. A local SSM fixture forwarded lifecycle calls to the real native System Manager and supplied the renderer events. The run verified one native launch and one native terminate, the exact child process exit, registry and baseline file hash restoration, and refusal to reuse the signed sequence.
+
+Stock ARMv7 Electron 1.0.1 passed offline WebGL pixel readback with Ubuntu Xenial Mesa OSMesa 11.2.0 in a separate lab overlay. The stock ARM loader resolved Mesa's matching glapi and the original C and C++ runtimes. In the combined detached run, the stock SSM waiting document reached ready with the real native System Manager and NLU. The lab simulated body and speech input and supplied a local response for the body screen endpoint. The signed candidate confirmed only after real `initDone` and the waiting window hid. Same-boot rollback verified the original renderer's exit, the waiting window's return, baseline file hashes, removal of the candidate registration, and rejection of the retired sequence. The [attended OTA cases](oobe-and-repeat-deployment-test-plan.md#ota-01-and-ota-02--startup-confirmation-and-rollback) retain the on-device checks.
+
+An offline Linux host can check the candidate libraries before loading them. Put the already available candidate libraries and their local symlinks in a separate directory. Use the names expected by the chosen Electron graphics backend. For example, an EGL/GLES backend can be checked with:
+
+```sh
+python3 OpenJibo/scripts/bootstrap/check-stock-startup-graphics.py \
+  "$DETACHED_STOCK_ROOT" "$CANDIDATE_GRAPHICS_DIR" libEGL.so.1 libGLESv2.so.2
+```
+
+The check uses Python 3.11 or later and local GNU `readelf`. It checks the symbol versions supplied by each library in the declared dependency graph and records the entry-point SHA-256 digests. Review any embedded search paths in the receipt and include known dynamically loaded drivers as additional entry points. This static check leaves runtime WebGL unverified.
+
+With the candidate graphics libraries configured only in the detached lab, run the WebGL probe using the same library paths and Electron graphics options planned for SSM. Start with a new private scratch directory.
+
+```sh
+scratch=$(mktemp -d)
+timeout 60s xvfb-run -a "$STOCK_ELECTRON" \
+  "$PWD/OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/stock-startup-webgl-probe.js" "$scratch"
+```
+
+The expected receipt is `stock-armv7-webgl` with `result: pixel-verified` and exit status zero. For a backend change, run the stock SSM readiness and signed round trip checks again after the pixel check.
 
 `stock-startup-supervisor.js` coordinates the existing SSM observers over dedicated local channels. The waiting owner arms before SSM starts the skill host. The skill host creates its window with navigation paused and arms its own observer. The first observation request for the current boot and launch releases that window over the local owner channel. A changed window or expired preparation remains paused. The skill owner supplies the renderer PID before confirmation. Rollback arms the waiting owner before requesting baseline restoration, then waits for that display and the pinned process exit. The coordinator releases observation listeners after confirmation or timeout. The fixtures use disposable keys.
 
-The skill host hook in `stock-startup-skill-hook.js` uses the private Unix socket address from the supervisor. It closes the channel and abandons the paused window if the coordinator disconnects before navigation. The Linux test exercises that behavior and the successful navigation handoff across two processes. Qualification against the ARMv7 Node runtime and the stock Electron skill host is still required before a device trial.
+The skill host hook in `stock-startup-skill-hook.js` uses the private Unix socket address from the supervisor. It closes the channel and abandons the paused window if the coordinator disconnects before navigation. The Linux test exercises both the disconnect and the successful navigation handoff across two processes. The combined ARMv7 rehearsal verified the successful handoff through stock SSM. The attended trial still needs to check this on the study unit’s installed services and display.
 
 Before a study trial, attach those hooks in the reviewed SSM entry points and verify their timing on the exact stock build. The launch owner must dispose of a cancelled preparation while its window is still paused. After navigation, the rollback hook owns renderer shutdown. Confirm target clock behavior and the supervisor's exclusive access before accepting offers.
 
@@ -367,7 +415,7 @@ The stock developer launch selects a registered skill by name and forwards an em
 
 The optional `skillsServicePort` in the private waiting-process configuration enables dispatch of an already-registered confirmed release. After the exact stock waiting document shows, the boot hook checks the stock loopback `/skill/list` response for a single matching name, version, and absolute path, with no running skill. It rechecks the selection and waiting screen before sending one `/launch-dev` request. A missing reply is ambiguous and the hook leaves the request unrepeated.
 
-For trial registration and rollback, `open(config)` in `stock-startup-waiting-recovery.js` supplies the supervisor with the stock adapters. Set `systemManagerPort`, `skillsServicePort` and the configured `developerSkillRoot`. The helper publishes one owned `openjibo-startup-ota` link to the signed, selected directory, requests `/skill/refresh`, verifies the exact listed path, and dispatches once. The skill host resolves only that configured link before rechecking the signed package. The retained study configuration uses `/opt/jibo/Skills` for developer discovery. Static inspection of the stock manager found that refresh tests candidate directories with Poco's stat-based directory check, reads `package.json` through that path, and builds the launch path with Poco's path formatter. The verifier permits one terminal slash in a registered directory path. The detached service test must still exercise actual discovery and launch.
+For trial registration and rollback, `open(config)` in `stock-startup-waiting-recovery.js` supplies the supervisor with the stock adapters. Set `systemManagerPort`, `skillsServicePort` and the configured `developerSkillRoot`. The helper publishes one owned `openjibo-startup-ota` link to the signed, selected directory, requests `/skill/refresh`, verifies the exact listed path, and dispatches once. The skill host resolves only that configured link before rechecking the signed package. The retained study configuration uses `/opt/jibo/Skills` for developer discovery. Static inspection of the stock manager found that refresh tests candidate directories with Poco's stat-based directory check, reads `package.json` through that path, and builds the launch path with Poco's path formatter. The verifier permits one terminal slash in a registered directory path. The combined detached run verified discovery and launch using an isolated developer directory.
 
 For same-boot rollback, the adapter sends one stock `/terminate` only for the exact registered candidate with the original pinned renderer still running. Clearing rollback requires independently verified renderer exit, the current stock waiting display, exact-link removal and verified registry refresh. If the trial never hid the waiting screen, a fresh observation can attest that it remained visible through rollback. If it did hide the display, the observer requires a new show. The stock handler can report HTTP 204 even after a native termination error, so acknowledgment alone carries no rollback proof. The Linux fixture verifies rollback after a lost response and refusal to terminate a mismatched registration. The separate detached ARMv7 probes verify native Electron timing and System Manager discovery and termination.
 

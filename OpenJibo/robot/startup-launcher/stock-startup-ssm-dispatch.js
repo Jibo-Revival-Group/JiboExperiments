@@ -77,12 +77,14 @@ function startupRecords(record) {
     });
 }
 
-function requireRegistration(record, directory, alias, allowAbsent) {
+function requireRegistration(record, directory, alias, allowAbsent, allowRunningStartup) {
     var matches = startupRecords(record);
-    if (record.skills.some(function (skill) { return skill && skill.running === true; }) ||
+    if (record.skills.some(function (skill) {
+        return skill && skill.running === true && (!allowRunningStartup || skill.name !== skillName);
+    }) ||
         !(allowAbsent && matches.length === 0) && (matches.length !== 1 ||
             (matches[0].path !== directory && (!alias || matches[0].path !== alias)) ||
-            matches[0].version !== '0.3.1' || matches[0].running !== false)) {
+            matches[0].version !== '0.3.1' || typeof matches[0].running !== 'boolean')) {
         throw new Error('Stock SSM must be idle with the exact selected Startup package registered.');
     }
     return matches[0];
@@ -160,6 +162,20 @@ function restoreTrial(config, pending, cancellation, exit) {
         }
     }
 
+    function waitForStoppedRegistration() {
+        requireActive();
+        return list(port, remaining).then(function (record) {
+            requireActive();
+            var startup = requireRegistration(record, directory, alias, true, true);
+            if (!startup || !startup.running) return;
+            // Native System Manager can publish the stopped record after the
+            // pinned renderer has exited. Keep the alias until it catches up.
+            if (remaining() <= 50) throw new Error('Stock Startup registration did not stop before rollback expired.');
+            return new Promise(function (resolve) { setTimeout(resolve, 50); })
+                .then(waitForStoppedRegistration);
+        });
+    }
+
     return list(port, remaining).then(function (record) {
         requireActive();
         var matches = startupRecords(record);
@@ -187,10 +203,9 @@ function restoreTrial(config, pending, cancellation, exit) {
             observed.pid !== pending.renderer.pid || observed.startTicks !== pending.renderer.startTicks) {
             throw new Error('Stock Startup rollback could not prove the original renderer exited.');
         }
-        return list(port, remaining);
-    }).then(function (record) {
+        return waitForStoppedRegistration();
+    }).then(function () {
         requireActive();
-        requireRegistration(record, directory, alias, true);
         registration.remove(config.developerSkillRoot, directory);
         return request(manager, 'POST', '/skill/refresh', undefined, remaining, 204);
     }).then(function () {

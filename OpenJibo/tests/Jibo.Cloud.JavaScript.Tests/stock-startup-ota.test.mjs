@@ -345,6 +345,7 @@ if (process.argv[2] === '--fixture-only') {
         service.pinRenderer(launch, stockProcess.pin(launch, child.pid));
         const alias = registration.publish(options, developerSkillRoot, launch.loadedDirectory);
         let running = true;
+        let staleAfterExit = false;
         let wrongPath = true;
         let listed = true;
         let visible = false;
@@ -362,8 +363,9 @@ if (process.argv[2] === '--fixture-only') {
             if (request.url === '/skill/list') {
                 response.end(JSON.stringify({ skills: listed ? [
                     { name: 'openjibo-startup', path: wrongPath ? '/fixture/other' : alias + '/',
-                        version: '0.3.1', running },
+                        version: '0.3.1', running: running || staleAfterExit },
                 ] : [] }));
+                staleAfterExit = false;
             } else if (request.url === '/terminate') {
                 const chunks = [];
                 for await (const chunk of request) chunks.push(chunk);
@@ -371,6 +373,7 @@ if (process.argv[2] === '--fixture-only') {
                 child.kill();
                 await exited;
                 running = false;
+                staleAfterExit = true;
                 visible = true;
                 window.emit('show');
                 response.destroy();
@@ -394,7 +397,7 @@ if (process.argv[2] === '--fixture-only') {
         calls.length = 0;
         assert.equal((await controller.recover()).state, 'baseline-restored');
         assert.deepEqual(calls, ['GET /skill/list', 'POST /terminate', '{"command":"openjibo-startup"}',
-            'GET /skill/list', 'POST /skill/refresh', 'GET /skill/list']);
+            'GET /skill/list', 'GET /skill/list', 'POST /skill/refresh', 'GET /skill/list']);
         assert.equal(visible, true);
         assert.equal(service.selection().state, 'baseline');
         assert.throws(() => service.begin(packets[0], stockProcess.currentBootId()), /already used/);
@@ -410,6 +413,36 @@ if (process.argv[2] === '--fixture-only') {
         assert.throws(() => robot.open({ ...options, publicKeySha256: 'f'.repeat(64) }));
         assert.throws(() => robot.open({ ...options, now: () => now + 50001 }).begin(candidate, boot), /expired/);
         assert.equal(service.selection().state, 'baseline');
+    });
+
+    test('an approval that expires during startup cannot confirm and can still roll back', linux, async (t) => {
+        let clock = now;
+        const { service, options, packets } = state(t, { now: () => clock });
+        const candidate = packets[0];
+        const expiresAt = JSON.parse(candidate.metadata).expiresAtMs;
+        let expiredLaunchRefused = false;
+        const receipt = await service.runTrial(candidate, boot, {
+            activate(launch, pin) {
+                assert.equal(service.verifySkillLaunch(launch.loadedDirectory, boot), 'trial');
+                pin(renderer(launch));
+                const observed = display(launch);
+                observed.waiting.isCurrent = () => {
+                    clock = expiresAt;
+                    assert.throws(() => service.verifySkillLaunch(launch.loadedDirectory, boot), /expired/);
+                    expiredLaunchRefused = true;
+                    return true;
+                };
+                return observed;
+            },
+            restore: rollback,
+        }, 3000);
+        assert.equal(clock, expiresAt);
+        assert.equal(expiredLaunchRefused, true);
+        assert.equal(receipt.state, 'baseline-restored');
+        assert.equal(robot.open(options).selection().state, 'baseline');
+        // Even a subsequent clock correction cannot make this sequence reusable.
+        clock = now;
+        assert.throws(() => service.begin(candidate, boot), /already used/);
     });
 
     test('timeout and late health restore the baseline and retire the sequence', linux, async (t) => {

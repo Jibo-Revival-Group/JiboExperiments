@@ -103,7 +103,9 @@ public sealed partial class JiboInteractionService
             MathCommandParser.TryParse(loweredTranscript, out _))
             return "math_query";
 
-        var quipPhrase = TranscriptTextNormalizer.StripTrailingCourtesyWords(spokenRequest);
+        var quipPhrase = spokenRequest is "thanks" or "thank you"
+            ? spokenRequest
+            : TranscriptTextNormalizer.StripTrailingCourtesyWords(spokenRequest);
         if (quipPhrase.Length == 0 && TranscriptTextNormalizer.StripLeadingWakePhrase(loweredTranscript) == "please")
             quipPhrase = "please";
         var quip = PegasusQuipRoutes.Resolve(quipPhrase, clientIntent, clientEntities);

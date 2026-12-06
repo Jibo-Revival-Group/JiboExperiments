@@ -6697,6 +6697,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("did you like whales and tell me a riddle", "whale, !hot-frame")]
     [InlineData("show me your sunglasses and tell me a riddle", "sunglasses")]
     [InlineData("show me a Christmas tree and tell me a riddle", "christmas-tree, !hot-frame")]
+    [InlineData("what did you think of NASCAR and tell me a riddle", "car")]
+    [InlineData("show me the flag of Canada and tell me a riddle", "canadian-flag")]
     [InlineData("can you dance and tell me a riddle", "&(music),!(beat-box,house,short)")]
     [InlineData("do you like to dance and tell me a riddle", "&(music),!(beat-box,house)")]
     [InlineData("which dance do you like and tell me a riddle", "waltz, music")]
@@ -6732,18 +6734,17 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal("Compoundrobottellriddle_AN_01", riddle.GetProperty("meta").GetProperty("prompt_id").GetString());
     }
 
-    [Fact]
-    public async Task ClientAsr_CompoundWinterQuips_PlaysMittensInItsOwnSection()
+    [Theory]
+    [InlineData("do you have a christmas tree and do you want to wear mittens")]
+    [InlineData("let me see your christmas tree and let me see your mittens")]
+    public async Task ClientAsr_CompoundWinterQuips_PlaysMittensInItsOwnSection(string transcript)
     {
         var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
         {
             HostName = "neo-hub.jibo.com", Path = "/listen", Kind = "neo-hub-listen",
             Token = "hub-compound-winter-visuals", Text = JsonSerializer.Serialize(new
             {
-                type = "CLIENT_ASR", transID = "compound-winter", data = new
-                {
-                    text = "do you have a christmas tree and do you want to wear mittens"
-                }
+                type = "CLIENT_ASR", transID = "compound-winter", data = new { text = transcript }
             })
         });
 

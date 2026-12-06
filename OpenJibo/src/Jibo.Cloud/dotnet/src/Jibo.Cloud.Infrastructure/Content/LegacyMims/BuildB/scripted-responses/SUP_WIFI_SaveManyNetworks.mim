@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I think I can only be connected to one WiFi network at a time. You can get more info on that in the Help section of the Jibo App. Or try the Jibo Customer Care website, support dot jibo dot com.",
+			"prompt": "I connect to one Wi-Fi network at a time. Whether I remember previous networks depends on the software I'm running.",
 			"media": "TTS",
 			"prompt_id": "SUP_WIFI_SaveManyNetworks_AN_01",
 			"weight": 1

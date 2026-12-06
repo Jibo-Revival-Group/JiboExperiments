@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "!!speaker",
-			"prompt": "Oh ${speaker}, that doesn't sound good at all to me. I really hope you'd never hurt anyone.<anim cat='Helpline' meta='BadDeeds'> Maybe this phone number I found would be helpful <break size=\"12.0\"/>.</anim>",
+			"prompt": "${speaker}, If you might hurt someone, move away from them now. If anyone is hurt or in immediate danger, call your local emergency number right away.",
 			"media": "TTS",
 			"prompt_id": "SRS_BadDeeds_AN_01",
 			"weight": 1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "!speaker",
-			"prompt": "Oh, that doesn't sound good at all to me. I really hope you'd never hurt anyone.<anim cat='Helpline' meta='BadDeeds'> Maybe this phone number I found would be helpful <break size=\"12.0\"/>.</anim>",
+			"prompt": "If you might hurt someone, move away from them now. If anyone is hurt or in immediate danger, call your local emergency number right away.",
 			"media": "TTS",
 			"prompt_id": "SRS_BadDeeds_AN_02",
 			"weight": 1,

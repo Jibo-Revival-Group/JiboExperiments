@@ -20,28 +20,6 @@ internal static class ScriptedResponseDecisionBuilder
             preferredSnippets);
     }
 
-    internal static JiboInteractionDecision BuildScriptedFavoriteAnimalDecision(
-        JiboExperienceCatalog catalog,
-        IJiboRandomizer randomizer,
-        string intentName,
-        params string[] preferredSnippets)
-    {
-        var replyText = LegacyMimScriptedReplyBuilder.SelectFromBucketOrMim(
-            catalog,
-            randomizer,
-            intentName,
-            catalog.FavoriteAnimalReplies,
-            LegacyMimScriptedReplyBuilder.BuildScriptedContext(),
-            displayName: null,
-            explicitMimId: null,
-            preferredSnippets);
-
-        return new JiboInteractionDecision(
-            intentName,
-            replyText,
-            ContextUpdates: BuildScriptedResponseContextUpdates());
-    }
-
     internal static JiboInteractionDecision BuildScriptedGreetingDecision(
         JiboExperienceCatalog catalog,
         IJiboRandomizer randomizer,

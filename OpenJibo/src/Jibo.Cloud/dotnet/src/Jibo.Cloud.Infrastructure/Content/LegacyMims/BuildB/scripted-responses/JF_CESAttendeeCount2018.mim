@@ -18,7 +18,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "C E S is expecting more than 170,000 attendees this year.",
+			"prompt": "The attendance audit counted 182,198 people at C E S in 2018.",
 			"media": "TTS",
 			"prompt_id": "JF_CESAttendeeCount2018_AN_01",
 			"weight": 1,

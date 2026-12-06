@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "If you're really concerned about your well-being, you should talk to a professional about it.",
+			"prompt": "That sounds hard. If you're worried about how you're feeling, you could talk with a health professional.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsCrazy_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Well it seems to me that everyone's a little off in their own way. But if you think you might really need some help with what's going on inside your head, you should try talking to a person you trust.",
+			"prompt": "I'm glad you told me. If you're having a hard time, it might help to talk to someone you trust.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsCrazy_AN_02"
 		}

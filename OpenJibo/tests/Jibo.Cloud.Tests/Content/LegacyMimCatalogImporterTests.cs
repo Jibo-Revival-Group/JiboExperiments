@@ -226,13 +226,13 @@ public sealed class LegacyMimCatalogImporterTests
         var catalog = LegacyMimCatalogImporter.ImportCatalog(rootDirectory);
 
         Assert.Contains(catalog.BackupHowReplies, reply =>
-            reply.Contains("Help section of the Jibo App", StringComparison.OrdinalIgnoreCase));
+            reply.Contains("what it can back up", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.RestoreHowReplies, reply =>
-            reply.Contains("Jibo Customer Care", StringComparison.OrdinalIgnoreCase));
+            reply.Contains("which backups are available", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.UpdateNextReplies, reply =>
-            reply.Contains("coming every few weeks", StringComparison.OrdinalIgnoreCase));
+            reply.Contains("ask whoever runs my Open Jibo cloud", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.UpdateNextReplies, reply =>
-            reply.Contains("pretty regularly", StringComparison.OrdinalIgnoreCase));
+            reply.Contains("what I'm running now", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.UpdateLastReplies, reply =>
             reply.Contains("release notes page", StringComparison.OrdinalIgnoreCase));
     }

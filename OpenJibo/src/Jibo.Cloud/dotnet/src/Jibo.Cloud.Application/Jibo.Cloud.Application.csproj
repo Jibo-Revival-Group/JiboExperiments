@@ -10,6 +10,11 @@
 		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<EmbeddedResource Include="Content\PegasusFirstNames.txt" LogicalName="Jibo.Cloud.Application.PegasusFirstNames.txt" />
+		<EmbeddedResource Include="Content\PegasusNationalities.txt" LogicalName="Jibo.Cloud.Application.PegasusNationalities.txt" />
+	</ItemGroup>
+
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>

@@ -28,10 +28,14 @@ public static class WikipediaLookupParser
         "who is",
         "who are",
         "who were",
+        "who's",
+        "who s",
         "what was",
         "what is",
         "what are",
-        "what were"
+        "what were",
+        "what's",
+        "what s"
     ];
 
     public static bool TryParse(string? transcript, out string? subject)

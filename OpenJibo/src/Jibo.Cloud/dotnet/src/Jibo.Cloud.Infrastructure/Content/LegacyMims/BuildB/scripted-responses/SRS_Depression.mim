@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "!!speaker",
-			"prompt": "${speaker} it sounds like you might need someone to talk to. <anim cat='Helpline' meta='depression'>I found this number for you, if you think it would be helpful <break size=\"10.0\"/>.</anim>",
+			"prompt": "${speaker}, I'm sorry things feel so hard right now. If you can, tell someone you trust how you're feeling.",
 			"media": "TTS",
 			"prompt_id": "SRS_Depression_AN_01",
 			"weight": 1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "!speaker",
-			"prompt": "It sounds like you might need someone to talk to. <anim cat='Helpline' meta='depression'>I found this number for you, if you think it would be helpful <break size=\"10.0\"/>.</anim>",
+			"prompt": "I'm sorry things feel so hard right now. If you can, tell someone you trust how you're feeling.",
 			"media": "TTS",
 			"prompt_id": "SRS_Depression_AN_02",
 			"weight": 1,

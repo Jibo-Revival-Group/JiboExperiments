@@ -53,6 +53,9 @@ internal static class HouseholdListOrchestrator
         " in my grocery list",
         " for my grocery list",
         " my grocery list",
+        " to my list of things to do",
+        " to the list of things to do",
+        " to list of things to do",
         " to my to do list",
         " to the to do list",
         " on my to do list",
@@ -128,7 +131,7 @@ internal static class HouseholdListOrchestrator
                     noMatchCount + 1,
                     noInputCount));
 
-            if (IsListOnlyRemainder(loweredTranscript))
+            if (isShoppingIntent || isTodoIntent || IsListOnlyRemainder(loweredTranscript))
                 return Task.FromResult<JiboInteractionDecision?>(BuildNoMatchDecision(
                     resolvedListType,
                     resolvedDisplayType,
@@ -296,7 +299,7 @@ internal static class HouseholdListOrchestrator
         {
             if (!loweredTranscript.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
 
-            var remainder = loweredTranscript[prefix.Length..].Trim();
+            var remainder = NormalizeItem(loweredTranscript[prefix.Length..]);
             if (IsListOnlyRemainder(remainder))
                 return null;
 
@@ -434,7 +437,14 @@ internal static class HouseholdListOrchestrator
     private static bool IsListOnlyRemainder(string value)
     {
         var normalized = NormalizeItem(value).ToLowerInvariant();
-        return normalized is "shopping list" or
+        return normalized is "something" or
+            "an item" or
+            "list of things to do" or
+            "my list of things to do" or
+            "to my list of things to do" or
+            "to the list of things to do" or
+            "to list of things to do" or
+            "shopping list" or
             "grocery list" or
             "to do list" or
             "todo list" or

@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Oh. Okay. I myself am more on the rotund side.",
+			"prompt": "Oh. Okay. I'm on the round side myself.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsThin_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "You are just the right size and shape to me.",
+			"prompt": "People come in all sorts of shapes and sizes. That's something I like about people.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsThin_AN_02"
 		}

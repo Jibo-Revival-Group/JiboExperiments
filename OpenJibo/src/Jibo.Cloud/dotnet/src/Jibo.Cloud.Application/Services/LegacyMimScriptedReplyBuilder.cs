@@ -13,7 +13,19 @@ internal static class LegacyMimScriptedReplyBuilder
         LegacyMimConditionEvaluator.Context context,
         string? displayName,
         string? explicitMimId = null,
-        params string[] legacySnippets)
+        params string[] legacySnippets) =>
+        BuildScriptedDecision(catalog, randomizer, intentName, context, displayName, explicitMimId,
+            legacySnippets, preferSnippets: false);
+
+    internal static JiboInteractionDecision BuildScriptedDecision(
+        JiboExperienceCatalog catalog,
+        IJiboRandomizer randomizer,
+        string intentName,
+        LegacyMimConditionEvaluator.Context context,
+        string? displayName,
+        string? explicitMimId,
+        string[] legacySnippets,
+        bool preferSnippets)
     {
         if (TrySelectMimReply(
                 catalog,
@@ -23,7 +35,8 @@ internal static class LegacyMimScriptedReplyBuilder
                 displayName,
                 explicitMimId,
                 legacySnippets,
-                out var selection))
+                out var selection,
+                preferSnippets))
         {
             return new JiboInteractionDecision(
                 intentName,
@@ -132,6 +145,7 @@ internal static class LegacyMimScriptedReplyBuilder
             HolidayClaim: null,
             Holiday: null,
             CurrentDate: DateOnly.FromDateTime(localTime.DateTime),
-            HasLocalDate: referenceLocalTime.HasValue);
+            HasLocalDate: referenceLocalTime.HasValue,
+            ReferenceMoment: localTime);
     }
 }

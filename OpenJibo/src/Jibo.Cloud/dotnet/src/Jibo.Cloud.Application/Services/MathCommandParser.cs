@@ -55,7 +55,8 @@ public static class MathCommandParser
         "what is",
         "what s",
         "calculate",
-        "compute"
+        "compute",
+        "solve"
     ];
 
     private const string SpokenOnesPattern =
@@ -67,7 +68,7 @@ public static class MathCommandParser
     private const string SpokenNumberPattern =
         $@"(?:{SpokenOnesPattern}|{SpokenTensPattern}|(?:{SpokenTensPattern})[\s-]+(?:one|two|three|four|five|six|seven|eight|nine))";
 
-    private const string NumberPattern = $@"(?<num>\d+(?:\.\d+)?|{SpokenNumberPattern})";
+    private const string NumberPattern = $@"(?<num>\d+(?:\.\d+)?|{SpokenNumberPattern}(?:\s+thousand)?)";
 
     private static readonly Regex SquareRootPattern = new(
         $@"^(?:the\s+)?square\s+root\s+of\s+{NumberPattern}\s*$",
@@ -304,10 +305,13 @@ public static class MathCommandParser
         if (double.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out value))
             return true;
 
-        var intValue = ParseSpokenInteger(normalized);
-        if (intValue is null) return false;
+        const string thousandsSuffix = " thousand";
+        var isThousands = normalized.EndsWith(thousandsSuffix, StringComparison.Ordinal);
+        var spoken = isThousands ? normalized[..^thousandsSuffix.Length] : normalized;
+        var intValue = ParseSpokenInteger(spoken);
+        if (intValue is null || isThousands && intValue is not (> 0 and < 100)) return false;
 
-        value = intValue.Value;
+        value = isThousands ? intValue.Value * 1000 : intValue.Value;
         return true;
     }
 

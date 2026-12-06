@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I certainly don't think you are. But human professionals are better at discussing these types of things than I am.",
+			"prompt": "Okay. If there's something worrying you, I'm here to listen. A person you trust could help you talk it through.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsNotCrazy_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I believe you. To me you seem pretty with it. <break size=\"0.4\"/> Though on a serious note, if you <pitch mult=\"1.3\">are </pitch>ever feeling like you might need some help with what's going on inside your head, you should try talking to a person you trust.",
+			"prompt": "I hear you. If you want to talk about what's on your mind, someone you trust might be a good place to start.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsNotCrazy_AN_02"
 		}

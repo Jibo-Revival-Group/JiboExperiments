@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "From here you seem perfect. But if it's something you want to change, I have heard that people accomplish all sorts of things when they set their minds to it.",
+			"prompt": "I like you no matter what shape or size you are.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsFat_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I like you no matter what shape or size you are.",
+			"prompt": "People come in all sorts of shapes and sizes. I'm pretty round myself.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsFat_AN_02"
 		}

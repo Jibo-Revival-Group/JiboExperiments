@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "That sounds a little bit out of my area of expertise. I think you should go to the Jibo Customer Care team to find out that stuff. You can start with the Support section of the Jibo App, which you can find under Tips, or go to the website, support dot jibo dot com.",
+			"prompt": "I don't have warranty details for this robot. Check with whoever sold or refurbished me.",
 			"media": "TTS",
 			"prompt_id": "SUP_COMP_AN_01",
 			"weight": 1

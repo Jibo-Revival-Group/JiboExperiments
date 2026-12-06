@@ -77,7 +77,7 @@ public static class HomeAssistantLightCommandParser
 
     // turn/switch on|off [the] <target> [light(s)|lamp(s)]
     private static readonly Regex NamedLightActionFirstPattern = new(
-        @"^(?:turn|switch)\s+(?<action>on|off)\s+(?:the\s+)?(?<target>.+?)(?:\s+(?:light|lights|lamp|lamps))?\s*$",
+        @"^(?:turn|switch)\s+(?<action>on|off)\s+(?:the\s+)?(?<target>.+?)(?:\s+(?<fixture>light|lights|lamp|lamps))?\s*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     // turn/switch [the] <target> light(s)|lamp(s) on|off
@@ -152,6 +152,10 @@ public static class HomeAssistantLightCommandParser
                 match.Groups["target"].Value.Trim());
             if (string.IsNullOrWhiteSpace(targetName) || IsGenericLightsTarget(targetName) ||
                 targetName is "your eye" or "your eyes" or "jibo's eye" or "jibo's eyes")
+                continue;
+
+            if (pattern == NamedLightActionFirstPattern && !match.Groups["fixture"].Success &&
+                targetName is "heat" or "heating" or "air conditioning" or "ac" or "a c" or "thermostat")
                 continue;
 
             var actionToken = match.Groups["action"].Value;

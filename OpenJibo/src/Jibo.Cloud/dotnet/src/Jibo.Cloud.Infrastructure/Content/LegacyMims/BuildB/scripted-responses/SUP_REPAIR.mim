@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm not really an expert on repair related questions, I think you should get in touch with Jibo Customer Care. You can start with the Help section of the Jibo App, or go to the website, support dot jibo dot com. <break size=\"0.5\"/> Now if you don't mind, I'd like to think about something happy, like macaroni and penguins.",
+			"prompt": "I'm not much of a repair expert. The Open Jibo troubleshooting guide is a good place to start. <break size='0.5'/> Now I'd like to think about something happy, like macaroni and penguins.",
 			"media": "TTS",
 			"prompt_id": "SUP_REPAIR_AN_01",
 			"weight": 0.2
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm not really an expert on repair related questions, I think you should get in touch with Jibo Customer Care. You can start with the Help section of the Jibo App, or go to the website, support dot jibo dot com.",
+			"prompt": "I'm not much of a repair expert. The Open Jibo troubleshooting guide is a good place to start.",
 			"media": "TTS",
 			"prompt_id": "SUP_REPAIR_AN_02",
 			"weight": 1,

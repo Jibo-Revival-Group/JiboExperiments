@@ -132,11 +132,7 @@ public sealed partial class JiboInteractionService
         var scope = ResolveRegisteredBirthdayScope(turn, ReadKnownGreetingSpeaker(turn));
         var member = scope is null ? null : cloudStateStore!.GetLoopMembers(scope.LoopId)
             .FirstOrDefault(member => member.Id.Equals(scope.PersonId, StringComparison.OrdinalIgnoreCase));
-        DateOnly? birthdate = member?.Birthday is { } epoch &&
-                              epoch >= DateTimeOffset.MinValue.ToUnixTimeMilliseconds() &&
-                              epoch <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()
-            ? DateOnly.FromDateTime(DateTimeOffset.FromUnixTimeMilliseconds(epoch).UtcDateTime)
-            : null;
+        var birthdate = ReadLoopMemberBirthdate(member);
         if (birthdate > today) birthdate = null;
 
         var mimId = intent switch
@@ -168,6 +164,18 @@ public sealed partial class JiboInteractionService
         };
         return new JiboInteractionDecision(intent, reply,
             ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+    }
+
+    private JiboInteractionDecision BuildLoopMemberAgeDecision(
+        JiboExperienceCatalog catalog, LoopMemberRecord member, string mimId, DateTimeOffset? localTime)
+    {
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(localTime);
+        if (ReadLoopMemberBirthdate(member) is not { } birthdate || birthdate > context.CurrentDate)
+            return new JiboInteractionDecision(LoopMemberAgeIntent, "I'd need their full birth date to work that out.");
+
+        return LegacyMimScriptedReplyBuilder.BuildScriptedDecision(catalog, randomizer, LoopMemberAgeIntent,
+            context with { HasReferent = true, ReferentName = member.FirstName, ReferentBirthdate = birthdate },
+            null, mimId);
     }
 
     private static DateOnly? TryParseBirthdayDate(string? birthdayText)

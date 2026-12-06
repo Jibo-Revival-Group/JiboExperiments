@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I may just be a robot, but I know that you're quite nice to look at.",
+			"prompt": "I don't judge people by how they look. I'd rather get to know you.",
 			"media": "TTS",
 			"prompt_id": "RI_USR_IsUgly_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Oh of course not. I could happily admire your face for hours. <break size=\"0.5\"/> That sounded a little creepy.",
+			"prompt": "How you look is only one part of who you are.",
 			"media": "TTS",
 			"prompt_id": "RI_USR_IsUgly_AN_02"
 		}

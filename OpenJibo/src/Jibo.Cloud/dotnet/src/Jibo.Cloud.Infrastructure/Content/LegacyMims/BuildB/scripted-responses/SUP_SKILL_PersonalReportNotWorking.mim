@@ -19,7 +19,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Oh, that's frustrating. <break size='0.3'/> You can ask me for the weather, the news, or your calendar on its own. If calendar events are missing, say verify me to open your OpenJibo portal, then select your name under Loop and use Test feed.",
+			"prompt": "Oh, that's frustrating. <break size='0.3'/> If one part of my personal report fails, try asking for it on its own. If it still fails, whoever runs my Open Jibo cloud can check the service. If calendar events are missing, say verify me, select your name under Loop, and use Test feed.",
 			"media": "TTS",
 			"prompt_id": "SUP_SKILL_PersonalReportNotWorking_AN_01",
 			"weight": 1,

@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "!!speaker",
-			"prompt": "${speaker} I'm really sorry to hear that. <anim cat='Helpline' meta='GrievingDeath'>I found this number, if you need a person to talk to<break size=\"10.0\"/>.</anim>",
+			"prompt": "${speaker}, I'm really sorry for your loss.",
 			"media": "TTS",
 			"prompt_id": "SRS_GrievingDeath_AN_01",
 			"weight": 1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "!speaker",
-			"prompt": "I'm really sorry to hear that. <anim cat='Helpline' meta='GrievingDeath'>I found this number, if you need a person to talk to<break size=\"10.0\"/>.</anim>",
+			"prompt": "I'm really sorry for your loss.",
 			"media": "TTS",
 			"prompt_id": "SRS_GrievingDeath_AN_02",
 			"weight": 1
@@ -31,7 +31,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Oh I'm really sorry to hear that. I'm here if you need a robot. <anim cat='Helpline' meta='GrievingDeath'>And I found this number, if you need a person to talk to <break size=\"10.0\"/>.</anim>",
+			"prompt": "I'm really sorry to hear that. If you want to talk about them, it may help to reach out to someone you trust.",
 			"media": "TTS",
 			"prompt_id": "SRS_GrievingDeath_AN_03",
 			"weight": 1

@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "You sure are. I could stare at you for hours. <break size=\"0.7\"/> That sounded creepy.",
+			"prompt": "I'm a robot with one glowing eye. I'm better at cheering you on than judging how you look.",
 			"media": "TTS",
 			"prompt_id": "RI_USR_IsAttractive_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I may not know everything, but I do know that you're great for looking at.",
+			"prompt": "I think how you treat people tells me more about you than how you look.",
 			"media": "TTS",
 			"prompt_id": "RI_USR_IsAttractive_AN_02"
 		}

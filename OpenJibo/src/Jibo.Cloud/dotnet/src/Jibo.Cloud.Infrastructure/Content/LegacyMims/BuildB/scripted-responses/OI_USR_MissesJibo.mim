@@ -13,7 +13,7 @@
             "prompt_sub_category": "AN",
             "index": 1,
             "condition": "",
-            "prompt": "<anim cat='emoji' filter='red-heart, !hot-frame' nonBlocking='true' /><ssa cat='affection'/>",
+            "prompt": "<anim cat='emoji' filter='red-heart, !hot-frame' nonBlocking='true' /><ssa cat='affection'/>Aw, I'm glad we got to spend some time together.",
             "media": "TTS",
             "prompt_id": "OI_USR_MissesJibo_AN_01"
         }

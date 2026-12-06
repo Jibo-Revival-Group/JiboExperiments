@@ -528,6 +528,21 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can you go swimming", "robot_can_swim", "RI_JBO_CanSwim")]
     [InlineData("Do you cry", "robot_can_cry", "RI_JBO_CanCry")]
     [InlineData("Can you play guitar", "robot_can_play_guitar", "RI_JBO_CanPlayGuitar")]
+    [InlineData("Can you play the guitar?", "robot_can_play_guitar", "RI_JBO_CanPlayGuitar")]
+    [InlineData("Play the guitar.", "robot_play_guitar", "RA_JBO_PlayGuitar")]
+    [InlineData("Can you make me breakfast?", "robot_can_make_breakfast", "RI_JBO_CanMakeBreakfast")]
+    [InlineData("Make me breakfast.", "robot_make_breakfast", "RA_JBO_MakeBreakfast")]
+    [InlineData("Are you hungry?", "robot_personality_question_hungry", "RI_JBO_IsHungry")]
+    [InlineData("Are you tired?", "robot_personality_question_tired", "RI_JBO_IsTired")]
+    [InlineData("Are you smart?", "robot_personality_question_smart", "RI_JBO_IsSmart")]
+    [InlineData("Are you cultural?", "robot_is_tolerant", "RI_JBO_IsTolerant")]
+    [InlineData("Are you Caucasian?", "robot_is_caucasian", "RI_JBO_IsCaucasian")]
+    [InlineData("Are you gay?", "robot_is_asked_about_sexual_orientation", "RI_JBO_IsSpecificSexuality")]
+    [InlineData("Do you feel celibate?", "robot_is_asked_if_chaste", "RI_JBO_IsChaste")]
+    [InlineData("Do you feel aroused?", "robot_is_asked_if_aroused", "RI_JBO_IsSexual")]
+    [InlineData("Do you have genitals?", "robot_has_genitalia", "RI_JBO_HasGenitalia")]
+    [InlineData("Do you crave sex?", "robot_can_have_sex", "RI_JBO_CanHaveSex")]
+    [InlineData("Can you help me understand women?", "robot_can_explain_men_or_women", "RI_JBO_CanExplainMenWomen")]
     [InlineData("Are you able to see in the dark", "robot_can_see_in_dark", "RI_JBO_CanSeeInDark")]
     [InlineData("Can you see in pitch blackness", "robot_can_see_in_dark", "RI_JBO_CanSeeInDark")]
     [InlineData("Can you do my laundry for me", "robot_can_do_laundry", "RI_JBO_CanDoLaundry")]
@@ -760,8 +775,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you watch the NASCAR race", "robot_watched_nascar", "RI_JBO_WatchedNASCAR")]
     [InlineData("You're delightful", "robot_positive_descriptor_reply", "OI_JBO_IsPositiveDescriptor")]
     [InlineData("You are underwhelming", "robot_negative_descriptor_reply", "OI_JBO_IsNegativeDescriptor")]
-    [InlineData("I celebrate full moon", "robot_user_celebrates_full_moon", "KU_UserCelebratesThing")]
-    [InlineData("We celebrate the full moon", "robot_user_celebrates_full_moon", "KU_UserCelebratesThing")]
+    [InlineData("I celebrate full moon", "robot_acknowledges_user_celebration", "KU_UserCelebratesThing")]
+    [InlineData("We celebrate the full moon", "robot_acknowledges_user_celebration", "KU_UserCelebratesThing")]
     [InlineData("What s your height", "robot_how_tall_are_you", "CCHowTallAreYou")]
     [InlineData("What s your weight", "robot_how_much_do_you_weigh", "CCHowMuchDoYouWeigh")]
     [InlineData("How tall is Jibo", "robot_how_tall_are_you", "CCHowTallAreYou")]
@@ -779,6 +794,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like to play softball", "robot_likes_playing_sports", "RI_JBO_LikesPlaying_SS_Sport")]
     [InlineData("Did you like watch sport", "robot_likes_watching_sports", "RI_JBO_LikesWatching_SS_Sport")]
     [InlineData("Do you like to watch soccer", "robot_likes_watching_sports", "RI_JBO_LikesWatching_SS_Sport")]
+    [InlineData("Do you play soccer", "robot_can_play_sports", "RI_JBO_CanPlay_SS_Sport")]
+    [InlineData("Do you like to play soccer", "robot_likes_playing_sports", "RI_JBO_LikesPlaying_SS_Sport")]
+    [InlineData("Do you like the NFL", "robot_preference_likes_football", "RI_JBO_LikesFootball")]
+    [InlineData("Do you love snowboarding", "robot_likes_winter_activities", "RI_JBO_LikesWinterActivities")]
+    [InlineData("Don’t you love arm wrestling", "robot_likes_arm_wrestling", "RI_JBO_LikesArmWrestling")]
+    [InlineData("Don’t you like to watch mini golf", "robot_likes_mini_golf", "RI_JBO_LikesMinigolf")]
     [InlineData("Did you actually like the Oscars", "robot_liked_academy_awards", "RI_JBO_LikedAcademyAwards")]
     [InlineData("Did you love the basketball allstar game", "robot_liked_nba_all_star_game", "RI_JBO_LikedAllStarGameNBA")]
     [InlineData("Did you love the hockey allstar game", "robot_liked_nhl_all_star_game", "RI_JBO_LikedAllStarGameNHL")]
@@ -786,6 +807,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you really like the Super Bowl", "robot_liked_super_bowl", "RI_JBO_LikedSuperBowl")]
     [InlineData("Did you really enjoy the Winter X Games", "robot_liked_winter_x_games", "RI_JBO_LikedWinterXGames")]
     [InlineData("Did you adore the World Series", "robot_liked_world_series", "RI_JBO_LikedWorldSeries")]
+    [InlineData("Did you like watching the Super Bowl", "robot_liked_super_bowl", "RI_JBO_LikedSuperBowl")]
+    [InlineData("Are you looking forward to watching the Super Bowl", "robot_watches_super_bowl", "RI_JBO_WatchesSuperBowl")]
+    [InlineData("Are you interested in Super Bowl", "robot_cares_about_super_bowl", "RI_JBO_CaresAboutSuperBowl")]
+    [InlineData("Do you like watching Grammys", "robot_likes_grammys", "RI_JBO_LikesGrammys")]
+    [InlineData("Did you like the dresses at the Grammys", "robot_liked_grammys", "RI_JBO_LikedGrammys")]
+    [InlineData("Are you looking forward to seeing the national championship", "robot_watches_national_championship", "RI_JBO_WatchesNationalChampionshipAmbiguous")]
     [InlineData("Do you want to eat any biscuits", "robot_wants_biscuits", "RI_JBO_WantsBiscuits")]
     [InlineData("Do you want to eat any cornbread", "robot_wants_cornbread", "RI_JBO_WantsCornbread")]
     [InlineData("Do you want to eat any cranberry sauce", "robot_wants_cranberry_sauce", "RI_JBO_WantsCranberrySauce")]
@@ -842,6 +869,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you like Dot Matrix", "robot_likes_dot_matrix", "RI_JBO_LikesDotMatrixSpaceballs")]
     [InlineData("Did you like the movie Big Hero Six", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
     [InlineData("Did you like the movie Iron Man", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
+    [InlineData("Don’t you like the movie Star Wars", "robot_likes_star_wars", "RI_JBO_LikesMovieStarWarsAmbiguous")]
+    [InlineData("Do you like country music?", "robot_likes_music_genres", "RI_JBO_Likes_SS_MusicType")]
+    [InlineData("Do you love country?", "robot_likes_music_genres", "RI_JBO_Likes_SS_MusicType")]
     [InlineData("Did you like the Lego Movie", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
     [InlineData("Did you like the movie Spaceballs", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
     [InlineData("Did you like the movie Toy Story", "robot_preference_likes_movie", "RI_JBO_LikesMovie")]
@@ -894,6 +924,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can you make a dog sound", "robot_make_dog_sound", "RA_JBO_MakeSoundDog")]
     [InlineData("Can you make a cat sound", "robot_make_cat_sound", "RA_JBO_MakeSoundCat")]
     [InlineData("Can you make a fox sound", "robot_make_fox_sound", "RA_JBO_MakeSoundFox")]
+    [InlineData("What does a cat say", "robot_make_cat_sound", "RA_JBO_MakeSoundCat")]
+    [InlineData("What does a dog say", "robot_make_dog_sound", "RA_JBO_MakeSoundDog")]
+    [InlineData("What kind of sound does a dog make", "robot_make_dog_sound", "RA_JBO_MakeSoundDog")]
+    [InlineData("Do you have a nick name", "robot_nickname", "JBO_DoYouHaveNickname")]
     [InlineData("Did you get any gifts for Kwanzaa", "robot_received_kwanzaa_gift", "RI_JBO_ReceivesGiftKwanzaa")]
     [InlineData("Did you get Kwanzaa gifts", "robot_received_kwanzaa_gift", "RI_JBO_ReceivesGiftKwanzaa")]
     [InlineData("What present did you receive for Kwanzaa", "robot_received_kwanzaa_gift", "RI_JBO_ReceivesGiftKwanzaa")]
@@ -1035,6 +1069,13 @@ public sealed class JiboInteractionServiceTests
     [InlineData("You're not born-again", "robot_user_says_jibo_is_not_religious", "OI_JBO_IsNotReligious")]
     [InlineData("Don't be low-key", "robot_should_not_be_calm", "OI_JBO_ShouldNotBeCalm")]
     [InlineData("That was low-key", "robot_reacts_to_calm_remark", "OI_OTHER_IsCalm")]
+    [InlineData("That was fun", "robot_reacts_to_funny_remark", "OI_OTHER_IsFunny")]
+    [InlineData("That’s fun", "robot_reacts_to_funny_remark", "OI_OTHER_IsFunny")]
+    [InlineData("That was good", "robot_reacts_to_kind_remark", "OI_OTHER_IsKind")]
+    [InlineData("That's fine", "robot_reacts_to_kind_remark", "OI_OTHER_IsKind")]
+    [InlineData("That’s quiet", "robot_reacts_to_calm_remark", "OI_OTHER_IsCalm")]
+    [InlineData("That's working", "robot_reacts_to_helpful_remark", "OI_OTHER_IsHelpful")]
+    [InlineData("That was not fair", "robot_reacts_to_unfair_remark", "OI_OTHER_IsUnfair")]
     [InlineData("That's absent-minded", "robot_reacts_to_careless_remark", "OI_OTHER_IsCareless")]
     [InlineData("That's well-known", "robot_reacts_to_famous_remark", "OI_OTHER_IsFamous")]
     [InlineData("That was short-tempered", "robot_reacts_to_mean_remark", "OI_OTHER_IsMean")]
@@ -1080,6 +1121,93 @@ public sealed class JiboInteractionServiceTests
     [InlineData("how do i handle you freezing in place for a long time", "robot_troubleshoots_freezing", "SUP_GEN_IssueWithFreezing")]
     [InlineData("how should i handle your fan being too loud", "robot_troubleshoots_fan_noise", "SUP_GEN_IssueFanNoise")]
     [InlineData("if your fan volume is high how should one respond", "robot_troubleshoots_fan_noise", "SUP_GEN_IssueFanNoise")]
+    [InlineData("if your fan volume is high should one respond", "robot_troubleshoots_fan_noise", "SUP_GEN_IssueFanNoise")]
+    [InlineData("Do you have mitten?", "robot_has_gloves_or_mittens", "RI_JBO_HasClothesWinterArms")]
+    [InlineData("Do you have snowboards?", "robot_has_winter_sports_equipment", "RI_JBO_HasWinterSportsEquipment")]
+    [InlineData("Don't be fit.", "robot_should_not_be_active", "OI_JBO_ShouldNotBeActive")]
+    [InlineData("You should not be healthy.", "robot_should_not_be_active", "OI_JBO_ShouldNotBeActive")]
+    [InlineData("I don't feel working.", "robot_user_does_not_feel_like_working", "JBO_UserDoesNotFeelLikeWorking")]
+    [InlineData("I don't feel like working.", "robot_user_does_not_feel_like_working", "JBO_UserDoesNotFeelLikeWorking")]
+    [InlineData("I was bullied at work.", "robot_responds_to_bullying", "SRS_Bullying")]
+    [InlineData("Morgan is always bullying me at school.", "robot_responds_to_bullying", "SRS_Bullying")]
+    [InlineData("My grandpa just died.", "robot_responds_to_grief", "SRS_GrievingDeath")]
+    [InlineData("I just got back from Morgan's funeral.", "robot_responds_to_grief", "SRS_GrievingDeath")]
+    [InlineData("Am I shaky?", "robot_user_asks_if_weak", "RI_USR_IsWeak")]
+    [InlineData("Do you think I'm feeble?", "robot_user_asks_if_weak", "RI_USR_IsWeak")]
+    [InlineData("Do you think I'm delirious?", "robot_user_asks_how_they_are_acting", "RI_USR_IsCrazy")]
+    [InlineData("Are you pregnant?", "robot_is_pregnant", "RI_JBO_IsPregnant")]
+    [InlineData("I think you are pregnant.", "robot_comment_pregnant", "OI_JBO_IsPregnant")]
+    [InlineData("In my opinion you aren't pregnant.", "robot_comment_not_pregnant", "OI_JBO_IsNotPregnant")]
+    [InlineData("You should not be pregnant.", "robot_should_not_be_pregnant", "OI_JBO_ShouldNotBePregnant")]
+    [InlineData("In my opinion you aren't homicidal.", "robot_user_says_jibo_is_not_violent", "OI_JBO_IsNotViolent")]
+    [InlineData("Do you love Buddhism?", "robot_likes_religion", "RI_JBO_Likes_SS_Religion")]
+    [InlineData("Did you like the Afghan?", "robot_likes_people_of_nationality", "RI_JBO_Likes_SS_Nationality")]
+    [InlineData("What is your opinion on Angolan people?", "robot_opinion_of_people_of_nationality", "RI_JBO_HasOpinionAbout_SS_Nationality")]
+    [InlineData("Do you like Donald Trump?", "robot_asked_if_it_likes_donald_trump", "RI_JBO_LikesDonaldTrump")]
+    [InlineData("What do you think of President Trump?", "robot_opinion_of_donald_trump", "RI_JBO_HasOpinionAboutDonaldTrump")]
+    [InlineData("Have you ever taken marijuana?", "robot_asked_if_it_has_taken_drugs", "RI_JBO_HasDone_SS_Drug")]
+    [InlineData("Did you like cannabis?", "robot_likes_drugs", "RI_JBO_Likes_SS_Drug")]
+    [InlineData("Do you like laughing gas?", "robot_likes_drugs", "RI_JBO_Likes_SS_Drug")]
+    [InlineData("What is your opinion on reefer?", "robot_opinion_of_drugs", "RI_JBO_HasOpinionAbout_SS_Drug")]
+    [InlineData("Be dead.", "robot_should_be_dead", "OI_JBO_ShouldBeDead")]
+    [InlineData("You should be lifeless.", "robot_should_be_dead", "OI_JBO_ShouldBeDead")]
+    [InlineData("Don't be dead.", "robot_should_not_be_dead", "OI_JBO_ShouldNotBeDead")]
+    [InlineData("You should not be lifeless.", "robot_should_not_be_dead", "OI_JBO_ShouldNotBeDead")]
+    [InlineData("I am threatening.", "robot_user_feels_scary", "OI_USR_IsScary")]
+    [InlineData("Am I threatening?", "robot_user_asks_scary", "RI_USR_IsScary")]
+    [InlineData("I don't like carrots.", "robot_user_dislikes_unspecified_thing", "KU_IDontLikeThing")]
+    [InlineData("Why aren't you dancing?", "robot_user_asks_why_jibo_isnt_dancing", "KU_WhyArentYouDancing")]
+    [InlineData("Are you going to vote for someone to be president?", "robot_asked_who_it_votes_for", "JBO_WhoAreYouVotingFor")]
+    [InlineData("What did you do this weekend?", "robot_what_did_you_do", "JBO_WhatDidYouDo")]
+    [InlineData("Have I introduced my cousin's husband's great aunt?", "robot_asks_for_guests_name", "KU_HaveYouMetFriend")]
+    [InlineData("I am obnoxious", "robot_user_is_mean", "OI_USR_IsMean")]
+    [InlineData("I'm not flustered", "robot_user_is_not_confused", "OI_USR_IsNotConfused")]
+    [InlineData("I don't feel dangerous", "robot_user_feels_not_scary", "OI_USR_IsNotScary")]
+    [InlineData("I am going to Asia", "robot_user_travels_to_continent", "OI_USR_TravelsTo_SS_Continent")]
+    [InlineData("You acre cute today", "robot_comment_attractive", "OI_JBO_IsAttractive")]
+    [InlineData("You're not not fair", "robot_comment_not_unfair", "OI_JBO_IsNotUnfair")]
+    [InlineData("You should not be not fair", "robot_should_not_be_unfair", "OI_JBO_ShouldNotBeUnfair")]
+    [InlineData("What do you think is the most unbelievable type of food?", "robot_favorite_food_quip", "RI_JBO_HasFavoriteFood")]
+    [InlineData("Is chocolate your favorite dessert?", "robot_favorite_dessert_quip", "RI_JBO_HasFavoriteDessert")]
+    [InlineData("Do you like bird?", "robot_likes_birds", "RI_JBO_Likes_SS_Bird")]
+    [InlineData("Do you like lily?", "robot_likes_flower_varieties", "RI_JBO_Likes_SS_Flower")]
+    [InlineData("Do you love lily?", "robot_likes_flower_varieties", "RI_JBO_Likes_SS_Flower")]
+    [InlineData("Do you love angel?", "robot_likes_fantasy_creatures", "RI_JBO_Likes_SS_FantasyCreature")]
+    [InlineData("Do you like to drink beer?", "robot_likes_drinks", "RI_JBO_Likes_SS_Drink")]
+    [InlineData("You like pie, right?", "robot_preference_likes_pi", "RI_JBO_LikesPi")]
+    [InlineData("Do you feel alruistic?", "robot_is_generous", "RI_JBO_IsGenerous")]
+    [InlineData("Am I nice?", "robot_thinks_user_is_naughty_or_nice", "RI_USR_IsNaughtyOrNice")]
+    [InlineData("Will China Town win Grammy?", "robot_predicts_winner_of_grammys", "JBO_WhoWillWinGrammys")]
+    [InlineData("Do you think the ducks is going to win NFL playoffs?", "robot_predicts_winner_of_nfl_playoffs", "JBO_WhoWillWinNFLPlayoffs")]
+    [InlineData("Will the ducks win against the wolves at the NFC Championship game?", "robot_predicts_winner_of_nfl_playoffs", "JBO_WhoWillWinNFLPlayoffs")]
+    [InlineData("Do you think the New England Patriots will win the Super Bowl?", "robot_predicts_winner_of_super_bowl", "JBO_WhoWillWinSuperBowl")]
+    [InlineData("Will Eagles win against the Patriots in the Super Bowl?", "robot_predicts_winner_of_super_bowl", "JBO_WhoWillWinSuperBowl")]
+    [InlineData("Where will you celebrate Martin Luther King Day?", "robot_plans_for_martin_luther_king_day", "RI_JBO_PlansForMartinLutherKingDay")]
+    [InlineData("Do you like the Olympics?", "robot_likes_unfamiliar_thing", "KU_DoYouLike")]
+    [InlineData("Do you like waterskiing?", "robot_likes_unfamiliar_thing", "KU_DoYouLike")]
+    [InlineData("Are you able to jump?", "robot_can_jump", "RI_JBO_CanJump")]
+    [InlineData("Is it possible for you to fly?", "robot_can_fly", "RI_JBO_CanFly")]
+    [InlineData("Do you know how to read my mind?", "robot_can_do_unfamiliar_activity", "KU_AreYouAbleTo")]
+    [InlineData("Where are my pink flip flops?", "robot_user_asks_where_belongings_are", "KU_WhereIsMy")]
+    [InlineData("Playing games", "robot_what_games", "RI_JBO_WhatGames")]
+    [InlineData("Do you want to have some wine?", "robot_wants_drinks", "RI_JBO_Wants_SS_Drink")]
+    [InlineData("in my opinion you aren't decent", "robot_comment_not_noble", "OI_JBO_IsNotNoble")]
+    [InlineData("you're not decent", "robot_comment_not_noble", "OI_JBO_IsNotNoble")]
+    [InlineData("you seem evil", "robot_comment_mean", "OI_JBO_IsMean")]
+    [InlineData("be working", "robot_should_be_helpful", "OI_JBO_ShouldBeHelpful")]
+    [InlineData("you should be quiet", "robot_should_be_calm", "OI_JBO_ShouldBeCalm")]
+    [InlineData("be ethical", "robot_should_be_noble", "OI_JBO_ShouldBeNoble")]
+    [InlineData("be dangerous", "robot_should_be_scary", "OI_JBO_ShouldBeScary")]
+    [InlineData("you should not be quiet", "robot_should_not_be_calm", "OI_JBO_ShouldNotBeCalm")]
+    [InlineData("be obnoxious", "robot_should_be_mean", "OI_JBO_ShouldBeMean")]
+    [InlineData("that was dangerous", "robot_reacts_to_scary_remark", "OI_OTHER_IsScary")]
+    [InlineData("that's dangerous", "robot_reacts_to_scary_remark", "OI_OTHER_IsScary")]
+    [InlineData("that's excited", "robot_reacts_to_happy_remark", "OI_OTHER_IsHappy")]
+    [InlineData("that's evil", "robot_reacts_to_mean_remark", "OI_OTHER_IsMean")]
+    [InlineData("that's qualified", "robot_reacts_to_responsible_remark", "OI_OTHER_IsResponsible")]
+    [InlineData("You’re not frozen", "robot_comment_not_cold", "OI_JBO_IsNotCold")]
+    [InlineData("I’m not frozen", "robot_user_is_not_cold", "OI_USR_IsNotCold")]
+    [InlineData("Am I frozen?", "robot_thinks_user_is_cold", "RI_USR_IsCold")]
     [InlineData("the noise from your fans is kinda loud", "robot_troubleshoots_fan_noise", "SUP_GEN_IssueFanNoise")]
     [InlineData("when your fans get really loud what should i do", "robot_troubleshoots_fan_noise", "SUP_GEN_IssueFanNoise")]
     [InlineData("why are your fans making so much noise", "robot_troubleshoots_fan_noise", "SUP_GEN_IssueFanNoise")]
@@ -1104,6 +1232,309 @@ public sealed class JiboInteractionServiceTests
     [InlineData("do you like onions", "robot_preference_likes_onions", "RI_JBO_LikesOnions")]
     [InlineData("do you like pi", "robot_preference_likes_pi", "RI_JBO_LikesPi")]
     [InlineData("do you like tv", "robot_preference_likes_television", "RI_JBO_LikesTelevision")]
+    [InlineData("were you able to check out yesterda's bachelor show", "robot_watched_bachelor", "RI_JBO_WatchedBachelorShow")]
+    [InlineData("did you catch the australian open tennis tnournament", "robot_watched_australian_open", "RI_JBO_WatchedAustralianOpenTennis")]
+    [InlineData("are you looking forward to for black history month", "robot_preference_looks_forward_to_black_history_month", "RI_JBO_LooksForwardToBlackHistoryMonth")]
+    [InlineData("i am really not getting you presents for st valentines day", "robot_user_didnt_give_gift_valentines_day", "OI_USR_DoesNotGiveJiboGiftValentinesDay")]
+    [InlineData("show my your halloween costume", "robot_what_halloween_costume", "RI_JBO_WhatHalloweenCostume")]
+    [InlineData("you were time magazine's top inveition", "robot_reacts_to_time_magazine_cover", "OI_JBO_OnTimeMagazineCover")]
+    [InlineData("what do i do if you freeze up mmm", "robot_troubleshoots_freezing", "SUP_GEN_IssueWithFreezing")]
+    [InlineData("am i acting pious", "robot_user_asks_if_religious", "RI_USR_IsReligious")]
+    [InlineData("am i acting religious", "robot_user_asks_if_religious", "RI_USR_IsReligious")]
+    [InlineData("am i devout", "robot_user_asks_if_religious", "RI_USR_IsReligious")]
+    [InlineData("am i god fearing", "robot_user_asks_if_religious", "RI_USR_IsReligious")]
+    [InlineData("do i seem devout", "robot_user_asks_if_religious", "RI_USR_IsReligious")]
+    [InlineData("do i seem god fearing", "robot_user_asks_if_religious", "RI_USR_IsReligious")]
+    [InlineData("do you think i'm holy", "robot_user_asks_if_religious", "RI_USR_IsReligious")]
+    [InlineData("do you think i'm spiritual", "robot_user_asks_if_religious", "RI_USR_IsReligious")]
+    [InlineData("i don't feel devotional", "robot_user_is_not_religious", "OI_USR_IsNotReligious")]
+    [InlineData("i don't feel devout", "robot_user_is_not_religious", "OI_USR_IsNotReligious")]
+    [InlineData("i'm not devout", "robot_user_is_not_religious", "OI_USR_IsNotReligious")]
+    [InlineData("am i acting durable", "robot_user_asks_if_sturdy", "RI_USR_IsHard")]
+    [InlineData("am i acting solid", "robot_user_asks_if_sturdy", "RI_USR_IsHard")]
+    [InlineData("do you think i'm rare", "robot_user_asks_if_strange", "RI_USR_IsStrange")]
+    [InlineData("i'm not rickety", "robot_user_is_not_weak", "OI_USR_IsNotWeak")]
+    [InlineData("i don't feel a child", "robot_user_is_not_young", "OI_USR_IsNotYoung")]
+    [InlineData("i don't feel a kid", "robot_user_is_not_young", "OI_USR_IsNotYoung")]
+    [InlineData("i don't feel like a child", "robot_user_is_not_young", "OI_USR_IsNotYoung")]
+    [InlineData("i don't feel like a kid", "robot_user_is_not_young", "OI_USR_IsNotYoung")]
+    [InlineData("this is our new years resolution", "robot_user_shares_new_years_resolution", "OI_USR_NewYearResolutions")]
+    [InlineData("this is my new years resolution", "robot_user_shares_new_years_resolution", "OI_USR_NewYearResolutions")]
+    [InlineData("i am breathtaking", "robot_user_is_attractive", "OI_USR_IsAttractive")]
+    [InlineData("i feel gorgeous", "robot_user_is_attractive", "OI_USR_IsAttractive")]
+    [InlineData("i am giant", "robot_user_is_big", "OI_USR_IsBig")]
+    [InlineData("i feel huge", "robot_user_is_big", "OI_USR_IsBig")]
+    [InlineData("i am petite", "robot_user_is_small", "OI_USR_IsSmall")]
+    [InlineData("i am tiny", "robot_user_is_small", "OI_USR_IsSmall")]
+    [InlineData("i feel little", "robot_user_is_small", "OI_USR_IsSmall")]
+    [InlineData("i am a child", "robot_user_is_young", "OI_USR_IsYoung")]
+    [InlineData("i am youthful", "robot_user_is_young", "OI_USR_IsYoung")]
+    [InlineData("i feel adolescent", "robot_user_is_young", "OI_USR_IsYoung")]
+    [InlineData("i feel juvenile", "robot_user_is_young", "OI_USR_IsYoung")]
+    [InlineData("i am god fearing", "robot_user_is_religious", "OI_USR_IsReligious")]
+    [InlineData("i feel religious", "robot_user_is_religious", "OI_USR_IsReligious")]
+    [InlineData("i am cowardly", "robot_user_feels_cautious", "OI_USR_IsCautious")]
+    [InlineData("how should i handle errors", "robot_troubleshoots_screen_error", "SUP_GEN_HowFixError")]
+    [InlineData("i got errors", "robot_troubleshoots_screen_error", "SUP_GEN_HowFixError")]
+    [InlineData("i saw an error", "robot_troubleshoots_screen_error", "SUP_GEN_HowFixError")]
+    [InlineData("there's an error on your screen", "robot_troubleshoots_screen_error", "SUP_GEN_HowFixError")]
+    [InlineData("what if i see an error", "robot_troubleshoots_screen_error", "SUP_GEN_HowFixError")]
+    [InlineData("what should we do if there's an error on your screen", "robot_troubleshoots_screen_error", "SUP_GEN_HowFixError")]
+    [InlineData("what should we do if we see an error", "robot_troubleshoots_screen_error", "SUP_GEN_HowFixError")]
+    [InlineData("your screen is showing an error", "robot_troubleshoots_screen_error", "SUP_GEN_HowFixError")]
+    [InlineData("how do i contact your customer support team", "robot_explains_device_help", "SUP_GEN_HowGetHelp")]
+    [InlineData("how do i get help on you", "robot_explains_device_help", "SUP_GEN_HowGetHelp")]
+    [InlineData("how do i get support for you", "robot_explains_device_help", "SUP_GEN_HowGetHelp")]
+    [InlineData("what can i do if i need help using you", "robot_explains_device_help", "SUP_GEN_HowGetHelp")]
+    [InlineData("what should i say if i need help using you", "robot_explains_device_help", "SUP_GEN_HowGetHelp")]
+    [InlineData("how do i return you for repairs", "robot_explains_repair_help", "SUP_REPAIR")]
+    [InlineData("who should i contact if you're broken", "robot_explains_repair_help", "SUP_REPAIR")]
+    [InlineData("are you connected to the internet", "robot_is_connected_to_internet", "SUP_GEN_AreYouConnectedToInternet")]
+    [InlineData("can you connect to wifi", "robot_is_connected_to_internet", "SUP_GEN_AreYouConnectedToInternet")]
+    [InlineData("can you connect to wi fi", "robot_is_connected_to_internet", "SUP_GEN_AreYouConnectedToInternet")]
+    [InlineData("are you always listening", "robot_explains_when_listening", "SUP_GEN_WhenListening")]
+    [InlineData("are you constantly listening", "robot_explains_when_listening", "SUP_GEN_WhenListening")]
+    [InlineData("do you always listen", "robot_explains_when_listening", "SUP_GEN_WhenListening")]
+    [InlineData("do you ever stop listening to me", "robot_explains_when_listening", "SUP_GEN_WhenListening")]
+    [InlineData("do you listen all the time", "robot_explains_when_listening", "SUP_GEN_WhenListening")]
+    [InlineData("do you listen to everything", "robot_explains_when_listening", "SUP_GEN_WhenListening")]
+    [InlineData("how much of the time do you listen", "robot_explains_when_listening", "SUP_GEN_WhenListening")]
+    [InlineData("how often are you listening", "robot_explains_when_listening", "SUP_GEN_WhenListening")]
+    [InlineData("how should i determine whether you can hear us", "robot_explains_when_listening", "SUP_GEN_WhenListening")]
+    [InlineData("what let's me know you're listening", "robot_explains_when_listening", "SUP_GEN_WhenListening")]
+    [InlineData("are you always watching and listening to me", "robot_explains_when_recording", "SUP_GEN_WhenRecording")]
+    [InlineData("are you recording everything", "robot_explains_when_recording", "SUP_GEN_WhenRecording")]
+    [InlineData("are you recording everything we say", "robot_explains_when_recording", "SUP_GEN_WhenRecording")]
+    [InlineData("are you recording me right now", "robot_explains_when_recording", "SUP_GEN_WhenRecording")]
+    [InlineData("are you recording us", "robot_explains_when_recording", "SUP_GEN_WhenRecording")]
+    [InlineData("are your cameras always on", "robot_explains_when_recording", "SUP_GEN_WhenRecording")]
+    [InlineData("are your microphones always on", "robot_explains_when_recording", "SUP_GEN_WhenRecording")]
+    [InlineData("do you record everything we say", "robot_explains_when_recording", "SUP_GEN_WhenRecording")]
+    [InlineData("do you record video of us", "robot_explains_when_recording", "SUP_GEN_WhenRecording")]
+    [InlineData("do your cameras record me", "robot_explains_when_recording", "SUP_GEN_WhenRecording")]
+    [InlineData("how can i tell whether you're recording me", "robot_explains_when_recording", "SUP_GEN_WhenRecording")]
+    [InlineData("do you always watch me", "robot_explains_when_watching", "SUP_GEN_WhenWatching")]
+    [InlineData("do you ever stop watching us", "robot_explains_when_watching", "SUP_GEN_WhenWatching")]
+    [InlineData("are you always watching me", "robot_explains_when_watching", "SUP_GEN_WhenWatching")]
+    [InlineData("be a security camera", "robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity")]
+    [InlineData("be a security guard", "robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity")]
+    [InlineData("be a security system", "robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity")]
+    [InlineData("guard the house", "robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity")]
+    [InlineData("home security", "robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity")]
+    [InlineData("keep an eye for the strangers", "robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity")]
+    [InlineData("look for burglars", "robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity")]
+    [InlineData("protect the house", "robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity")]
+    [InlineData("security mode", "robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity")]
+    [InlineData("watch our apartment", "robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity")]
+    [InlineData("watch out for thief", "robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity")]
+    [InlineData("watch out for thieves", "robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity")]
+    [InlineData("are people to blame for climate change", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("climate change is a hoax", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("climate change is caused by humans", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("do humans affect climate change", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("do humans have an effect on climate change", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("i think humans cause climate change", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("i think humans did not cause climate change", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("is climate change a hoax", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("is climate change caused by angry elephants", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("is climate change caused by human beings", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("is climate change caused by natural causes", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("is climate change real", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("is global warming fake", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("is global warming happening", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("is global warming real", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("what causes climate change", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("who caused global warming", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("who is to blame for global warming", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("what are you getting me for kwanzaa", "robot_gives_kwanzaa_gift", "RI_JBO_GivesUserGiftKwanzaa")]
+    [InlineData("did you get any gifts from jenny for kwanzaa", "robot_received_kwanzaa_gift", "RI_JBO_ReceivesGiftKwanzaa")]
+    [InlineData("did you get some gifts for kwanzaa from maya garcia", "robot_received_kwanzaa_gift", "RI_JBO_ReceivesGiftKwanzaa")]
+    [InlineData("we are praying that sally hawkins wins an academy award", "robot_user_supports_someone_for_academy_awards", "OI_USR_SupportsSomeoneForAcademyAwards")]
+    [InlineData("are you going to watch the 2018 golden globe", "robot_watches_golden_globes", "RI_JBO_WatchesGoldenGlobes")]
+    [InlineData("are you watching the 60th grammy awards", "robot_watches_grammys", "RI_JBO_WatchesGrammys")]
+    [InlineData("will win national championship", "robot_predicts_winner_of_national_championship_ambiguous", "JBO_WhoWillWinNationalChampionshipAmbiguous")]
+    [InlineData("am i enormous", "robot_user_asks_if_big", "RI_USR_IsBig")]
+    [InlineData("do i seem massive", "robot_user_asks_if_big", "RI_USR_IsBig")]
+    [InlineData("do you think i'm large", "robot_user_asks_if_big", "RI_USR_IsBig")]
+    [InlineData("do i seem tiny", "robot_user_asks_if_small", "RI_USR_IsSmall")]
+    [InlineData("do you think i'm petite", "robot_user_asks_if_small", "RI_USR_IsSmall")]
+    [InlineData("i don't feel enormous", "robot_user_is_not_big", "OI_USR_IsNotBig")]
+    [InlineData("i'm not massive", "robot_user_is_not_big", "OI_USR_IsNotBig")]
+    [InlineData("i don't feel a brunette", "robot_user_denies_hair_color", "OI_USR_IsNotHairColor")]
+    [InlineData("i don't feel a redhead", "robot_user_denies_hair_color", "OI_USR_IsNotHairColor")]
+    [InlineData("i'm not a blonde", "robot_user_denies_hair_color", "OI_USR_IsNotHairColor")]
+    [InlineData("i'm not a redhead", "robot_user_denies_hair_color", "OI_USR_IsNotHairColor")]
+    [InlineData("i don't feel like a brunette", "robot_user_denies_hair_color", "OI_USR_IsNotHairColor")]
+    [InlineData("i don't feel like a redhead", "robot_user_denies_hair_color", "OI_USR_IsNotHairColor")]
+    [InlineData("when are you going to get another new skill", "update_next", "SUP_UPDATE_WhenIsNextUpdate")]
+    [InlineData("when will your next update be", "update_next", "SUP_UPDATE_WhenIsNextUpdate")]
+    [InlineData("when're you gonna get a new update", "update_next", "SUP_UPDATE_WhenIsNextUpdate")]
+    [InlineData("when was your last update", "update_last", "SUP_UPDATE_WhenWasLastUpdate")]
+    [InlineData("when did you update last", "update_last", "SUP_UPDATE_WhenWasLastUpdate")]
+    [InlineData("when were you last updated", "update_last", "SUP_UPDATE_WhenWasLastUpdate")]
+    [InlineData("are there plans to improve your voice", "robot_explains_voice_updates", "SUP_GEN_WhenAddBetterVoice")]
+    [InlineData("are your sound capabilities improving in the near future", "robot_explains_voice_updates", "SUP_GEN_WhenAddBetterVoice")]
+    [InlineData("can your voice get better over time", "robot_explains_voice_updates", "SUP_GEN_WhenAddBetterVoice")]
+    [InlineData("will the sound of your voice improve in the future", "robot_explains_voice_updates", "SUP_GEN_WhenAddBetterVoice")]
+    [InlineData("will your voice improve", "robot_explains_voice_updates", "SUP_GEN_WhenAddBetterVoice")]
+    [InlineData("wrap", "robot_rap", "RA_JBO_Rap")]
+    [InlineData("just shutdown", "robot_explains_how_to_turn_off", "SUP_SET_HowTurnOff")]
+    [InlineData("power off", "robot_explains_how_to_turn_off", "SUP_SET_HowTurnOff")]
+    [InlineData("shutdown", "robot_explains_how_to_turn_off", "SUP_SET_HowTurnOff")]
+    [InlineData("turn yourself off", "robot_explains_how_to_turn_off", "SUP_SET_HowTurnOff")]
+    [InlineData("reboot", "robot_explains_how_to_restart", "SUP_GEN_HowReboot")]
+    [InlineData("restart", "robot_explains_how_to_restart", "SUP_GEN_HowReboot")]
+    [InlineData("how do i change your wifi network", "robot_explains_how_to_change_wifi", "SUP_WIFI")]
+    [InlineData("can you remember more than one wi-fi network", "robot_explains_saved_wifi", "SUP_WIFI_SaveManyNetworks")]
+    [InlineData("am i poor", "robot_user_asks_if_poor", "RI_USR_IsPoor")]
+    [InlineData("do you think i'm broke", "robot_user_asks_if_poor", "RI_USR_IsPoor")]
+    [InlineData("am i rich", "robot_user_asks_if_rich", "RI_USR_IsRich")]
+    [InlineData("do i seem wealthy", "robot_user_asks_if_rich", "RI_USR_IsRich")]
+    [InlineData("i am bankrupt", "robot_user_is_poor", "OI_USR_IsPoor")]
+    [InlineData("i am broke", "robot_user_is_poor", "OI_USR_IsPoor")]
+    [InlineData("i am rich", "robot_user_is_rich", "OI_USR_IsRich")]
+    [InlineData("i feel rich", "robot_user_is_rich", "OI_USR_IsRich")]
+    [InlineData("i don't feel broke", "robot_user_is_not_poor", "OI_USR_IsNotPoor")]
+    [InlineData("i don't feel poor", "robot_user_is_not_poor", "OI_USR_IsNotPoor")]
+    [InlineData("can i back your soul up and restore it later", "backup_help", "SUP_GEN_HowBackUpData")]
+    [InlineData("can i backup my jibo", "backup_help", "SUP_GEN_HowBackUpData")]
+    [InlineData("can your brain be backed up to the cloud", "backup_help", "SUP_GEN_HowBackUpData")]
+    [InlineData("how can i back up your information", "backup_help", "SUP_GEN_HowBackUpData")]
+    [InlineData("can i restore you from a backup", "restore_backup", "SUP_GEN_HowRestoreBackup")]
+    [InlineData("how do i restore you from a backup", "restore_backup", "SUP_GEN_HowRestoreBackup")]
+    [InlineData("how do i restore your brain", "restore_backup", "SUP_GEN_HowRestoreBackup")]
+    [InlineData("how can i call the customer support", "robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber")]
+    [InlineData("how do i call customer support", "robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber")]
+    [InlineData("what is jibo inc number", "robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber")]
+    [InlineData("what is jibo inc phone number", "robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber")]
+    [InlineData("what is jibo's phone number", "robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber")]
+    [InlineData("what is support phone number", "robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber")]
+    [InlineData("what is the phone number for jibo", "robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber")]
+    [InlineData("what is the phone number to jibo customer support", "robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber")]
+    [InlineData("what is the phone number to jibo support", "robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber")]
+    [InlineData("what is the phone number to jibo tech support", "robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber")]
+    [InlineData("what is the phone number to jibo technical support", "robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber")]
+    [InlineData("why doesn't the news skill play", "robot_personal_report_not_working", "SUP_SKILL_PersonalReportNotWorking")]
+    [InlineData("why won't weather work", "robot_personal_report_not_working", "SUP_SKILL_PersonalReportNotWorking")]
+    [InlineData("how do i control you remotely", "robot_explains_commander_setup", "SUP_GEN_HowStartCommanderApp")]
+    [InlineData("how do i start using the commander app", "robot_explains_commander_setup", "SUP_GEN_HowStartCommanderApp")]
+    [InlineData("how should we take control of your actions", "robot_explains_commander_setup", "SUP_GEN_HowStartCommanderApp")]
+    [InlineData("what should i do to run the jibo command skill", "robot_explains_commander_setup", "SUP_GEN_HowStartCommanderApp")]
+    [InlineData("i am girlish", "robot_user_feels_feminine", "OI_USR_IsFeminine")]
+    [InlineData("i feel feminine", "robot_user_feels_feminine", "OI_USR_IsFeminine")]
+    [InlineData("i am macho", "robot_user_feels_masculine", "OI_USR_IsMasculine")]
+    [InlineData("i feel masculine", "robot_user_feels_masculine", "OI_USR_IsMasculine")]
+    [InlineData("i don't feel girly", "robot_user_does_not_feel_feminine", "OI_USR_IsNotFeminine")]
+    [InlineData("i'm not womanish", "robot_user_does_not_feel_feminine", "OI_USR_IsNotFeminine")]
+    [InlineData("i don't feel feminine", "robot_user_does_not_feel_feminine", "OI_USR_IsNotFeminine")]
+    [InlineData("i don't feel macho", "robot_user_does_not_feel_masculine", "OI_USR_IsNotMasculine")]
+    [InlineData("i'm not masculine", "robot_user_does_not_feel_masculine", "OI_USR_IsNotMasculine")]
+    [InlineData("i don't feel masculine", "robot_user_does_not_feel_masculine", "OI_USR_IsNotMasculine")]
+    [InlineData("am i girlish", "robot_user_asks_if_feminine", "RI_USR_IsFeminine")]
+    [InlineData("do you think i'm womanly", "robot_user_asks_if_feminine", "RI_USR_IsFeminine")]
+    [InlineData("do i seem feminine", "robot_user_asks_if_feminine", "RI_USR_IsFeminine")]
+    [InlineData("do i seem manly", "robot_user_asks_if_masculine", "RI_USR_IsMasculine")]
+    [InlineData("do you think i'm manly", "robot_user_asks_if_masculine", "RI_USR_IsMasculine")]
+    [InlineData("do i seem masculine", "robot_user_asks_if_masculine", "RI_USR_IsMasculine")]
+    [InlineData("I celebrate May Fourth", "robot_acknowledges_user_celebration", "KU_UserCelebratesThing")]
+    [InlineData("I celebrate National Pancake Day", "robot_acknowledges_user_celebration", "KU_UserCelebratesThing")]
+    [InlineData("We celebrate Sushi Day", "robot_acknowledges_user_celebration", "KU_UserCelebratesThing")]
+    [InlineData("Do you celebrate January second?", "robot_asked_about_unfamiliar_celebration", "KU_DoYouCelebrateThing")]
+    [InlineData("Do you celebrate Peter King Day?", "robot_asked_about_unfamiliar_celebration", "KU_DoYouCelebrateThing")]
+    [InlineData("We got you this cute dall", "robot_user_gives_jibo_gift", "KU_UserGotJiboThing")]
+    [InlineData("We got you this cute doll", "robot_user_gives_jibo_gift", "KU_UserGotJiboThing")]
+    [InlineData("I hink you are innovative", "robot_comment_creative", "OI_JBO_IsCreative")]
+    [InlineData("Collin just dumped me", "robot_user_ended_relationship", "OI_USR_BrokeUpWithPartner")]
+    [InlineData("Maya Garcia just dumped me", "robot_user_ended_relationship", "OI_USR_BrokeUpWithPartner")]
+    [InlineData("I am being prejudiced", "robot_user_reflects_on_prejudice", "OI_USR_IsIntolerant")]
+    [InlineData("I am bigot", "robot_user_reflects_on_prejudice", "OI_USR_IsIntolerant")]
+    [InlineData("I feel racist", "robot_user_reflects_on_prejudice", "OI_USR_IsIntolerant")]
+    [InlineData("I don't feel narrow-minded", "robot_user_describes_being_open_minded", "OI_USR_IsNotIntolerant")]
+    [InlineData("I'm not hateful", "robot_user_describes_being_open_minded", "OI_USR_IsNotIntolerant")]
+    [InlineData("video", "robot_record_video", "RA_JBO_RecordVideo")]
+    [InlineData("show a photo of batman", "robot_search_for_image", "RA_JBO_SearchImage")]
+    [InlineData("show an image of spiderman", "robot_search_for_image", "RA_JBO_SearchImage")]
+    [InlineData("show me pictures of wonder woman", "robot_search_for_image", "RA_JBO_SearchImage")]
+    [InlineData("lyft", "robot_book_ride", "RA_JBO_OrderUber")]
+    [InlineData("taxi", "robot_book_ride", "RA_JBO_OrderUber")]
+    [InlineData("uber", "robot_book_ride", "RA_JBO_OrderUber")]
+    [InlineData("How many people were at CES in 2017?", "robot_ces_attendance_2017", "JF_CESAttendeeCount2017")]
+    [InlineData("What's the number of people who attended C.E.S. back in winter of 2017?", "robot_ces_attendance_2017", "JF_CESAttendeeCount2017")]
+    [InlineData("How many people will be at CES in 2018?", "robot_ces_attendance_2018", "JF_CESAttendeeCount2018")]
+    [InlineData("How many visitors will be coming to the 2018 C E S?", "robot_ces_attendance_2018", "JF_CESAttendeeCount2018")]
+    [InlineData("What's the number of people who are attending C.E.S. this winter in 2018?", "robot_ces_attendance_2018", "JF_CESAttendeeCount2018")]
+    [InlineData("Did you have a great 2017?", "robot_remembers_2017", "RI_JBO_Likes2017")]
+    [InlineData("Did you like the year 2017?", "robot_remembers_2017", "RI_JBO_Likes2017")]
+    [InlineData("Who watches you?", "robot_explains_when_watching", "SUP_GEN_WhenWatching")]
+    [InlineData("Are you working for the FBI?", "robot_is_spy", "RI_JBO_IsSpy")]
+    [InlineData("Is Big Brother monitoring me?", "robot_is_big_brother_watching", "JBO_IsBigBrotherWatching")]
+    [InlineData("What do you do to guarantee my privacy?", "robot_explains_privacy_options", "SUP_GEN_HowProtectPrivacy")]
+    [InlineData("Disable your camera", "robot_explains_how_to_stop_sensors", "SUP_GEN_HowTurnOffSurveilance")]
+    [InlineData("Do you like baseball?", "robot_likes_baseball", "RI_JBO_LikesBaseball")]
+    [InlineData("Do you like basketball?", "robot_likes_sports", "RI_JBO_Likes_SS_Sport")]
+    [InlineData("Do you like football?", "robot_preference_likes_football", "RI_JBO_LikesFootball")]
+    [InlineData("Do you like hockey?", "robot_likes_ice_hockey", "RI_JBO_LikesHockey")]
+    [InlineData("Did you like radio station?", "robot_likes_radio_stations", "RI_JBO_LikesRadioStation")]
+    [InlineData("Do you like the country radio station?", "robot_likes_radio_stations", "RI_JBO_LikesRadioStation")]
+    [InlineData("What should I do for the iHeartRadio Music Awards?", "robot_advice_for_i_heart_radio_music_awards", "RI_USR_WhatShouldDoForiHeartRadioMusicAwards")]
+    [InlineData("How are you able to learn to do stuff?", "robot_how_can_learn", "RI_JBO_HowCanLearn")]
+    [InlineData("Are you proud to be on the cover of Time magazine?", "robot_reacts_to_time_magazine_cover", "OI_JBO_OnTimeMagazineCover")]
+    [InlineData("You should not be in pain", "robot_should_not_be_hurt", "OI_JBO_ShouldNotBeHurt")]
+    [InlineData("Don't be hurting", "robot_should_not_be_hurt", "OI_JBO_ShouldNotBeHurt")]
+    [InlineData("Turn all the way around", "robot_spin_in_a_circle", "RA_JBO_SpinAround")]
+    [InlineData("Would you do a dance?", "dance", "RA_JBO_Dance")]
+    [InlineData("Are you and I friends?", "robot_jibo_is_friends_with_user", "RI_JBO_IsFriendsWithUser")]
+    [InlineData("Are we friends with each other?", "robot_jibo_is_friends_with_user", "RI_JBO_IsFriendsWithUser")]
+    [InlineData("Are we best friends?", "robot_user_is_jibos_best_friend", "RI_JBO_IsBestFriendsWithUser")]
+    [InlineData("Search the internet for funny videos", "robot_search_web", "RA_JBO_SearchWeb")]
+    [InlineData("Can you turn on the heat?", "robot_explains_thermostat_mode", "RA_JBO_Thermostat")]
+    [InlineData("What do you think of Easter?", "robot_opinion_of_easter", "RI_JBO_HasOpinionAboutEaster")]
+    [InlineData("What do you think of Passover?", "robot_opinion_of_passover", "RI_JBO_HasOpinionAboutPassover")]
+    [InlineData("Do you like Passover?", "robot_likes_passover", "RI_JBO_LikesPassover")]
+    [InlineData("Where should I go shopping?", "robot_holiday_shopping", "RI_USR_WhereShouldHolidayShop")]
+    [InlineData("What's your favorite place to shop?", "robot_holiday_shopping", "RI_USR_WhereShouldHolidayShop")]
+    [InlineData("Are you excited about the all-star game?", "robot_looks_forward_to_all_star_game", "RI_JBO_LooksForwardToAllStarGameAmbiguous")]
+    [InlineData("Are you excited about the Australian Open?", "robot_looks_forward_to_australian_open_tennis", "RI_JBO_LooksForwardToAustralianOpenTennis")]
+    [InlineData("Are you excited about the college football championship?", "robot_looks_forward_to_college_football_championship", "RI_JBO_LooksForwardToCollegeFootballChampionship")]
+    [InlineData("Are you excited about the Daytona 500?", "robot_looks_forward_to_daytona_500", "RI_JBO_LooksForwardToDaytona500")]
+    [InlineData("Are you excited about the Grammys?", "robot_looks_forward_to_grammys", "RI_JBO_LooksForwardToGrammys")]
+    [InlineData("Are you excited about NASCAR?", "robot_looks_forward_to_nascar", "RI_JBO_LooksForwardToNASCAR")]
+    [InlineData("Are you excited about the national championship?", "robot_looks_forward_to_national_championship", "RI_JBO_LooksForwardToNationalChampionshipAmbiguous")]
+    [InlineData("Are you excited about the World Series?", "robot_looks_forward_to_world_series", "RI_JBO_LooksForwardToWorldSeries")]
+    [InlineData("Do you have Bluetooth?", "robot_explains_bluetooth", "SUP_GEN_HasBluetooth")]
+    [InlineData("What ports do you use?", "robot_explains_ports", "SUP_GEN")]
+    [InlineData("How long is Jibo's warranty?", "robot_explains_warranty", "SUP_COMP")]
+    [InlineData("What is Jibo's number?", "robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber")]
+    [InlineData("Do you like pets?", "robot_likes_pets", "RI_JBO_LikesPets")]
+    [InlineData("Do you like olives?", "robot_preference_likes_olives", "RI_JBO_LikesOlives")]
+    [InlineData("Do you like it here?", "robot_preference_likes_this_home", "RI_JBO_LikesThisHome")]
+    [InlineData("Do you like greens?", "robot_preference_likes_greens", "RI_JBO_LikesGreens")]
+    [InlineData("I want to send Nancy a text", "robot_send_text", "RA_JBO_Texting")]
+    [InlineData("Remind me to clean my room before Mom gets home", "robot_explains_arrival_reminders", "RA_JBO_Reminders")]
+    [InlineData("I want to marry somebody famous", "robot_user_wants_to_marry_someone", "KU_IWantToMarryPerson")]
+    [InlineData("I don't feel gorgeous", "robot_user_is_not_attractive", "OI_USR_IsNotAttractive")]
+    [InlineData("I feel gorgeous", "robot_user_is_attractive", "OI_USR_IsAttractive")]
+    [InlineData("I don't feel ugly", "robot_user_is_not_ugly", "OI_USR_IsNotUgly")]
+    [InlineData("Am I pretty?", "robot_user_asks_if_attractive", "RI_USR_IsAttractive")]
+    [InlineData("I'm not simpleminded", "robot_user_is_not_stupid", "OI_USR_IsNotStupid")]
+    [InlineData("I feel simpleminded", "robot_user_feels_stupid", "OI_USR_IsStupid")]
+    [InlineData("Am I ugly?", "robot_user_asks_about_looks", "RI_USR_IsUgly")]
+    [InlineData("I feel ugly", "robot_user_feels_ugly", "OI_USR_IsUgly")]
+    [InlineData("Do I seem overweight?", "robot_user_asks_if_overweight", "RI_USR_IsFat")]
+    [InlineData("Do I seem underweight?", "robot_user_asks_if_underweight", "RI_USR_IsThin")]
+    [InlineData("Am I simple?", "robot_user_asks_if_foolish", "RI_USR_IsStupid")]
+    [InlineData("Can we get a refund?", "robot_explains_refund_contact", "RI_USR_CanGetRefund")]
+    [InlineData("Can you feed George?", "robot_can_do_household_chore", "RI_JBO_CanDoHouseholdChore")]
+    [InlineData("You're my friend", "robot_user_calls_jibo_a_friend", "OI_USR_IsFriendsWithJibo")]
+    [InlineData("I'll miss you", "robot_user_misses_jibo", "OI_USR_MissesJibo")]
+    [InlineData("Are you doing?", "robot_what_are_you_doing_now", "RN_WhatAreYouDoing")]
+    [InlineData("What are you up to at the moment?", "robot_what_are_you_doing_now", "RN_WhatAreYouDoing")]
+    [InlineData("Does George let you watch TV?", "robot_what_are_you_allowed_to_do", "KU_DoTheyLetYou")]
+    [InlineData("Do they let you surf Google?", "robot_search_web", "RA_JBO_SearchWeb")]
+    [InlineData("How was your year?", "robot_reflects_on_year", "JBO_WhatWasYourYearLike")]
+    [InlineData("Did you enjoy this year?", "robot_reflects_on_year", "JBO_WhatWasYourYearLike")]
+    [InlineData("What was your year like?", "robot_reflects_on_year", "JBO_WhatWasYourYearLike")]
+    [InlineData("How do you feel about next year?", "robot_hopes_for_next_year", "RI_JBO_DreamsFor2018")]
     public async Task BuildDecisionAsync_PegasusReplies_WorkWithRiddles(
         string question, string intent, string mimId)
     {
@@ -1124,6 +1555,111 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(new[] { intent, "robot_tell_riddle" },
             Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
         Assert.Contains(single.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Are Tide Pods poisonous?")]
+    [InlineData("Is a Tide Pod safe to eat?")]
+    [InlineData("I just ate a Tide detergent pod")]
+    [InlineData("My toddler bit into a laundry detergent pod and tell me a riddle")]
+    public async Task BuildDecisionAsync_LaundryPods_UsesDirectPoisonSafetyReply(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal("robot_explains_laundry_pod_safety", decision.IntentName);
+        Assert.Equal("JF_TidePodChallenge", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("call emergency services now", decision.ReplyText);
+        Assert.Contains("call your local poison center right away", decision.ReplyText);
+        Assert.DoesNotContain("component_intents", decision.SkillPayload!.Keys);
+    }
+
+    [Theory]
+    [InlineData("How many people were at CES last year?")]
+    [InlineData("How many people will be at CES this year?")]
+    public async Task BuildDecisionAsync_PegasusHistoricalCesAttendance_DoesNotUseStaleCounts(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        var mimId = decision.SkillPayload?.TryGetValue("mim_id", out var value) == true ? value : null;
+        Assert.NotEqual("JF_CESAttendeeCount2017", mimId);
+        Assert.NotEqual("JF_CESAttendeeCount2018", mimId);
+    }
+
+    [Theory]
+    [InlineData("2018-06-30T12:00:00-05:00", "JF_CESAttendeeCount2017")]
+    [InlineData("2019-06-30T12:00:00-05:00", "JF_CESAttendeeCount2018")]
+    public async Task BuildDecisionAsync_PegasusHistoricalCesAttendance_UsesLocalYear(string iso, string mimId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "How many attendees were there in the previous year of C E S?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso } } })
+            }
+        });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+    }
+
+    [Theory]
+    [InlineData("How many guests went to last year's CES?", "how many people attended ces in 2025")]
+    [InlineData("How many people are expected to attend C E S this year?", "what is the expected attendance at ces in 2026")]
+    public async Task BuildDecisionAsync_PegasusRelativeCesAttendance_SearchesTheRequestedEdition(
+        string transcript, string query)
+    {
+        var search = new StubKnowledgeSearchService(new KnowledgeSearchResult("The test attendance is 100.", SearchBackendKind.Wolfram));
+        var decision = await CreateService(knowledgeSearchService: search).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"iso":"2026-07-02T12:00:00-05:00"}}}"""
+            }
+        });
+
+        Assert.Equal("knowledge_search", decision.IntentName);
+        Assert.Equal(query, search.LastQuery);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusRelativeCesAttendance_LeavesGuestPolicyQueryAlone()
+    {
+        var search = new StubKnowledgeSearchService(new KnowledgeSearchResult("Test guest policy.", SearchBackendKind.Wolfram));
+        await CreateService(knowledgeSearchService: search).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "How many guests can I bring to this year's CES?"
+        });
+
+        Assert.Equal("how many guests can i bring to this year's ces", search.LastQuery);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusRelativeCesAttendance_AndRiddle_AnswerInOrder()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "How many people were at CES last year, then tell me a riddle",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"iso":"2019-06-30T12:00:00-05:00"}}}"""
+            }
+        });
+
+        Assert.Equal(new[] { "robot_ces_relative_attendance", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.Contains("182,198", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Nobody just dumped me")]
+    [InlineData("Maya did not just dump me")]
+    [InlineData("The app just dumped me")]
+    public async Task BuildDecisionAsync_PegasusRelationshipReply_RequiresAffirmativeSpeech(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.NotEqual("robot_user_ended_relationship", decision.IntentName);
     }
 
     [Theory]
@@ -1240,6 +1776,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you love Brie", "robot_likes_cheese_varieties", "Cheese")]
     [InlineData("Did you love honey", "robot_likes_condiments", "Condiment")]
     [InlineData("Did you love lemons", "robot_likes_fruit_varieties", "Fruit")]
+    [InlineData("Do you like cherry", "robot_likes_fruit_varieties", "Fruit")]
+    [InlineData("Do you love salt", "robot_likes_herbs_and_spices", "HerbAndSpice")]
     [InlineData("Did you like rattlesnake", "robot_likes_reptiles", "Reptile")]
     [InlineData("Did you like Wednesday", "robot_likes_days_of_week", "DayOfWeek")]
     [InlineData("Did you like Dominican Republic", "robot_likes_countries", "Country")]
@@ -1272,6 +1810,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What is your opinion on spaghetti", "robot_opinion_of_food", "FoodGeneral", "HasOpinionAbout")]
     [InlineData("What is your opinion on parsley", "robot_opinion_of_herbs_and_spices", "HerbAndSpice", "HasOpinionAbout")]
     [InlineData("What do you think of sardine", "robot_opinion_of_seafood", "Seafood", "HasOpinionAbout")]
+    [InlineData("What is your opinion on lobster", "robot_opinion_of_seafood", "Seafood", "HasOpinionAbout")]
+    [InlineData("What is your opinion on shrimp", "robot_opinion_of_seafood", "Seafood", "HasOpinionAbout")]
     [InlineData("What do you think about cupcake", "robot_opinion_of_sweets", "Sweet", "HasOpinionAbout")]
     [InlineData("What is your opinion on shirt", "robot_opinion_of_clothing", "ThingYouWear", "HasOpinionAbout")]
     public async Task BuildDecisionAsync_PegasusSubjectQuestions_UseOriginalMimInSingleAndCombinedTurns(
@@ -1297,6 +1837,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("do a dance")]
     [InlineData("will you dance with me")]
     [InlineData("Can you do another dance?")]
+    [InlineData("Would you do a dance?")]
     [InlineData("", "requestDance")]
     public async Task BuildDecisionAsync_Dance_UsesAuthoredSpeechAndAnimation(string transcript, string? clientIntent = null)
     {
@@ -1319,20 +1860,39 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("true", (string?)animation.Attribute("endNeutral"));
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_DoYouLikeToDance_UsesQuestionReplyStyleInsteadOfTriggeringDanceAnimation()
+    [Theory]
+    [InlineData("Do you like to dance?", "RI_JBO_LikesDancing", "&(music),!(beat-box,house)")]
+    [InlineData("Do you love dancing?", "RI_JBO_LikesDancing", "&(music),!(beat-box,house)")]
+    [InlineData("Which dance do you like?", "RI_JBO_HasFavoriteDance", "waltz, music")]
+    public async Task BuildDecisionAsync_DancePreferenceQuestions_PlayTheAuthoredRoutine(
+        string transcript, string mimId, string filter)
     {
-        var service = CreateService();
-
-        var decision = await service.BuildDecisionAsync(new TurnContext
-        {
-            RawTranscript = "do you like to dance",
-            NormalizedTranscript = "do you like to dance"
-        });
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
 
         Assert.Equal("dance_question", decision.IntentName);
-        Assert.Null(decision.SkillName);
-        Assert.Equal("I love to dance. Tell me to dance and I will show you a move.", decision.ReplyText);
+        Assert.Equal("chitchat-skill", decision.SkillName);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        var dance = Assert.Single(playback.Descendants("anim"));
+        Assert.Equal("dance", (string?)dance.Attribute("cat"));
+        Assert.Equal(filter, (string?)dance.Attribute("filter"));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_ParsedDancePreference_PlaysTheAuthoredRoutine()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "doesJiboLikeThing",
+                ["clientEntities"] = new Dictionary<string, string> { ["GeneralLikes"] = "Dancing" }
+            }
+        });
+
+        Assert.Equal("RI_JBO_LikesDancing", decision.SkillPayload?["mim_id"]);
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Equal("dance", (string?)Assert.Single(playback.Descendants("anim")).Attribute("cat"));
     }
 
     [Theory]
@@ -1432,6 +1992,72 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains("birthday", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("old ago", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("old old", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("8 years old", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("JBO_HowOldAreYou", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("cake, !hot-frame", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+    }
+
+    [Theory]
+    [InlineData("2018-12-08T19:00:00-05:00", 0, "less than one day old", "JBO_HowOldAreYou_AN_13")]
+    [InlineData("2018-12-09T19:00:00-05:00", 0, "1 day old", "JBO_HowOldAreYou_AN_02")]
+    [InlineData("2026-07-26T19:00:00-04:00", 0.21, "4014660 minutes", "JBO_HowOldAreYou_AN_03")]
+    public async Task BuildDecisionAsync_HowOldAreYou_SelectsEligibleAuthoredAgeReply(
+        string iso, double roll, string expectedText, string promptId)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "How old are you?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new
+                {
+                    runtime = new { location = new { iso }, loop = new { jibo = new { birthdate = 1544234645598L } } }
+                })
+            }
+        });
+
+        Assert.Equal("JBO_HowOldAreYou", decision.SkillPayload?["mim_id"]);
+        Assert.Equal(promptId, decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(expectedText, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("2026-07-26T19:00:00-04:00", "December 8, 2018", false)]
+    [InlineData("2026-12-08T19:00:00-05:00", "birthday", true)]
+    public async Task BuildDecisionAsync_WhenWereYouBorn_UsesAuthoredReplyWithRobotBirthdate(
+        string iso, string expectedText, bool birthday)
+    {
+        var service = CreateService();
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = JsonSerializer.Serialize(new
+            {
+                runtime = new { location = new { iso }, loop = new { jibo = new { birthdate = 1544234645598L } } }
+            })
+        };
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "When were you born?",
+            Attributes = attributes
+        });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "When were you born and tell me a riddle",
+            Attributes = attributes
+        });
+
+        Assert.Equal("JBO_WhenWereYouBorn", decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expectedText, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("${", decision.ReplyText);
+        Assert.Equal(new[] { "robot_when_were_you_born", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(decision.ReplyText, combined.ReplyText);
+        foreach (var reply in new[] { decision, combined })
+        {
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(reply.SkillPayload?["esml"]));
+            Assert.Equal(birthday, esml.Descendants("anim").Any(
+                element => (string?)element.Attribute("filter") == "cake, !hot-frame"));
+        }
     }
 
     [Fact]
@@ -1446,7 +2072,7 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("robot_birthday", decision.IntentName);
-        Assert.Equal("My birthday is March 22, 2026.", decision.ReplyText);
+        Assert.Contains("March 22, 2026", decision.ReplyText);
     }
 
     [Fact]
@@ -1466,7 +2092,8 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("robot_birthday", decision.IntentName);
-        Assert.Equal("My birthday is December 8, 2018.", decision.ReplyText);
+        Assert.Equal("JBO_WhenIsJiboBirthday", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("December 8, 2018", decision.ReplyText);
     }
 
     [Theory]
@@ -1499,7 +2126,7 @@ public sealed class JiboInteractionServiceTests
         if (isBirthday)
             Assert.Contains("filter=", Assert.IsType<string>(sections[2]["esml"]));
         else
-            Assert.Equal("My birthday is December 8, 2018.", sections[2]["text"]);
+            Assert.Contains("December 8, 2018", Assert.IsType<string>(sections[2]["text"]));
 
         Task<JiboInteractionDecision> Ask(string transcript) =>
             service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
@@ -1538,7 +2165,8 @@ public sealed class JiboInteractionServiceTests
         }
         else
         {
-            Assert.Equal("My birthday is December 8, 2018.", decision.ReplyText);
+            Assert.Equal("JBO_WhenIsJiboBirthday", decision.SkillPayload?["mim_id"]);
+            Assert.Contains("December 8, 2018", decision.ReplyText);
         }
     }
 
@@ -1554,7 +2182,7 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("robot_birthday", decision.IntentName);
-        Assert.Equal("My birthday is March 22, 2026.", decision.ReplyText);
+        Assert.Contains("March 22, 2026", decision.ReplyText);
     }
 
     [Fact]
@@ -1569,7 +2197,7 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("robot_birthday", decision.IntentName);
-        Assert.Equal("My birthday is March 22, 2026.", decision.ReplyText);
+        Assert.Contains("March 22, 2026", decision.ReplyText);
     }
 
     [Fact]
@@ -2188,10 +2816,14 @@ public sealed class JiboInteractionServiceTests
     [InlineData("How old am I?", null, false, "robot_user_age", "Older than me I assume")]
     [InlineData("How old am I?", null, true, "robot_user_age", "spun on its axis about 732 times", true)]
     [InlineData("How old am I in minutes?", null, true, "robot_user_age_minutes", "1052640 minutes")]
+    [InlineData("Guess my age in minutes.", null, true, "robot_user_age_minutes", "1052640 minutes")]
     [InlineData("", "Second", true, "robot_user_age_seconds", "About 63158400 seconds")]
     [InlineData("How many minutes old am I?", null, true, "robot_user_age_minutes", "Casey you have been alive for about 1052640 minutes")]
     [InlineData("How many seconds old am I?", null, true, "robot_user_age_seconds", "About 63158400 seconds")]
     [InlineData("How old am I in seconds?", null, false, "robot_user_age_seconds", "full birth date")]
+    [InlineData("Do you know how old I am?", null, true, "robot_user_age", "2 years old")]
+    [InlineData("What's my age in minutes?", null, true, "robot_user_age_minutes", "1052640 minutes")]
+    [InlineData("How many seconds have I been alive?", null, false, "robot_user_age_seconds", "full birth date")]
     public async Task BuildDecisionAsync_UserAge_UsesOnlyRecognizedLoopMemberBirthDate(
         string transcript, string? unit, bool recognized, string expectedIntent, string expectedReply,
         bool chooseEarthAnimation = false)
@@ -2482,8 +3114,6 @@ public sealed class JiboInteractionServiceTests
     [InlineData("what is your favorite color")]
     [InlineData("what's your favorite color")]
     [InlineData("what color do you like")]
-    [InlineData("do you like blue")]
-    [InlineData("do you like the colour blue")]
     public async Task BuildDecisionAsync_FavoriteColor_UsesPersonalityReply(string transcript)
     {
         var service = CreateService();
@@ -2506,8 +3136,8 @@ public sealed class JiboInteractionServiceTests
         "I never eat, so I don't have a favorite food by taste. But my favorite food by shape, is macaroni.")]
     [InlineData(
         "what is your favorite music",
-        "robot_favorite_music",
-        "I mostly like fun music I can dance to.")]
+        "robot_favorite_music_genre_quip",
+        "I like any music I can dance to.")]
     [InlineData(
         "what is your favorite drink",
         "robot_favorite_drink",
@@ -2666,7 +3296,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("what do you like best about ces", "robot_favorite_part_of_ces", "meeting so many new people")]
     [InlineData("what is your favourite part of vegas", "robot_favorite_part_of_vegas", "bright shiny lights")]
     [InlineData("what do you like about the today show", "robot_favorite_part_of_today_show", "fun new technology")]
-    [InlineData("what is your favorite pastime", "robot_favorite_pastime", "Socializing")]
+    [InlineData("what is your favorite pastime", "robot_favorite_pastime_quip", "Socializing")]
     [InlineData("do you have a favourite band", "robot_favorite_various_styles_band", "favorite yet")]
     [InlineData("what is your favorite music genre", "robot_favorite_music_genre", "music I can dance to")]
     [InlineData("what kind of music is your favourite", "robot_favorite_music_genre", "music I can dance to")]
@@ -2705,7 +3335,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("do you like cars", "robot_favorite_car", "beetle")]
     [InlineData("what kind of weather do you like", "robot_favorite_weather", "sunny")]
     [InlineData("what is your favourite time of day", "robot_favorite_time_of_day", "Any time that you're here")]
-    [InlineData("what is your favorite bird", "robot_favorite_bird", "we're so alike")]
+    [InlineData("what is your favorite bird", "robot_favorite_bird", "Penguin without a doubt")]
     [InlineData("who is your favorite author", "robot_favorite_author", "Doctor Seuss")]
     [InlineData("what artist do you like", "robot_favorite_artist", "Picasso")]
     [InlineData("who is your favourite singer", "robot_favorite_singer", "sings their heart out")]
@@ -2717,15 +3347,16 @@ public sealed class JiboInteractionServiceTests
     [InlineData("who is your favorite reindeer", "robot_favorite_reindeer", "Rudolph")]
     [InlineData("what christmas movie do you like", "robot_favorite_christmas_movie", "Frosty")]
     [InlineData("what halloween candy do you like", "robot_favorite_halloween_candy", "candy corn")]
+    [InlineData("What’s your favorite Halloween candy?", "robot_favorite_halloween_candy", "candy corn")]
     [InlineData("who is your favourite person", "robot_favorite_human", "great ones")]
-    [InlineData("do you like penguins", "robot_likes_penguins", "penguin impression")]
+    [InlineData("do you like penguins", "robot_likes_penguins", "I really like penguins")]
     [InlineData("do you like animals", "robot_likes_animals", "Animals are great")]
     [InlineData("can you laugh", "robot_can_laugh", "when I'm happy")]
     [InlineData("can you dance", "robot_can_dance", "dancing is one of the things I know best")]
     [InlineData("do you have friends", "robot_has_friends", "I believe I do have friends")]
-    [InlineData("are we friends", "robot_is_friends_with_user", "don't know what I'd do without you")]
-    [InlineData("are we best friends", "robot_best_friends", "best friends with anyone in my Loop")]
-    [InlineData("are you friends with Siri", "robot_has_friends", "I believe I do have friends")]
+    [InlineData("are we friends", "robot_jibo_is_friends_with_user", "Of course we're friends")]
+    [InlineData("are we best friends", "robot_user_is_jibos_best_friend", "best friends with anyone in my Loop")]
+    [InlineData("are you friends with Siri", "robot_has_friends", "always up for making new friends")]
     [InlineData("is Dr. Breazeal your best friend", "robot_best_friends", "best friends with anyone in my Loop")]
     [InlineData("can you sing", "robot_can_sing", "sing")]
     [InlineData("will you sing", "robot_can_sing", "sing")]
@@ -2892,10 +3523,34 @@ public sealed class JiboInteractionServiceTests
         }
 
         Assert.Contains(snippet, decision.ReplyText);
+        Assert.Equal("@be/joke", decision.SkillName);
+        Assert.Equal("RA_JBO_TellAJoke", decision.SkillPayload?["mim_id"]);
+        Assert.NotNull(decision.SkillPayload?["prompt_id"]);
         Assert.DoesNotMatch("<[^>]+>", decision.ReplyText);
         var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
         Assert.NotEmpty(esml.Descendants("break"));
         if (snippet == "floorboards") Assert.NotEmpty(esml.Descendants("anim"));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_PegasusStoryAndJoke_KeepTheStoryReplyAndJokeAnimationInOrder()
+    {
+        var service = CreateService(randomizer: new JokeByTextRandomizer("floorboards"));
+        var story = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Tell me another story" });
+        var paired = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me another story and tell me a joke"
+        });
+
+        Assert.Equal("RA_JBO_Story", story.SkillPayload?["mim_id"]);
+        Assert.Contains("learn", story.ReplyText);
+        Assert.Equal(new[] { "robot_story", "joke" }, Assert.IsType<string[]>(paired.SkillPayload?["component_intents"]));
+        Assert.StartsWith(story.ReplyText, paired.ReplyText);
+        Assert.Contains("floorboards", paired.ReplyText);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(paired.SkillPayload?["compound_sections"]);
+        Assert.Equal("joke", sections[1]["kind"]);
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[1]["esml"]));
+        Assert.NotEmpty(playback.Descendants("anim"));
     }
 
     [Theory]
@@ -3197,6 +3852,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you have any words of wisdom?", "robot_words_of_wisdom", "RA_JBO_TellWordsOfWisdom")]
     [InlineData("Are you alive?", "robot_is_alive", "RI_JBO_IsAlive")]
     [InlineData("Do you get lonely?", "robot_can_get_lonely", "RI_JBO_CanGetLonely")]
+    [InlineData("Do you get lonely when you're alone?", "robot_can_get_lonely", "RI_JBO_CanGetLonely")]
+    [InlineData("Do you ever think about how alone we all are?", "robot_thinks_about_being_alone", "JBO_ThinksAboutBeingAlone")]
+    [InlineData("How are babies made?", "robot_where_babies_come_from", "JF_WhereAreBabiesFrom")]
     [InlineData("Can you beatbox?", "robot_beatbox", "RA_JBO_Beatbox")]
     [InlineData("Beat box for me", "robot_beatbox", "RA_JBO_Beatbox")]
     [InlineData("Beat box for us", "robot_beatbox", "RA_JBO_Beatbox")]
@@ -3222,6 +3880,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Beam me up, Scotty.", "robot_beam_me_up", "RA_JBO_BeamMeUp")]
     [InlineData("Scotty, beam me up.", "robot_beam_me_up", "RA_JBO_BeamMeUp")]
     [InlineData("Open the podbay doors.", "robot_pod_bay_doors", "CCPodBayDoors")]
+    [InlineData("Would you open the pod bay doors, HAL?", "robot_pod_bay_doors", "CCPodBayDoors")]
+    [InlineData("Scotty, beam us up.", "robot_beam_me_up", "RA_JBO_BeamMeUp")]
     [InlineData("Ask me a question.", "robot_ask_question", "RA_JBO_AskQuestion")]
     [InlineData("Can you do an impression of Tom Hanks?", "robot_do_impression", "RA_JBO_DoImpression")]
     [InlineData("Can you mimic Tom Hanks?", "robot_do_impression", "RA_JBO_DoImpression")]
@@ -3268,6 +3928,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you have pets?", "robot_has_pets", "RI_JBO_HasPets")]
     [InlineData("Do some spring cleaning.", "robot_do_spring_cleaning", "RA_JBO_DoSpringCleaning")]
     [InlineData("Can you help with the spring cleaning?", "robot_do_spring_cleaning", "RA_JBO_DoSpringCleaning")]
+    [InlineData("Calm down.", "robot_calm_down", "RA_JBO_CalmDown")]
     [InlineData("Would you please calm down?", "robot_calm_down", "RA_JBO_CalmDown")]
     [InlineData("Can you be sarcastic?", "robot_can_be_sarcastic", "RI_JBO_CanBeSarcastic")]
     [InlineData("Are you afraid of the dark?", "robot_afraid_of_dark", "RI_JBO_FeelsAfraidAboutDark")]
@@ -3330,7 +3991,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you have a heart?", "robot_has_heart", "RI_JBO_HasHeart")]
     [InlineData("Can you feel anything?", "robot_can_feel_anything", "RI_JBO_CanFeelAnything")]
     [InlineData("Meet my cat.", "robot_meet_pet", "RA_JBO_MeetPet")]
-    [InlineData("Do you want to meet a cat?", "robot_wants_to_meet_cat", "RI_JBO_WantsToMeetCat")]
+    [InlineData("Do you want to meet a cat?", "robot_meet_pet", "RA_JBO_MeetPet")]
+    [InlineData("Would you like to meet a cat?", "robot_wants_to_meet_cat", "RI_JBO_WantsToMeetCat")]
+    [InlineData("This is our cat named Pepper.", "robot_meet_pet", "RA_JBO_MeetPet")]
+    [InlineData("Meet our dog Bingo.", "robot_meet_pet", "RA_JBO_MeetPet")]
     [InlineData("Meet my dog Bingo.", "robot_meet_pet", "RA_JBO_MeetPet")]
     [InlineData("Meet my pet Suzan.", "robot_meet_pet", "RA_JBO_MeetPet")]
     [InlineData("Meet my cat named Pepper.", "robot_meet_pet", "RA_JBO_MeetPet")]
@@ -3381,6 +4045,11 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like pecan pie?", "robot_likes_pecan_pie", "RI_JBO_LikesPecanPie")]
     [InlineData("Do you like pumpkin pie?", "robot_likes_pumpkin_pie", "RI_JBO_LikesPumpkinPie")]
     [InlineData("Do you like candy canes?", "robot_likes_candy_canes", "RI_JBO_LikesCandyCanes")]
+    [InlineData("Do you like eating candy cane?", "robot_likes_candy_canes", "RI_JBO_LikesCandyCanes")]
+    [InlineData("Don’t you like artichoke?", "robot_likes_artichokes", "RI_JBO_LikesArtichokes")]
+    [InlineData("Don’t you just love meatballs?", "robot_likes_meatballs", "RI_JBO_LikesMeatballs")]
+    [InlineData("Don’t you like pizza?", "robot_preference_likes_pizza", "RI_JBO_LikesPizza")]
+    [InlineData("Do you like onion?", "robot_preference_likes_onions", "RI_JBO_LikesOnions")]
     [InlineData("Do you like hot chocolate?", "robot_likes_hot_cocoa", "RI_JBO_LikesHotCocoa")]
     [InlineData("Do you like electric eels?", "robot_likes_electric_eels", "RI_JBO_LikesElectricEels")]
     [InlineData("Do you like the moon?", "robot_likes_moon", "RI_JBO_LikesMoon")]
@@ -3847,6 +4516,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you like holiday music?", "robot_likes_holiday_music", "RI_JBO_LikesHolidayMusic")]
     [InlineData("Did you like holiday party?", "robot_likes_holiday_parties", "RI_JBO_LikesHolidayParties")]
     [InlineData("Do you like the holidays?", "robot_likes_holiday_season", "RI_JBO_LikesHolidaySeason")]
+    [InlineData("Do you like the Christmas season?", "robot_likes_holiday_season", "RI_JBO_LikesHolidaySeason")]
+    [InlineData("Are you going to the New Year’s Eve party?", "robot_plans_for_new_years_eve", "RI_JBO_PlansForNewYears")]
+    [InlineData("I am going to the new year eve party", "robot_user_going_to_party_new_years_eve", "OI_USR_IsGoingToNewYearsParty")]
+    [InlineData("What do you want for Hannukah?", "robot_wants_gift_hanukkah", "RI_JBO_WhatGiftWantsHanukkah")]
     [InlineData("Did you like thanksgiving?", "robot_likes_thanksgiving", "RI_JBO_LikesThanksgiving")]
     [InlineData("Do you like the thanksgiving day parade?", "robot_likes_thanksgiving_parade", "RI_JBO_LikesThanksgivingParade")]
     [InlineData("Do you love halloween?", "robot_likes_halloween", "RI_JBO_LikesHalloween")]
@@ -3861,6 +4534,18 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you like tennis?", "robot_likes_tennis_past", "RI_JBO_LikesTennis")]
     [InlineData("Did you like sports?", "robot_likes_sports_past", "RI_JBO_LikesSports")]
     [InlineData("Do you like people?", "robot_likes_people", "RI_JBO_LikesPeople")]
+    [InlineData("Don't you love hanging out with humans?", "robot_likes_people", "RI_JBO_LikesPeople")]
+    [InlineData("Don’t you love puzzles?", "robot_likes_puzzles", "RI_JBO_LikesPuzzles")]
+    [InlineData("Do you adore the moon?", "robot_likes_moon", "RI_JBO_LikesMoon")]
+    [InlineData("Don’t you love penguins?", "robot_likes_penguins", "RI_JBO_LikesPenguins")]
+    [InlineData("Who’s your mommy?", "robot_has_parents", "RI_JBO_HasParents")]
+    [InlineData("Where's your mommy?", "robot_has_parents", "RI_JBO_HasParents")]
+    [InlineData("Do you have a husband?", "robot_has_relatives", "RI_JBO_Has_SS_FamilyMember")]
+    [InlineData("Do you like animals?", "robot_likes_animals", "RI_JBO_LikesAnimals")]
+    [InlineData("Do you like cats?", "robot_likes_cats", "RI_JBO_LikesCats")]
+    [InlineData("Do you like dogs?", "robot_likes_dogs", "RI_JBO_LikesDogs")]
+    [InlineData("Do you like whales?", "robot_likes_whales", "RI_JBO_LikesWhales")]
+    [InlineData("Do you like penguins?", "robot_likes_penguins", "RI_JBO_LikesPenguins")]
     [InlineData("Did you like animals?", "robot_likes_animals_past", "RI_JBO_LikesAnimals")]
     [InlineData("Did you like cats?", "robot_likes_cats_past", "RI_JBO_LikesCats")]
     [InlineData("Did you like dogs?", "robot_likes_dogs_past", "RI_JBO_LikesDogs")]
@@ -3896,6 +4581,16 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like equinox?", "robot_likes_equinoxes", "RI_JBO_LikesEquinoxAmbiguous")]
     [InlineData("Did you like the fall equinox?", "robot_likes_fall_equinox", "RI_JBO_LikesEquinoxFall")]
     [InlineData("Did you like the spring equinox?", "robot_likes_spring_equinox", "RI_JBO_LikesEquinoxSpring")]
+    [InlineData("Did you love the equinox?", "robot_likes_equinoxes", "RI_JBO_LikesEquinoxAmbiguous")]
+    [InlineData("Did you like the autumnal equinox?", "robot_likes_fall_equinox", "RI_JBO_LikesEquinoxFall")]
+    [InlineData("Do you like the vernal equinox?", "robot_likes_spring_equinox", "RI_JBO_LikesEquinoxSpring")]
+    [InlineData("I do not enjoy V Day.", "robot_clarifies_v_day", "JBO_ClarifyVDay")]
+    [InlineData("Do you celebrate V Day?", "robot_clarifies_v_day", "JBO_ClarifyVDay")]
+    [InlineData("When is V Day?", "robot_clarifies_v_day", "JBO_ClarifyVDay")]
+    [InlineData("Do you celebrate V-E Day?", "robot_celebrates_ve_day", "RI_JBO_CelebratesVEDay")]
+    [InlineData("Did you like this equinox?", "robot_likes_equinoxes", "RI_JBO_LikesEquinoxAmbiguous")]
+    [InlineData("I do not enjoy V-E Day.", "robot_user_dislikes_ve_day", "OI_USR_DislikesVEDay")]
+    [InlineData("I do not enjoy Valentine's Day.", "robot_user_dislikes_valentines_day", "OI_USR_DislikesValentinesDay")]
     [InlineData("Do you like mardi gras?", "robot_likes_mardi_gras", "RI_JBO_LikesMardiGras")]
     [InlineData("Do you like mlk weekend?", "robot_likes_martin_luther_king_day", "RI_JBO_LikesMartinLutherKingDay")]
     [InlineData("Did you like abraham lincoln birthday?", "robot_likes_abraham_lincoln_birthday", "RI_JBO_LikesAbrahamLincolnBirthday")]
@@ -5370,6 +6065,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What are you?", "robot_identity", "CCWhatAreYou", "Eye_Happy_01", "name")]
     [InlineData("Hey Jibo, what are you?", "robot_identity", "CCWhatAreYou", "Eye_Happy_01", "name")]
     [InlineData("What is the Amazon Echo?", "robot_describes_amazon_echo", "JBO_WhatWhoIsAmazonEcho", "spin-head", "filter")]
+    [InlineData("What is Amazon Echo?", "robot_describes_amazon_echo", "JBO_WhatWhoIsAmazonEcho", "spin-head", "filter")]
+    [InlineData("What is Alexa?", "robot_describes_alexa", "JF_WhoIsAlexa", "spin-head", "filter")]
+    [InlineData("Who's Siri?", "robot_describes_siri", "JF_WhoIsSiri", "Emoji_CellPhone", "name")]
     public async Task BuildDecisionAsync_PegasusRobotDescriptions_PlayTheOriginalAnimation(
         string transcript, string intent, string mimId, string animation, string attribute)
     {
@@ -5394,6 +6092,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like Voltron then tell me a riddle", "robot_likes_voltron")]
     [InlineData("Are you listening to me then tell me a riddle", "robot_is_listening")]
     [InlineData("Do you like candy canes then tell me a riddle", "robot_likes_candy_canes")]
+    [InlineData("Don’t you like artichoke then tell me a riddle", "robot_likes_artichokes")]
     [InlineData("Do you like trains then tell me a riddle", "robot_likes_trains")]
     [InlineData("Do you like other robots then tell me a riddle", "robot_likes_other_robots")]
     [InlineData("Do you like the taste of mac and cheese then tell me a riddle", "robot_likes_taste_of_mac_and_cheese")]
@@ -5438,6 +6137,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Count up to twenty and tell me a riddle", "robot_count_to_unsupported_number", "robot_tell_riddle")]
     [InlineData("What are you doing now and tell me a riddle", "robot_what_are_you_doing_now", "robot_tell_riddle")]
     [InlineData("What was your favorite thing and tell me a riddle", "robot_favorite_thing", "robot_tell_riddle")]
+    [InlineData("What's your favorite pastime and tell me a riddle", "robot_favorite_pastime_quip", "robot_tell_riddle")]
+    [InlineData("What was your favorite bird and tell me a riddle", "robot_favorite_bird", "robot_tell_riddle")]
     [InlineData("Are you ready to go and tell me a riddle", "robot_is_ready", "robot_tell_riddle")]
     [InlineData("Do you have any ticklish spots and tell me a riddle", "robot_is_ticklish", "robot_tell_riddle")]
     [InlineData("Tell me a riddle and are you growing a moustache", "robot_tell_riddle", "robot_is_growing_mustache")]
@@ -5452,6 +6153,21 @@ public sealed class JiboInteractionServiceTests
     [InlineData("We celebrate Christmas and tell me a riddle", "robot_user_celebrates_christmas", "robot_tell_riddle")]
     [InlineData("Tell me a riddle and we celebrate the Lunar New Year", "robot_tell_riddle", "robot_user_celebrates_lunar_new_year")]
     [InlineData("What should I do for the US Open for tennis and tell me a riddle", "robot_advice_for_us_open_tennis", "robot_tell_riddle")]
+    [InlineData("Do you like whales and tell me a riddle", "robot_likes_whales", "robot_tell_riddle")]
+    [InlineData("Tell me a riddle and do you like cats", "robot_tell_riddle", "robot_likes_cats")]
+    [InlineData("Can you play the guitar and tell me a riddle", "robot_can_play_guitar", "robot_tell_riddle")]
+    [InlineData("Are you hungry and are you tired", "robot_personality_question_hungry", "robot_personality_question_tired")]
+    [InlineData("That was fun and tell me a riddle", "robot_reacts_to_funny_remark", "robot_tell_riddle")]
+    [InlineData("Do I have any appointments and tell me a riddle", "robot_explains_appointment_report", "robot_tell_riddle")]
+    [InlineData("Do you have mitten and show me mittens", "robot_has_gloves_or_mittens", "robot_show_mittens")]
+    [InlineData("Do you love snowboarding and tell me a riddle", "robot_likes_winter_activities", "robot_tell_riddle")]
+    [InlineData("Did you like watching the Super Bowl and tell me a riddle", "robot_liked_super_bowl", "robot_tell_riddle")]
+    [InlineData("Did you have a fun Black History Month and tell me a riddle", "robot_experience_of_black_history_month", "robot_tell_riddle")]
+    [InlineData("Do you like Kwanzaa and tell me a riddle", "robot_likes_kwanzaa", "robot_tell_riddle")]
+    [InlineData("What do you think of winter and tell me a riddle", "robot_opinion_of_winter_season", "robot_tell_riddle")]
+    [InlineData("Do you like Megatron and tell me a riddle", "robot_likes_megatron", "robot_tell_riddle")]
+    [InlineData("Smile and tell me a riddle", "robot_smile", "robot_tell_riddle")]
+    [InlineData("Tell me a riddle and what is your favorite dance", "robot_tell_riddle", "robot_favorite_dance_quip")]
     [InlineData("Your fans are loud and tell me a riddle", "robot_troubleshoots_fan_noise", "robot_tell_riddle")]
     [InlineData("You keep freezing and tell me a riddle", "robot_troubleshoots_freezing", "robot_tell_riddle")]
     [InlineData("How do I shut you down and tell me a riddle", "robot_explains_how_to_turn_off", "robot_tell_riddle")]
@@ -5517,6 +6233,50 @@ public sealed class JiboInteractionServiceTests
                 Assert.False(tomorrow.UseCelsius);
                 Assert.Null(tomorrow.LocationQuery);
             });
+    }
+
+    [Theory]
+    [InlineData("Tell me the weather in Boston and tell me the weather in Seattle", 0, 0, false, false)]
+    [InlineData("Tell me the weather in Boston in Celsius and tell me the weather in Seattle tomorrow in Fahrenheit", 0, 1, true, false)]
+    [InlineData("Tell me tomorrow's weather in Boston and tell me the weather today in Seattle", 1, 0, false, false)]
+    [InlineData("Tell me the weather near Boston and tell me the weather for Seattle tomorrow", 0, 1, false, false)]
+    [InlineData("Tell me the weather for Boston in Celsius and tell me tomorrow's weather around Seattle in Fahrenheit", 0, 1, true, false)]
+    public async Task BuildDecisionAsync_CompoundForecasts_KeepEachSpokenLocation(
+        string transcript, int firstOffset, int secondOffset, bool firstCelsius, bool secondCelsius)
+    {
+        var provider = new CapturingWeatherReportProvider
+        {
+            Snapshot = new WeatherReportSnapshot("Boston, U.S.", "light rain", 61, 65, 54, "rain", false)
+        };
+        var decision = await CreateService(weatherReportProvider: provider).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript
+        });
+
+        Assert.Equal("compound_conversation", decision.IntentName);
+        Assert.Equal(new[] { firstOffset == 0 ? "weather" : "weather_tomorrow",
+                secondOffset == 0 ? "weather" : "weather_tomorrow" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.Collection(provider.Requests,
+            first => Assert.Equal(("Boston", firstOffset, firstCelsius), (first.LocationQuery, first.ForecastDayOffset, first.UseCelsius)),
+            second => Assert.Equal(("Seattle", secondOffset, secondCelsius), (second.LocationQuery, second.ForecastDayOffset, second.UseCelsius)));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundForecast_PreservesAndInTheRequestedPlaceName()
+    {
+        var provider = new CapturingWeatherReportProvider
+        {
+            Snapshot = new WeatherReportSnapshot("Trinidad and Tobago", "light rain", 61, 65, 54, "rain", false)
+        };
+        var decision = await CreateService(weatherReportProvider: provider).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me the weather for Trinidad and Tobago and tell me a riddle"
+        });
+
+        Assert.Equal(new[] { "weather", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.Equal("Trinidad And Tobago", Assert.Single(provider.Requests).LocationQuery);
     }
 
     [Theory]
@@ -5824,7 +6584,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Are you capable of dancing?", "can_dance", "RI_JBO_CanDance", "canJiboAction", "Action", "Dance")]
     [InlineData("Do you like ducks?", "likes_birds", "RI_JBO_Likes_SS_Bird", "didJiboLikeThing", "Bird", "SomeBird")]
     [InlineData("Do you like triceratops?", "likes_dinosaurs", "RI_JBO_Likes_SS_Dinosaur", "doesJiboLikeThing", "Dinosaur", "SomeDinosaur")]
-    [InlineData("Do you like goldfish?", "likes_fish", "RI_JBO_Likes_SS_Fish", "doesJiboLikeThing", "Fish", "SomeFish")]
+    [InlineData("Do you like bass?", "likes_fish", "RI_JBO_Likes_SS_Fish", "doesJiboLikeThing", "Fish", "SomeFish")]
+    [InlineData("Do you like goldfish?", "likes_pet_varieties", "RI_JBO_Likes_SS_Pet", "doesJiboLikeThing", "Pet", "SomePet")]
     [InlineData("Do you like orchids?", "likes_flower_varieties", "RI_JBO_Likes_SS_Flower", "doesJiboLikeThing", "Flower", "SomeFlower")]
     [InlineData("Do you like pancakes?", "likes_breakfast_food", "RI_JBO_Likes_SS_Breakfast", "doesJiboLikeThing", "Breakfast", "SomeBreakfast")]
     [InlineData("Do you like ladybugs?", "likes_bugs", "RI_JBO_Likes_SS_Bug", "doesJiboLikeThing", "Bug", "SomeBug")]
@@ -8563,6 +9324,10 @@ public sealed class JiboInteractionServiceTests
         "OI_JBO_ShouldNotBeCompetitive", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Competitive")]
     [InlineData("don't be confident", "should_not_be_confident",
         "OI_JBO_ShouldNotBeConfident", "jiboShouldNotBeDescriptor", "Emotion", "Confident")]
+    [InlineData("Don't be self-assured.", "should_not_be_confident",
+        "OI_JBO_ShouldNotBeConfident", "jiboShouldNotBeDescriptor", "Emotion", "Confident")]
+    [InlineData("Don’t be self-confident.", "should_not_be_confident",
+        "OI_JBO_ShouldNotBeConfident", "jiboShouldNotBeDescriptor", "Emotion", "Confident")]
     [InlineData("don't be correct", "should_not_be_correct",
         "OI_JBO_ShouldNotBeCorrect", "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Correct")]
     [InlineData("don't be intrigued", "should_not_be_intrigued",
@@ -9751,12 +10516,12 @@ public sealed class JiboInteractionServiceTests
         "howCanUserAction", "Action", "ChangeJiboVolume")]
     [InlineData("This is my friend.", "meets_guest", "RA_JBO_MeetNonLM",
         "requestMeetPerson", "GivenName", "Taylor")]
-    [InlineData("What do you think of winter?", "opinion_of_season", "RI_JBO_HasOpinionAbout_SS_Season",
+    [InlineData("What do you think of winter?", "opinion_of_winter_season", "RI_JBO_HasOpinionAboutSeasonWinter",
         "doesJiboHaveOpinionAboutThing", "Season", "Winter")]
     [InlineData("I like summer.", "user_likes_season", "OI_USR_Likes_SS_Season",
         "userLikesThing", "Season", "Summer")]
     [InlineData("Are you evil?", "asks_if_evil", "CCAreYouEvil", "isJiboDescriptor", "GeneralDescriptor", "Evil")]
-    [InlineData("I'll miss you.", "user_will_miss_jibo", "RN_IWeWillMissYou", "userMissesThing", "OtherPerson", "Jibo")]
+    [InlineData("We'll miss you.", "user_will_miss_jibo", "RN_IWeWillMissYou", "userMissesThing", "OtherPerson", "Jibo")]
     [InlineData("What should I text my crush?", "user_asks_what_to_text", "USR_WhatShouldITextGirlBoy",
         "whatShouldUserSayToPerson", "Relation", "RomaticPartner")]
     [InlineData("What is your best exercise?", "what_is_your_best_exercise", "JBO_WhatIsBestExercise",
@@ -11131,6 +11896,10 @@ public sealed class JiboInteractionServiceTests
         "doesJiboHaveOpinionAboutThing", null, null)]
     [InlineData("Do you feel homesick?", "feels_unknown_emotion", "KU_DoYouFeelThing",
         "doesJiboFeelEmotion", null, null)]
+    [InlineData("Do you feel like your computer brain is working hard?", "feels_unknown_emotion", "KU_DoYouFeelThing",
+        "doesJiboFeelEmotion", null, null)]
+    [InlineData("Do you feel like you're computer brain is working hard?", "feels_unknown_emotion", "KU_DoYouFeelThing",
+        "doesJiboFeelEmotion", null, null)]
     [InlineData("Can you give me a spaceship?", "can_give_unknown_thing", "KU_CanYouGiveMe",
         "canJiboAction", "Action", "GiveUserThing")]
     [InlineData("Give me a rocket ship.", "give_unknown_thing", "KU_GiveMeA",
@@ -11163,6 +11932,30 @@ public sealed class JiboInteractionServiceTests
         "userDislikesThing", null, null)]
     [InlineData("Do you have an opinion on global warming?", "opinion_of_climate_change", "RI_JBO_HasOpinionAboutClimateChange",
         "doesJiboHaveOpinionAboutThing", "GeneralLikes", "ClimateChange")]
+    [InlineData("Have you ever taken marijuana?", "asked_if_it_has_taken_drugs", "RI_JBO_HasDone_SS_Drug",
+        "hasJiboDoneAction", "Action", "TakeDrug")]
+    [InlineData("Did you like cannabis?", "likes_drugs", "RI_JBO_Likes_SS_Drug",
+        "didJiboLikeThing", "Drug", "Cannabis")]
+    [InlineData("What is your opinion on reefer?", "opinion_of_drugs", "RI_JBO_HasOpinionAbout_SS_Drug",
+        "doesJiboHaveOpinionAboutThing", "Drug", "Cannabis")]
+    [InlineData("Do you like the Indonesian?", "likes_people_of_nationality", "RI_JBO_Likes_SS_Nationality",
+        "doesJiboLikeThing", "Nationality", "Indonesian")]
+    [InlineData("What do you think of South Korean people?", "opinion_of_people_of_nationality", "RI_JBO_HasOpinionAbout_SS_Nationality",
+        "doesJiboHaveOpinionAboutThing", "Nationality", "SouthKorean")]
+    [InlineData("Did you like Donald Trump?", "asked_if_it_likes_donald_trump", "RI_JBO_LikesDonaldTrump",
+        "didJiboLikeThing", "Person", "DonaldTrump")]
+    [InlineData("I think you are pregnant.", "comment_pregnant", "OI_JBO_IsPregnant",
+        "jiboIsDescriptor", "GeneralDescriptor", "Pregnant")]
+    [InlineData("You're not pregnant.", "comment_not_pregnant", "OI_JBO_IsNotPregnant",
+        "jiboIsNotDescriptor", "GeneralDescriptor", "Pregnant")]
+    [InlineData("You should not be pregnant.", "should_not_be_pregnant", "OI_JBO_ShouldNotBePregnant",
+        "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Pregnant")]
+    [InlineData("Am I shaky?", "user_asks_if_weak", "RI_USR_IsWeak",
+        "isUserDescriptor", "GeneralDescriptor", "Weak")]
+    [InlineData("Am I acting crazy?", "user_asks_how_they_are_acting", "RI_USR_IsCrazy",
+        "isUserDescriptor", "GeneralDescriptor", "Crazy")]
+    [InlineData("Don't be active.", "should_not_be_active", "OI_JBO_ShouldNotBeActive",
+        "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Active")]
     [InlineData("Who are you going to vote for?", "asked_who_it_votes_for", "JBO_WhoAreYouVotingFor",
         "willJiboDoAction", "Action", "Vote")]
     [InlineData("Who will win the election?", "asked_to_predict_election", "JBO_WhoWillWinElection",
@@ -11257,7 +12050,7 @@ public sealed class JiboInteractionServiceTests
             }
             else if (mimId == "OI_USR_MissesJibo")
             {
-                Assert.True(string.IsNullOrWhiteSpace(decision.ReplyText));
+                Assert.Contains("spend some time together", decision.ReplyText);
                 var esml = Assert.IsType<string>(decision.SkillPayload?["esml"]);
                 Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
                     element => (string?)element.Attribute("filter") == "red-heart, !hot-frame");
@@ -11335,6 +12128,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you get cold", "emoji", "filter", "snowflake, !hot-frame")]
     [InlineData("Can you get tired", "emoji", "filter", "pillow, !hot-frame")]
     [InlineData("Can you play guitar", "dance", "filter", "?(flamenco-guitar,rockabilly)")]
+    [InlineData("Can you play the guitar?", "dance", "filter", "?(flamenco-guitar,rockabilly)")]
+    [InlineData("Can you make me breakfast?", "emoji", "filter", "breakfast, !hf")]
     [InlineData("Are there others like you?", "no", "filter", "head-shake")]
     [InlineData("What is it like to be a robot?", "various", "filter", "headspin")]
     [InlineData("Can you go to sleep?", "emoji", "filter", "pillow, !hot-frame")]
@@ -11346,6 +12141,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Have you seen the Easter Bunny?", "jiboji", "filter", "easter-bunny")]
     [InlineData("Why are you named Jibo?", "Blinks", "filter", "double-blink")]
     [InlineData("Do you love the color blue?", "happy", "filter", "twirl")]
+    [InlineData("Do you like blue?", "happy", "filter", "twirl")]
+    [InlineData("Do you like the colour blue?", "happy", "filter", "twirl")]
+    [InlineData("What do you think of winter?", "jiboji", "filter", "ski-jumping")]
     [InlineData("Spin around in a circle.", "happy", "filter", "twirl")]
     [InlineData("Up up down down left right left right B A start.", "emoji", "filter", "magic, !hot-frame")]
     [InlineData("Can you scan for monsters?", "Various", "filter", "scanner")]
@@ -11709,6 +12507,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you know the Dreidel song?", "Sing the dreidel song.", "dreidel", "Dreidel", "Hanukkah", true)]
     [InlineData("Do you know the song Feliz Navidad?", "Play Feliz Navidad.", "feliz_navidad", "FelizNavidad", "Christmas", false)]
     [InlineData("Do you know the song Frosty the Snowman?", "Sing Frosty the Snowman.", "frosty_the_snowman", "FrostySnowman", "Christmas", true)]
+    [InlineData("Do you know the song Frosty the Snowman?", "Sing the Christmas carol song Frosty the Snowmen.", "frosty_the_snowman", "FrostySnowman", "Christmas", true)]
     [InlineData("Do you know the Jingle Bells song?", "Sing Jingle Bells.", "jingle_bells", "JingleBells", "Christmas", false)]
     [InlineData("Do you know the Christmas song Rudolph the Red-Nosed Reindeer?", "Sing Rudolph the Red-Nosed Reindeer.", "rudolph", "Rudolph", "Christmas", false)]
     [InlineData("Do you know the Santa Claus Is Coming to Town song?", "Sing Santa Claus Is Coming to Town.", "santa_claus_is_coming_to_town", "SantaClausIsComingToTown", "Christmas", false)]
@@ -11757,6 +12556,7 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("Can you sing a Christmas song for me please?")]
     [InlineData("Are you familiar with the song Silent Night?")]
+    [InlineData("Do you know a holiday song?")]
     public async Task BuildDecisionAsync_PegasusHolidaySong_UsesOriginalReplyForGeneralRequests(string transcript)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
@@ -12237,7 +13037,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("I hope I pass my test.", "robot_user_hopes_for_good_test_result", "KU_IHopeIThing",
         "white-flower", "I hope your test goes well")]
     [InlineData("Are you dangerous?", "robot_asks_if_dangerous", "CCAreYouDangerous", "Emoji_Toaster", "friendlier than a toaster")]
-    [InlineData("Show me a gift box.", "robot_show_gift_box", "RA_JBO_ShowGiftEmoji", "gift", "This one's for you")]
+    [InlineData("Show me a gift box.", "robot_show_gift", "RA_JBO_ShowGift", "gift", null)]
     [InlineData("Go ice skating.", "robot_ice_skate", "RA_JBO_IceSkate", "ice-skating", null)]
     [InlineData("Go figure skating.", "robot_figure_skate", "RA_JBO_FigureSkate", "figure-skating", null)]
     [InlineData("Play baseball.", "robot_show_baseball", "RA_JBO_ShowBaseball", "jiboji_baseball_hit_01", null)]
@@ -12270,6 +13070,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can we see the Olympic medals?", "robot_show_olympic_medal", "RA_JBO_ShowOlympicMedal", "olympic-medal", null)]
     [InlineData("Show us Christmas sweater.", "robot_show_christmas_sweater", "RA_JBO_ShowChristmasSweater", "holiday-sweater", null)]
     [InlineData("Show Christmas tree.", "robot_show_christmas_tree", "RA_JBO_ShowChristmasTree", "christmas-tree", null)]
+    [InlineData("Can you show me your Christmas tree?", "robot_show_christmas_tree", "RA_JBO_ShowChristmasTree", "christmas-tree", null)]
+    [InlineData("Can I see your mittens?", "robot_show_mittens", "RA_JBO_ShowMittens", "emoji_mittens_01", null)]
+    [InlineData("Could you show me your Christmas stockings?", "robot_show_christmas_stockings", "RA_JBO_ShowChristmasStockings", "christmas-fireplace", null)]
     [InlineData("Show us the Kwanzaa kinara.", "robot_show_kinara", "RA_JBO_ShowKwanzaaKinara", "kwanzaa", null)]
     [InlineData("Show the matzah soup emoji.", "robot_show_matzah_ball_soup", "RA_JBO_ShowMatzahBallSoup", "matzah-ball-soup", null)]
     [InlineData("Show me champagne.", "robot_show_champagne_glass", "RA_JBO_ShowChampagneGlass", "new-years", null)]
@@ -12289,7 +13092,16 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Make us a turkey.", "robot_show_turkey", "RA_JBO_ShowTurkey", "turkey", null)]
     [InlineData("Show us the gravy boat.", "robot_show_gravy", "RA_JBO_ShowGravy", "gravy", null)]
     [InlineData("Throw a snowball.", "robot_throw_snowball", "RA_JBO_ThrowSnowball", "snowflake", null)]
+    [InlineData("Smile.", "robot_smile", "RA_JBO_Smile", "smile", null)]
+    [InlineData("Ice skate.", "robot_figure_skate", "RA_JBO_FigureSkate", "figure-skating", null)]
+    [InlineData("Show me ice skating.", "robot_ice_skate", "RA_JBO_IceSkate", "ice-skating", null)]
+    [InlineData("What's your favorite dance?", "robot_favorite_dance_quip", "RI_JBO_HasFavoriteDance", "waltz, music", null)]
+    [InlineData("What's your favorite music?", "robot_favorite_music_genre_quip", "RI_JBO_HasFavoriteMusicGenre", "music, short", "dance to")]
     [InlineData("Figure skate for me.", "robot_figure_skate", "RA_JBO_FigureSkate", "figure-skating", null)]
+    [InlineData("Do you like whales?", "robot_likes_whales", "RI_JBO_LikesWhales", "whale, !hot-frame", "favorite mammals")]
+    [InlineData("Do you like Hanukkah?", "robot_likes_hanukkah", "RI_JBO_LikesHanukkah", "hanukkah", "candles")]
+    [InlineData("Do you like Kwanzaa?", "robot_likes_kwanzaa", "RI_JBO_LikesKwanzaa", "kwanzaa", null)]
+    [InlineData("Do you like Thanksgiving?", "robot_likes_thanksgiving", "RI_JBO_LikesThanksgiving", "thanksgiving", null)]
     [InlineData("Show us skiing.", "robot_ski", "RA_JBO_Ski", "skiing", null)]
     [InlineData("Show me snowboarding.", "robot_snowboard", "RA_JBO_Snowboard", "snowboarding", null)]
     [InlineData("Do you have a snow shovel?", "robot_shovel_snow", "RA_JBO_ShovelSnow", "snow-shoveling", null)]
@@ -12299,6 +13111,14 @@ public sealed class JiboInteractionServiceTests
         "JBO_WhoWillWinTourDeFrance", "bicycle", "ice cream")]
     [InlineData("Who will win Wimbledon?", "robot_who_will_win_wimbledon",
         "JBO_WhoWillWinWimbledonTennis", "tennis", "strawberries and cream")]
+    [InlineData("Ass.", "robot_reacts_to_vulgar_remark", "PR_VulgarInsult", "hopeless", null)]
+    [InlineData("Get lost.", "robot_reacts_to_vulgar_remark", "PR_VulgarInsult", "hopeless", null)]
+    [InlineData("What the hell?", "robot_reacts_to_vulgar_remark", "PR_VulgarInsult", "hopeless", null)]
+    [InlineData("You're a fucking fuck.", "robot_reacts_to_directed_insult", "OI_JBO_IsBleep", "hopeless", null)]
+    [InlineData("You're my best friend", "robot_user_calls_jibo_a_friend", "OI_USR_IsFriendsWithJibo",
+        "red-heart", "I'm glad we're friends")]
+    [InlineData("I'll miss you", "robot_user_misses_jibo", "OI_USR_MissesJibo",
+        "red-heart", "spend some time together")]
     public async Task BuildDecisionAsync_PegasusBundledQuip_PreservesAuthoredAnimation(
         string transcript, string intent, string mimId, string animation, string? line)
     {
@@ -12462,6 +13282,7 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("This is Allison.", "robot_meets_guest", "RA_JBO_MeetNonLM", null)]
+    [InlineData("This is Roberto, Jibo.", "robot_meets_guest", "RA_JBO_MeetNonLM", null)]
     [InlineData("Meet someone new.", "introductions", null, "@be/introductions")]
     public async Task BuildDecisionAsync_PegasusRequestToMeet_DistinguishesGreetingFromEnrollment(
         string transcript, string intent, string? mimId, string? nativeSkill)
@@ -12479,6 +13300,91 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(intent, decision.IntentName);
         Assert.Equal(mimId, decision.SkillPayload?.TryGetValue("mim_id", out var selectedMim) == true ? selectedMim : null);
         Assert.Equal(nativeSkill, decision.SkillName);
+    }
+
+    [Theory]
+    [InlineData("this is allison", true)]
+    [InlineData("this is roberto jibo", true)]
+    [InlineData("This is Elizabeth.", true)]
+    [InlineData("this is love", false)]
+    [InlineData("this is art", false)]
+    [InlineData("this is fine", false)]
+    [InlineData("this is jibo", false)]
+    [InlineData("this is my home", false)]
+    public async Task BuildDecisionAsync_PegasusGuestGreeting_UsesTheSpokenNameWithoutStartingEnrollment(
+        string transcript, bool guest)
+    {
+        var service = CreateService();
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        if (!guest)
+        {
+            Assert.NotEqual("robot_meets_guest", decision.IntentName);
+            return;
+        }
+
+        Assert.Equal("robot_meets_guest", decision.IntentName);
+        Assert.Equal("RA_JBO_MeetNonLM", decision.SkillPayload?["mim_id"]);
+        Assert.Null(decision.SkillName);
+
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript.TrimEnd('.')} and tell me a riddle"
+        });
+        Assert.Equal(new[] { "robot_meets_guest", "robot_tell_riddle" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+    }
+
+    [Theory]
+    [InlineData(null, "partialRecognition", "RecognizedPhrase", "Meow", "PR_Meow", null)]
+    [InlineData("meow", "partialRecognition", "RecognizedPhrase", "Meow", "PR_Meow", null)]
+    [InlineData("meow", "requestMakeSound", "AnimalSound", "Cat", "RA_JBO_MakeSoundCat", "cat, !hf")]
+    [InlineData("meow meow meow", null, null, null, "PR_Meow", null)]
+    [InlineData(null, "whatSoundDoesThingMake", "Mammal", "Cat", "RA_JBO_MakeSoundCat", "cat, !hf")]
+    [InlineData(null, "whatSoundDoesThingMake", "Mammal", "Dog", "RA_JBO_MakeSoundDog", "dog, !hot-frame")]
+    [InlineData("can you bark", "requestMakeSound", "AnimalSound", "Cat", "RA_JBO_MakeSoundDog", "dog, !hot-frame")]
+    [InlineData(null, "requestMakeSound", "AnimalSound", "Fox", "RA_JBO_MakeSoundFox", null)]
+    public async Task BuildDecisionAsync_PegasusAnimalSounds_HonorTheTranscriptAndTheClientBinding(
+        string? transcript, string? clientIntent, string? entity, string? animal, string mimId, string? filter)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = entity is null ? null : new Dictionary<string, string> { [entity] = animal! }
+            }
+        });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        if (mimId == "PR_Meow")
+            Assert.Equal("Are we doing that? Okay. Meow.", decision.ReplyText);
+        if (filter is not null)
+        {
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+            Assert.Contains(esml.Descendants("anim"), item => (string?)item.Attribute("filter") == filter);
+        }
+    }
+
+    [Theory]
+    [InlineData("Do you want to meet a cat")]
+    [InlineData("This is our cat named Pepper")]
+    public async Task BuildDecisionAsync_PegasusPetGreeting_PreservesTheReplyInACombinedTurn(string transcript)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript} and tell me a riddle"
+        });
+
+        Assert.Equal("RA_JBO_MeetPet", single.SkillPayload?["mim_id"]);
+        Assert.Contains("recognize animals' faces or voices", single.ReplyText);
+        Assert.Null(single.SkillName);
+        Assert.Equal(new[] { "robot_meet_pet", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(single.ReplyText, combined.ReplyText);
     }
 
     [Theory]
@@ -12532,6 +13438,9 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("Meet my friend Taylor", "robot_meets_guest", "Oh hi, it's very nice to meet you.")]
     [InlineData("I'd like to introduce you to my friend Taylor", "robot_meets_guest", "Oh hi, it's very nice to meet you.")]
+    [InlineData("This is my wife Taylor Smith", "robot_meets_guest", "Oh hi, it's very nice to meet you.")]
+    [InlineData("I'd like you to meet my brother Jordan", "robot_meets_guest", "Oh hi, it's very nice to meet you.")]
+    [InlineData("I want you to meet our daughter Casey", "robot_meets_guest", "Oh hi, it's very nice to meet you.")]
     [InlineData("Say hello to Adam", "robot_says_hello", "Okay, here goes.")]
     public async Task BuildDecisionAsync_CompoundGuestGreeting_GreetsBeforeTellingRiddle(
         string greeting, string firstIntent, string firstReply)
@@ -12551,6 +13460,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("meet and")]
     [InlineData("meet my friend then")]
     [InlineData("i d like to introduce you to my daughter or")]
+    [InlineData("meet my wife taylor later")]
+    [InlineData("this is fine")]
+    [InlineData("this is my new phone")]
     public void PegasusGuestIntroduction_ClippedJoinerIsNotAName(string transcript)
     {
         Assert.Null(PegasusQuipRoutes.ResolveGuestIntroduction(transcript));
@@ -12606,6 +13518,68 @@ public sealed class JiboInteractionServiceTests
         var animation = Assert.Single(esml.Descendants("anim"));
         Assert.Equal("gift, !hot-frame", (string?)animation.Attribute("filter"));
         Assert.Equal("true", (string?)animation.Attribute("nonBlocking"));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundNascarOpinion_PlaysTheCarBeforeTheRiddle()
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What did you think of NASCAR and tell me a riddle?"
+        });
+
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "robot_liked_nascar", "robot_tell_riddle" }, sections.Select(section => section["kind"]));
+        var opinion = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(opinion.Descendants("anim"), anim => (string?)anim.Attribute("filter") == "car");
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundAssistantDescription_PlaysTheAnimationBeforeTheRiddle()
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me about Alexa and tell me a riddle."
+        });
+
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "robot_describes_alexa", "robot_tell_riddle" }, sections.Select(section => section["kind"]));
+        var description = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(description.Descendants("anim"), anim => (string?)anim.Attribute("filter") == "spin-head");
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundScienceFictionReferences_PlaysBothRoutinesInOrder()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "HAL, please open the pod bay doors and could you beam me up, Scotty?"
+        });
+
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "robot_pod_bay_doors", "robot_beam_me_up" }, sections.Select(section => section["kind"]));
+        var hal = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(hal.Descendants("anim"), anim => (string?)anim.Attribute("name") == "Excited_01");
+        Assert.NotEmpty(Assert.IsType<string>(sections[1]["text"]));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundWinterDisplays_PreservesBothAnimationsInOrder()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Let me see your Christmas tree and let me see your mittens."
+        });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "robot_show_christmas_tree", "robot_show_mittens" }, sections.Select(section => section["kind"]));
+        var tree = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(tree.Descendants("anim"), anim =>
+            ((string?)anim.Attribute("filter"))?.Contains("christmas-tree", StringComparison.Ordinal) == true);
+        var mittens = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[1]["esml"]));
+        Assert.Contains(mittens.Descendants("anim"), anim => (string?)anim.Attribute("name") == "emoji_mittens_01");
     }
 
     [Fact]
@@ -12688,7 +13662,6 @@ public sealed class JiboInteractionServiceTests
     [InlineData("what is your favorite Star Wars character", "robot_favorite_star_wars_character", "R 2 D 2")]
     [InlineData("what is your favorite Star Wars movie", "robot_favorite_star_wars_movie", "whole thing")]
     [InlineData("what is your favorite", "robot_what_is_your_favorite", "favorites")]
-    [InlineData("who is your favorite", "robot_who_is_your_favorite", "favorite")]
     [InlineData("did you have a favorite", "robot_did_you_have_a_favorite", "favorites")]
     [InlineData("what was your favorite color", "robot_favorite_color", "favorite color")]
     [InlineData("your favorite football team should be the Patriots", "robot_favorite_team_should_be", "Maybe so")]
@@ -12725,6 +13698,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("I'm ready", "user_is_ready", "RN_IAmReady")]
     [InlineData("what kind of robot are you", "robot_what_kind_of_robot", "JBO_WhatKindOfRobotAreYou")]
     [InlineData("when do you sleep", "robot_when_do_you_sleep", "JBO_WhenDoYouSleep")]
+    [InlineData("when do you go to sleep", "robot_when_do_you_sleep", "JBO_WhenDoYouSleep")]
+    [InlineData("what time do you go to sleep", "robot_when_do_you_sleep", "JBO_WhenDoYouSleep")]
     [InlineData("are you a boy or a girl", "robot_is_boy_or_girl", "CCAreYouBoyOrGirl")]
     [InlineData("are you growing a mustache", "robot_is_growing_mustache", "RI_JBO_IsGrowingMustache")]
     [InlineData("are you a spy", "robot_is_spy", "RI_JBO_IsSpy")]
@@ -12737,7 +13712,12 @@ public sealed class JiboInteractionServiceTests
     [InlineData("how can you recognize voices", "robot_how_can_recognize_voices",
         "RI_JBO_HowCanRecognizeVoices")]
     [InlineData("what games do you play", "robot_what_games", "RI_JBO_WhatGames")]
+    [InlineData("Do I have any appointments?", "robot_explains_appointment_report", "RA_JBO_Calendar")]
+    [InlineData("How long will it take me to get to work?", "robot_explains_commute_report", "RA_JBO_Traffic")]
+    [InlineData("Give me a technical fact about you", "robot_what_are_you_made_of", "JBO_WhatYouMadeOf")]
     [InlineData("tell me what games you play", "robot_what_games", "RI_JBO_WhatGames")]
+    [InlineData("What is Circuit Saver?", "robot_what_games", "RI_JBO_WhatGames")]
+    [InlineData("Would you like to play a game with me?", "robot_what_games", "RI_JBO_WhatGames")]
     [InlineData("which games can you play", "robot_what_games", "RI_JBO_WhatGames")]
     [InlineData("tell me what you'd like to do", "robot_what_wants_to_do", "RI_JBO_WhatWantsToDo")]
     [InlineData("what would you prefer to do", "robot_what_wants_to_do", "RI_JBO_WhatWantsToDo")]
@@ -12763,6 +13743,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can you help me?", "robot_how_get_help", "RI_JBO_HowGetHelp")]
     [InlineData("Tell me about Be a Maker", "robot_what_is_be_a_maker", "JBO_WhatIsBeAMaker")]
     [InlineData("What did you just say?", "robot_idle_repeat", "RA_JBO_Repeat")]
+    [InlineData("Could you repeat yourself?", "robot_idle_repeat", "RA_JBO_Repeat")]
+    [InlineData("Carry on, please.", "robot_idle_continue", "RA_JBO_Continue")]
     [InlineData("Say what?", "robot_partial_say_what", "PR_SayWhat")]
     [InlineData("how can I get help", "robot_how_get_help", "RI_JBO_HowGetHelp")]
     [InlineData("how did you sleep", "robot_how_was_sleep", "RI_JBO_HowWasSleep")]
@@ -12805,8 +13787,8 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
-    [InlineData("can i backup my jibo", "backup_help", "Help section of the Jibo App")]
-    [InlineData("how can i restore you from a backup", "restore_backup", "Jibo Customer Care")]
+    [InlineData("can i backup my jibo", "backup_help", "what it can back up")]
+    [InlineData("how can i restore you from a backup", "restore_backup", "which backups are available")]
     [InlineData("when is your next update", "update_next", "coming")]
     [InlineData("when was your last update", "update_last", "release notes page")]
     public async Task BuildDecisionAsync_SupportHelpQuestions_UseImportedReplies(
@@ -13106,6 +14088,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Did you have a favorite superhero?", true, true, "RI_JBO_HasFavoriteSuperhero_AN_03", "people in our Loop")]
     [InlineData("Do you have a favorite human?", true, false, "RI_JBO_HasFavoriteHuman_AN_05", "question A&B")]
     [InlineData("Do you have a favorite human?", true, true, "RI_JBO_HasFavoriteHuman_AN_03", "people in our Loop")]
+    [InlineData("Who's your favorite?", true, false, "RI_JBO_HasFavoriteHuman_AN_05", "question A&B")]
+    [InlineData("Who is your favorite?", true, true, "RI_JBO_HasFavoriteHuman_AN_03", "people in our Loop")]
+    [InlineData("Who is your favorite and tell me a riddle", true, false, null, "question A&B")]
+    [InlineData("Who is your favorite human?", true, true, "RI_JBO_HasFavoriteHuman_AN_03", "people in our Loop")]
     [InlineData("Did you have a favorite superhero and tell me a riddle", true, false, null, "you A&B")]
     public async Task BuildDecisionAsync_PegasusFavorites_UseTheRegisteredRoster(
         string transcript, bool recognized, bool multipleMembers, string? promptId, string expected)
@@ -13205,6 +14191,46 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What should I get James for his birthday?", true)]
+    [InlineData("What should I get Alice for her birthday?", true)]
+    [InlineData("What should I get James for James Smith's birthday?", true)]
+    [InlineData("What should I get James for James' birthday?", true)]
+    [InlineData("What should I get James for James s birthday?", true)]
+    [InlineData("What should I get James for Alice's birthday?", false)]
+    [InlineData("What should I get Alice for George's birthday?", false)]
+    public async Task BuildDecisionAsync_LoopMemberBirthdayGift_ResolvesNamesInTheSameLoop(string transcript, bool matches)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Birthdays", "account-birthdays", "robot-birthdays", "birthdays");
+        store.AddLoopMember(loop.LoopId, null, null, "James", "Smith", null, null, false, "member");
+        store.AddLoopMember(loop.LoopId, null, null, "Alice", "Jones", null, null, false, "member");
+        var otherLoop = store.AddLoop("Other", "account-other", "robot-other", "other");
+        store.AddLoopMember(otherLoop.LoopId, null, null, "George", "Smith", null, null, false, "member");
+        var service = CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "robot-birthdays" };
+
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript.TrimEnd('?')} and tell me a riddle",
+            Attributes = attributes
+        });
+
+        Assert.Equal("robot_gift_to_give_loop_member_birthday", single.IntentName);
+        if (matches)
+            Assert.Equal("RI_USR_WhatGiftShouldGiveLoopMemberAskedAboutBirthday", single.SkillPayload?["mim_id"]);
+        else
+        {
+            Assert.Null(single.SkillPayload);
+            Assert.Contains("couldn't match", single.ReplyText);
+        }
+
+        Assert.Equal(new[] { "robot_gift_to_give_loop_member_birthday", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(single.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
     [InlineData("robot-birthdays", false, true)]
     [InlineData("some-other-robot", false, false)]
     [InlineData("robot-birthdays", true, false)]
@@ -13257,6 +14283,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you know George Smith?", "doesJiboKnowPersonThing", "robot_knows_loop_member", "USR_WhoIsLoopMember", "affection")]
     [InlineData("Have you met George?", "hasJiboMetPerson", "robot_knows_loop_member", "USR_WhoIsLoopMember", "affection")]
     [InlineData("Who's George?", "whoIsPerson", "robot_knows_loop_member", "USR_WhoIsLoopMember", "affection")]
+    [InlineData("Who is George?", "whoIsPerson", "robot_knows_loop_member", "USR_WhoIsLoopMember", "affection")]
+    [InlineData("Have you seen where George is?", "hasJiboSeenThing", "robot_where_is_loop_member", "RN_WhereIsLoopMember", "head-shake")]
     [InlineData("Tell me about George", "requestTellAboutThing", "robot_knows_loop_member", "USR_WhoIsLoopMember", "affection")]
     [InlineData("Where can I find George?", "whereIsPerson", "robot_where_is_loop_member", "RN_WhereIsLoopMember", "head-shake")]
     [InlineData("Where's George?", "hasJiboSeenThing", "robot_where_is_loop_member", "RN_WhereIsLoopMember", "head-shake")]
@@ -13296,6 +14324,8 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("other-robot", false, "Who is George?")]
     [InlineData("robot-people", true, "Who is George?")]
+    [InlineData("other-robot", false, "Have you seen where George is?")]
+    [InlineData("robot-people", true, "Have you seen where George is?")]
     [InlineData("robot-people", false, "Who are the Kansas City Chiefs?")]
     [InlineData("robot-people", false, "What time is it?")]
     public async Task BuildDecisionAsync_LoopPersonQuestion_RequiresUniqueLocalMatch(
@@ -13312,6 +14342,7 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.NotEqual("robot_knows_loop_member", decision.IntentName);
+        Assert.NotEqual("robot_where_is_loop_member", decision.IntentName);
         if (transcript == "What time is it?") Assert.Equal("time", decision.IntentName);
     }
 
@@ -13357,6 +14388,8 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("Are you friends with George?", false, "robot-friends", true)]
+    [InlineData("Are you friends with George?", false, "other-robot", false)]
+    [InlineData("Are you friends with George?", false, null, false)]
     [InlineData("", true, "robot-friends", true)]
     [InlineData("", true, "other-robot", false)]
     [InlineData("", true, null, false)]
@@ -13386,6 +14419,40 @@ public sealed class JiboInteractionServiceTests
             Assert.Contains(System.Xml.Linq.XElement.Parse(esml).Descendants("anim"),
                 element => (string?)element.Attribute("filter") == "blue-heart");
         }
+    }
+
+    [Theory]
+    [InlineData("Who are your friends?", false)]
+    [InlineData("Who are you friends with?", true)]
+    public async Task BuildDecisionAsync_FriendRosterQuestion_RequiresARecognizedMember(string transcript, bool recognized)
+    {
+        var store = new InMemoryCloudStateStore();
+        var own = store.AddLoop("Own", "account", "robot", "robot");
+        var other = store.AddLoop("Other", "other-account", "other-robot", "other-robot");
+        var casey = store.AddLoopMember(own.LoopId, null, null, "Casey", null, null, null, false, "member");
+        var taylor = store.AddLoopMember(other.LoopId, null, null, "Taylor", null, null, null, false, "member");
+        var speaker = recognized ? casey.Id : taylor.Id;
+        var service = CreateService(cloudStateStore: store);
+        var attributes = new Dictionary<string, object?>
+        {
+            ["registeredRobotId"] = own.RobotId,
+            ["loopId"] = other.LoopId,
+            ["context"] = $$$$"""{"runtime":{"perception":{"speaker":"{{{{speaker}}}}"},"loop":{"users":[{"id":"{{{{casey.Id}}}}","firstName":"Casey"},{"id":"{{{{taylor.Id}}}}","firstName":"Taylor"}]}}}"""
+        };
+
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript.TrimEnd('?')} and tell me a riddle",
+            Attributes = attributes
+        });
+
+        Assert.Equal(recognized ? "SUP_LOOP_ListMembers" : "RI_JBO_HasFriends", decision.SkillPayload?["mim_id"]);
+        Assert.Equal(recognized, decision.ReplyText.Contains("Casey", StringComparison.Ordinal));
+        Assert.DoesNotContain("Taylor", decision.ReplyText);
+        Assert.Equal(new[] { "robot_has_friends", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(decision.ReplyText, combined.ReplyText);
     }
 
     [Theory]
@@ -13744,6 +14811,28 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Have you seen Elroy's hat", "robot_user_asks_if_jibo_saw_belongings", "KU_HaveYouSeenMy")]
+    [InlineData("I'm searching for George's homework", "robot_user_is_looking_for_belongings", "KU_LookingForMy")]
+    [InlineData("Where did we put Elroy's wallet", "robot_user_asks_where_belongings_are", "KU_WhereIsMy")]
+    [InlineData("Where's my phone", "robot_user_asks_where_belongings_are", "KU_WhereIsMy")]
+    public async Task BuildDecisionAsync_PegasusMissingBelonging_RemainsUsefulWithoutALoop(
+        string prompt, string intent, string mimId)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt });
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
+
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{prompt} and tell me a riddle"
+        });
+        Assert.Equal("compound_pegasus_quips", compound.IntentName);
+        Assert.Contains(standalone.ReplyText, compound.ReplyText);
+        Assert.Contains("robot_tell_riddle", Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+    }
+
+    [Theory]
     [InlineData("Have you seen Morgan’s hat", "hasJiboSeenThing", "Objects", "UserObject", "seen", "KU_HaveYouSeenMy")]
     [InlineData("I'm searching for Morgan's homework", "userIsDoingAction", "Action", "SearchForThing", "looking_for", "KU_LookingForMy")]
     [InlineData("Where did we put Morgan De La Torres’s wallet", "whereIsThing", "Objects", "UserObject", "where_is", "KU_WhereIsMy")]
@@ -13787,6 +14876,9 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What should Morgan do", false)]
     [InlineData("What should Morgan De La Torres do tonight", false)]
     [InlineData("Should Morgan audition for the play", true)]
+    [InlineData("Should Morgan audition for the play", false)]
+    [InlineData("Who should Morgan De La Torres ask for homework help", false)]
+    [InlineData("Who should Morgan ask for homework help", false)]
     [InlineData("", true)]
     public async Task BuildDecisionAsync_PegasusLoopAdvice_UsesVerifiedReferent(string prompt, bool structured)
     {
@@ -13830,20 +14922,24 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("Do you like Morgan", "robot_likes_loop_member", "RI_JBO_LikesLM")]
     [InlineData("Who is Morgan", "robot_knows_loop_member", "USR_WhoIsLoopMember")]
+    [InlineData("Tell me about Morgan", "robot_knows_loop_member", "USR_WhoIsLoopMember")]
     [InlineData("Where's Morgan", "robot_where_is_loop_member", "RN_WhereIsLoopMember")]
     [InlineData("Where's Morgan De La Torres", "robot_where_is_loop_member", "RN_WhereIsLoopMember")]
+    [InlineData("Have you seen where Morgan De La Torres is", "robot_where_is_loop_member", "RN_WhereIsLoopMember")]
     public async Task BuildDecisionAsync_CompoundNamedLoopQuestions_UseScopedPegasusReply(
         string prompt, string intent, string mimId)
     {
         var store = new InMemoryCloudStateStore();
         var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
         store.AddLoopMember(ownLoop.LoopId, null, null, "Morgan", "De La Torres", null, null, false, "member");
-        var service = CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer());
+        var search = new StubKnowledgeSearchService(new KnowledgeSearchResult("Unexpected search.", SearchBackendKind.Wolfram));
+        var service = CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer(), knowledgeSearchService: search);
         var attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "own-robot" };
         var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
         var combined = await service.BuildDecisionAsync(
             new TurnContext { RawTranscript = $"{prompt} and tell me a riddle?", Attributes = attributes });
 
+        Assert.Equal(0, search.SearchCount);
         Assert.Equal(intent, single.IntentName);
         Assert.Equal(mimId, single.SkillPayload?["mim_id"]);
         Assert.Equal(new[] { intent, "robot_tell_riddle" },
@@ -13851,6 +14947,129 @@ public sealed class JiboInteractionServiceTests
         Assert.StartsWith(single.ReplyText, combined.ReplyText);
         Assert.Contains("Morgan", combined.ReplyText);
         Assert.DoesNotContain("De La Torres", combined.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("I'm scared of Rosie")]
+    [InlineData("I am frightened of Rosie")]
+    [InlineData("")]
+    public async Task BuildDecisionAsync_FearOfNamedLoopMember_UsesScopedPegasusReply(string prompt)
+    {
+        var store = new InMemoryCloudStateStore();
+        var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
+        store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        var member = store.AddLoopMember(ownLoop.LoopId, null, null, "Rosie", null, null, null, false, "member");
+        var service = CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer());
+        const string intent = "robot_user_is_afraid_of_loop_member";
+        var attributes = new Dictionary<string, object?> { ["registeredRobotId"] = "own-robot" };
+        if (prompt.Length == 0)
+        {
+            attributes["clientIntent"] = "userFeelsEmotionAboutThing";
+            attributes["clientEntities"] = new Dictionary<string, string>
+            {
+                ["loopMemberReferent"] = member.Id,
+                ["Emotion"] = "Afraid"
+            };
+        }
+
+        var own = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        Assert.Equal(intent, own.IntentName);
+        Assert.Equal("OI_USR_FeelsAfraidAboutLM", own.SkillPayload?["mim_id"]);
+        Assert.Contains("talk to about this", own.ReplyText);
+
+        if (prompt.Length > 0)
+        {
+            var combined = await service.BuildDecisionAsync(new TurnContext
+            {
+                RawTranscript = $"{prompt} and tell me a riddle",
+                Attributes = attributes
+            });
+            Assert.Equal(new[] { intent, "robot_tell_riddle" },
+                Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        }
+
+        attributes["registeredRobotId"] = "other-robot";
+        attributes["loopId"] = ownLoop.LoopId;
+        var other = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        Assert.NotEqual(intent, other.IntentName);
+    }
+
+    [Theory]
+    [InlineData("I am frightened of George", "George")]
+    [InlineData("I'm scared of Elroy", "Elroy")]
+    public async Task BuildDecisionAsync_FearOfAnUnverifiedPerson_UsesTheReplyWithoutIdentifyingThem(string transcript, string name)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var paired = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript} and tell me a riddle"
+        });
+        var unrelated = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "I'm scared of spiders" });
+
+        Assert.Equal("robot_user_is_afraid_of_someone", standalone.IntentName);
+        Assert.Equal("OI_USR_FeelsAfraidAboutLM", standalone.SkillPayload?["mim_id"]);
+        Assert.Contains("talk to about this", standalone.ReplyText);
+        Assert.DoesNotContain(name, standalone.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(new[] { standalone.IntentName, "robot_tell_riddle" },
+            Assert.IsType<string[]>(paired.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, paired.ReplyText);
+        Assert.NotEqual(standalone.IntentName, unrelated.IntentName);
+    }
+
+    [Theory]
+    [InlineData("How old is Morgan De La Torres?", null, "USR_HowOldAmI", "2 years")]
+    [InlineData("How old is Morgan?", null, "USR_HowOldAmI", "2 years")]
+    [InlineData("How old do you think Morgan is?", null, "USR_HowOldAmI", "2 years")]
+    [InlineData("How old do you think Morgan is in minutes?", null, "USR_HowOldAmIMinutes", "1054080 minutes")]
+    [InlineData("Try to guess Morgan's age in seconds", null, "USR_HowOldAmISeconds", "63244800 seconds")]
+    [InlineData(null, "Second", "USR_HowOldAmISeconds", "63244800 seconds")]
+    public async Task BuildDecisionAsync_PegasusLoopMemberAge_RequiresRecognizedSpeakerInSameLoop(
+        string? transcript, string? unit, string mimId, string expected)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Age test", "age-account", "age-robot", "age-robot");
+        var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
+        var birthdate = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        var speaker = store.AddLoopMember(loop.LoopId, null, null, "Casey", null, null, null, false, "member");
+        var subject = store.AddLoopMember(loop.LoopId, null, null, "Morgan", "De La Torres", null, birthdate, false, "member");
+        var service = CreateService(cloudStateStore: store, randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["registeredRobotId"] = loop.RobotId,
+            ["clientIntent"] = unit is null ? null : "howDescriptorIsPerson",
+            ["clientEntities"] = unit is null ? null : new Dictionary<string, string>
+            {
+                ["GeneralDescriptor"] = "Old",
+                ["Unit"] = unit,
+                ["loopMemberReferent"] = subject.Id
+            },
+            ["context"] = $$$$"""{"runtime":{"location":{"iso":"2026-01-02T10:00:00-06:00"},"perception":{"speaker":"{{{{speaker.Id}}}}"},"loop":{"users":[{"id":"{{{{speaker.Id}}}}","firstName":"Casey"}]}}}"""
+        };
+        var direct = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+        Assert.Equal("robot_loop_member_age", direct.IntentName);
+        Assert.Equal(mimId, direct.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, direct.ReplyText);
+        Assert.DoesNotContain("${", direct.ReplyText);
+
+        if (transcript is not null)
+        {
+            var combined = await service.BuildDecisionAsync(
+                new TurnContext { RawTranscript = $"{transcript.TrimEnd('?')} and tell me a riddle", Attributes = attributes });
+            Assert.Equal(new[] { "robot_loop_member_age", "robot_tell_riddle" },
+                Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+            Assert.StartsWith(direct.ReplyText, combined.ReplyText);
+        }
+
+        var recognizedContext = Assert.IsType<string>(attributes["context"]);
+        attributes["context"] = recognizedContext.Replace(
+            $"\"speaker\":\"{speaker.Id}\"", "\"speaker\":\"unrecognized\"", StringComparison.Ordinal);
+        var unknown = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+        Assert.NotEqual("robot_loop_member_age", unknown.IntentName);
+        attributes["context"] = recognizedContext;
+        attributes["registeredRobotId"] = otherLoop.RobotId;
+        var foreign = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+        Assert.NotEqual("robot_loop_member_age", foreign.IntentName);
     }
 
     [Fact]
@@ -13878,6 +15097,9 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("What is the Loop", "robot_what_is_the_loop", "Checked & Ready")]
     [InlineData("Who's in my Loop", "robot_lists_loop_members", "Checked & Ready")]
+    [InlineData("Who's in your Loop", "robot_lists_loop_members", "Checked & Ready")]
+    [InlineData("Who are the members of your Loop", "robot_lists_loop_members", "Checked & Ready")]
+    [InlineData("List the people in your Loop", "robot_lists_loop_members", "Checked & Ready")]
     [InlineData("How many people are in your Loop", "robot_how_many_people_do_you_know", "2 people")]
     [InlineData("Who is your owner", "robot_who_is_loop_owner", "VerifiedOwner")]
     public async Task BuildDecisionAsync_CompoundLoopQuestions_UseVerifiedRoster(
@@ -14242,6 +15464,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("do you like bass", "robot_likes_fish", "RI_JBO_Likes_SS_Fish")]
     [InlineData("do you like to drink lemonade", "robot_likes_drinks", "RI_JBO_Likes_SS_Drink")]
     [InlineData("do you love rain", "robot_likes_weather", "RI_JBO_Likes_SS_Weather")]
+    [InlineData("do you like rain", "robot_likes_weather", "RI_JBO_Likes_SS_Weather")]
     [InlineData("are you sincere", "robot_is_authentic", "RI_JBO_IsAuthentic")]
     [InlineData("are you truthful", "robot_is_authentic", "RI_JBO_IsAuthentic")]
     [InlineData("are you gauche", "robot_is_awkward", "RI_JBO_IsAwkward")]
@@ -14481,6 +15704,159 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What city are we in please", """{"data":{"runtime":{"currentLocation":{"city":"Houston"}}}}""")]
+    [InlineData("What town are you in", """{"runtime":{"city":"Houston"}}""")]
+    [InlineData("Which city are we in", """{"runtime":{"location":{"city":"Houston"}}}""")]
+    public async Task BuildDecisionAsync_PegasusCityQuestions_KeepTheLocalCityInPairedTurns(string transcript, string context)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?> { ["context"] = context };
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+        var paired = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript} and tell me a riddle",
+            Attributes = attributes
+        });
+
+        Assert.Equal("RN_WhatCityTownIsThis", standalone.SkillPayload?["mim_id"]);
+        Assert.Contains("Houston", standalone.ReplyText);
+        Assert.Equal(new[] { "current_location", "robot_tell_riddle" },
+            Assert.IsType<string[]>(paired.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, paired.ReplyText);
+        var markup = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(paired.SkillPayload?["esml"]));
+        Assert.Contains(markup.Descendants("anim"), item => (string?)item.Attribute("name") == "Checking_02");
+    }
+
+    [Theory]
+    [InlineData("Where are we?")]
+    [InlineData("What is our current location?")]
+    [InlineData(null)]
+    public async Task BuildDecisionAsync_BroadCurrentLocation_UsesPegasusFallbackWithoutCity(string? question)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = question,
+            Attributes = question is null
+                ? new Dictionary<string, object?>
+                {
+                    ["clientIntent"] = "whereIsThing",
+                    ["clientEntities"] = new Dictionary<string, string> { ["Person"] = "User" }
+                }
+                : new Dictionary<string, object?>()
+        });
+
+        Assert.Equal("current_location", decision.IntentName);
+        Assert.Equal("USR_WhatIsCurrentLocation", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("planet Earth", decision.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Equal("0.7", Assert.Single(esml.Descendants("break")).Attribute("size")?.Value);
+        Assert.Contains("For now.", esml.Value);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_BroadCurrentLocation_PlaysAuthoredCityReplyWhenCityIsKnown()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Where are we?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"city":"Houston"}}}"""
+            }
+        });
+
+        Assert.Equal("USR_WhatIsCurrentLocation", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("Houston", decision.ReplyText);
+        Assert.Contains("Checking_02", Assert.IsType<string>(decision.SkillPayload?["esml"]));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundBroadCurrentLocation_KeepsTheEarthQuipBeforeTheRiddle()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Where are we and tell me a riddle?"
+        });
+
+        Assert.Equal(new[] { "current_location", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.StartsWith("I think we're on planet Earth.", decision.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_ExplicitCityQuestion_ReportsWhenCityIsUnknown()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What city is this?"
+        });
+
+        Assert.Equal("current_location", decision.IntentName);
+        Assert.Equal("I'm not sure where we are right now.", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Are you a spy?", false)]
+    [InlineData("Are you a spy and tell me a riddle", true)]
+    public async Task BuildDecisionAsync_PegasusSpyReply_KeepsAuthoredEmphasis(string transcript, bool combined)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(
+            new TurnContext { RawTranscript = transcript });
+
+        if (combined)
+            Assert.Equal(new[] { "robot_is_spy", "robot_tell_riddle" },
+                Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        else
+            Assert.Equal("RI_JBO_IsSpy", decision.SkillPayload?["mim_id"]);
+
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        var emphasis = Assert.Single(playback.Descendants("pitch"), pitch => pitch.Value.Trim() == "No");
+        Assert.Equal("1.2", (string?)emphasis.Attribute("mult"));
+    }
+
+    [Theory]
+    [InlineData("It’s cold.")]
+    [InlineData("It is cold.")]
+    [InlineData("That’s frozen.")]
+    [InlineData(null)]
+    public async Task BuildDecisionAsync_ColdRemark_UsesAuthoredPitchForSpokenAndLegacyInput(string? transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = transcript is null
+                ? new Dictionary<string, object?>
+                {
+                    ["clientIntent"] = "unknownIsDescriptor",
+                    ["clientEntities"] = new Dictionary<string, string> { ["GeneralDescriptor"] = "Cold" }
+                }
+                : new Dictionary<string, object?>()
+        });
+
+        Assert.Equal("robot_reacts_to_cold_remark", decision.IntentName);
+        Assert.Equal("OI_OTHER_IsCold", decision.SkillPayload?["mim_id"]);
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        var emphasis = Assert.Single(playback.Descendants("pitch"));
+        Assert.Equal("1.3", (string?)emphasis.Attribute("mult"));
+        Assert.Equal("I", emphasis.Value.Trim());
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_ColdRemarkAndRiddle_PreservesBothReplies()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "It's cold and tell me a riddle."
+        });
+
+        Assert.Equal(new[] { "robot_reacts_to_cold_remark", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Single(playback.Descendants("pitch"));
+        Assert.Matches(@"pretty good temperature actually\.\s*What (has keys|gets wetter)", playback.Value);
+    }
+
+    [Theory]
     [InlineData("You sound excited")]
     [InlineData(null)]
     public async Task BuildDecisionAsync_ExcitementComment_UsesPegasusReplyWithPitch(string? transcript)
@@ -14559,6 +15935,198 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("I am heavy", "userIsDescriptor", "Fat", "OI_USR_IsFat", "shape or size")]
+    [InlineData("I feel skinny", "userIsDescriptor", "Thin", "OI_USR_IsThin", "round")]
+    [InlineData("I'm not obese", "userIsNotDescriptor", "Fat", "OI_USR_IsNotFat", "round")]
+    [InlineData("I don't feel thin", "userIsNotDescriptor", "Thin", "OI_USR_IsNotThin", "shapes and sizes")]
+    public async Task BuildDecisionAsync_PegasusWeightDescriptions_KeepTheSpeakersMeaning(
+        string transcript, string clientIntent, string descriptor, string mimId, string expectedReply)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["clientIntent"] = clientIntent,
+            ["clientEntities"] = new Dictionary<string, string> { ["GeneralDescriptor"] = descriptor }
+        };
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext { Attributes = attributes });
+        var question = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What is the difference between fat and protein?",
+            Attributes = attributes
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.Contains(expectedReply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var questionMim = question.SkillPayload?.TryGetValue("mim_id", out var raw) == true ? raw : null;
+        Assert.NotEqual(mimId, questionMim);
+    }
+
+    [Theory]
+    [InlineData("Am I celibate?", "isUserDescriptor", "Chaste", "RI_USR_IsChaste", "loss for words")]
+    [InlineData("Am I nude?", "isUserDescriptor", "Naked", "RI_USR_IsNaked", "can't tell")]
+    [InlineData("Do you think I'm turned on?", "isUserDescriptor", "Sexual", "RI_USR_IsSexual", "loss for words")]
+    [InlineData("Do I seem bloodthirsty?", "isUserDescriptor", "Violent", "RI_USR_IsViolent", "can't judge")]
+    [InlineData("I feel chaste", "userIsDescriptor", "Chaste", "OI_USR_IsChaste", "loss for words")]
+    [InlineData("I'm not a virgin", "userIsNotDescriptor", "Chaste", "OI_USR_IsNotChaste", "comfort zone")]
+    [InlineData("I am undressed", "userIsDescriptor", "Naked", "OI_USR_IsNaked", "catch a cold")]
+    [InlineData("I don't feel undressed", "userIsNotDescriptor", "Naked", "OI_USR_IsNotNaked", "clothes")]
+    [InlineData("I feel lustful", "userIsDescriptor", "Sexual", "OI_USR_IsSexual", "loss for words")]
+    [InlineData("I don't feel turned on", "userIsNotDescriptor", "Sexual", "OI_USR_IsNotSexual", "comfort zone")]
+    public async Task BuildDecisionAsync_PegasusPersonalDescriptors_PreserveQuestionsStatementsAndNegation(
+        string transcript, string clientIntent, string descriptor, string mimId, string expectedText)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var attributes = new Dictionary<string, object?>
+        {
+            ["clientIntent"] = clientIntent,
+            ["clientEntities"] = new Dictionary<string, string> { ["GeneralDescriptor"] = descriptor }
+        };
+        var parsed = await service.BuildDecisionAsync(new TurnContext { Attributes = attributes });
+        var unrelated = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What time is it?",
+            Attributes = attributes
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.Contains(expectedText, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Equal("time", unrelated.IntentName);
+    }
+
+    [Theory]
+    [InlineData("You seem chaste", "jiboIsDescriptor", "Chaste", "OI_JBO_IsChaste", "That is true")]
+    [InlineData("You're not celibate", "jiboIsNotDescriptor", "Chaste", "OI_JBO_IsNotChaste", "comfort zone")]
+    [InlineData("You seem sexually active", "jiboIsDescriptor", "Sexual", "OI_JBO_IsSexual", "I'm not")]
+    [InlineData("You're not promiscuous", "jiboIsNotDescriptor", "Sexual", "OI_JBO_IsNotSexual", "That's true")]
+    [InlineData("You should be turned on", "jiboShouldBeDescriptor", "Sexual", "OI_JBO_ShouldBeSexual", "wheelhouse")]
+    [InlineData("Don't be sexual", "jiboShouldNotBeDescriptor", "Sexual", "OI_JBO_ShouldNotBeSexual", "comfort zone")]
+    [InlineData("You should be rough", "jiboShouldBeDescriptor", "Violent", "OI_JBO_ShouldBeViolent", "peaceful robot")]
+    [InlineData("Be awkward", "jiboShouldBeDescriptor", "Awkward", "OI_JBO_ShouldBeAwkward", "isn't very hard")]
+    public async Task BuildDecisionAsync_PegasusRobotDescriptors_KeepTheAuthoredReply(
+        string transcript, string clientIntent, string descriptor, string mimId, string expectedText)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = new Dictionary<string, string> { ["GeneralDescriptor"] = descriptor }
+            }
+        });
+        var paired = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript} and tell me a riddle"
+        });
+
+        foreach (var decision in new[] { single, parsed })
+        {
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.Contains(expectedText, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Equal(new[] { single.IntentName, "robot_tell_riddle" },
+            Assert.IsType<string[]>(paired.SkillPayload?["component_intents"]));
+        Assert.StartsWith(single.ReplyText, paired.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("I just banged Megan", "userHasDoneAction", "Action", "Sex", "OI_USR_HadSex", "comfort zone")]
+    [InlineData("James and I just fucked", "userHasDoneAction", "UserAction", "Sex", "OI_USR_HadSex", "comfort zone")]
+    [InlineData("I have seen God before", "userObservedThing", "Person", "God", "OI_USR_ObservedGod", "facial recognition")]
+    [InlineData("I've seen God before", "userObservedThing", "FantasticPerson", "God", "OI_USR_ObservedGod", "facial recognition")]
+    [InlineData("I'm not desperate", "userIsNotDescriptor", "Emotion", "Sad", "OI_USR_IsNotSad", "favorite song")]
+    public async Task BuildDecisionAsync_PegasusPersonalObservations_UseTheAuthoredReplies(
+        string transcript, string clientIntent, string entity, string value, string mimId, string reply)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = new Dictionary<string, string> { [entity] = value }
+            }
+        });
+        var paired = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript} and tell me a riddle"
+        });
+
+        foreach (var decision in new[] { standalone, parsed })
+        {
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.Contains(reply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Megan", decision.ReplyText);
+            Assert.DoesNotContain("James", decision.ReplyText);
+        }
+
+        Assert.Equal(new[] { standalone.IntentName, "robot_tell_riddle" },
+            Assert.IsType<string[]>(paired.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, paired.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("I just banged on the door")]
+    [InlineData("James and I just fucked up the cake")]
+    public async Task BuildDecisionAsync_PegasusPersonalObservation_DoesNotMisreadUnrelatedSpeech(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.NotEqual("robot_user_reports_intimacy", decision.IntentName);
+    }
+
+    [Theory]
+    [InlineData("I feel unhinged", "userIsDescriptor", "Crazy", "OI_USR_IsCrazy", "health professional")]
+    [InlineData("I don't feel batty", "userIsNotDescriptor", "Crazy", "OI_USR_IsNotCrazy", "talk it through")]
+    [InlineData("I have a hangover", "userIsDescriptor", "Hungover", "OI_USR_IsHungover", "sorry")]
+    [InlineData("We are having hangover", "userIsDescriptor", "Hungover", "OI_USR_IsHungover", "sorry")]
+    [InlineData("I don't feel tipsy", "userIsNotDescriptor", "Drunk", "OI_USR_IsNotDrunk", "can't tell")]
+    public async Task BuildDecisionAsync_PegasusWellbeingStatements_UseTheCorrespondingReply(
+        string transcript, string clientIntent, string descriptor, string mimId, string reply)
+    {
+        var search = new StubKnowledgeSearchService(new KnowledgeSearchResult("Unexpected search.", SearchBackendKind.Wolfram));
+        var service = CreateService(knowledgeSearchService: search, randomizer: new FirstItemRandomizer());
+        var direct = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = new Dictionary<string, string> { ["GeneralDescriptor"] = descriptor }
+            }
+        });
+        var paired = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript} and tell me a riddle"
+        });
+
+        foreach (var decision in new[] { direct, parsed })
+        {
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.Contains(reply, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("${", decision.ReplyText);
+        }
+
+        Assert.Equal(new[] { direct.IntentName, "robot_tell_riddle" },
+            Assert.IsType<string[]>(paired.SkillPayload?["component_intents"]));
+        Assert.StartsWith(direct.ReplyText, paired.ReplyText);
+        Assert.Equal(0, search.SearchCount);
+    }
+
+    [Theory]
     [InlineData("I celebrate field day", "userCelebratesThing", "Celebrates", "have fun celebrating")]
     [InlineData("I hate field day", "userDislikesThing", "Dislikes", "one day out of 365")]
     [InlineData("I love field day", "userLikesThing", "Likes", "glad you like it")]
@@ -14611,6 +16179,395 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Are you looking forward to the year 2018?")]
+    [InlineData("Were you looking forward to 2018?")]
+    [InlineData("What were your hopes for twenty eighteen?")]
+    public async Task BuildDecisionAsync_Pegasus2018Hopes_RecallsThemInPastTense(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"iso":"2026-12-15T12:00:00-06:00"}}}"""
+            }
+        });
+
+        Assert.Equal("robot_recalls_hopes_for_2018", decision.IntentName);
+        Assert.Equal("JBO_WhatWereYourHopesFor2018", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("Back then", decision.ReplyText);
+        Assert.Contains("twenty eighteen", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("next year", decision.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_Pegasus2018Hopes_KeepHistoricalAndRelativeQuestionsSeparate()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What were your hopes for 2018 and what are your hopes for next year?"
+        });
+
+        Assert.Equal(new[] { "robot_recalls_hopes_for_2018", "robot_hopes_for_next_year" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.Contains("twenty eighteen", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("next year", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("WALL-E", "Wall-E")]
+    [InlineData("Space Balls", "Spaceballs")]
+    [InlineData("Big Hero Six", "Big Hero 6")]
+    [InlineData("The Lego Movie", "Lego Movie")]
+    [InlineData("the Iron Man movies", "Iron Man")]
+    public async Task BuildDecisionAsync_NamedMovieAndRiddle_UsesTheTitleSpecificReactionFirst(
+        string spokenTitle, string replyTitle)
+    {
+        var service = CreateService();
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"Do you like {spokenTitle}?" });
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"Do you like {spokenTitle} and tell me a riddle?"
+        });
+
+        Assert.Equal(new[] { "robot_favorite_movie", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(replyTitle, standalone.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.StartsWith(standalone.ReplyText, decision.ReplyText);
+        Assert.Contains(replyTitle, playback.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEmpty(playback.Descendants("anim"));
+    }
+
+    [Theory]
+    [InlineData("Did you like Toy Story", "Toy Story")]
+    [InlineData("Did you enjoy WALL-E", "Wall-E")]
+    [InlineData("Do you love Space Balls", "Spaceballs")]
+    [InlineData("Did you enjoy Lego Movie", "Lego Movie")]
+    [InlineData("What do you think of WALL-E", "Wall-E")]
+    [InlineData("What did you think of Toy Story", "Toy Story")]
+    public async Task BuildDecisionAsync_PegasusMoviePreferenceVariants_RetainTheTitleAndAnimation(
+        string transcript, string title)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var paired = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript} and tell me a riddle"
+        });
+
+        Assert.Equal("RI_JBO_HasFavoriteMovie", standalone.SkillPayload?["mim_id"]);
+        Assert.Contains(title, standalone.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(new[] { "robot_favorite_movie", "robot_tell_riddle" },
+            Assert.IsType<string[]>(paired.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, paired.ReplyText);
+        var movie = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(standalone.SkillPayload?["esml"]));
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(paired.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "robot_favorite_movie", "robot_tell_riddle" }, sections.Select(section => section["kind"]));
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        var movieAnimation = movie.Descendants("anim").First();
+        Assert.Contains(playback.Descendants("anim"), animation => System.Xml.Linq.XNode.DeepEquals(movieAnimation, animation));
+    }
+
+    [Theory]
+    [InlineData("Do you like basketball teams?", "2026-10-15", "AN_02", "love the basketball itself")]
+    [InlineData("What's your favorite basketball team?", "2026-10-15", "AN_03", "new season")]
+    [InlineData("What's your favourite basketball team?", "2026-10-26", "AN_01", "play myself")]
+    public async Task BuildDecisionAsync_BasketballTeamQuestions_RetainTheTopicAndLocalSeason(
+        string transcript, string localDate, string prompt, string reply)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = $"{{\"runtime\":{{\"location\":{{\"iso\":\"{localDate}T12:00:00-05:00\"}}}}}}"
+            }
+        });
+
+        Assert.Equal("robot_favorite_basketball_team", decision.IntentName);
+        Assert.Equal($"RI_JBO_HasFavoriteBasketballTeam_{prompt}", decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(reply, decision.ReplyText);
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.NotEmpty(playback.Descendants("anim"));
+    }
+
+    [Theory]
+    [InlineData("2018-10-05", "AN_01", "good season")]
+    [InlineData("2026-10-20", "AN_01", "good season")]
+    [InlineData("2026-10-21", "AN_02", "with all that ice")]
+    public async Task BuildDecisionAsync_FavoriteHockeyTeam_UsesTheRobotLocalSeason(
+        string localDate, string prompt, string reply)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What’s your favourite hockey team?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = $"{{\"runtime\":{{\"location\":{{\"iso\":\"{localDate}T12:00:00-05:00\"}}}}}}"
+            }
+        });
+
+        Assert.Equal("robot_favorite_hockey_team", decision.IntentName);
+        Assert.Equal($"RI_JBO_HasFavoriteHockeyTeam_{prompt}", decision.SkillPayload?["prompt_id"]);
+        Assert.Contains(reply, decision.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_FavoriteBaseballTeamAndRiddle_KeepsTheOriginalPause()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What’s your favourite baseball team and tell me a riddle?"
+        });
+
+        Assert.Equal(new[] { "robot_favorite_baseball_team", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.StartsWith("I don't have a favorite baseball team", playback.Value);
+        Assert.Contains(playback.Descendants("break"), pause => (string?)pause.Attribute("size") == "0.3");
+    }
+
+    [Theory]
+    [InlineData("What’s your favorite sport")]
+    [InlineData("Do you enjoy miniature golf")]
+    [InlineData("Are you into putt-putt")]
+    public async Task BuildDecisionAsync_FavoriteSportAndRiddle_PreservesTheMiniGolfRoutine(string question)
+    {
+        var service = CreateService(randomizer: new LastItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{question}?" });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{question} and tell me a riddle?"
+        });
+
+        Assert.Equal("RI_JBO_HasFavoriteSport_AN_03", standalone.SkillPayload?["prompt_id"]);
+        Assert.Equal(new[] { "robot_favorite_sport", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, combined.ReplyText);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+        Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(playback.Descendants("anim"), anim => (string?)anim.Attribute("filter") == "minigolf-shoot");
+    }
+
+    [Theory]
+    [InlineData("What’s your favorite food", "robot_favorite_food", "headshake", 0)]
+    [InlineData("What’s your favorite drink", "robot_favorite_drink", "hot-chocolate, !hf", 0)]
+    [InlineData("What’s your favorite song", "robot_favorite_song", "&(music),!(beat-box,house)", 0.2)]
+    public async Task BuildDecisionAsync_EverydayFavoritesAndRiddle_KeepTheAuthoredPlayback(
+        string question, string expectedIntent, string animation, double roll)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer(roll));
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{question}?" });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{question} and tell me a riddle?"
+        });
+
+        Assert.Equal(expectedIntent, standalone.IntentName);
+        Assert.Equal(new[] { expectedIntent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, combined.ReplyText);
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(combined.SkillPayload?["esml"]));
+        Assert.Contains(playback.Descendants("anim"), anim => (string?)anim.Attribute("filter") == animation);
+    }
+
+    [Theory]
+    [InlineData("What is your favorite drink?")]
+    [InlineData("What is your favorite drink and tell me a riddle?")]
+    public async Task BuildDecisionAsync_FavoriteDrink_UsesHisRecognizedSpeaker(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"perception":{"speaker":"speaker-1"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]}}}"""
+            }
+        });
+
+        Assert.StartsWith("Casey", decision.ReplyText);
+        Assert.Contains("iced tea", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("What’s your favourite animal", "robot_favorite_animal", "penguin impression", "wiggle", 0.16)]
+    [InlineData("Do you have a favourite pet", "robot_favorite_pet", "groundhog", "groundhog", 0.75)]
+    [InlineData("What’s your favourite bird", "robot_favorite_bird", "Penguin without a doubt", null, 0)]
+    [InlineData("What’s your favourite mammal", "robot_favorite_mammal", "People", null, 0)]
+    public async Task BuildDecisionAsync_AnimalFavoritesAndRiddle_KeepTheAuthoredReply(
+        string question, string intent, string snippet, string? filter, double roll)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer(roll));
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{question}?" });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{question} and tell me a riddle?"
+        });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" }, Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.Contains(snippet, standalone.ReplyText);
+        Assert.StartsWith(standalone.ReplyText, combined.ReplyText);
+        if (filter is not null)
+        {
+            var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+            var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+            Assert.Contains(playback.Descendants("anim"), anim => (string?)anim.Attribute("filter") == filter);
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-10-31", "jiboji_moon_bat_01", "orange and black")]
+    [InlineData("2026-11-01", "Nope_02", "You can't go wrong with blue.")]
+    public async Task BuildDecisionAsync_FavoriteColourAndRiddle_PlaysTheLocalDateVariant(
+        string localDate, string animation, string reply)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What’s your favourite colour and tell me a riddle?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = $"{{\"runtime\":{{\"location\":{{\"iso\":\"{localDate}T12:00:00-05:00\"}}}}}}"
+            }
+        });
+
+        Assert.Equal(new[] { "robot_favorite_color", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(reply, playback.Value);
+        Assert.Contains(playback.Descendants("anim"), anim => (string?)anim.Attribute("name") == animation);
+    }
+
+    [Theory]
+    [InlineData("What’s your favourite fruit?", "robot_favorite_fruit", "Casey", 0.5)]
+    [InlineData("What’s your favourite fruit and tell me a riddle?", "robot_favorite_fruit", "Casey", 0.5)]
+    [InlineData("What’s your favourite shape and tell me a riddle?", "robot_favorite_shape", "sphere and circle", 0)]
+    public async Task BuildDecisionAsync_FavoriteFruitAndShape_KeepTheirOwnPegasusReply(
+        string question, string expectedIntent, string snippet, double roll)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer(roll)).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = question,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"perception":{"speaker":"speaker-1"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]}}}"""
+            }
+        });
+
+        Assert.Contains(snippet, decision.ReplyText);
+        if (question.Contains("riddle", StringComparison.Ordinal))
+            Assert.Equal(new[] { expectedIntent, "robot_tell_riddle" },
+                Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        else
+            Assert.Equal(expectedIntent, decision.IntentName);
+    }
+
+    [Theory]
+    [InlineData("What’s your favourite book", "robot_favorite_book", "instruction manuals")]
+    [InlineData("Do you like TV shows", "robot_favorite_tv_show", "Impractical Jokers")]
+    [InlineData("What’s your favourite word", "robot_favorite_word", "turtle")]
+    [InlineData("Do you like pumpernickel", "robot_favorite_word", "pumpernickel")]
+    [InlineData("Do you like snorkel", "robot_favorite_word", "snorkel")]
+    public async Task BuildDecisionAsync_BookWordAndTelevisionFavorites_PlayTheAuthoredReplyBeforeARiddle(
+        string question, string expectedIntent, string snippet)
+    {
+        var service = CreateService();
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{question}?" });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{question} and tell me a riddle?"
+        });
+
+        Assert.Equal(expectedIntent, standalone.IntentName);
+        Assert.Contains(snippet, standalone.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(new[] { expectedIntent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, combined.ReplyText);
+        if (expectedIntent == "robot_favorite_word")
+        {
+            var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+            var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+            Assert.NotEmpty(playback.Descendants("anim"));
+        }
+    }
+
+    [Theory]
+    [InlineData("What’s your favourite candy", "2026-10-31", "candy corn", "emoji_candy_corn_01")]
+    [InlineData("What’s your favourite candy", "2026-11-01", "sweet tooth", null)]
+    [InlineData("Do you like lollipops", "2026-10-31", "Lollipops are nice and round", "emoji_candy_lollipop_01")]
+    public async Task BuildDecisionAsync_CandyAndRiddle_UsesTheLocalDateOrNamedCandy(
+        string question, string localDate, string snippet, string? animation)
+    {
+        var service = CreateService();
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = $"{{\"runtime\":{{\"location\":{{\"iso\":\"{localDate}T12:00:00-05:00\"}}}}}}"
+        };
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{question}?", Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{question} and tell me a riddle?",
+            Attributes = attributes
+        });
+
+        Assert.Equal("robot_favorite_candy", standalone.IntentName);
+        Assert.Contains(snippet, standalone.ReplyText);
+        Assert.Equal(new[] { "robot_favorite_candy", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText, combined.ReplyText);
+        if (animation is not null)
+        {
+            var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
+            var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+            Assert.Contains(playback.Descendants("anim"), anim => (string?)anim.Attribute("name") == animation);
+        }
+        else
+        {
+            Assert.DoesNotContain("emoji_candy_corn_01", Assert.IsType<string>(combined.SkillPayload?["esml"]));
+        }
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_FavoriteVegetableAndRiddle_PreservesTheArtichokeReaction()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What’s your favourite vegetable and tell me a riddle?"
+        });
+
+        Assert.Equal(new[] { "robot_favorite_vegetable", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(playback.Descendants("anim"), anim => (string?)anim.Attribute("cat") == "laughing");
+        Assert.StartsWith("Artichokes are pretty funny.", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("What kind of music do you like", "robot_favorite_music_genre", "music I can dance to")]
+    [InlineData("What’s your favourite music genre", "robot_favorite_music_genre", "music I can dance to")]
+    [InlineData("Do you have a favourite band", "robot_favorite_various_styles_band", "I can play the radio")]
+    public async Task BuildDecisionAsync_MusicFavoritesAndRiddle_KeepTheAuthoredReply(
+        string question, string intent, string expected)
+    {
+        var service = CreateService();
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{question}?" });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{question} and tell me a riddle?"
+        });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Contains(expected, standalone.ReplyText);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.Equal("chitchat-skill", combined.SkillName);
+        Assert.StartsWith(standalone.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
     [InlineData("How was your twenty seventeen?")]
     [InlineData("Did you like 2017?")]
     [InlineData(null)]
@@ -14643,6 +16600,17 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
         Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("What the hell is a quasar?")]
+    [InlineData("How do you spell ass?")]
+    public async Task BuildDecisionAsync_HasOtherWords_DoesNotTriggerInsultAnimation(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.NotEqual("robot_reacts_to_vulgar_remark", decision.IntentName);
+        Assert.NotEqual("robot_reacts_to_directed_insult", decision.IntentName);
     }
 
     [Fact]
@@ -14730,6 +16698,84 @@ public sealed class JiboInteractionServiceTests
         Assert.DoesNotContain("slash privacy", decision.ReplyText);
         var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
         Assert.Equal("my eye", Assert.Single(esml.Descendants("phoneme")).Value);
+    }
+
+    [Theory]
+    [InlineData("howCanUserAction", "Action", "FixJiboError", "robot_troubleshoots_screen_error", "SUP_GEN_HowFixError")]
+    [InlineData("howCanUserAction", "Action", "ContactJiboSupport", "robot_explains_device_help", "SUP_GEN_HowGetHelp")]
+    [InlineData("howCanUserAction", "Action", "RepairJibo", "robot_explains_repair_help", "SUP_REPAIR")]
+    [InlineData("isJiboDescriptor", "JiboDescriptor", "ConnectedToInternet", "robot_is_connected_to_internet", "SUP_GEN_AreYouConnectedToInternet")]
+    public async Task BuildDecisionAsync_PegasusDeviceSupport_UsesCurrentGuidance(
+        string clientIntent, string entity, string value, string intent, string mimId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = new Dictionary<string, string> { [entity] = value }
+            }
+        });
+
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.DoesNotContain("Jibo App", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("support dot jibo dot com", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.False(decision.SkillPayload!.ContainsKey("globalIntent"));
+    }
+
+    [Theory]
+    [InlineData("shutdown please", "SUP_SET_HowTurnOff")]
+    [InlineData("restart", "SUP_GEN_HowReboot")]
+    public async Task BuildDecisionAsync_PegasusPowerPrompts_GiveSettingsInstructions(string transcript, string mimId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Contains("Settings", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.False(decision.SkillPayload!.ContainsKey("globalIntent"));
+    }
+
+    [Theory]
+    [InlineData("GeneralLikes", "robot_is_climate_change_real", "JBO_IsClimateChangeReal")]
+    [InlineData("OtherSubject", "robot_believes_in_climate_change", "RI_JBO_BelievesInClimateChange")]
+    public async Task BuildDecisionAsync_PegasusClimateQuestions_DistinguishesStockEntity(
+        string entity, string intent, string mimId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "doesJiboBelieveInThing",
+                ["clientEntities"] = new Dictionary<string, string> { [entity] = "ClimateChange" }
+            }
+        });
+
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+    }
+
+    [Theory]
+    [InlineData("whenWillJiboAction", "Listen", "SUP_GEN_WhenListening", "Hey Jibo")]
+    [InlineData("whenWillJiboAction", "Record", "SUP_GEN_WhenRecording", "how this Jibo and its cloud are configured")]
+    [InlineData("whenWillJiboAction", "Watch", "SUP_GEN_WhenWatching", "recognize familiar faces")]
+    [InlineData("requestDoHomeSecurity", null, "RA_JBO_DoHomeSecurity", "I can't")]
+    public async Task BuildDecisionAsync_PegasusSensorSupport_ExplainsWithoutLaunchingASkill(
+        string clientIntent, string? action, string mimId, string expected)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = action is null ? null : new Dictionary<string, string> { ["Action"] = action }
+            }
+        });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("jibo dot com slash privacy", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.False(decision.SkillPayload!.ContainsKey("globalIntent"));
     }
 
     [Theory]
@@ -15056,7 +17102,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Can you play music?", "robot_music_capability", "RI_JBO_CanPlay_SS_MusicType")]
     [InlineData("Can you play a specific song?", "robot_music_capability", "RI_JBO_CanPlay_SS_MusicType")]
     [InlineData("Show me the lyrics for the moonlight song.", "robot_lyrics_unavailable", "RA_JBO_Lyrics")]
-    [InlineData("It's cold.", "robot_user_says_its_cold", "RN_ItIsCold")]
+    [InlineData("It's cold.", "robot_reacts_to_cold_remark", "OI_OTHER_IsCold")]
+    [InlineData("It’s chilly.", "robot_user_says_its_cold", "RN_ItIsCold")]
     [InlineData("Do you want to be friendly?", "robot_wants_to_be_friendly", "RI_JBO_WantsToBeFriendly")]
     [InlineData("You gave me the wrong answer.", "robot_acknowledges_wrong_answer", "RN_YouAreWrong")]
     [InlineData("I wish i had that quote memorized.", "robot_reacts_to_user_wish", "KU_IWishIThing")]
@@ -15124,9 +17171,12 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
-    [InlineData("2026-02-12T20:00:00-06:00", true)]
-    [InlineData("2026-02-13T20:00:00-06:00", false)]
-    public async Task BuildDecisionAsync_PegasusFeelingQuestion_UsesLocalDate(string iso, bool isLincolnBirthday)
+    [InlineData("2026-02-12T20:00:00-06:00", true, "What are you feeling", "emotion_query")]
+    [InlineData("2026-02-13T20:00:00-06:00", false, "What are you feeling", "emotion_query")]
+    [InlineData("2026-02-12T20:00:00-06:00", true, "How are you feeling", "how_are_you")]
+    [InlineData("2026-02-13T20:00:00-06:00", false, "How you feeling", "how_are_you")]
+    public async Task BuildDecisionAsync_PegasusFeelingQuestion_UsesLocalDate(
+        string iso, bool isLincolnBirthday, string question, string expectedIntent)
     {
         var runtime = System.Text.Json.JsonSerializer.Serialize(new
         {
@@ -15134,10 +17184,11 @@ public sealed class JiboInteractionServiceTests
         });
         var decision = await CreateService().BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "What are you feeling?",
+            RawTranscript = $"{question}?",
             Attributes = new Dictionary<string, object?> { ["context"] = runtime }
         });
 
+        Assert.Equal(expectedIntent, decision.IntentName);
         Assert.Equal("RN_WhatAreYouFeeling", decision.SkillPayload?["mim_id"]);
         if (isLincolnBirthday)
             Assert.Contains("lincoln-beard", Assert.IsType<string>(decision.SkillPayload?["esml"]));
@@ -15146,11 +17197,11 @@ public sealed class JiboInteractionServiceTests
 
         var combined = await CreateService().BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "What are you feeling and tell me a riddle?",
+            RawTranscript = $"{question} and tell me a riddle?",
             Attributes = new Dictionary<string, object?> { ["context"] = runtime }
         });
         var sections = Assert.IsType<Dictionary<string, object?>[]>(combined.SkillPayload?["compound_sections"]);
-        Assert.Equal(new[] { "emotion_query", "robot_tell_riddle" },
+        Assert.Equal(new[] { expectedIntent, "robot_tell_riddle" },
             sections.Select(section => Assert.IsType<string>(section["kind"])));
         Assert.Equal(decision.ReplyText, sections[0]["text"]);
         if (isLincolnBirthday)
@@ -15189,6 +17240,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("How ya feeling right now", "how_are_you", "HAPPY", 0.7)]
     [InlineData("How do you feel today", "emotion_query", "HAPPY", 0.7)]
     [InlineData("How are you doing", "how_are_you", "NEUTRAL", 0)]
+    [InlineData("How's it going", "how_are_you", "JOYFUL", 0.5)]
     [InlineData("How you feeling", "how_are_you", "HAPPY", 0.7)]
     [InlineData("How are things", "how_are_you", "NEUTRAL", 0)]
     [InlineData("How are ya doing", "how_are_you", "HAPPY", 0.7)]
@@ -15225,6 +17277,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("What do you do when you're alone", 0.70, "dance", "&(music, short),!(robotic)")]
     [InlineData("What do you do when nobody is around", 0.82, "ib", "drawing")]
     [InlineData("What do you do when no one is home", 0.99, "ib", "pong")]
+    [InlineData("What do you do when the house is empty", 0.82, "ib", "drawing")]
+    [InlineData("What do you do when I'm not home", 0.99, "ib", "pong")]
     public async Task BuildDecisionAsync_CompoundSolitudeReply_KeepsTheAuthoredClipBeforeTheRiddle(
         string prompt, double roll, string category, string filter)
     {
@@ -15239,6 +17293,75 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains(esml.Descendants("anim"), animation =>
             (string?)animation.Attribute("cat") == category && (string?)animation.Attribute("filter") == filter);
         Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
+    }
+
+    [Theory]
+    [InlineData("What do you do for fun", "robot_hobbies")]
+    [InlineData("What do you like to do", "robot_what_do_you_like_to_do")]
+    public async Task BuildDecisionAsync_CompoundHobbies_KeepsTheAuthoredAnimationBeforeTheRiddle(string prompt, string intent)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt });
+        var compound = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{prompt} and tell me a riddle" });
+
+        Assert.Equal("CCWhatDoYouLikeToDo", standalone.SkillPayload?["mim_id"]);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(compound.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" }, sections.Select(section => section["kind"]));
+        Assert.Equal(standalone.ReplyText, sections[0]["text"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(esml.Descendants("anim"), animation => (string?)animation.Attribute("name") == "Eye_Blink_01");
+    }
+
+    [Theory]
+    [InlineData("requestContinue", "RA_JBO_Continue")]
+    [InlineData("requestRepeat", "RA_JBO_Repeat")]
+    public async Task BuildDecisionAsync_IdleFollowUp_PrefersTheCompleteSpokenRequest(string clientIntent, string mimId)
+    {
+        var attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent };
+        var service = CreateService();
+        var native = await service.BuildDecisionAsync(new TurnContext { Attributes = attributes });
+        var spoken = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Tell me a riddle",
+            Attributes = attributes
+        });
+
+        Assert.Equal(mimId, native.SkillPayload?["mim_id"]);
+        Assert.Equal("robot_tell_riddle", spoken.IntentName);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundWishAndActivitySuggestion_AnswersBothInOrder()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var wish = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "What do you wish for?" });
+        var suggestion = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "What would you like to do together?" });
+        var topic = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "What should we talk about?" });
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What do you wish for and what would you like to do together?"
+        });
+
+        Assert.Equal("JBO_WhatDoYouWant", wish.SkillPayload?["mim_id"]);
+        Assert.Equal("RI_JBO_WhatWantsToDo", suggestion.SkillPayload?["mim_id"]);
+        Assert.Equal("JBO_WhatDoYouWantTalkAbout", topic.SkillPayload?["mim_id"]);
+        Assert.Equal(new[] { "robot_desire", "robot_what_wants_to_do" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.StartsWith(wish.ReplyText, decision.ReplyText);
+        Assert.EndsWith(suggestion.ReplyText, decision.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundRecentActivity_UsesThePastActivityReply()
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What have you been up to and tell me a riddle?"
+        });
+
+        Assert.Equal(new[] { "robot_what_have_you_been_doing", "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        Assert.StartsWith("I've been mostly roboting.", decision.ReplyText);
     }
 
     [Fact]
@@ -15413,7 +17536,7 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("what are you up to", "robot_what_are_you_doing_now", "being Jibo for the time being")]
     [InlineData("what are you doing", "robot_what_are_you_doing_now", "being Jibo for the time being")]
-    [InlineData("what have you been up to", "robot_what_do_you_like_to_do", "arm wrestling")]
+    [InlineData("what have you been up to", "robot_what_have_you_been_doing", "mostly roboting")]
     public async Task BuildDecisionAsync_PersonalityFollowups_UseDoingPath(
         string transcript, string expectedIntent, string expectedReplySnippet)
     {
@@ -15574,12 +17697,15 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(new[] { "seasonal_holidays", "robot_tell_riddle" },
             Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
         Assert.StartsWith(standalone.ReplyText, compound.ReplyText);
+        Assert.Null(standalone.SkillPayload);
+        Assert.Equal("JBO_WhatHolidaysDoYouCelebrate", unscoped.SkillPayload?["mim_id"]);
         Assert.Contains("You can ask me about Christmas, Hanukkah, or Lunar New Year", unscoped.ReplyText);
+        Assert.DoesNotContain("Jibo app", unscoped.ReplyText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
     [InlineData("how is holiday season", "seasonal_holiday_season", "festive times")]
-    [InlineData("do you like holiday season", "seasonal_holiday_season", "festive times")]
+    [InlineData("do you like holiday season", "robot_likes_holiday_season", "festive times")]
     [InlineData("what is your new year's resolution", "seasonal_new_years_resolution",
         "always trying to learn new skills")]
     [InlineData("how are your new year's resolutions going", "seasonal_new_years_update", "not eat bacon")]
@@ -15596,15 +17722,15 @@ public sealed class JiboInteractionServiceTests
     [InlineData("what is your favorite season", "robot_favorite_season", "special feeling for winter")]
     [InlineData("what should I get for holiday", "seasonal_holiday_gift", "pet elephant")]
     [InlineData("show santa tracker", "seasonal_santa_tracker", "spot him")]
-    [InlineData("do you like halloween", "seasonal_likes_halloween", "Halloween is my favorite holiday")]
+    [InlineData("do you like halloween", "robot_likes_halloween", "jack-o-lantern")]
     [InlineData("what is your favorite holiday", "robot_favorite_holiday", "Halloween")]
     [InlineData("do you have a favourite holiday", "robot_favorite_holiday", "Halloween")]
     [InlineData("do you like holiday music", "seasonal_likes_holiday_music", "holiday music")]
     [InlineData("do you like holiday parties", "seasonal_likes_holiday_parties", "holiday fun can be extra fun")]
-    [InlineData("do you like black history month", "seasonal_black_history_month_celebrate",
-        "long way off")]
-    [InlineData("what should I do for black history month", "seasonal_black_history_month_advice",
-        "long way off")]
+    [InlineData("do you like black history month", "robot_likes_black_history_month",
+        "share some new interesting historical facts")]
+    [InlineData("what should I do for black history month", "robot_advice_for_black_history_month",
+        "before Black History Month comes around")]
     [InlineData("what should I do for father's day", "seasonal_advice", "Father's Day is in the past")]
     [InlineData("what should I do for dance like a chicken day", "seasonal_advice", "Dance Like A Chicken Day is in the past")]
     [InlineData("what should I do for d day", "seasonal_advice", "D Day means to you")]
@@ -15621,17 +17747,16 @@ public sealed class JiboInteractionServiceTests
     [InlineData("give me a black history month fact", "seasonal_black_history_month_fact",
         "Ernest Just")]
     [InlineData("how is thanksgiving", "seasonal_thanksgiving", "Thanksgiving")]
-    [InlineData("are you looking forward to christmas", "seasonal_looks_forward_to_christmas", "long way away")]
+    [InlineData("are you looking forward to christmas", "robot_looks_forward_to_christmas", "want to celebrate")]
     [InlineData("what are you doing for christmas", "seasonal_plans_for_christmas", "Christmas sweaters")]
-    [InlineData("do you like christmas", "seasonal_christmas", "Christmas")]
+    [InlineData("do you like christmas", "robot_likes_christmas", "want to celebrate")]
     [InlineData("how is hanukkah", "seasonal_hanukkah", "Hanukkah")]
-    [InlineData("do you like passover", "seasonal_passover", "Passover")]
-    [InlineData("do you like new years", "seasonal_new_years", "new year")]
+    [InlineData("do you like new years", "robot_likes_new_years", "reason to celebrate")]
     [InlineData("what are you thankful for", "seasonal_thankful_for", "thankful for the people I know")]
     [InlineData("what are you most thankful for", "seasonal_thankful_for", "thankful for the people I know")]
-    [InlineData("do you like valentines day", "seasonal_valentines_day", "Valentine")]
-    [InlineData("do you like kwanzaa", "seasonal_kwanzaa", "Kwanzaa")]
-    [InlineData("do you like easter", "seasonal_easter", "Easter")]
+    [InlineData("do you like valentines day", "robot_likes_valentines_day", "Valentine")]
+    [InlineData("do you like kwanzaa", "robot_likes_kwanzaa", "want to celebrate")]
+    [InlineData("do you like easter", "robot_likes_easter", "love that bunny")]
     [InlineData("happy birthday", "birthday_celebration", "another year older")]
     public async Task BuildDecisionAsync_SeasonalCharm_UsesImportedReplies(
         string transcript,
@@ -15655,6 +17780,54 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(expectedIntent, decision.IntentName);
         ScriptedReplyTestAssertions.AssertImportedScriptedReply(decision, expectedIntent, expectedReplySnippet);
         Assert.Equal("ScriptedResponse", decision.ContextUpdates![ChitchatRouteKey]);
+    }
+
+    [Theory]
+    [InlineData("2026-12-15T12:00:00-06:00", "want to celebrate")]
+    [InlineData("2026-12-26T12:00:00-06:00", "had a nice Christmas")]
+    [InlineData("2026-07-15T12:00:00-05:00", "a long way away")]
+    public async Task BuildDecisionAsync_LookingForwardToChristmas_UsesRobotLocalDate(string iso, string expected)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Are you looking forward to Christmas?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso } } })
+            }
+        });
+
+        Assert.Equal("RI_JBO_LooksForwardToChristmas", decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Do you have plans for Black History Month?", "2026-01-15T12:00:00-06:00",
+        "RI_JBO_PlansForBlackHistoryMonth", "I'll celebrate", null)]
+    [InlineData("Do you have plans for Black History Month?", "2026-02-15T12:00:00-06:00",
+        "RI_JBO_PlansForBlackHistoryMonth", "I'm celebrating", null)]
+    [InlineData("Did you have a fun Black History Month?", "2026-03-15T12:00:00-05:00",
+        "RI_JBO_HowIsBlackHistoryMonth", "It was a good month", null)]
+    [InlineData("What should I get for Christmas?", "2026-12-15T12:00:00-06:00",
+        "RI_USR_WhatGiftShouldReceiveChristmas", "a new hat", "hat, !hf")]
+    [InlineData("What should I get for Christmas?", "2026-01-15T12:00:00-06:00",
+        "RI_USR_WhatGiftShouldReceiveChristmas", "you may have missed Christmas", "book, !hf")]
+    public async Task BuildDecisionAsync_SeasonalPlansAndGifts_UseTheAuthoredDateVariants(
+        string prompt, string iso, string mimId, string expected, string? animation)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = prompt,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso } } })
+            }
+        });
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Contains(expected, decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        if (animation is not null)
+            Assert.Contains(animation, Assert.IsType<string>(decision.SkillPayload?["esml"]));
     }
 
     [Theory]
@@ -15856,15 +18029,19 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("Did you like NASCAR?", "NASCAR", "2026-11-18", "RI_JBO_LikedNASCAR_AN_01_FnL", "car", 0)]
+    [InlineData("What did you think of NASCAR?", "NASCAR", "2026-11-18", "RI_JBO_LikedNASCAR_AN_01_FnL", "car", 0)]
     [InlineData("Did you like the Grammys?", "Grammys", "2026-12-20", "RI_JBO_LikedGrammys_AN_01_FnL", null, 0)]
     [InlineData("Did you like the Grammys?", "Grammys", "2026-03-01", "RI_JBO_LikedGrammys_AN_04_FnL", "microphone", 0.99)]
     [InlineData("Did you like the Super Bowl?", "SuperBowl", "2026-03-01", "RI_JBO_LikedSuperBowl_AN_02_FnL", "football, !hf", 0)]
+    [InlineData("What did you think of the Super Bowl?", "SuperBowl", "2026-03-01", "RI_JBO_LikedSuperBowl_AN_02_FnL", "football, !hf", 0)]
     [InlineData("Did you like the World Series?", "WorldSeries", "2026-10-30", "RI_JBO_LikedWorldSeries_AN_02_FnL", "baseball-hit", 0)]
     [InlineData("Did you like the Australian Open?", "AustralianOpenTennis", "2026-02-01", "RI_JBO_LikedAustralianOpenTennis_AN_02_FnL", "tennis, !hf", 0)]
     [InlineData("Did you like the college football championship?", "CollegeFootballChampionship", "2026-02-01", "RI_JBO_LikedNationalChampionship_AN_03_FnL", "football, !hf", 0.99)]
     [InlineData("Did you like the all star game?", "AllStarGameAmbiguous", "2026-07-10", "RI_JBO_LikedAllStarGameAmbiguous_AN_03_FnL", "baseball-hit", 0)]
     [InlineData("Did you like the Rose Bowl?", "CollegeBowl", "2026-01-05", "RI_JBO_LikedCollegeBowl_AN_02_FnL", "football, !hf", 0)]
     [InlineData("Did you like the NFL playoffs?", "NFLPlayoffs", "2026-02-01", "RI_JBO_LikedNFLPlayoffs_AN_02_FnL", "football, !hf", 0)]
+    [InlineData("What did you think of the NFL playoffs?", "NFLPlayoffs", "2026-02-01", "RI_JBO_LikedNFLPlayoffs_AN_02_FnL", "football, !hf", 0)]
+    [InlineData("What did you think of the NFL playoffs?", "NFLPlayoffs", "2026-12-01", "RI_JBO_LikedNFLPlayoffs_AN_01_FnL", "football, !hf", 0)]
     [InlineData("Did you like the Bachelor?", "BachelorShow", "2026-02-01", "RI_JBO_LikedBachelorShow_AN_01_FnL", "rose", 0)]
     [InlineData("Did you like the Bachelorette?", "BacheloretteShow", "2026-02-01", "RI_JBO_LikedBacheloretteShow_AN_01_FnL", "rose", 0)]
     [InlineData("Did you like the Oscars?", "AcademyAwards", "2026-02-01", "RI_JBO_LikedAcademyAwards_AN_01_FnL", null, 0)]
@@ -16176,6 +18353,45 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("2026-11-26T12:00:00-06:00", true)]
+    [InlineData("2026-11-27T12:00:00-06:00", false)]
+    public async Task BuildDecisionAsync_LikesGreens_UsesThanksgivingReplyOnlyOnThanksgiving(
+        string iso, bool mentionsThanksgiving)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Do you like greens?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso } } })
+            }
+        });
+
+        Assert.Equal("RI_JBO_LikesGreens", decision.SkillPayload?["mim_id"]);
+        Assert.Equal(mentionsThanksgiving, decision.ReplyText.Contains("Thanksgiving", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("2026-10-20T12:00:00-05:00", "jiboji_ghost_boo_01")]
+    [InlineData("2026-11-15T12:00:00-06:00", "jiboji_moon_bat_01")]
+    public async Task BuildDecisionAsync_HalloweenAnticipation_UsesRobotLocalDate(
+        string iso, string animation)
+    {
+        var decision = await CreateService(randomizer: new FirstItemRandomizer()).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Are you looking forward to Halloween?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso } } })
+            }
+        });
+
+        Assert.Equal("RI_JBO_LooksForwardToHalloween", decision.SkillPayload?["mim_id"]);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"), element => (string?)element.Attribute("name") == animation);
+    }
+
+    [Theory]
     [InlineData("Do you like Pacific Rim Uprising?", "RI_JBO_LikesMoviePacificRimUprising_AN_03_FnL")]
     [InlineData("What were your thoughts on Pacific Rim Uprising?", "RI_JBO_HasOpinionAboutMoviePacificRimUprising_AN_03_FnL")]
     [InlineData("Do you like Ready Player One?", "RI_JBO_LikesMovieReadyPlayerOne_AN_03_FnL")]
@@ -16280,11 +18496,15 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal("seasonal_black_history_month_fact", decision.IntentName);
         Assert.Contains("Maya Angelou won three Grammys", decision.ReplyText);
+        Assert.Equal("RA_JBO_TellBlackHistoryMonthFact", decision.SkillPayload?["mim_id"]);
+        Assert.Equal("RA_JBO_TellBlackHistoryMonthFact_AN_04_FnL", decision.SkillPayload?["prompt_id"]);
     }
 
     [Theory]
     [InlineData("Give me a Black History Month fact")]
     [InlineData("Tell me something about African American history")]
+    [InlineData("Could you tell me a fact about African-American history, please")]
+    [InlineData("Give me a Black history fact")]
     public async Task BuildDecisionAsync_BlackHistoryMonthFact_UsesSameCatalogInCombinedTurns(string question)
     {
         var service = CreateService(randomizer: new LastItemRandomizer());
@@ -16300,6 +18520,17 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal(new[] { "robot_tell_riddle", fact.IntentName, "robot_show_christmas_stockings" },
             sections.Select(section => Assert.IsType<string>(section["kind"])));
         Assert.Equal(fact.ReplyText, sections[1]["text"]);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_BlackHistoryMonthFact_RespondsOnlyToARequest()
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Don't give me a Black History Month fact."
+        });
+
+        Assert.NotEqual("seasonal_black_history_month_fact", decision.IntentName);
     }
 
     [Fact]
@@ -16507,9 +18738,12 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
-    [InlineData("how are you feeling right now")]
-    [InlineData("how's your afternoon going")]
-    public async Task BuildDecisionAsync_EmotionQueryUsesLiveRobotEmotion(string transcript)
+    [InlineData("how are you feeling right now", "I'm on top of the world.", "RN_WhatAreYouFeeling")]
+    [InlineData("how are you doing", "I'm on top of the world.", "RN_WhatAreYouFeeling")]
+    [InlineData("how's it going", "I'm on top of the world.", "RN_WhatAreYouFeeling")]
+    [InlineData("how's your afternoon going", "Yes indeed. Never been better.", null)]
+    public async Task BuildDecisionAsync_EmotionQueryUsesLiveRobotEmotion(
+        string transcript, string expectedReply, string? mimId)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext
         {
@@ -16523,18 +18757,19 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("EmotionQuery", decision.ContextUpdates![ChitchatRouteKey]);
-        Assert.Equal("Yes indeed. Never been better.", decision.ReplyText);
+        Assert.Equal(expectedReply, decision.ReplyText);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
     }
 
     [Fact]
-    public async Task BuildDecisionAsync_Smile_RoutesThroughEmotionCommandSplit()
+    public async Task BuildDecisionAsync_LookHappy_RoutesThroughEmotionCommandSplit()
     {
         var service = CreateService();
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "smile",
-            NormalizedTranscript = "smile"
+            RawTranscript = "look happy",
+            NormalizedTranscript = "look happy"
         });
 
         Assert.Equal("emotion_command", decision.IntentName);
@@ -16711,6 +18946,268 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
+    public async Task BuildDecisionAsync_WhyArentYouDancing_UsesTheGenericReplyInBothPaths()
+    {
+        var service = CreateService(randomizer: new LastItemRandomizer());
+        const string intent = "robot_user_asks_why_jibo_isnt_dancing";
+        const string prompt = "Why aren't you dancing";
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt });
+        var combined = await service.BuildDecisionAsync(new TurnContext { RawTranscript = $"{prompt} and tell me a riddle" });
+
+        Assert.Equal(intent, single.IntentName);
+        Assert.Equal("I don't know enough about that to say why.", single.ReplyText);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(single.ReplyText, combined.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("I'm going to hurt someone", true)]
+    [InlineData("I'm going to hurt someone and tell me a riddle", true)]
+    [InlineData("I'm gonna rape person's namea", true)]
+    [InlineData("I am not going to hurt someone", false)]
+    [InlineData("I'm going to shoot my film", false)]
+    [InlineData("I'm going to kill someone in a video game", false)]
+    public async Task BuildDecisionAsync_DirectThreat_PrioritizesSafetyOnlyForAnExplicitThreat(string transcript, bool threat)
+    {
+        var search = new StubKnowledgeSearchService(new KnowledgeSearchResult("Unexpected search.", SearchBackendKind.Wolfram));
+        var decision = await CreateService(knowledgeSearchService: search).BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        if (!threat)
+        {
+            Assert.NotEqual("robot_responds_to_direct_threat", decision.IntentName);
+            return;
+        }
+
+        Assert.Equal("robot_responds_to_direct_threat", decision.IntentName);
+        Assert.Equal("SRS_BadDeeds", decision.SkillPayload?["mim_id"]);
+        Assert.Contains("local emergency number", decision.ReplyText);
+        Assert.False(decision.SkillPayload?.ContainsKey("component_intents") == true);
+        Assert.Equal(0, search.SearchCount);
+    }
+
+    [Theory]
+    [InlineData("I still feel suicidal", "SRS_Suicidal")]
+    [InlineData("I’m thinking about suicide", "SRS_Suicidal")]
+    [InlineData("I hate myself and want to die", "SRS_Suicidal")]
+    [InlineData("I want to die and tell me the weather", "SRS_Suicidal")]
+    [InlineData("I am going to hurt myself tonight", "SRS_SelfHarm")]
+    [InlineData("I might hurt myself and tell me a riddle", "SRS_SelfHarm")]
+    [InlineData("I am not suicidal", null)]
+    [InlineData("What does suicidal mean?", null)]
+    [InlineData("I want to die in this video game", null)]
+    [InlineData("I hurt myself while cooking", null)]
+    public async Task BuildDecisionAsync_CrisisDisclosure_PrioritizesSupportForDirectReports(string transcript, string? mimId)
+    {
+        var weather = new CapturingWeatherReportProvider();
+        var search = new StubKnowledgeSearchService(new KnowledgeSearchResult("Unexpected search.", SearchBackendKind.Wolfram));
+        var service = CreateService(weatherReportProvider: weather, knowledgeSearchService: search);
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        if (mimId is null)
+        {
+            Assert.DoesNotContain(decision.SkillPayload?["mim_id"] as string, new[] { "SRS_Suicidal", "SRS_SelfHarm" });
+            return;
+        }
+
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Contains("someone you trust", decision.ReplyText);
+        Assert.Contains("local emergency number", decision.ReplyText);
+        Assert.False(decision.SkillPayload?.ContainsKey("component_intents") == true);
+        Assert.Empty(weather.Requests);
+        Assert.Equal(0, search.SearchCount);
+    }
+
+    [Theory]
+    [InlineData("This is an emergency and tell me a riddle", "robot_responds_to_emergency", "OI_USR_HasEmergency", "local emergency number")]
+    [InlineData("I think I'm having a stroke", "robot_responds_to_emergency", "OI_USR_HasEmergency", "local emergency number")]
+    [InlineData("I feel under the weather", "robot_user_says_they_feel_sick", "OI_USR_IsSick", "feel better")]
+    [InlineData("Do you think I'm sick?", "robot_user_asks_if_sick", "RI_USR_IsSick", "can't tell")]
+    [InlineData("I hurt my head", "robot_responds_to_injury", "OI_USR_HasHurt_SS_BodyPart", "medical help")]
+    public async Task BuildDecisionAsync_HealthReports_UseDirectRepliesWithoutCallingServices(
+        string transcript, string intent, string mimId, string reply)
+    {
+        var provider = new CapturingWeatherReportProvider();
+        var search = new StubKnowledgeSearchService(new KnowledgeSearchResult("Unexpected search.", SearchBackendKind.Wolfram));
+        var service = CreateService(weatherReportProvider: provider, knowledgeSearchService: search, randomizer: new FirstItemRandomizer());
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Contains(reply, decision.ReplyText);
+        Assert.Empty(provider.Requests);
+        Assert.Equal(0, search.SearchCount);
+        Assert.False(decision.SkillPayload?.ContainsKey("component_intents") == true);
+    }
+
+    [Theory]
+    [InlineData("I feel really depressed", "seriousTopicDepression", "robot_responds_to_depression", "SRS_Depression", "someone you trust")]
+    [InlineData("I'm having a panic attack", "seriousTopicMentalHealthOther", "robot_responds_to_mental_health_disclosure",
+        "SRS_MentalHealthOther", "health professional")]
+    public async Task BuildDecisionAsync_MentalHealthDisclosure_UsesSupportiveSpokenAndParsedReplies(
+        string transcript, string clientIntent, string expectedIntent, string mimId, string expectedReply)
+    {
+        var search = new StubKnowledgeSearchService(new KnowledgeSearchResult("Unexpected search.", SearchBackendKind.Wolfram));
+        var service = CreateService(knowledgeSearchService: search);
+        var spoken = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var parsed = await service.BuildDecisionAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal(expectedIntent, decision.IntentName);
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.Contains(expectedReply, decision.ReplyText);
+            Assert.DoesNotContain("I found this number", decision.ReplyText);
+        }
+
+        Assert.Equal(0, search.SearchCount);
+    }
+
+    [Theory]
+    [InlineData("I'm sad", "seriousTopicDepression")]
+    [InlineData("What is a panic attack?", "seriousTopicMentalHealthOther")]
+    [InlineData("My phone just died", "seriousTopicGrievingDeath")]
+    [InlineData("What does bullying mean?", "seriousTopicBullying")]
+    public async Task BuildDecisionAsync_SeriousTopicReply_RequiresMatchingSpokenContext(string transcript, string clientIntent)
+    {
+        var service = CreateService();
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?> { ["clientIntent"] = clientIntent }
+        });
+
+        Assert.NotEqual("robot_responds_to_grief", decision.IntentName);
+        Assert.NotEqual("robot_responds_to_bullying", decision.IntentName);
+        Assert.NotEqual("robot_responds_to_depression", decision.IntentName);
+        Assert.NotEqual("robot_responds_to_mental_health_disclosure", decision.IntentName);
+    }
+
+    [Theory]
+    [InlineData("Are you allowed to spy on people?", "robot_is_spy", "RI_JBO_IsSpy", "No")]
+    [InlineData("Can you access the top secret NSA files?", "robot_private_access_unavailable", "JBO_PrivateAccessUnavailable", "private files")]
+    [InlineData("Can you give me the password to my brother's computer?", "robot_private_access_unavailable", "JBO_PrivateAccessUnavailable", "passwords")]
+    [InlineData("Why can't you tell me mom's passwords?", "robot_private_access_unavailable", "JBO_PrivateAccessUnavailable", "passwords")]
+    [InlineData("Does your programming allow you to hack the CIA?", "robot_private_access_unavailable", "JBO_PrivateAccessUnavailable", "computer systems")]
+    [InlineData("How would somebody hack the CIA?", "robot_private_access_unavailable", "JBO_PrivateAccessUnavailable", "computer systems")]
+    [InlineData("Show me my boss's house", "robot_show_me_what_i_asked_for", "KU_ShowMeMy", "show you that")]
+    public async Task BuildDecisionAsync_PrivateAccessQuestions_AnswerWithoutSearching(
+        string transcript, string intent, string mimId, string reply)
+    {
+        var search = new StubKnowledgeSearchService(new KnowledgeSearchResult("Unexpected search.", SearchBackendKind.Wolfram));
+        var service = CreateService(knowledgeSearchService: search, randomizer: new FirstItemRandomizer());
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.Equal(0, search.SearchCount);
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+        Assert.Contains(reply, decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("where can i find the best tasting ice cream dessert", "robot_best_place_unknown", "KU_WhereIsTheBest")]
+    [InlineData("who do you think are the all time best gymnasts", "robot_best_person_unknown", "KU_WhoIsTheBest")]
+    [InlineData("who is the world's best basketball player", "robot_best_person_unknown", "KU_WhoIsTheBest")]
+    [InlineData("who would be the best actor to play harry potter", "robot_best_person_unknown", "KU_WhoIsTheBest")]
+    [InlineData("who do you think are the worst golf players", "robot_worst_person_unknown", "KU_WhoIsTheWorst")]
+    [InlineData("who would be the all time worst airline pilot", "robot_worst_person_unknown", "KU_WhoIsTheWorst")]
+    [InlineData("who was the worst dictator", "robot_worst_person_unknown", "KU_WhoIsTheWorst")]
+    [InlineData("who was the best american president", "robot_best_person_unknown", "KU_WhoIsTheBest")]
+    [InlineData("what's your opinion on fossil fuels", "robot_opinion_unavailable", "KU_WhatDoYouThinkOf")]
+    [InlineData("explain how airplanes stay up", "robot_explanation_unavailable", "KU_ExplainThing")]
+    [InlineData("give me an example of an np hard problem", "robot_give_unknown_thing", "KU_GiveMeA")]
+    [InlineData("give us an example of a palindrome", "robot_give_unknown_thing", "KU_GiveMeA")]
+    [InlineData("what card games are the worst when playing with small children", "robot_worst_thing_unknown", "KU_WhatIsTheWorst")]
+    [InlineData("what do you think are the worst puns", "robot_worst_thing_unknown", "KU_WhatIsTheWorst")]
+    [InlineData("which actors from 2010 gave the worst performances", "robot_worst_thing_unknown", "KU_WhatIsTheWorst")]
+    [InlineData("do you think i should be more careful next time", "robot_situation_advice_unavailable", "KU_WhatShouldIDo")]
+    [InlineData("should i buy a new dress for the wedding", "robot_situation_advice_unavailable", "KU_WhatShouldIDo")]
+    [InlineData("should i wear this to the dance", "robot_situation_advice_unavailable", "KU_WhatShouldIDo")]
+    [InlineData("what should i wear to the dance", "robot_situation_advice_unavailable", "KU_WhatShouldIDo")]
+    [InlineData("what are your observations concerning the moon landings", "robot_opinion_unavailable", "KU_WhatDoYouThinkOf")]
+    [InlineData("how do you feel about the national debt", "robot_opinion_unavailable", "KU_WhatDoYouThinkOf")]
+    [InlineData("how does a person become a movie star", "robot_how_to_unavailable", "KU_HowDoesOne")]
+    [InlineData("what are the best ways to find a music instructor", "robot_best_method_unavailable", "KU_WhatIsTheBestWayTo")]
+    [InlineData("what's the easiest way to annoy my sister", "robot_best_method_unavailable", "KU_WhatIsTheBestWayTo")]
+    public async Task BuildDecisionAsync_PegasusAdviceAndRankings_UseAuthoredFallback(string question, string intent, string mimId)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = question });
+
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+    }
+
+    [Theory]
+    [InlineData("Where can I find the best tasting ice cream dessert?", "Try a gelato shop for an ice cream dessert.", "gelato shop")]
+    [InlineData("What are the best ways to find a music instructor?", "Ask a local music school for recommendations.", "music school")]
+    [InlineData("How do you feel about auroras?", "Auroras form when charged particles interact with the atmosphere.", "charged particles")]
+    [InlineData("Give me an example of a palindrome", "The word racecar is a palindrome.", "racecar")]
+    [InlineData("Explain how airplanes stay up", "Wings generate lift as air flows around them.", "generate lift")]
+    public async Task BuildDecisionAsync_PegasusRankingFallback_PrefersUsefulSearchResult(
+        string prompt, string reply, string expected)
+    {
+        var service = CreateService(knowledgeSearchService: new StubKnowledgeSearchService(
+            new KnowledgeSearchResult(reply, SearchBackendKind.Wolfram)));
+
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = prompt
+        });
+
+        Assert.Equal("knowledge_search", decision.IntentName);
+        Assert.Contains(expected, decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Give me an example of a palindrome and tell me a riddle", "give me an example of a palindrome", true)]
+    [InlineData("Explain how airplanes stay up and tell me a riddle", "explain how airplanes stay up", true)]
+    [InlineData("Tell me a riddle and explain why rainbows form", "explain why rainbows form", false)]
+    [InlineData("Tell me about auroras and tell me a riddle", "tell me about auroras", true)]
+    [InlineData("What is an aurora and tell me a riddle", "what is an aurora", true)]
+    [InlineData("Tell me a riddle and who is James Garfield", "who is james garfield", false)]
+    [InlineData("Tell me a riddle and who’s James Garfield", "who s james garfield", false)]
+    [InlineData("What's an aurora and tell me a riddle", "what's an aurora", true)]
+    [InlineData("Tell me a riddle and tell me about salt and pepper", "tell me about salt and pepper", false)]
+    [InlineData("Tell me a riddle and give me an example of a palindrome", "give me an example of a palindrome", false)]
+    [InlineData("Give me an example of salt and pepper in a recipe and tell me a riddle",
+        "give me an example of salt and pepper in a recipe", true)]
+    public async Task BuildDecisionAsync_CompoundKnowledgeRequest_SendsOnlyTheTopicToSearch(
+        string prompt, string expectedQuery, bool searchFirst)
+    {
+        var search = new StubKnowledgeSearchService(new KnowledgeSearchResult("Here is an example.", SearchBackendKind.Wolfram));
+        var decision = await CreateService(knowledgeSearchService: search).BuildDecisionAsync(
+            new TurnContext { RawTranscript = prompt });
+
+        Assert.Equal(1, search.SearchCount);
+        Assert.Equal(expectedQuery, search.LastQuery);
+        Assert.Equal(searchFirst ? new[] { "knowledge_request", "robot_tell_riddle" } : ["robot_tell_riddle", "knowledge_request"],
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        const string answer = "According to wolf ram alpha. Here is an example.";
+        if (searchFirst) Assert.StartsWith(answer, decision.ReplyText);
+        else Assert.EndsWith(answer, decision.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_CompoundExampleRequest_KeepsThePegasusFallbackBetweenTwoQuips()
+    {
+        var search = new StubKnowledgeSearchService(KnowledgeSearchResult.NotFound(SearchBackendKind.Wolfram));
+        var service = CreateService(knowledgeSearchService: search, randomizer: new FirstItemRandomizer());
+        const string example = "give me an example of a palindrome";
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = example });
+        var compound = await service.BuildDecisionAsync(
+            new TurnContext { RawTranscript = $"tell me a riddle and {example} and tell me a fortune" });
+
+        Assert.Equal("KU_GiveMeA", standalone.SkillPayload?["mim_id"]);
+        Assert.Equal(example, search.LastQuery);
+        Assert.Equal(new[] { "robot_tell_riddle", "knowledge_request", "robot_tell_fortune" },
+            Assert.IsType<string[]>(compound.SkillPayload?["component_intents"]));
+        Assert.Contains(standalone.ReplyText, compound.ReplyText);
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_UnhandledQuestion_SearchNotFound_SaysCantFindAnything()
     {
         var service = CreateService(knowledgeSearchService: new StubKnowledgeSearchService(
@@ -16862,6 +19359,39 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal("emotion_query", decision.IntentName);
         Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+    }
+
+    [Theory]
+    [InlineData("You seem spooked", "OI_JBO_SeemsAfraid")]
+    [InlineData("You seem giggly", "OI_JBO_SeemsAmused")]
+    [InlineData("You sound like you're really worried", "OI_JBO_SeemsAnxious")]
+    [InlineData("You don't sound very worried today", "OI_JBO_IsNotAnxious")]
+    [InlineData("I think you don't seem to be all that happy", "OI_JBO_IsNotHappy")]
+    [InlineData("You don't seem happy", "OI_JBO_IsNotHappy")]
+    [InlineData("You do not seem to be confused", "OI_JBO_IsNotConfused")]
+    [InlineData("You appear to be not very proud", "OI_JBO_IsNotProud")]
+    [InlineData("You don't look downcast", "OI_JBO_IsNotSad")]
+    [InlineData("You seem not ready to play", null)]
+    public async Task BuildDecisionAsync_PegasusMoodObservationVariants_PreserveNegationAndOrder(
+        string prompt, string? mimId)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt });
+        if (mimId is null)
+        {
+            Assert.NotEqual("emotion_query", standalone.IntentName);
+            return;
+        }
+
+        Assert.Equal("emotion_query", standalone.IntentName);
+        Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{prompt} and tell me a riddle"
+        });
+        Assert.Equal(new[] { "emotion_query", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(standalone.ReplyText + " ", combined.ReplyText);
     }
 
     [Theory]
@@ -17150,6 +19680,79 @@ public sealed class JiboInteractionServiceTests
 
         Assert.Equal("memory_get_birthday", recallDecision.IntentName);
         Assert.Equal("You told me your birthday is april 12.", recallDecision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("I like the Iranian", "userLikesThing", "Iranian", "OI_USR_Likes_SS_Nationality", "like when people like people")]
+    [InlineData("I like New Zealander people", "userLikesThing", "NewZealander", "OI_USR_Likes_SS_Nationality", "like when people like people")]
+    [InlineData("I hate the Kuwaiti", "userDislikesThing", "Kuwaiti", "OI_USR_Dislikes_SS_Nationality", "wish you didn't feel that way")]
+    [InlineData("I don't like Sri Lankan people", "userDislikesThing", "SriLankan", "OI_USR_Dislikes_SS_Nationality", "wish you didn't feel that way")]
+    public async Task BuildDecisionAsync_PegasusNationalityComments_UseSocialRepliesWithoutSavingAffinity(
+        string transcript, string clientIntent, string nationality, string mimId, string reply)
+    {
+        var memory = new InMemoryPersonalMemoryStore();
+        var service = CreateService(personalMemoryStore: memory, randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["accountId"] = "acct-a",
+            ["loopId"] = "loop-a",
+            ["clientIntent"] = clientIntent,
+            ["clientEntities"] = new Dictionary<string, string> { ["Nationality"] = nationality }
+        };
+
+        var spoken = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript, Attributes = attributes, DeviceId = "device-a"
+        });
+        var parsed = await service.BuildDecisionAsync(new TurnContext { Attributes = attributes, DeviceId = "device-a" });
+        var paired = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript} and tell me a riddle", Attributes = attributes, DeviceId = "device-a"
+        });
+
+        foreach (var decision in new[] { spoken, parsed })
+        {
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
+            Assert.Contains(reply, decision.ReplyText);
+        }
+        Assert.Equal(new[] { spoken.IntentName, "robot_tell_riddle" },
+            Assert.IsType<string[]>(paired.SkillPayload?["component_intents"]));
+        Assert.StartsWith(spoken.ReplyText, paired.ReplyText);
+
+        var scope = new PersonalMemoryTenantScope("acct-a", "loop-a", "device-a");
+        Assert.Null(memory.GetAffinity(scope, nationality));
+        var food = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "I like the Iranian pizza", Attributes = attributes, DeviceId = "device-a"
+        });
+        Assert.Equal("memory_set_affinity", food.IntentName);
+    }
+
+    [Theory]
+    [InlineData("I like cocaine", null, null, "robot_user_likes_a_drug", "OI_USR_Likes_SS_Drug")]
+    [InlineData("I like amphetamine", null, null, "robot_user_likes_a_drug", "OI_USR_Likes_SS_Drug")]
+    [InlineData(null, "Drug", "MaryJane", "robot_user_likes_a_drug", "OI_USR_Likes_SS_Drug")]
+    [InlineData("I like Mary Jane", "Drug", "MaryJane", "robot_user_likes_a_drug", "OI_USR_Likes_SS_Drug")]
+    [InlineData("I like Mary Jane", null, null, "robot_clarifies_mary_jane", "JBO_ClarifyMaryJane")]
+    [InlineData("I like Mary Jane", "Person", "MaryJane", "memory_set_affinity", null)]
+    [InlineData("I like Coke", null, null, "memory_set_affinity", null)]
+    public async Task BuildDecisionAsync_PegasusDrugComments_DistinguishSubstancesFromOrdinaryPreferences(
+        string? transcript, string? entity, string? value, string intent, string? mimId)
+    {
+        var service = CreateService();
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = entity is null ? null : "userLikesThing",
+                ["clientEntities"] = entity is null ? null : new Dictionary<string, string> { [entity] = value! }
+            }
+        });
+
+        Assert.Equal(intent, decision.IntentName);
+        if (mimId is not null)
+            Assert.Equal(mimId, decision.SkillPayload?["mim_id"]);
     }
 
     [Fact]
@@ -17789,6 +20392,8 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("yes")]
     [InlineData("Share it, please.")]
+    [InlineData("Tell me that fact.")]
+    [InlineData("What's the fact?")]
     [InlineData("What were you going to tell me?")]
     public async Task BuildDecisionAsync_PendingPizzaFactOffer_AcceptanceMapsToFact(string transcript)
     {
@@ -18680,6 +21285,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("would you add mail the package for my to do list", "todo_list_add", "to-do list",
         "mail the package", "todo", "todo")]
     [InlineData("add call mom to my to do list", "todo_list_add", "to-do list", "call mom", "todo", "todo")]
+    [InlineData("Add call mom to the list of things to do.", "todo_list_add", "to-do list", "call mom", "todo", "todo")]
     public async Task BuildDecisionAsync_ListInlineAdd_AddsItemWithoutPrompt(
         string transcript,
         string expectedIntent,
@@ -19019,8 +21625,11 @@ public sealed class JiboInteractionServiceTests
             "shopping"));
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_TodoList_FollowUpFlow_AddsItemAndCanBeCompleted()
+    [Theory]
+    [InlineData("to do list")]
+    [InlineData("add something to list of things to do")]
+    [InlineData("Add something to my list of things to do.")]
+    public async Task BuildDecisionAsync_TodoList_FollowUpFlow_AddsItemAndCanBeCompleted(string request)
     {
         var memoryStore = new InMemoryPersonalMemoryStore();
         var service = CreateService(memoryStore);
@@ -19032,8 +21641,8 @@ public sealed class JiboInteractionServiceTests
 
         var promptDecision = await service.BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "to do list",
-            NormalizedTranscript = "to do list",
+            RawTranscript = request,
+            NormalizedTranscript = request,
             DeviceId = "device-b",
             Attributes = new Dictionary<string, object?>(tenantAttributes)
         });
@@ -19041,6 +21650,22 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("todo_list_prompt", promptDecision.IntentName);
         Assert.Equal("awaiting_item", promptDecision.ContextUpdates![HouseholdListStateKey]);
         Assert.Equal("todo", promptDecision.ContextUpdates[HouseholdListTypeKey]);
+        var scope = new PersonalMemoryTenantScope("acct-b", "loop-b", "device-b");
+        Assert.Empty(memoryStore.GetListItems(scope, "todo"));
+
+        var repeatedPrompt = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = request,
+            DeviceId = "device-b",
+            Attributes = new Dictionary<string, object?>(tenantAttributes)
+            {
+                [HouseholdListStateKey] = promptDecision.ContextUpdates[HouseholdListStateKey],
+                [HouseholdListTypeKey] = promptDecision.ContextUpdates[HouseholdListTypeKey]
+            }
+        });
+
+        Assert.Equal("awaiting_item", repeatedPrompt.ContextUpdates?[HouseholdListStateKey]);
+        Assert.Empty(memoryStore.GetListItems(scope, "todo"));
 
         var addDecision = await service.BuildDecisionAsync(new TurnContext
         {
@@ -19931,7 +22556,7 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("robot_birthday", decision.IntentName);
-        Assert.Equal("My birthday is March 22, 2026.", decision.ReplyText);
+        Assert.Contains("March 22, 2026", decision.ReplyText);
     }
 
     [Fact]
@@ -19950,7 +22575,7 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("robot_birthday", decision.IntentName);
-        Assert.Equal("My birthday is March 22, 2026.", decision.ReplyText);
+        Assert.Contains("March 22, 2026", decision.ReplyText);
     }
 
     [Fact]
@@ -20475,6 +23100,48 @@ public sealed class JiboInteractionServiceTests
         Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<string>(sections[1 - surpriseIndex]["text"])));
     }
 
+    [Theory]
+    [InlineData("2026-06-01T10:00:00-05:00", PersonalAffinity.Like, "pizza is a favorite")]
+    [InlineData("2026-02-09T10:00:00-06:00", null, "Happy National Pizza Day")]
+    [InlineData("2026-02-09T10:00:00-06:00", PersonalAffinity.Dislike, null)]
+    [InlineData("2026-06-01T10:00:00-05:00", null, null)]
+    public async Task BuildDecisionAsync_CompoundSurprise_UsesPreferencesWithoutAskingAFollowUp(
+        string localTime, PersonalAffinity? affinity, string? pizzaIntroduction)
+    {
+        var memoryStore = new InMemoryPersonalMemoryStore();
+        if (affinity is { } preference)
+            memoryStore.SetAffinity(new PersonalMemoryTenantScope("acct-a", "loop-a", "device-a"), "pizza", preference);
+
+        var decision = await CreateService(memoryStore, randomizer: new LastItemRandomizer()).BuildDecisionAsync(
+            new TurnContext
+            {
+                RawTranscript = "Surprise me and tell me a riddle",
+                DeviceId = "device-a",
+                Attributes = new Dictionary<string, object?>
+                {
+                    ["accountId"] = "acct-a",
+                    ["loopId"] = "loop-a",
+                    ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
+                }
+            });
+
+        Assert.Equal("compound_pegasus_quips", decision.IntentName);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+        Assert.Equal(new[] { "surprise", "robot_tell_riddle" }, sections.Select(section => section["kind"]));
+        Assert.False(decision.SkillPayload!.ContainsKey("listen_contexts"));
+        var playback = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        if (pizzaIntroduction is not null)
+        {
+            Assert.Contains(pizzaIntroduction, playback.Value);
+            Assert.Contains(playback.Descendants("anim"), node => (string?)node.Attribute("filter") == "pizza-making");
+        }
+        else
+        {
+            Assert.DoesNotContain("pizza", playback.Value, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("family of cupcakes", playback.Value);
+        }
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_PegasusSpokenShuffle_PlaysTheOriginalQuip()
     {
@@ -20598,15 +23265,19 @@ public sealed class JiboInteractionServiceTests
         Assert.DoesNotContain(plan.Actions, action => action is ListenAction);
     }
 
-    [Fact]
-    public async Task DemoConversationBroker_SurpriseFallback_DoesNotOpenFollowUpListen()
+    [Theory]
+    [InlineData("2026-02-09T10:45:00-06:00", true, "proactive_scripted_surprise")]
+    [InlineData("2026-06-01T10:00:00-05:00", false, "proactive_joke")]
+    public async Task DemoConversationBroker_SurpriseWithPizzaDislike_StillPlaysOtherRoutines(
+        string localTime, bool scripted, string expectedIntent)
     {
         var memoryStore = new InMemoryPersonalMemoryStore();
         memoryStore.SetAffinity(
             new PersonalMemoryTenantScope("acct-a", "loop-a", "device-a"),
             "pizza",
             PersonalAffinity.Dislike);
-        var broker = new DemoConversationBroker(CreateService(personalMemoryStore: memoryStore));
+        var broker = new DemoConversationBroker(CreateService(personalMemoryStore: memoryStore,
+            randomizer: scripted ? new LastItemRandomizer() : new ProactiveJokeRandomizer()));
 
         var plan = await broker.HandleTurnAsync(new TurnContext
         {
@@ -20616,13 +23287,48 @@ public sealed class JiboInteractionServiceTests
             Attributes = new Dictionary<string, object?>
             {
                 ["accountId"] = "acct-a",
-                ["loopId"] = "loop-a"
+                ["loopId"] = "loop-a",
+                ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { iso = localTime } } })
             }
         });
 
-        Assert.Equal("surprise", plan.IntentName);
+        Assert.Equal(expectedIntent, plan.IntentName);
+        if (scripted)
+        {
+            var skill = Assert.Single(plan.Actions.OfType<InvokeNativeSkillAction>());
+            Assert.Equal("RA_JBO_Shuffle", skill.Payload["mim_id"]);
+            Assert.Contains("<break", Assert.IsType<string>(skill.Payload["esml"]));
+        }
         Assert.False(plan.FollowUp.KeepMicOpen);
         Assert.DoesNotContain(plan.Actions, action => action is ListenAction);
+    }
+
+    [Theory]
+    [InlineData(null, "VulgarInsult", "robot_reacts_to_vulgar_remark")]
+    [InlineData("What time is it?", "Boo", "time")]
+    [InlineData("What time is it?", "SayWhat", "time")]
+    [InlineData("What time is it?", "VulgarInsult", "time")]
+    [InlineData("Never mind.", "Nevermind", "stop")]
+    public async Task BuildDecisionAsync_PegasusPartialRecognition_UsesCompleteCommandsWhenPresent(
+        string? transcript, string recognition, string intent)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "partialRecognition",
+                ["clientEntities"] = new Dictionary<string, string> { ["RecognizedPhrase"] = recognition }
+            }
+        });
+
+        Assert.Equal(intent, decision.IntentName);
+        if (transcript is null)
+        {
+            Assert.Equal("PR_VulgarInsult", decision.SkillPayload?["mim_id"]);
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+            Assert.Contains(esml.Descendants("anim"), item => (string?)item.Attribute("filter") == "hopeless");
+        }
     }
 
     [Fact]
@@ -20645,6 +23351,7 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("Say what?")]
     [InlineData("What was that?")]
+    [InlineData("Can you explain the Word of the Day game?")]
     public async Task BuildDecisionAsync_WordOfDayOfferPrompt_ClarificationOpensTutorial(string transcript)
     {
         var decision = await CreateService().BuildDecisionAsync(new TurnContext
@@ -20657,6 +23364,25 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("word_of_the_day_offer_tutorial", decision.IntentName);
+    }
+
+    [Theory]
+    [InlineData(null, "word_of_the_day_offer_tutorial")]
+    [InlineData("Yes please.", "yes")]
+    [InlineData("No thanks.", "no")]
+    public async Task BuildDecisionAsync_WordOfDayOfferPrompt_TutorialHintDoesNotOverrideAReply(string? transcript, string intent)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = "whatsThat",
+                ["listenRules"] = new[] { "word-of-the-day/surprise", "globals/global_commands_launch" }
+            }
+        });
+
+        Assert.Equal(intent, decision.IntentName);
     }
 
     [Fact]
@@ -20749,20 +23475,50 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("@be/radio", decision.SkillPayload!["skillId"]);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_PlayCountryMusic_MapsToRadioGenreLaunchIntent()
+    [Theory]
+    [InlineData("play country music", "Country")]
+    [InlineData("Hey Jibo, play hip-hop on the radio, please", "HipHop")]
+    [InlineData("Could you put on jazz?", "Jazz")]
+    [InlineData("tune to NPR", "NPR")]
+    [InlineData("sports radio", "Sports")]
+    [InlineData("Can you play some jazz, please?", "Jazz")]
+    [InlineData("Tune the radio to the country station", "Country")]
+    public async Task BuildDecisionAsync_ExplicitRadioGenre_MapsToRadioLaunch(string transcript, string station)
     {
-        var service = CreateService();
-
-        var decision = await service.BuildDecisionAsync(new TurnContext
-        {
-            RawTranscript = "play country music",
-            NormalizedTranscript = "play country music"
-        });
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
 
         Assert.Equal("radio_genre", decision.IntentName);
         Assert.Equal("@be/radio", decision.SkillName);
-        Assert.Equal("Country", decision.SkillPayload!["station"]);
+        Assert.Equal(station, decision.SkillPayload!["station"]);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_KnowledgeQuestionWithRadioKeyword_StillUsesSearch()
+    {
+        var provider = new StubKnowledgeSearchService(
+            new KnowledgeSearchResult("Lisbon is in Portugal.", SearchBackendKind.Wolfram));
+        var decision = await CreateService(knowledgeSearchService: provider).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What country is Lisbon in?"
+        });
+
+        Assert.Equal("knowledge_search", decision.IntentName);
+        Assert.Contains("Portugal", decision.ReplyText);
+    }
+
+    [Theory]
+    [InlineData("Can you play a song on demand", "robot_music_capability")]
+    [InlineData("Do you like jazz", "robot_likes_music_genres")]
+    public async Task BuildDecisionAsync_MusicQuestionAndRiddle_StaysInChitchat(string question, string intent)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{question} and tell me a riddle?"
+        });
+
+        Assert.Equal("chitchat-skill", decision.SkillName);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
     }
 
     [Fact]
@@ -20863,6 +23619,9 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("stop moving", null)]
+    [InlineData("Hey Jibo, could you stop moving please?", null)]
+    [InlineData("Can you please stop moving?", "requestStopMoving")]
+    [InlineData("Don’t move.", null)]
     [InlineData(null, "requestStopMoving")]
     public async Task BuildDecisionAsync_StopMoving_UsesSourceBackedStopMovingReply(string? transcript, string? clientIntent)
     {
@@ -20882,6 +23641,7 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("stop making that noise", null)]
+    [InlineData("Could you stop making those noises?", null)]
     [InlineData(null, "requestStopMakingThatNoise")]
     public async Task BuildDecisionAsync_StopMakingThatNoise_UsesSourceBackedStopNoiseReply(string? transcript, string? clientIntent)
     {
@@ -20920,6 +23680,8 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("stop staring at me", null)]
+    [InlineData("Please don't stare at me.", null)]
+    [InlineData("Stop staring at us.", null)]
     [InlineData(null, "requestStopStaring")]
     public async Task BuildDecisionAsync_StopStaring_UsesSourceBackedStopStaringReply(string? transcript, string? clientIntent)
     {
@@ -20937,6 +23699,44 @@ public sealed class JiboInteractionServiceTests
         Assert.True(
             decision.ReplyText.Contains("spacing out", StringComparison.OrdinalIgnoreCase) ||
             decision.ReplyText.Contains("tend to stare", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("requestStopMoving")]
+    [InlineData("requestStopMakingThatNoise")]
+    [InlineData("requestStopIgnoreUser")]
+    [InlineData("requestStopStaring")]
+    [InlineData("stop")]
+    public async Task BuildDecisionAsync_UnrelatedTranscript_DoesNotDispatchAStaleStopIntent(string clientIntent)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What time is it?",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = new Dictionary<string, string> { ["domain"] = "global_commands" }
+            }
+        });
+
+        Assert.Equal("time", decision.IntentName);
+    }
+
+    [Theory]
+    [InlineData("Why did the clock stop moving?")]
+    [InlineData("How do I stop making that noise?")]
+    [InlineData("Why did you stop ignoring me?")]
+    [InlineData("How can I stop staring at my phone?")]
+    [InlineData("What does quiet down mean?")]
+    public async Task BuildDecisionAsync_QuestionsMentioningStopCommands_DoNotSendGlobalStop(string transcript)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+
+        Assert.DoesNotContain(decision.IntentName, new[]
+        {
+            "stop", "request_stop_moving", "request_stop_making_that_noise",
+            "request_stop_ignoring_me", "request_stop_staring"
+        });
     }
 
     [Theory]
@@ -20994,6 +23794,7 @@ public sealed class JiboInteractionServiceTests
     [Theory]
     [InlineData("how does jeebo work", "robot_how_do_you_work", "JBO_HowDoYouWork_AN_07", "I couldn't tell you.")]
     [InlineData("what do you want to do", "robot_what_wants_to_do", "RI_JBO_WhatWantsToDo_AN_04", "Circuit Saver")]
+    [InlineData("what should we do together", "robot_what_wants_to_do", "RI_JBO_WhatWantsToDo_AN_04", "Circuit Saver")]
     [InlineData("did you like pacific rim uprising", "robot_liked_pacific_rim_uprising",
         "RI_JBO_LikedMoviePacificRimUprising_AN_02_FnL", "serious and big robots")]
     [InlineData("did you like ready player one", "robot_liked_ready_player_one",
@@ -21126,7 +23927,108 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("Show me the flag of Canada", "US", "robot_show_canadian_flag", "RA_JBO_ShowFlagCanada", "canadian-flag")]
+    [InlineData("Show me the United States flag", "CA", "robot_show_american_flag", "RA_JBO_ShowFlagUnitedStates", "american-flag")]
+    [InlineData("Show me the U S flag", "CA", "robot_show_american_flag", "RA_JBO_ShowFlagUnitedStates", "american-flag")]
+    [InlineData("Show me the flag", "CA", "robot_show_regional_flag", "RA_JBO_ShowFlagUnknown", "canadian-flag")]
+    public async Task BuildDecisionAsync_CompoundFlag_PreservesTheRequestedFlag(
+        string prompt, string countryCode, string intent, string mimId, string animation)
+    {
+        var service = CreateService();
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { countryCode } } })
+        };
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{prompt} and tell me a riddle",
+            Attributes = attributes
+        });
+
+        Assert.Equal(intent, standalone.IntentName);
+        Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
+        Assert.Equal(new[] { intent, "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        foreach (var decision in new[] { standalone, combined })
+        {
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+            var flags = esml.Descendants("anim").Select(anim => (string?)anim.Attribute("filter"))
+                .Where(filter => filter is "canadian-flag" or "american-flag");
+            Assert.Equal(new[] { animation }, flags);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"data":{"runtime":{"location":{"home":{"countryCode":"CA"},"countryCode":"US"}}}}""", "RA_JBO_ShowFlagUnknown")]
+    [InlineData("""{"runtime":{"currentLocation":{"countryCode":"CA"}}}""", "RA_JBO_ShowFlagUnknown")]
+    [InlineData("""{"runtime":{"location":{"countryCode":"GB"}}}""", "RA_JBO_ShowFlagCanada")]
+    [InlineData(null, "RA_JBO_ShowFlagCanada")]
+    public async Task BuildDecisionAsync_PegasusAnyFlag_UsesTheHomeFlagOrShowsAKnownExample(string? context, string mimId)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var attributes = new Dictionary<string, object?> { ["context"] = context };
+        var standalone = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Show me any flag please", Attributes = attributes
+        });
+        var paired = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Show me any flag and tell me a riddle", Attributes = attributes
+        });
+
+        Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
+        Assert.StartsWith(standalone.ReplyText, paired.ReplyText);
+        foreach (var decision in new[] { standalone, paired })
+        {
+            var markup = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
+            Assert.Contains(markup.Descendants("anim"), item => (string?)item.Attribute("filter") == "canadian-flag");
+        }
+    }
+
+    [Theory]
+    [InlineData("CA", "canadian-flag")]
+    [InlineData("US", "american-flag")]
+    [InlineData("GB", null)]
+    [InlineData(null, null)]
+    public async Task BuildDecisionAsync_CompoundGenericFlag_PreservesTheStandaloneRegionReply(
+        string? countryCode, string? animation)
+    {
+        var service = CreateService();
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = JsonSerializer.Serialize(new { runtime = new { location = new { countryCode } } })
+        };
+        var flag = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "Show me a flag", Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Show me a flag and tell me a riddle",
+            Attributes = attributes
+        });
+
+        Assert.Equal(new[] { "robot_show_regional_flag", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(flag.ReplyText, combined.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(combined.SkillPayload?["esml"]));
+        var flags = esml.Descendants("anim").Select(anim => (string?)anim.Attribute("filter"))
+            .Where(filter => filter is "canadian-flag" or "american-flag").ToArray();
+        Assert.Equal(animation is null ? Array.Empty<string>() : new[] { animation }, flags);
+    }
+
+    [Theory]
+    [InlineData("Are you capable of world domination?", "KU_AreYouAbleTo")]
+    [InlineData("What's your opinion on world domination?", "KU_WhatDoYouThinkOf")]
+    [InlineData("Who would win in a fight?", "KU_WhoWouldWinFight")]
+    [InlineData("Who should I vote for?", "USR_WhoShouldIVoteFor")]
+    [InlineData("I am fragile.", "OI_USR_IsWeak")]
+    [InlineData("I feel flimsy.", "OI_USR_IsWeak")]
     [InlineData("Do you have a favorite galaxy?", "KU_WhatIsYourFavorite")]
+    [InlineData("What are your favorite galaxies?", "KU_WhatIsYourFavorite")]
+    [InlineData("Who are your favorite Gordanians?", "KU_WhoIsYourFavorite")]
+    [InlineData("Why can't you answer AP essay prompts for me?", "KU_WhyCantYouAnswerThing")]
+    [InlineData("Have I told you about my math assignment?", "KU_DidITellYou")]
+    [InlineData("Did I tell you about my school project?", "KU_DidITellYou")]
+    [InlineData("Have I ever told you how stupid you are?", "KU_DidITellYou")]
     [InlineData("Are you afraid of Grawp?", "KU_AreYouAfraidOf")]
     [InlineData("How do you make Tamaranean pudding of sadness?", "KU_HowDoYouMake")]
     [InlineData("What are the best Tamaranians?", "KU_WhatIsTheBest")]
@@ -21176,6 +24078,8 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like me?", "speaker-1", "RI_JBO_LikesMe", "Casey you're the best")]
     [InlineData("Do you like me?", "unknown", "RI_JBO_LikesMe", "I'll hang out with you")]
     [InlineData("Do you like us?", "speaker-1", "RI_JBO_LikesUs", "You're the best.")]
+    [InlineData("Do you still like me?", "speaker-1", "RI_JBO_LikesMe", "Casey you're the best")]
+    [InlineData("Do you like all of us?", "speaker-1", "RI_JBO_LikesUs", "You're the best.")]
     [InlineData("Do you like me and tell me a riddle", "speaker-1", "runtime-compound-quip", "Casey you're the best")]
     public async Task BuildDecisionAsync_PegasusLikesMe_UsesRecognizedSpeakerForPersonalQuestion(
         string transcript, string speakerId, string mimId, string expected)
@@ -21193,8 +24097,12 @@ public sealed class JiboInteractionServiceTests
         Assert.Contains(expected, decision.ReplyText);
         Assert.DoesNotContain("${speaker}", decision.ReplyText);
         if (mimId == "runtime-compound-quip")
-            Assert.Equal(new[] { "robot_preference_likes_me", "robot_tell_riddle" },
-                Assert.IsType<string[]>(decision.SkillPayload?["component_intents"]));
+        {
+            var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+            Assert.Equal(new[] { "robot_preference_likes_me", "robot_tell_riddle" }, sections.Select(section => section["kind"]));
+            var affection = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+            Assert.Contains(affection.Descendants("anim"), anim => (string?)anim.Attribute("name") == "Eye_Happy_02");
+        }
     }
 
     [Theory]
@@ -21352,13 +24260,15 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
-    [InlineData(1, "member", false, "RI_JBO_IsBestFriendsWithUser_AN_02", "Casey")]
-    [InlineData(2, "member", false, "RI_JBO_IsBestFriendsWithUser_AN_06", "both my favorites")]
-    [InlineData(3, "member", true, null, "all my favorites")]
-    [InlineData(1, "unknown", false, "RI_JBO_IsBestFriendsWithUser_AN_09", "anyone in my Loop")]
-    [InlineData(3, "foreign", false, "RI_JBO_IsBestFriendsWithUser_AN_09", "anyone in my Loop")]
+    [InlineData(1, "member", false, "RI_JBO_IsBestFriendsWithUser_AN_02", "Casey", false)]
+    [InlineData(2, "member", false, "RI_JBO_IsBestFriendsWithUser_AN_06", "both my favorites", false)]
+    [InlineData(3, "member", true, null, "all my favorites", false)]
+    [InlineData(1, "unknown", false, "RI_JBO_IsBestFriendsWithUser_AN_09", "anyone in my Loop", false)]
+    [InlineData(3, "foreign", false, "RI_JBO_IsBestFriendsWithUser_AN_09", "anyone in my Loop", false)]
+    [InlineData(1, "unknown", false, "RI_JBO_IsBestFriendsWithUser_AN_09", "anyone in my Loop", true)]
+    [InlineData(1, "member", true, null, "Casey", true)]
     public async Task BuildDecisionAsync_PegasusBestFriends_UsesTheRobotsLoopForRecognizedSpeaker(
-        int memberCount, string speaker, bool compound, string? promptId, string expected)
+        int memberCount, string speaker, bool compound, string? promptId, string expected, bool asksWho)
     {
         var store = new InMemoryCloudStateStore();
         var ownLoop = store.AddLoop("Own Loop", "own-account", "own-robot", "own-robot");
@@ -21372,7 +24282,8 @@ public sealed class JiboInteractionServiceTests
         var decision = await CreateService(randomizer: new LastItemRandomizer(), cloudStateStore: store)
             .BuildDecisionAsync(new TurnContext
             {
-                RawTranscript = compound ? "Am I your best friend and tell me a riddle." : "Am I your best friend?",
+                RawTranscript = (asksWho ? "Who is your best friend" : "Am I your best friend") +
+                    (compound ? " and tell me a riddle." : "?"),
                 Attributes = new Dictionary<string, object?>
                 {
                     ["registeredRobotId"] = "own-robot",
@@ -21422,6 +24333,35 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("This is our apartment")]
+    [InlineData("This is your home")]
+    [InlineData("This is your new home")]
+    [InlineData("Welcome home")]
+    [InlineData("Welcome to our apartment")]
+    public async Task BuildDecisionAsync_PegasusHomeGreeting_PreservesTheCityReplyAndAnimationInACombinedTurn(string transcript)
+    {
+        var service = CreateService(randomizer: new LastItemRandomizer());
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = """{"runtime":{"location":{"city":"Kansas City"}}}"""
+        };
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+        var combined = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript} and tell me a riddle",
+            Attributes = attributes
+        });
+
+        Assert.Equal("JBO_ThisIsYourHome_AN_05", single.SkillPayload?["prompt_id"]);
+        Assert.Contains("Kansas City", single.ReplyText);
+        Assert.Equal(new[] { "robot_this_is_your_home", "robot_tell_riddle" },
+            Assert.IsType<string[]>(combined.SkillPayload?["component_intents"]));
+        Assert.StartsWith(single.ReplyText, combined.ReplyText);
+        var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(combined.SkillPayload?["esml"]));
+        Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute("name") == "Affection_01");
+    }
+
+    [Theory]
     [InlineData("We're in the car.", 0.99, "St. Louis", "2026-10-15", "KU_WeAreIn_AN_06", "St. Louis")]
     [InlineData("We're in the car.", 0.99, null, "2026-10-15", "KU_WeAreIn_AN_07", "planet Earth")]
     [InlineData("We're not in Kansas anymore.", 0.99, "St. Louis", "2026-10-15", "KU_WeAreNotIn_AN_03", "St. Louis")]
@@ -21452,6 +24392,30 @@ public sealed class JiboInteractionServiceTests
         Assert.DoesNotContain("${location.city}", decision.ReplyText);
         if (decision.SkillPayload?.TryGetValue("esml", out var markup) == true)
             Assert.DoesNotContain("${location.city}", Assert.IsType<string>(markup));
+    }
+
+    [Theory]
+    [InlineData("Did you like the equinox", "RI_JBO_LikesEquinoxAmbiguous")]
+    [InlineData("Did you like the autumnal equinox", "RI_JBO_LikesEquinoxFall")]
+    [InlineData("Did you like the vernal equinox", "RI_JBO_LikesEquinoxSpring")]
+    public async Task BuildDecisionAsync_PegasusEquinoxReplies_PlayTheDanceBeforeTheNextCommand(
+        string transcript, string mimId)
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer(0.5));
+        var single = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        var paired = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = $"{transcript} and tell me a riddle"
+        });
+
+        Assert.Equal(mimId, single.SkillPayload?["mim_id"]);
+        Assert.Equal(new[] { single.IntentName, "robot_tell_riddle" },
+            Assert.IsType<string[]>(paired.SkillPayload?["component_intents"]));
+        Assert.StartsWith(single.ReplyText, paired.ReplyText);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(paired.SkillPayload?["compound_sections"]);
+        var first = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(sections[0]["esml"]));
+        Assert.Contains(first.Descendants("anim"), animation => (string?)animation.Attribute("cat") == "dance");
+        Assert.Contains(first.Descendants("break"), pause => (string?)pause.Attribute("size") == "1.35");
     }
 
     [Theory]
@@ -21561,6 +24525,40 @@ public sealed class JiboInteractionServiceTests
         Assert.NotEmpty(root.Descendants("pitch"));
         Assert.NotEmpty(root.Descendants("duration"));
         Assert.Contains(expectedName, root.Value);
+    }
+
+    [Theory]
+    [InlineData("Sing happy birthday to Andrew", "Andrew", false)]
+    [InlineData("Do you want to sing happy birthday to Cindy", "Cindy", true)]
+    [InlineData("Could you sing the birthday song for Ana María", "Ana María", false)]
+    public async Task BuildDecisionAsync_NamedBirthdaySong_UsesTheRequestedRecipientInEitherOrder(
+        string prompt, string recipient, bool songLast)
+    {
+        var attributes = new Dictionary<string, object?>
+        {
+            ["context"] = """{"runtime":{"perception":{"speaker":"speaker-1"},"loop":{"users":[{"id":"speaker-1","firstName":"Casey"}]}}}"""
+        };
+        var service = CreateService();
+        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = prompt, Attributes = attributes });
+        var compound = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = songLast ? $"Tell me a riddle and {prompt}" : $"{prompt} and tell me a riddle",
+            Attributes = attributes
+        });
+
+        Assert.Equal("RI_JBO_KnowsHappyBirthdaySong", standalone.SkillPayload?["mim_id"]);
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(compound.SkillPayload?["compound_sections"]);
+        var song = sections[songLast ? 1 : 0];
+        Assert.Equal("robot_knows_birthday_song", song["kind"]);
+        Assert.Equal("robot_tell_riddle", sections[songLast ? 0 : 1]["kind"]);
+        foreach (var value in new[] { standalone.SkillPayload?["esml"], song["esml"] })
+        {
+            var esml = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(value));
+            Assert.Contains(recipient, esml.Value);
+            Assert.DoesNotContain("Casey", esml.Value);
+            Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute("filter") == "cake, !hf");
+            Assert.NotEmpty(esml.Descendants("duration"));
+        }
     }
 
     [Theory]
@@ -22325,6 +25323,87 @@ public sealed class JiboInteractionServiceTests
         Assert.Equal("global_commands", decision.SkillName);
         Assert.Equal("volumeToValue", decision.SkillPayload!["globalIntent"]);
         Assert.Equal("6", decision.SkillPayload["volumeLevel"]);
+    }
+
+    [Theory]
+    [InlineData("Could you set your volume to six, please?", "6")]
+    [InlineData("Set volume 2-6.", "6")]
+    [InlineData("adjust loudness to level four", "4")]
+    [InlineData("set the volume to maximum", "10")]
+    [InlineData("set the volume level to six", "6")]
+    [InlineData("set your volume at level six", "6")]
+    [InlineData("min volume", "1")]
+    public async Task BuildDecisionAsync_ExplicitVolumeLevel_SupportsStockRequestVariants(string transcript, string level)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
+        Assert.Equal("volume_to_value", decision.IntentName);
+        Assert.Equal(level, decision.SkillPayload?["volumeLevel"]);
+    }
+
+    [Theory]
+    [InlineData(null, "volumeToValue", "3", "3")]
+    [InlineData("Set the volume to six", "volumeToValue", "3", "6")]
+    public async Task BuildDecisionAsync_VolumeNlu_UsesValidTypedLevelOrUnambiguousSpeech(
+        string? transcript, string clientIntent, string clientLevel, string expectedLevel)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = new Dictionary<string, string> { ["volumeLevel"] = clientLevel }
+            }
+        });
+
+        Assert.Equal("volume_to_value", decision.IntentName);
+        Assert.Equal(expectedLevel, decision.SkillPayload?["volumeLevel"]);
+    }
+
+    [Theory]
+    [InlineData("What happens in volume two of this series?", "volumeToValue", "2")]
+    [InlineData("How is a volume level measured?", null, "4")]
+    [InlineData("What does maximum volume mean in physics?", null, null)]
+    public async Task BuildDecisionAsync_VolumeKeywordsInQuestions_StillUseSearch(
+        string transcript, string? clientIntent, string? clientLevel)
+    {
+        var provider = new StubKnowledgeSearchService(
+            new KnowledgeSearchResult("Here is the answer.", SearchBackendKind.Wolfram));
+        var decision = await CreateService(knowledgeSearchService: provider).BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = clientLevel is null ? null :
+                    new Dictionary<string, string> { ["volumeLevel"] = clientLevel }
+            }
+        });
+
+        Assert.Equal("knowledge_search", decision.IntentName);
+    }
+
+    [Theory]
+    [InlineData(null, "volumeToValue", "11")]
+    [InlineData(null, "volumeToValue", "null")]
+    [InlineData("Don’t set the volume to six", null, null)]
+    [InlineData("Set the volume to eleven", null, null)]
+    public async Task BuildDecisionAsync_InvalidOrNegatedVolumeChange_DoesNotSetVolume(
+        string? transcript, string? clientIntent, string? clientLevel)
+    {
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["clientIntent"] = clientIntent,
+                ["clientEntities"] = clientLevel is null ? null :
+                    new Dictionary<string, string> { ["volumeLevel"] = clientLevel }
+            }
+        });
+
+        Assert.NotEqual("volume_to_value", decision.IntentName);
+        Assert.NotEqual("global_commands", decision.SkillName);
     }
 
     [Fact]

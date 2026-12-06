@@ -38,7 +38,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "dt.now.isInRange('4/1', '10/31')",
-			"prompt": "Well we have lots of time to figure it out before Mardi Gras comes around.",
+			"prompt": "Well we have lots of time to figure it out before Black History Month comes around.",
 			"media": "TTS",
 			"prompt_id": "RI_USR_WhatShouldDoForBlackHistoryMonth_AN_03_FnL",
 			"weight": 2

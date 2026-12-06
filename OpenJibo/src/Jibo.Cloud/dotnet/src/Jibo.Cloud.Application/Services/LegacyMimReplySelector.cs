@@ -49,7 +49,7 @@ internal static class LegacyMimReplySelector
                                  !(pool[0].MimId is ("RI_JBO_WhatGiftWantsChristmas" or "RI_JBO_WantsEggNog") &&
                                    pool.Any(reply => reply.Condition.Contains("!!speaker", StringComparison.Ordinal))) &&
                                  pool[0].MimId is not ("RN_HappyHolidays" or "RI_JBO_HowCanLearn" or
-                                     "CCMeaningOfLife" or "CCWhatDoYouDreamAbout" or "JF_WhatIsLove" or
+                                     "CCMeaningOfLife" or "CCWhatDoYouDreamAbout" or "JF_WhatIsLove" or "JBO_HowOldAreYou" or
                                      "JBO_WhatAreYouAfraidOf" or "RA_JBO_Beatbox" or "RA_JBO_DrawPicture" or
                                      "RA_JBO_ShootMinigolfBall" or "RA_JBO_ShootSoccerBall" or
                                      "RA_JBO_ShowFootball" or "RA_JBO_ShowNecktie" or "RA_JBO_ShowPretzel" or "RA_JBO_Rap" or
@@ -63,7 +63,8 @@ internal static class LegacyMimReplySelector
                         string.Equals(chosen.MimId, "RI_JBO_WantsClothesWinterArms", StringComparison.OrdinalIgnoreCase);
         var reply = context.RobotBirthdate is { } birthdate
             ? JiboInteractionService.RenderAgeTemplate(chosen.Reply,
-                new DateTimeOffset(context.CurrentDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), birthdate)
+                context.ReferenceMoment ?? new DateTimeOffset(context.CurrentDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero),
+                birthdate)
             : chosen.Reply;
         if (context.CoinFace is { } face)
             reply = reply.Replace("${coin.a}", face, StringComparison.Ordinal);
@@ -84,6 +85,16 @@ internal static class LegacyMimReplySelector
                     .Replace("${speaker.age.seconds}", JiboInteractionService.FormatAgeUnit(86400L * days, "second"), StringComparison.Ordinal)
                     .Replace("${speaker.age}", years.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
             }
+        }
+        if (context.ReferentBirthdate is { } referentBirthdate &&
+            chosen.MimId is "USR_HowOldAmI" or "USR_HowOldAmIMinutes" or "USR_HowOldAmISeconds")
+        {
+            var years = JiboInteractionService.ComputeAgeYears(context.CurrentDate, referentBirthdate);
+            var days = context.CurrentDate.DayNumber - referentBirthdate.DayNumber;
+            reply = reply
+                .Replace("${referent.age.supplemented}", JiboInteractionService.FormatAgeUnit(years, "year"), StringComparison.Ordinal)
+                .Replace("${referent.age.minutes.supplemented}", JiboInteractionService.FormatAgeUnit(days * 1440L, "minute"), StringComparison.Ordinal)
+                .Replace("${referent.age.seconds}", JiboInteractionService.FormatAgeUnit(days * 86400L, "second"), StringComparison.Ordinal);
         }
         if (context.Dice is { } dice)
         {

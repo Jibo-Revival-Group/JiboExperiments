@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Well I don't know. If you think you may have a real medical issue or emergency, you should call a doctor.",
+			"prompt": "I can't tell from here if you're sick. If you're worried about how you feel, you can ask a health professional.",
 			"media": "TTS",
 			"prompt_id": "RI_USR_IsSick_AN_01"
 		},

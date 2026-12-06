@@ -1,0 +1,26 @@
+{
+  "mim_type": "announcement",
+  "rule_name": "",
+  "timeout": 6,
+  "barge_in": true,
+  "es_auto_tagging": true,
+  "notes": "OpenJibo adaptation for the Pegasus negated activity intent.",
+  "prompts": [
+    {
+      "prompt_category": "Entry-Core",
+      "prompt_sub_category": "AN",
+      "index": 1,
+      "condition": "",
+      "prompt": "Sure. I can take it easy. I am very good at staying in one place.",
+      "media": "TTS",
+      "prompt_id": "OI_JBO_ShouldNotBeActive_AN_01",
+      "weight": 1
+    }
+  ],
+  "gui": null,
+  "no_matches_for_gui": 2,
+  "no_inputs_for_gui": 2,
+  "parse_all_asr": false,
+  "thanks_handling": "ignore",
+  "parse_launch": false
+}

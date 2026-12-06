@@ -67,8 +67,8 @@ public static class PegasusEmotionReplies
         ["i feel like", "i feel as though", "i think", "i believe", "i assume", "in my opinion"];
 
     private static readonly string[] EmotionQualifiers =
-        ["actually", "absolutely", "also", "extremely", "incredibly", "kind of", "kinda", "pretty",
-            "really", "so", "sort of", "sorta", "very"];
+        ["actually", "absolutely", "all that", "also", "extremely", "incredibly", "kind of", "kinda", "pretty",
+            "really", "so", "sort of", "sorta", "too", "very"];
 
     private static readonly string[] TimeSuffixes = [" right now", " at the moment", " today", " now"];
     private static readonly string[] DegreeQuestionEndings = [" are you feeling", " are you", " do you feel"];
@@ -89,11 +89,22 @@ public static class PegasusEmotionReplies
         ("you don t feel ", "OI_JBO_IsNot"),
         ("you do not feel ", "OI_JBO_IsNot"),
         ("you never feel ", "OI_JBO_IsNot"),
+        ("you don t seem to be ", "OI_JBO_IsNot"),
+        ("you do not seem to be ", "OI_JBO_IsNot"),
+        ("you don t seem ", "OI_JBO_IsNot"),
+        ("you do not seem ", "OI_JBO_IsNot"),
+        ("you don t look ", "OI_JBO_IsNot"),
+        ("you do not look ", "OI_JBO_IsNot"),
+        ("you don t sound ", "OI_JBO_IsNot"),
+        ("you do not sound ", "OI_JBO_IsNot"),
         ("you seem to be ", "OI_JBO_Seems"),
         ("you seem ", "OI_JBO_Seems"),
         ("you look like you are ", "OI_JBO_Seems"),
         ("you look like you re ", "OI_JBO_Seems"),
         ("you look ", "OI_JBO_Seems"),
+        ("you sound like you are ", "OI_JBO_Seems"),
+        ("you sound like you re ", "OI_JBO_Seems"),
+        ("you sound ", "OI_JBO_Seems"),
         ("you appear to be ", "OI_JBO_Seems"),
         ("you appear ", "OI_JBO_Seems"),
         ("you are feeling ", "OI_JBO_Is"),
@@ -120,7 +131,12 @@ public static class PegasusEmotionReplies
             TranscriptTextNormalizer.StripLeadingWakePhrase(transcript.Replace('\'', ' ')));
         if (TimeSuffixes.FirstOrDefault(suffix => phrase.EndsWith(suffix, StringComparison.Ordinal)) is { } timeSuffix)
             phrase = phrase[..^timeSuffix.Length];
-        if (phrase is "what are you feeling" or "how do you feel") return HowJiboFeelsMim;
+        if (phrase is "what are you feeling" or "how do you feel" or "how are you feeling" or
+            "how re you feeling" or "how you feeling" or "how ya feeling" or
+            "how are you doing" or "how are you doin" or "how are ya doing" or "how are ya doin" or
+            "how ya doing" or "how ya doin" or "how you doing" or "how you doin" or
+            "how is it going" or "how s it going" or "how is your mood" or "how s your mood")
+            return HowJiboFeelsMim;
         if (phrase is "be content" or "be giddy" or "you should be chipper" or "you should be on cloud nine" or "you should be happy")
             return HappyEncouragementMim;
         if (ByPhrase.TryGetValue(phrase, out var question)) return question;
@@ -138,6 +154,14 @@ public static class PegasusEmotionReplies
         {
             if (!phrase.StartsWith(lead, StringComparison.Ordinal)) continue;
             var descriptor = TranscriptTextNormalizer.StripLeadingPhrases(phrase[lead.Length..], EmotionQualifiers);
+            if (mimPrefix is "OI_JBO_Seems" or "OI_JBO_Is" &&
+                descriptor.StartsWith("not ", StringComparison.Ordinal))
+            {
+                var positiveDescriptor = TranscriptTextNormalizer.StripLeadingPhrases(descriptor[4..], EmotionQualifiers);
+                if (EmotionByObservationWord.TryGetValue(positiveDescriptor, out var negatedEmotion))
+                    return "OI_JBO_IsNot" + negatedEmotion;
+            }
+
             if (EmotionByObservationWord.TryGetValue(descriptor, out var emotion))
                 return mimPrefix + emotion;
         }

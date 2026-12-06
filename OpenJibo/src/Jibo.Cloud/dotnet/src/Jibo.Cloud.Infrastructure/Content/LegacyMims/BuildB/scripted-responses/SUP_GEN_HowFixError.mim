@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm not the best error troubleshooter, but I bet you can find help for that in the Help section of the Jibo App. Or try the Jibo Customer Care website, support dot jibo dot com.",
+			"prompt": "If the error is on my screen, write down what it says and what I was doing when it appeared. You can use that to look up the problem in the Open Jibo troubleshooting guide.",
 			"media": "TTS",
 			"prompt_id": "SUP_GEN_HowFixError_AN_01",
 			"weight": 1

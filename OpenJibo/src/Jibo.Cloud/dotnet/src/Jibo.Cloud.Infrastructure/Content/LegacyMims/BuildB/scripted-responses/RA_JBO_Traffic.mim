@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't access traffic reports yet, but when I can, you'll be the first to know.",
+			"prompt": "I can include your travel time in your personal report once your commute is set up. To hear it, say Hey Jibo, personal report.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Traffic_AN_01"
 		}

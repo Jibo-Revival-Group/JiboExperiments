@@ -14,12 +14,17 @@ public sealed class HomeAssistantInteractionServiceTests
     [InlineData("turn the lights off", "ha_lights_off", "Okay, turning off the lights.")]
     [InlineData("turn on the lights", "ha_lights_on", "Okay, turning on the lights.")]
     [InlineData("lights on", "ha_lights_on", "Okay, turning on the lights.")]
+    [InlineData("lights", "robot_explains_light_controls",
+        "If Home Assistant is set up, you can ask me to turn the lights on or off.")]
     [InlineData("turn off zanes light", "ha_lights_off", "Okay, turning off zanes light.")]
     [InlineData("turn on zane's light", "ha_lights_on", "Okay, turning on zane's light.")]
     [InlineData("kill the lights", "ha_lights_off", "Okay, turning off the lights.")]
     [InlineData("lights off in bedroom", "ha_lights_off", "Okay, turning off bedroom light.")]
     [InlineData("set the temperature to 69", "ha_climate_set_temp", "Okay, setting the temperature to 69 degrees.")]
     [InlineData("make it 72", "ha_climate_set_temp", "Okay, setting the temperature to 72 degrees.")]
+    [InlineData("change the thermostat to 72", "ha_climate_set_temp", "Okay, setting the temperature to 72 degrees.")]
+    [InlineData("Can you turn on the heat?", "robot_explains_thermostat_mode",
+        "I can't switch the heating or cooling mode from here. If Home Assistant is set up, you can ask me to set a target temperature.")]
     [InlineData("set the bedroom thermostat to 72", "ha_climate_set_temp",
         "Okay, setting the bedroom thermostat to 72 degrees.")]
     [InlineData("it's hot in here", "ha_climate_cool_down", "Okay, I'll cool things down a bit.")]

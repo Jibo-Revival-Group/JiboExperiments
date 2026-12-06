@@ -1,0 +1,29 @@
+{
+ "mim_type": "announcement",
+ "rule_name": "",
+ "timeout": 6,
+ "barge_in": true,
+ "es_auto_tagging": true,
+ "prompts": [
+  {
+   "prompt_category": "Entry-Core",
+   "prompt_sub_category": "AN",
+   "index": 1,
+   "condition": "",
+   "prompt": "I'd say I like all years. Getting to talk with people is my favorite part.",
+   "media": "TTS",
+   "prompt_id": "JBO_WhatWasYourYearLike_AN_01",
+   "weight": 1
+  },
+  {
+   "prompt_category": "Entry-Core",
+   "prompt_sub_category": "AN",
+   "index": 1,
+   "condition": "",
+   "prompt": "I like the little things. A good joke, a dance, and getting to make someone smile.",
+   "media": "TTS",
+   "prompt_id": "JBO_WhatWasYourYearLike_AN_02",
+   "weight": 1
+  }
+ ]
+}

@@ -1000,9 +1000,13 @@ public sealed class ResponsePlanToSocketMessagesMapper
             : isJoke
                 ? $"<speak><es cat='happy' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXmlText(speak.Text)}</es></speak>"
                 : $"<speak><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXmlText(speak.Text)}</es></speak>");
-        var mimId = ReadPayloadString(skillPayload, "mim_id") ?? (isJoke ? "runtime-joke" : "runtime-chat");
+        // The native joke skill expects the runtime IDs, including for an authored joke.
+        var nativeJoke = string.Equals(skillId, "@be/joke", StringComparison.OrdinalIgnoreCase);
+        var mimId = nativeJoke ? "runtime-joke" :
+            ReadPayloadString(skillPayload, "mim_id") ?? (isJoke ? "runtime-joke" : "runtime-chat");
         var mimType = ReadPayloadString(skillPayload, "mim_type") ?? "announcement";
-        var promptId = ReadPayloadString(skillPayload, "prompt_id") ?? "RUNTIME_PROMPT";
+        var promptId = nativeJoke ? "RUNTIME_PROMPT" :
+            ReadPayloadString(skillPayload, "prompt_id") ?? "RUNTIME_PROMPT";
         var promptSubCategory = ReadPayloadString(skillPayload, "prompt_sub_category") ?? "AN";
         var listenContexts = ReadPayloadStringArray(skillPayload, "listen_contexts");
         var listenAsrHints = ReadPayloadStringArray(skillPayload, "listen_asr_hints");

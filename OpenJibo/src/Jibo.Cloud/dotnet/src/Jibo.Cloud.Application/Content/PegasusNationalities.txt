@@ -1,0 +1,251 @@
+abkhaz
+abkhazian
+afghan
+afghani
+african
+albanian
+algerian
+american
+american samoan
+andorran
+angolan
+anguillan
+antarctic
+antiguan
+argentine
+armenian
+aruban
+asian
+australian
+austrian
+azerbaijani
+azeri
+bahamian
+bahraini
+bangladeshi
+barbadian
+barbudan
+basotho
+belarusian
+belgian
+belizean
+bermudan
+bermudian
+bhutanese
+bissau guinean
+bolivian
+bonaire
+bosnian
+botswanan
+brazilian
+british
+bruneian
+bulgarian
+burkinab
+burmese
+burundian
+cabo verdean
+cambodian
+cameroonian
+canadian
+caymanian
+central african
+chadian
+chilean
+chinese
+christmas island
+cocos island
+colombian
+comoran
+comorian
+congolese
+costa rican
+croatian
+cuban
+cura aoan
+cypriot
+czech
+danish
+djiboutian
+dominican
+dutch
+ecuadoran
+egyptian
+emirati
+english
+equatorial guinean
+eritrean
+estonian
+ethiopian
+european
+falkland island
+faroese
+fijian
+filipino
+finnish
+french
+french guianese
+french polynesian
+gabonese
+gambian
+georgian
+german
+ghanaian
+gibraltar
+greek
+greenlandic
+grenadian
+guadeloupe
+guamanian
+guambat
+guatemalan
+guinean
+guyanese
+haitian
+herzegovinian
+honduran
+hong kongese
+hungarian
+icelandic
+indian
+indonesian
+iranian
+iraqi
+irish
+israeli
+italian
+ivorian
+jamaican
+jan mayen
+japanese
+jordanian
+kazakh
+kazakhstani
+kenyan
+korean
+kosovan
+kosovar
+kuwaiti
+kyrgyzstani
+lao
+laotian
+latvian
+lebanese
+liberian
+libyan
+liechtenstein
+lithuanian
+luxembourgish
+macedonian
+magyar
+mahoran
+malagasy
+malawian
+malaysian
+maldivian
+malian
+malinese
+maltese
+manx
+marshallese
+martinican
+martiniquais
+mauritanian
+mauritian
+mexican
+micronesian
+moldovan
+mon gasque
+monacan
+mongolian
+montenegrin
+montserratian
+moroccan
+motswana
+mozambican
+namibian
+nauruan
+nepalese
+nepali
+new caledonian
+new zealander
+nicaraguan
+nigerian
+north korean
+northern irish
+northern marianan
+norwegian
+omani
+pakistani
+palauan
+palestinian
+panamanian
+papua new guinean
+papuan
+paraguayan
+persian
+peruvian
+polish
+portuguese
+puerto rican
+qatari
+romanian
+russian
+rwandan
+s o tom an
+saint lucian
+saint martinoise
+saint vincentian
+salvadoran
+sammarinese
+samoan
+saudi
+saudi arabian
+scottish
+senegalese
+serbian
+seychellois
+sierra leonean
+singaporean
+slovak
+slovenian
+solomon island
+somali
+south african
+south american
+south korean
+south ossetian
+south sudanese
+spanish
+sri lankan
+sudanese
+surinamese
+svalbard
+swazi
+swedish
+swiss
+syrian
+tajikistani
+tanzanian
+thai
+timorese
+tobagonian
+togolese
+tokelauan
+tongan
+trinidadian
+tunisian
+turkish
+turkmen
+tuvaluan
+ugandan
+ukrainian
+uruguayan
+uzbek
+uzbekistani
+venezuelan
+vietnamese
+welsh
+yemeni
+zambian
+zimbabwean

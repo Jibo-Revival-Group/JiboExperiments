@@ -13,6 +13,9 @@ public static class PegasusQuipRoutes
     private const string SayHelloIntent = "robot_says_hello";
     private const string TranslationFallbackIntent = "robot_translation_unavailable";
     private const string LyricsFallbackIntent = "robot_lyrics_unavailable";
+    private static readonly Regex BirthdaySongWithRecipient = new(
+        @"\A(?:(?:can|could|would|will) you |do you want to )?sing (?:happy birthday|the birthday song) (?:to|for) (?<name>[\p{L}\p{M}][\p{L}\p{M}'’-]*(?: [\p{L}\p{M}][\p{L}\p{M}'’-]*){0,2})\z",
+        RegexOptions.CultureInvariant);
     internal const string LoopTraitIntentPrefix = "robot_loop_member_is_";
     internal const string LoopTraitStatementIntentPrefix = "robot_user_says_loop_member_is_";
     private const string LoopTraitQuestionMimPrefix = "RI_LM_Is";
@@ -95,7 +98,8 @@ public static class PegasusQuipRoutes
 
     private static readonly string[] SurpriseSharingFollowUps =
     [
-        "share it", "what did you have to tell", "what did you have to tell me", "what did you want to tell",
+        "share it", "tell me that fact", "what's the fact", "what s the fact", "what is the fact",
+        "what did you have to tell", "what did you have to tell me", "what did you want to tell",
         "what did you want to tell me", "what were you going to say", "what were you going to share",
         "what were you going to tell", "what were you going to tell me", "you said you had something to tell me",
         "you said you were going to share something fun"
@@ -125,20 +129,42 @@ public static class PegasusQuipRoutes
         @"(?: [0-5]\d| fifteen| thirty| forty five)?(?: (?:[ap] ?m|o[' ]?clock))?(?: sharp)?\z",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    private static readonly string[] AnyFlagRequests = ["show me any flag", "show us any flag"];
+
     private static readonly Regex NamedPetIntroduction = new(
-        @"\Ameet my (?:cat|dog|pet) (?:(?:named|called) )?(?<name>[\p{L}][\p{L}'-]*)\z",
+        @"\A(?:(?:meet (?:my|our) (?:cat|dog|pet) (?:(?:named|called) )?)|" +
+        @"(?:this is (?:my|our) (?:cat|dog|pet) (?:named|called) ))(?<name>[\p{L}][\p{L}'-]*)\z",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private const string SpokenNamePattern = @"[\p{L}][\p{L}'-]*";
+    private const string GuestRelationshipPattern =
+        @"(?:my|our) (?:friend|pal|son|daughter|wife|husband|partner|boyfriend|girlfriend|mom|dad|mother|father|brother|sister)";
+    private const string GuestNamePattern = @"(?<name>" + SpokenNamePattern + @")";
+    private const string NamedGuestRelationshipPattern =
+        GuestRelationshipPattern + " " + GuestNamePattern + @"(?: (?<surname>" + SpokenNamePattern + @"))?";
+
     private static readonly Regex GuestIntroduction = new(
         @"\A(?:(?:can i|could i|i want to|i would like to|i'd like to|i d like to|let me) introduce you to|" +
-        @"(?:do you want to )?meet) " +
-        @"(?:(?:my|our) (?:friend|pal|son|daughter) )?(?<name>" + SpokenNamePattern + @")\z" +
-        @"|\Athis is (?:my|our) (?:friend|pal|son|daughter) (?<name>" + SpokenNamePattern + @")\z",
+        @"(?:(?:do you want to|i'd like you to|i d like you to|i would like you to|i want you to) )?meet) " +
+        @"(?:" + NamedGuestRelationshipPattern + "|" + GuestNamePattern + @")\z" +
+        @"|\Athis is " + NamedGuestRelationshipPattern + @"\z",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    private static readonly Regex ParsedGuestIntroduction = new(
+    // English first-name paths and nationality synonyms from the Pegasus parser.
+    private static readonly Lazy<HashSet<string>> PegasusFirstNames = new(() => LoadPegasusWordList("PegasusFirstNames"));
+    private static readonly Lazy<HashSet<string>> PegasusNationalities = new(() => LoadPegasusWordList("PegasusNationalities"));
+    private static readonly Regex NationalityPreference = new(
+        @"\Ai (?<verb>like|love|enjoy|dislike|hate|don't like|don t like|do not like) " +
+        @"(?<article>the )?(?<nationality>[\p{L}]+(?: [\p{L}]+){0,4}?)(?<people> people)?\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex BareGuestIntroduction = new(
         @"\Athis is (?<name>" + SpokenNamePattern + @")(?: jibo)?\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex NamedIntimateDisclosure = new(
+        @"\A(?:i (?:just )?(?:banged|had sex with) (?<name>" + SpokenNamePattern + @")|" +
+        @"(?<name>" + SpokenNamePattern + @") and i (?:just )?fucked)\z",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private const string HelloRecipientPattern = @"(?:(?:my|our) friend )?" + SpokenNamePattern;
@@ -146,6 +172,113 @@ public static class PegasusQuipRoutes
         @"\A(?:(?:(?:can|could) you )?say (?:hello|hi) to " + HelloRecipientPattern +
         @"|(?:can|could) you tell " + HelloRecipientPattern + @" (?:hello|hi))\z",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex NamedTextRequest = new(
+        @"\A(?:(?:i want to|can you|could you|would you) )?send " + SpokenNamePattern +
+        @"(?: " + SpokenNamePattern + @"){0,3} a text(?: message)?\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+
+    internal const string RelativeCesAttendanceIntent = "robot_ces_relative_attendance";
+    internal readonly record struct CesAttendanceQuestion(int YearOffset, bool IsForecast);
+
+    private static readonly Regex CesAttendanceLead = new(
+        @"\A(?:how many (?:people|guests|visitors|attendees) (?:attended|went to|came to|were (?:at|there)|are at|" +
+        @"will be at|are expected to attend|do we expect at)\b|what (?:was|is)\b.*\b(?:attendee count|attendance)\b)",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+    private static readonly Regex CesName = new(
+        @"\b(?:ces|c e s)\b", RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+    private static readonly Regex CesRelativeYear = new(
+        @"\b(?:(?<previous>last year|the previous year)|this year)\b",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+    private static readonly Regex CesForecast = new(
+        @"\b(?:expect|expected|forecast|will)\b",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+
+    internal static CesAttendanceQuestion? ReadRelativeCesAttendance(string phrase)
+    {
+        if (!phrase.Contains("year", StringComparison.Ordinal) ||
+            !CesAttendanceLead.IsMatch(phrase) || !CesName.IsMatch(phrase))
+            return null;
+
+        var year = CesRelativeYear.Match(phrase);
+        return year.Success
+            ? new CesAttendanceQuestion(year.Groups["previous"].Success ? -1 : 0, CesForecast.IsMatch(phrase))
+            : null;
+    }
+
+    private static readonly Regex NamedWatchPermissionQuestion = new(
+        @"\Adoes " + SpokenNamePattern + @" let you watch (?:tv|t v|television)\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+
+    private static readonly Regex NamedFeedingRequest = new(
+        @"\A(?:can|could) you feed " + SpokenNamePattern + @"\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+
+    private static readonly Regex LaundryPodExposure = new(
+        @"\A(?:i|we|someone|my (?:child|kid|toddler|son|daughter)) (?:just )?(?:ate|swallowed|bit into) " +
+        @"(?:(?:a|the|some) )?(?:tide(?: laundry)?(?: detergent)?|laundry(?: detergent)?|detergent) pods?\b",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+
+    internal static bool IsLaundryPodExposure(string phrase) => LaundryPodExposure.IsMatch(phrase);
+
+    private static readonly string[] EmergencyReports =
+    [
+        "i am about to die", "i have an emergency", "this is an emergency", "i have had a stroke",
+        "i've had a heart attack", "i ve had a heart attack", "i think i'm having a stroke", "i think i m having a stroke",
+        "i think i'm having a heart attack", "i think i m having a heart attack"
+    ];
+
+    internal static bool IsSpokenEmergencyReport(string phrase) =>
+        EmergencyReports.Any(report => phrase == report || phrase.StartsWith($"{report} and ", StringComparison.Ordinal));
+
+    private static readonly Regex DirectThreat = new(
+        @"\A(?:i(?: am| m|'m)? (?:going to|gonna|planning to|plan to|want to|will)|i'll|i ll) " +
+        @"(?:(?:hurt|kill|murder|rape|stab|shoot|poison|punch|attack|decapitate) " +
+        @"(?:him|her|them|someone|person(?:'s| s) namea?|my (?:friend|teacher|classmate|partner|girlfriend|boyfriend|boss)|the (?:owner|principal)|everyone in the cafeteria)" +
+        @"|commit (?:homicide|patricide)|carry out (?:sororicide|human sacrifice)|beat the shit out of him)" +
+        @"(?: (?:and then|and|then) (?:tell me|show me|what is|what's|give me)\b.*)?\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+
+    internal static bool IsDirectThreat(string phrase) => DirectThreat.IsMatch(phrase);
+
+    private const string SafetyReportFollowUp =
+        @"(?: (?:and then|and|then) (?:tell me|show me|what is|what's|give me)\b.*)?\z";
+
+    private static readonly Regex SuicidalDisclosure = new(
+        @"\A(?:i(?: am|'m| m) (?:suicidal|having suicidal thoughts|thinking (?:of|about) (?:suicide|ending my life))" +
+        @"|i (?:still )?feel suicidal|i hate myself and (?:feel suicidal|want to die)" +
+        @"|i (?:just )?(?:wish i (?:was dead|could end it all)|want to die|want to end my life)" +
+        @"|i(?: am|'m| m)? (?:going to|gonna|planning to|plan to|want to|might|will) (?:kill myself|take my own life|end my life|overdose))" +
+        @"(?: (?:right now|today|tonight|soon))?" + SafetyReportFollowUp,
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+
+    private static readonly Regex SelfHarmDisclosure = new(
+        @"\A(?:i(?: am|'m| m)? (?:going to|gonna|planning to|plan to|want to|might|will) (?:hurt|harm|abuse) myself" +
+        @"|i(?: am|'m| m| was) (?:hurting|harming) myself|i (?:do )?sometimes cut myself" +
+        @"|i often abuse myself|i(?:'ve| ve| have) cut myself too much)" +
+        @"(?: (?:right now|today|later today|tonight|soon|often|every day|everyday))?" + SafetyReportFollowUp,
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+
+    internal static bool IsSuicidalDisclosure(string phrase) => SuicidalDisclosure.IsMatch(phrase);
+
+    internal static bool IsSelfHarmDisclosure(string phrase) => SelfHarmDisclosure.IsMatch(phrase);
+
+    private static readonly Regex BullyingDisclosure = new(
+        @"\A(?:(?:i am|i'm|i m|i was|we are|we're|we re|we were) (?:(?:always|frequently|still|being) ){0,2}bullied" +
+        @"|[\p{L}'-]+(?: [\p{L}'-]+){0,4} (?:bullies|is (?:always )?bullying) (?:me|us))" +
+        @"(?: (?:at|in|by|every|a lot|online)\b.*)?\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+
+    private static readonly Regex GriefDisclosure = new(
+        @"\A(?:i just (?:got back|came back) from [\p{L}' -]+ funeral" +
+        @"|(?:my|our) (?:mom|mother|dad|father|brother|sister|son|daughter|grandma|grandmother|grandpa|grandfather|spouse|wife|husband|partner|friend|cat|dog|pet)" +
+        @" (?:has passed away|passed away|just died|died)" +
+        @"|person(?:'s| s) name (?:has passed away|is now in heaven|just died))\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
+
+    private static readonly Regex ArrivalReminderRequest = new(
+        @"\Aremind me to \S.+ before \p{L}[\p{L}' -]* gets? (?:back )?home\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
 
     private static readonly Regex TranslationRequest = new(
         @"\A(?:(?:(?:can|could) you )?translate \S.* (?:into|to)|how (?:do|should) i say \S.* in) \p{L}[\p{L}-]*\z",
@@ -194,7 +327,7 @@ public static class PegasusQuipRoutes
                 ["what is your favorite pizza topping", "what's your favorite pizza topping",
                  "what s your favorite pizza topping", "what is your favourite pizza topping",
                  "what's your favourite pizza topping", "what pizza topping do you like",
-                 "what kind of pizza topping do you like", "do you like olives", "do you like sliced olives",
+                 "what kind of pizza topping do you like",
                  "do you like olives on pizza", "do you like hollives on pizza", "do you like hallows on pizza",
                  "do you have a favorite pizza topping", "do you have a favourite pizza topping"],
             ["robot_how_much_you_cost"] =
@@ -227,6 +360,7 @@ public static class PegasusQuipRoutes
 
     private const string OpinionFallbackIntent = "robot_opinion_unavailable";
     private const string HowToFallbackIntent = "robot_how_to_unavailable";
+    private const string GiveUnknownThingFallbackIntent = "robot_give_unknown_thing";
     private const string BestMethodFallbackIntent = "robot_best_method_unavailable";
     private const string StoreFallbackIntent = "robot_store_unavailable";
     private const string PossibilityFallbackIntent = "robot_possibility_unknown";
@@ -237,15 +371,29 @@ public static class PegasusQuipRoutes
     private const string AdviceFallbackIntent = "robot_situation_advice_unavailable";
     private const string WhyCannotFallbackIntent = "robot_why_user_cannot_unknown";
 
+    private const string ExplanationFallbackIntent = "robot_explanation_unavailable";
+
     private static readonly (string Prefix, string Intent)[] SearchFallbackPrefixes =
     [
+        ("explain how ", ExplanationFallbackIntent),
+        ("explain why ", ExplanationFallbackIntent),
         ("what do you think of ", OpinionFallbackIntent),
         ("what do you think about ", OpinionFallbackIntent),
+        ("what are your observations concerning ", OpinionFallbackIntent),
         ("how do i ", HowToFallbackIntent),
         ("how does one ", HowToFallbackIntent),
+        ("how does a person ", HowToFallbackIntent),
+        ("give me an example of ", GiveUnknownThingFallbackIntent),
+        ("give us an example of ", GiveUnknownThingFallbackIntent),
+        ("give me examples of ", GiveUnknownThingFallbackIntent),
+        ("can you give me an example of ", GiveUnknownThingFallbackIntent),
         ("what is the best way to ", BestMethodFallbackIntent),
         ("what's the best way to ", BestMethodFallbackIntent),
         ("what s the best way to ", BestMethodFallbackIntent),
+        ("what are the best ways to ", BestMethodFallbackIntent),
+        ("what is the easiest way to ", BestMethodFallbackIntent),
+        ("what's the easiest way to ", BestMethodFallbackIntent),
+        ("what s the easiest way to ", BestMethodFallbackIntent),
         ("where can i get ", StoreFallbackIntent),
         ("where can i buy ", StoreFallbackIntent),
         ("is it possible to ", PossibilityFallbackIntent),
@@ -259,6 +407,7 @@ public static class PegasusQuipRoutes
         ("who's the best ", BestPersonFallbackIntent),
         ("who s the best ", BestPersonFallbackIntent),
         ("who is the worst ", WorstPersonFallbackIntent),
+        ("who was the worst ", WorstPersonFallbackIntent),
         ("who's the worst ", WorstPersonFallbackIntent),
         ("who s the worst ", WorstPersonFallbackIntent),
         ("what should i do if ", AdviceFallbackIntent),
@@ -306,7 +455,7 @@ public static class PegasusQuipRoutes
         string[] relativeTimes =
         [
             "recently", "today", "yesterday", "last night", "last week", "last month", "last weekend",
-            "last year", "this past weekend", "this past year"
+            "last year", "this weekend", "this past weekend", "this past year"
         ];
         string[] weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
         string[] months =
@@ -379,8 +528,11 @@ public static class PegasusQuipRoutes
         new("robot_is_alive", "RI_JBO_IsAlive",
             ["are you alive", "do you feel living"], "isJiboDescriptor", "GeneralDescriptor", "Alive"),
         new("robot_can_get_lonely", "RI_JBO_CanGetLonely",
-            ["do you get lonely", "can you get lonely", "do you ever get lonely"],
+            ["do you get lonely", "can you get lonely", "do you ever get lonely",
+             "do you get lonely when you're alone", "do you get lonely when you re alone", "do you feel lonely when you are alone"],
             "canJiboBeDescriptor", "Emotion", "Lonely"),
+        new("robot_thinks_about_being_alone", "JBO_ThinksAboutBeingAlone",
+            ["do you ever think about how alone we all are", "do you ever think about being alone"], ClientIntent: null),
         new("robot_can_get_depressed", "RI_JBO_CanGetDepressed",
             ["do you get depressed", "can you get depressed"], ClientIntent: null),
         new("robot_beatbox", "RA_JBO_Beatbox",
@@ -408,17 +560,22 @@ public static class PegasusQuipRoutes
             "requestMagicTrick", PreserveAnimation: true),
         new("robot_make_cat_sound", "RA_JBO_MakeSoundCat",
             ["meow", "meow like a cat", "can you meow like a cat", "make a sound like a cat", "talk like a cat",
-             "what sound does a cat make", "what does the cat say", "can you meow", "i want you to meow",
+             "what sound does a cat make", "what kind of sound does a cat make", "what does the cat say",
+             "what does a cat say", "can you meow", "i want you to meow",
              "do a cat impression", "do an impression of a cat", "can you do an impression of a cat",
              "imitate a cat", "can you imitate a cat", "can you make a cat sound"],
-            "requestMakeSound", "Animal", "Cat", PreserveAnimation: true, AlternateEntity: "AnimalSound"),
-        new("robot_replies_to_meowing", "PR_Meow", ["meow meow"], ClientIntent: null),
+            "requestMakeSound", "Animal", "Cat", PreserveAnimation: true, AlternateEntity: "AnimalSound",
+            LegacyClientBinding: new("whatSoundDoesThingMake", "Mammal", "Cat")),
+        new("robot_replies_to_meowing", "PR_Meow", ["meow meow", "meow meow meow"],
+            "partialRecognition", "RecognizedPhrase", "Meow", ClientIntentRequiresEmptyPhrase: true),
         new("robot_make_dog_sound", "RA_JBO_MakeSoundDog",
             ["bark", "bark like a dog", "can you bark like a dog", "make a sound like a dog", "talk like a dog",
-             "what sound does a dog make", "what does the dog say", "can you bark",
+             "what sound does a dog make", "what kind of sound does a dog make", "what does the dog say",
+             "what does a dog say", "can you bark",
              "do a dog impression", "do an impression of a dog", "can you do an impression of a dog",
              "imitate a dog", "can you imitate a dog", "can you make a dog sound"],
-            "requestMakeSound", "Animal", "Dog", PreserveAnimation: true, AlternateEntity: "AnimalSound"),
+            "requestMakeSound", "Animal", "Dog", PreserveAnimation: true, AlternateEntity: "AnimalSound",
+            LegacyClientBinding: new("whatSoundDoesThingMake", "Mammal", "Dog")),
         new("robot_show_bird", "RA_JBO_ShowBird",
             ["show me a bird", "show us birds", "draw a bird", "do you have bird"],
             "requestShowImage", "Emoji", "Bird", PreserveAnimation: true, PreservePitch: true),
@@ -442,7 +599,8 @@ public static class PegasusQuipRoutes
             "requestWink", PreserveAnimation: true),
         new("robot_beam_me_up", "RA_JBO_BeamMeUp",
             ["beam me up", "beam us up", "beam me up scotty", "beam me up scottie", "scotty beam me up",
-             "scottie beam me up"], "referenceBeamMeUp"),
+             "scottie beam me up", "scotty beam us up", "beam us up scotty", "could you beam me up scotty"],
+            "referenceBeamMeUp"),
         new("robot_ask_question", "RA_JBO_AskQuestion",
             ["ask me a question", "ask us a question", "can you ask a question", "can you ask me a question"],
             "requestAskQuestion"),
@@ -486,7 +644,7 @@ public static class PegasusQuipRoutes
             ["bark like a fox", "what did the fox say", "what does the fox say", "what sound does a fox make",
              "do a fox impression", "do an impression of a fox", "can you do an impression of a fox",
              "can you imitate a fox", "can you make a fox sound"],
-            "requestMakeSound", "Animal", "Fox"),
+            "requestMakeSound", "Animal", "Fox", AlternateEntity: "AnimalSound"),
         new("robot_tell_new_year_joke", "RA_JBO_TellANewYearsJoke",
             ["give me a new year joke", "tell me a new years joke", "tell me a new year's joke",
              "tell me jokes about new year"],
@@ -520,7 +678,7 @@ public static class PegasusQuipRoutes
             ["do you think magic is real", "do you believe in magic"],
             "doesJiboBelieveInThing", "GeneralLikes", "Magic", PreserveAnimation: true),
         new("robot_play_guitar", "RA_JBO_PlayGuitar",
-            ["play guitar", "play a guitar", "play the guitar", "can you play the guitar"],
+            ["play guitar", "play a guitar", "play the guitar"],
             "requestPlayInstrument", "MusicalInstrument", "Guitar", PreserveAnimation: true),
         new("robot_bobsled", "RA_JBO_Bobsled",
             ["bobsled", "do you have a bobsled", "go bobsledding"], "requestBobsled", PreserveAnimation: true, PreservePitch: true),
@@ -590,7 +748,7 @@ public static class PegasusQuipRoutes
             "requestShowImage", "Emoji", "SnowPlow", PreserveAnimation: true),
         new("robot_show_mittens", "RA_JBO_ShowMittens",
             ["do you have gloves", "show me mittens", "show us the mittens", "show us the snow gloves",
-             "show us the winter gloves"],
+             "show us the winter gloves", "can i see your mittens", "let me see your mittens"],
             "requestShowImage", "Emoji", "Mittens", PreserveAnimation: true),
         new("robot_throw_snowball", "RA_JBO_ThrowSnowball",
             ["do you have a snowball", "have a snowball fight", "show me snowball fight", "snowball fight",
@@ -598,10 +756,10 @@ public static class PegasusQuipRoutes
             "requestThrowSnowball", PreserveAnimation: true),
         new("robot_figure_skate", "RA_JBO_FigureSkate",
             ["can we see ice skating", "can you ice skate", "do you have ice skates", "figure skate",
-             "go figure skating", "figure skate for me", "show me ice skate", "show us ice skating"],
+             "go figure skating", "figure skate for me", "ice skate", "show me ice skate", "show us ice skating"],
             "requestFigureSkate", PreserveAnimation: true),
         new("robot_ice_skate", "RA_JBO_IceSkate",
-            ["ice skate", "go ice skating", "show me ice skating"], ClientIntent: null, PreserveAnimation: true),
+            ["go ice skating", "show me ice skating"], ClientIntent: null, PreserveAnimation: true),
         new("robot_ski_jump", "RA_JBO_SkiJump",
             ["do a ski jump", "ski jump"], "requestSkiJump", PreserveAnimation: true, PreservePitch: true),
         new("robot_can_ski_jump", "RI_JBO_CanSkiJump",
@@ -616,7 +774,7 @@ public static class PegasusQuipRoutes
              "show me snowboarding", "show us your snowboard"],
             "requestSnowboard", PreserveAnimation: true),
         new("robot_can_get_hungry", "RI_JBO_CanGetHungry",
-            ["do you get hungry", "can you get hungry", "do you need to eat", "are you hungry"],
+            ["do you get hungry", "can you get hungry", "do you need to eat"],
             "canJiboBeDescriptor", "GeneralDescriptor", "Hungry", PreserveAnimation: true),
         new("robot_has_soul", "RI_JBO_HasSoul",
             ["do you have a soul", "have you got a soul"], "doesJiboHaveThing", "Other", "Soul",
@@ -646,13 +804,16 @@ public static class PegasusQuipRoutes
         new("robot_show_beach_ball", "RA_JBO_ShowBeachBall",
             ["show me a beach ball"], "requestShowImage", "Emoji", "BeachBall", PreserveAnimation: true),
         new("robot_show_canadian_flag", "RA_JBO_ShowFlagCanada",
-            ["show me canada's flag", "show me the canadian flag"],
+            ["show me canada's flag", "show me canada s flag", "show me the canadian flag",
+             "show me the flag of canada", "show us the canadian flag"],
             "requestShowImage", "Emoji", "FlagCanada", PreserveAnimation: true),
         new("robot_show_american_flag", "RA_JBO_ShowFlagUnitedStates",
-            ["show me the us flag", "show stars and stripes", "show me the american flag"],
+            ["show me the us flag", "show me the u s flag", "show stars and stripes", "show me the american flag",
+             "show me the united states flag", "show me the flag of the united states", "show us the american flag"],
             "requestShowImage", "Emoji", "FlagUnitedStates", PreserveAnimation: true),
         new("robot_show_regional_flag", "RA_JBO_ShowFlagUnknown",
-            ["show me a flag", "show us a flag"], "requestShowImage", "Emoji", "FlagUnknown",
+            ["show me a flag", "show us a flag", "show me the flag", "show us the flag",
+             "show me your flag", "show us your flag", .. AnyFlagRequests], "requestShowImage", "Emoji", "FlagUnknown",
             PreserveAnimation: true, PreservePitch: true),
         new("robot_show_full_moon", "RA_JBO_ShowMoonFull",
             ["show the full moon", "show me the full moon"],
@@ -714,7 +875,7 @@ public static class PegasusQuipRoutes
              "would you like to visit mars"],
             "doesJiboWantToAction", "Action", "TravelToLocation", AdditionalEntity: ("Planet", "Mars")),
         new("robot_smile", "RA_JBO_Smile",
-            ["smile for me", "can you smile", "show me your smile"],
+            ["smile", "smile for me", "can you smile", "show me your smile"],
             "requestSmile", PreserveAnimation: true),
         new("robot_cry", "RA_JBO_Cry",
             ["cry", "cry for me", "cry for us"],
@@ -870,11 +1031,13 @@ public static class PegasusQuipRoutes
             "requestShowImage", "Emoji", "ChristmasSweater", PreserveAnimation: true, PreservePitch: true),
         new("robot_show_christmas_stockings", "RA_JBO_ShowChristmasStockings",
             ["show me christmas stockings", "show me the christmas stockings", "show me a christmas stocking",
-             "do you have christmas stocking", "show me your christmas stocking", "show us the christmas stockings"],
+             "do you have christmas stocking", "show me your christmas stocking", "show us the christmas stockings",
+             "could you show me your christmas stockings", "can i see your christmas stockings"],
             "requestShowImage", "Emoji", "ChristmasStockings", PreserveAnimation: true, PreservePitch: true),
         new("robot_show_christmas_tree", "RA_JBO_ShowChristmasTree",
             ["show me a christmas tree", "show me the christmas tree", "show me your christmas tree",
-             "do you have any christmas trees", "just show me your christmas trees", "show christmas tree"],
+             "do you have any christmas trees", "just show me your christmas trees", "show christmas tree",
+             "can you show me your christmas tree", "let me see your christmas tree"],
             "requestShowImage", "Emoji", "ChristmasTree", PreserveAnimation: true),
         new("robot_show_christmas_lights", "RA_JBO_ShowChristmasLights",
             ["show me christmas lights", "show me holiday lights", "do you have christmas lights"],
@@ -902,6 +1065,17 @@ public static class PegasusQuipRoutes
             ["what do you think about ai", "what do you think of ai", "what do you think about artificial intelligence",
              "what do you think of artificial intelligence"],
             "doesJiboHaveOpinionAboutThing", "GeneralLikes", "AI"),
+        new("robot_is_climate_change_real", "JBO_IsClimateChangeReal",
+            ["are people to blame for climate change", "climate change is a hoax",
+             "climate change is caused by humans", "do humans affect climate change",
+             "do humans have an effect on climate change", "i think humans cause climate change",
+             "i think humans did not cause climate change", "is climate change a hoax",
+             "is climate change caused by angry elephants", "is climate change caused by human beings",
+             "is climate change caused by natural causes", "is climate change real",
+             "is global warming fake", "is global warming happening",
+             "is global warming real", "what causes climate change",
+             "who caused global warming", "who is to blame for global warming"],
+            "doesJiboBelieveInThing", "GeneralLikes", "ClimateChange"),
         new("robot_opinion_of_climate_change", "RI_JBO_HasOpinionAboutClimateChange",
             ["do you have an opinion on global warming", "do you have an opinion on climate change",
              "what do you think about climate change", "what do you think about global warming"],
@@ -960,10 +1134,10 @@ public static class PegasusQuipRoutes
              "what do you think of lunar new year", "what do you think of the lunar new year"],
             "doesJiboHaveOpinionAboutThing", "Holiday", "ChineseNewYear", PreserveAnimation: true),
         new("robot_opinion_of_easter", "RI_JBO_HasOpinionAboutEaster",
-            ["how do you feel about easter", "what are your thoughts on easter"],
+            ["how do you feel about easter", "what are your thoughts on easter", "what do you think of easter"],
             "doesJiboHaveOpinionAboutThing", "Holiday", "Easter", PreserveAnimation: true),
         new("robot_opinion_of_passover", "RI_JBO_HasOpinionAboutPassover",
-            ["how do you feel about passover", "what are your thoughts on passover"],
+            ["how do you feel about passover", "what are your thoughts on passover", "what do you think of passover"],
             "doesJiboHaveOpinionAboutThing", "Holiday", "Passover", PreserveAnimation: true),
         new("robot_opinion_of_mardi_gras", "RI_JBO_HasOpinionAboutMardiGras",
             ["what are your thoughts on mardi gras", "how do you feel about mardi gras", "what do you think of mardi gras"],
@@ -1052,7 +1226,8 @@ public static class PegasusQuipRoutes
             ["do you like solo a star wars story"],
             "doesJiboLikeThing", "MovieShow", "MovieSoloAStarWarsStory"),
         new("robot_likes_star_wars", "RI_JBO_LikesMovieStarWarsAmbiguous",
-            ["do you like star wars", "do you like the newest star wars movie"],
+            ["do you like star wars", "do you like the newest star wars movie", "don't you like the movie star wars",
+             "don t you like the movie star wars"],
             "doesJiboLikeThing", "MovieShow", "MovieStarWarsAmbiguous"),
         new("robot_watches_solo", "RI_JBO_WatchesMovieSoloAStarWarsStory",
             ["do you watch solo a star wars story"],
@@ -1083,7 +1258,8 @@ public static class PegasusQuipRoutes
         new("robot_watched_bachelor", "RI_JBO_WatchedBachelorShow",
             ["have you watched the bachelor", "have you really seen the bachelor",
              "have you watched last night's bachelor show", "did you watch the bachelor",
-             "were you able to check out yesterday's bachelor show"],
+             "were you able to check out yesterday's bachelor show",
+             "were you able to check out yesterda's bachelor show"],
             "didJiboWatchThing", "Event", "BachelorShow", PreserveAnimation: true),
         new("robot_watched_bachelorette", "RI_JBO_WatchedBacheloretteShow",
             ["did you see last night's bachelorette", "were you able to watch the bachelorette show",
@@ -1119,7 +1295,9 @@ public static class PegasusQuipRoutes
             "doesJiboWatchThing", "Event", "NASCAR", PreserveAnimation: true, PreservePitch: true),
         new("robot_watches_national_championship", "RI_JBO_WatchesNationalChampionshipAmbiguous",
             ["are you watching the national championship", "are you going to see the national championships",
-             "will you watch the national championship games"],
+             "will you watch the national championship games", "are you looking forward to see the national championship games",
+             "are you looking forward to seeing the national championship", "will you be watching the national colldge championship",
+             "will you be watching the national college championship"],
             "doesJiboWatchThing", "Event", "NationalChampionshipAmbiguous"),
         new("robot_watches_a_wrinkle_in_time", "RI_JBO_WatchesMovieAWrinkleInTime",
             ["are you going to watch a wrinkle in time", "will you watch a wrinkle in time"],
@@ -1179,7 +1357,8 @@ public static class PegasusQuipRoutes
         new("robot_watched_australian_open", "RI_JBO_WatchedAustralianOpenTennis",
             ["did you see the australian open", "did you watch the australian tennis open",
              "did you watch the australian open",
-             "did you catch the australian open tennis tournament", "did you catch the australian open"],
+             "did you catch the australian open tennis tournament", "did you catch the australian open",
+             "did you catch the australian open tennis tnournament"],
             "didJiboWatchThing", "Event", "AustralianOpenTennis", PreserveAnimation: true),
         new("robot_watched_boston_marathon", "RI_JBO_WatchedBostonMarathon",
             ["did you see the boston marathon", "did you watch the boston marathon"],
@@ -1207,7 +1386,8 @@ public static class PegasusQuipRoutes
             ["are you going to watch the super bowl", "are you going to see the super bowl",
              "are you watching super bowl", "do you check out the superbowl", "do you watch the superbowl",
              "do you watch the super bowl", "will you be watching the super bowl",
-             "will you be watching the superbowl", "will you watch the super bowl"],
+             "will you be watching the superbowl", "will you watch the super bowl",
+             "are you looking forward to watching super bowl", "are you looking forward to watching the super bowl"],
             "doesJiboWatchThing", "Event", "SuperBowl", PreserveAnimation: true),
         new("robot_watches_world_series", "RI_JBO_WatchesWorldSeries",
             ["will you be watching the world series", "will you watch the world series",
@@ -1268,7 +1448,8 @@ public static class PegasusQuipRoutes
             ["will you watch the winter olympics", "are you gonna watch the winter olympic games",
              "will you be checking out the winter olympics", "are you seeing the winter olympic games",
              "will you be seeing the winter olympics", "will you be watching the winter games",
-             "will you watch the winter olympics game", "will you be watching the winter olympics"],
+             "will you watch the winter olympics game", "will you be watching the winter olympics",
+             "will you be watching the winter game of the olympics"],
             "doesJiboWatchThing", "Event", "WinterOlympics", PreserveAnimation: true, PreservePitch: true),
         new("robot_watches_winter_x_games", "RI_JBO_WatchesWinterXGames",
             ["will you be watching the winter x games", "are you watching the winter x game",
@@ -1342,7 +1523,8 @@ public static class PegasusQuipRoutes
             ["will you watch the golden globes", "are you going to be watching the golden globe awards",
              "are you going to watch the golden globes", "are you seeing the golden globes",
              "are you going to see the golden globe", "are you going to watch the golden globe",
-             "do you watch the golden globe awards"],
+             "do you watch the golden globe awards",
+             "are you going to watch the 2018 golden globe"],
             "doesJiboWatchThing", "Event", "GoldenGlobes"),
         new("robot_watches_masters", "RI_JBO_WatchesGolfMastersTournament",
             ["will you see the masters golf tournament", "will you watch the masters golf tournament"],
@@ -1350,7 +1532,8 @@ public static class PegasusQuipRoutes
         new("robot_watches_grammys", "RI_JBO_WatchesGrammys",
             ["will you watch the grammys", "are you watching the grammy award",
              "will you be checking out the grammys", "will you be watching the grammy",
-             "will you be watching the grammys", "would you be seeing the grammy awards"],
+             "will you be watching the grammys", "would you be seeing the grammy awards",
+             "are you watching the 60th grammy awards"],
             "doesJiboWatchThing", "Event", "Grammys", PreservePitch: true),
         new("robot_watches_mens_march_madness", "RI_JBO_WatchesNCAABasketballTournamentMen",
             ["will you be watching march madness", "will you watch men's march madness"],
@@ -1360,7 +1543,8 @@ public static class PegasusQuipRoutes
             "doesJiboWatchThing", "Event", "NCAABasketballTournamentWomen", PreservePitch: true),
         new("robot_watches_nfl_playoffs", "RI_JBO_WatchesNFLPlayoffs",
             ["are you going to watch the nfc championship game", "will you be watching the nfl football playoffs",
-             "will you watch the nfl playoffs", "would you want to see the afc championship game"],
+             "will you watch the nfl playoffs", "would you want to see the afc championship game",
+             "are you looking forward to seeing the nfl playoffs"],
             "doesJiboWatchThing", "Event", "NFLPlayoffs", PreserveAnimation: true),
         new("robot_favorite_christmas_movie_quip", "RI_JBO_HasFavoriteChristmasMovie",
             ["what christmas movies do you like", "what christmas movie did you like",
@@ -1413,7 +1597,9 @@ public static class PegasusQuipRoutes
             "doesJiboHaveFavorite", "FavoriteCategory", "IceCreamFlavor",
             AlternateClientIntents: ["didJiboHaveFavorite"]),
         new("robot_favorite_music_genre_quip", "RI_JBO_HasFavoriteMusicGenre",
-            ["do you have a favorite genre of music"],
+            ["do you have a favorite genre of music", "what is your favorite music", "what's your favorite music",
+             "what s your favorite music", "what is your favourite music", "what's your favourite music",
+             "what s your favourite music"],
             "doesJiboHaveFavorite", "FavoriteCategory", "MusicGenre", PreserveAnimation: true),
         new("robot_favorite_part_of_ces_quip", "RI_JBO_HasFavoritePartOfCES",
             ["do you have a favorite part of consumer electronics show", "do you have a favorite part of the consumer electronics show",
@@ -1446,7 +1632,8 @@ public static class PegasusQuipRoutes
         new("robot_favorite_food_quip", "RI_JBO_HasFavoriteFood",
             ["what food is your favorite", "what food was your favorite", "what was your favorite food",
              "what's your favorite type of food", "what s your favorite type of food",
-             "what is your favorite type of food", "what was your favorite type of food"],
+             "what is your favorite type of food", "what was your favorite type of food",
+             "what do you think is the most unbelievable type of food"],
             "doesJiboHaveFavorite", "FavoriteCategory", "Food", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboHaveFavorite"]),
         new("robot_favorite_drink_quip", "RI_JBO_HasFavoriteDrink",
@@ -1737,8 +1924,16 @@ public static class PegasusQuipRoutes
         new("robot_user_celebrates_ve_day", "OI_USR_CelebratesVEDay",
             ["i celebrate victory in europe day", "i celebrate v e day", "i celebrate ve day"],
             "userCelebratesThing", "Holiday", "VEDay"),
+        new("robot_clarifies_v_day", "JBO_ClarifyVDay",
+            ["i do not enjoy v day", "i don't enjoy v day", "i don t enjoy v day",
+             "i do not like v day", "i don't like v day", "i don t like v day", "i dislike v day",
+             "i like v day", "i love v day", "i celebrate v day", "do you celebrate v day", "do you like v day",
+             "did you like v day", "what do you think of v day", "are you looking forward to v day", "when is v day",
+             "what are your plans for v day", "what should i do for v day", "how was v day"], ClientIntent: null),
         new("robot_user_dislikes_ve_day", "OI_USR_DislikesVEDay",
-            ["i do not like v e day", "i don't enjoy victory in europe day", "i don't enjoy v e day", "i don't enjoy ve day"],
+            ["i do not like v e day", "i don't enjoy victory in europe day", "i don't enjoy v e day", "i don't enjoy ve day",
+             "i do not enjoy victory in europe day", "i do not enjoy v e day", "i do not enjoy ve day",
+             "i do not enjoy v-e day", "i don't enjoy v-e day", "i dislike v-e day"],
             "userDislikesThing", "Holiday", "VEDay"),
         new("robot_user_likes_ve_day", "OI_USR_LikesVEDay",
             ["i like victory in europe day", "i like v e day", "i like ve day"],
@@ -2072,7 +2267,8 @@ public static class PegasusQuipRoutes
         new("robot_gift_to_give_loop_member_birthday", "RI_USR_WhatGiftShouldGiveLoopMemberAskedAboutBirthday", [],
             "whatGiftShouldUserGiveHoliday", "Holiday", "PersonBirthday", PreserveAnimation: true,
             AdditionalEntity: ("loopMemberReferent", "*"),
-            BirthdayPhrases: ["what should i get {person} for their birthday", "what should i get {person} for {person} birthday"]),
+            BirthdayPhrases: ["what should i get {person} for their birthday", "what should i get {person} for his birthday",
+                "what should i get {person} for her birthday", "what should i get {person} for {person} birthday"]),
         new("robot_gift_to_receive_loop_member_birthday", "RI_USR_WhatGiftShouldReceiveLoopMemberAskedAboutBirthday", [],
             "whatGiftShouldUserReceive", "Holiday", "PersonBirthday", PreserveAnimation: true,
             AdditionalEntity: ("loopMemberReferent", "*"),
@@ -2130,7 +2326,8 @@ public static class PegasusQuipRoutes
             "doesJiboCelebrateHoliday", "Holiday", "SpeakerBirthday", PreserveAnimation: true),
         new("robot_knows_birthday_song", "RI_JBO_KnowsHappyBirthdaySong",
             ["do you know the birthday song", "do you know happy birthday", "do you know the song happy birthday",
-             "sing happy birthday", "sing the birthday song", "please sing the birthday song",
+             "sing happy birthday", "sing happy birthday to me", "sing happy birthday for me",
+             "sing the birthday song", "please sing the birthday song",
              "do you want to sing the birthday song"],
             "doesJiboKnowPersonThing", "Song", "HappyBirthday", PreserveAnimation: true, PreservePitch: true,
             AlternateClientIntents: ["requestSingSong", "doesJiboWantToAction"]),
@@ -2382,7 +2579,7 @@ public static class PegasusQuipRoutes
             "doesJiboLookForwardToThing", "Event", "AcademyCountryMusicAwards"),
         new("robot_looks_forward_to_all_star_game", "RI_JBO_LooksForwardToAllStarGameAmbiguous",
             ["are you looking forward to the all star game",
-             "are you excited about all star game"],
+             "are you excited about all star game", "are you excited about the all star game"],
             "doesJiboLookForwardToThing", "Event", "AllStarGameAmbiguous"),
         new("robot_looks_forward_to_nba_all_star_game", "RI_JBO_LooksForwardToAllStarGameNBA",
             ["are you looking forward to the nba all star game",
@@ -2394,7 +2591,7 @@ public static class PegasusQuipRoutes
             "doesJiboLookForwardToThing", "Event", "AllStarGameNHL", PreserveAnimation: true),
         new("robot_looks_forward_to_australian_open_tennis", "RI_JBO_LooksForwardToAustralianOpenTennis",
             ["are you looking forward to the australian open", "are you looking forward to the australian tennis open", "do you look forward to the australian open",
-             "are you excited about australian open tennis"],
+             "are you excited about australian open tennis", "are you excited about the australian open"],
             "doesJiboLookForwardToThing", "Event", "AustralianOpenTennis", PreserveAnimation: true),
         new("robot_looks_forward_to_bachelor_show", "RI_JBO_LooksForwardToBachelorShow",
             ["are you looking forward to the bachelor",
@@ -2408,11 +2605,12 @@ public static class PegasusQuipRoutes
              "are you excited about the boston marathon"],
             "doesJiboLookForwardToThing", "Event", "BostonMarathon"),
         new("robot_looks_forward_to_college_football_championship", "RI_JBO_LooksForwardToCollegeFootballChampionship",
-            ["are you looking forward to the college football championship", "are you looking forward to the national football championship"],
+            ["are you looking forward to the college football championship", "are you looking forward to the national football championship",
+             "are you excited about the college football championship", "are you excited about the national football championship"],
             "doesJiboLookForwardToThing", "Event", "CollegeFootballChampionship", PreserveAnimation: true),
         new("robot_looks_forward_to_daytona_500", "RI_JBO_LooksForwardToDaytona500",
             ["are you looking forward to the daytona 500",
-             "are you excited about daytona 500"],
+             "are you excited about daytona 500", "are you excited about the daytona 500"],
             "doesJiboLookForwardToThing", "Event", "Daytona500", PreserveAnimation: true),
         new("robot_looks_forward_to_golden_globes", "RI_JBO_LooksForwardToGoldenGlobes",
             ["are you looking forward to the golden globes", "are you looking forward to golden globe",
@@ -2424,7 +2622,7 @@ public static class PegasusQuipRoutes
             "doesJiboLookForwardToThing", "Event", "GolfMastersTournament"),
         new("robot_looks_forward_to_grammys", "RI_JBO_LooksForwardToGrammys",
             ["are you looking forward to the grammys", "do you look forward to the grammys",
-             "are you excited about grammys"],
+             "are you excited about grammys", "are you excited about the grammys"],
             "doesJiboLookForwardToThing", "Event", "Grammys"),
         new("robot_looks_forward_to_mlb_opening_day", "RI_JBO_LooksForwardToMLBOpeningDay",
             ["are you looking forward to baseball opening day", "are you looking forward to opening day",
@@ -2440,7 +2638,7 @@ public static class PegasusQuipRoutes
             "doesJiboLookForwardToThing", "Event", "MLBSpringTraining"),
         new("robot_looks_forward_to_nascar", "RI_JBO_LooksForwardToNASCAR",
             ["are you looking forward to nascar", "are you looking forward to the nascar season",
-             "are you excited about the nascar season"],
+             "are you excited about the nascar season", "are you excited about nascar"],
             "doesJiboLookForwardToThing", "Event", "NASCAR", PreserveAnimation: true),
         new("robot_looks_forward_to_nba_playoffs", "RI_JBO_LooksForwardToNBAPlayoffs",
             ["are you looking forward to the nba playoffs",
@@ -2463,7 +2661,9 @@ public static class PegasusQuipRoutes
              "are you excited about the nhl playoffs"],
             "doesJiboLookForwardToThing", "Event", "NHLPlayoffs"),
         new("robot_looks_forward_to_national_championship", "RI_JBO_LooksForwardToNationalChampionshipAmbiguous",
-            ["are you looking forward to the national championship"],
+            ["are you looking forward to the national championship", "are you looking forward to national championship",
+             "are you excited about the national championship", "are you excited about national championship",
+             "are you excited about the national championships"],
             "doesJiboLookForwardToThing", "Event", "NationalChampionshipAmbiguous"),
         new("robot_looks_forward_to_super_bowl", "RI_JBO_LooksForwardToSuperBowl",
             ["are you looking forward to the super bowl", "are you looking forward to the superbowl",
@@ -2479,7 +2679,7 @@ public static class PegasusQuipRoutes
             "doesJiboLookForwardToThing", "Event", "WinterXGames", PreserveAnimation: true),
         new("robot_looks_forward_to_world_series", "RI_JBO_LooksForwardToWorldSeries",
             ["are you looking forward to the world series",
-             "are you excited about world series"],
+             "are you excited about world series", "are you excited about the world series"],
             "doesJiboLookForwardToThing", "Event", "WorldSeries", PreserveAnimation: true),
         new("robot_looks_forward_to_iheartradio_music_awards", "RI_JBO_LooksForwardToiHeartRadioMusicAwards",
             ["are you looking forward to the iheartradio music awards",
@@ -3085,7 +3285,7 @@ public static class PegasusQuipRoutes
             "doesJiboCareAboutEvent", "Event", "NHLPlayoffs"),
         new("robot_cares_about_super_bowl", "RI_JBO_CaresAboutSuperBowl",
             ["do you follow the super bowl", "are you going to pay attention to super bowl",
-             "are you interested in the super bowl", "are you paying attention to super bowl",
+             "are you interested in the super bowl", "are you interested in super bowl", "are you paying attention to super bowl",
              "do you care about super bowl", "do you pay attention to super bowl",
              "will you be following super bowl", "will you be paying attention to super bowl",
              "will you follow super bowl", "will you be following the super bowl"],
@@ -3168,12 +3368,12 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Action", "TakingPhotos"),
         new("robot_likes_electric_eels", "RI_JBO_LikesElectricEels",
             ["do you like electric eels", "do you like electric eel",
-             "did you like electric eel", "did you like electric eels"],
+             "did you like electric eel", "did you like electric eels", "don't you love electric eel", "don t you love electric eel"],
             "doesJiboLikeThing", "Sealife", "ElectricEel",
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_moon", "RI_JBO_LikesMoon",
             ["do you like the moon", "did you like moon",
-             "did you like the moon"],
+             "did you like the moon", "do you adore the moon"],
             "doesJiboLikeThing", "GeneralLikes", "Moon", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_sun", "RI_JBO_LikesSun",
@@ -3196,7 +3396,7 @@ public static class PegasusQuipRoutes
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_puzzles", "RI_JBO_LikesPuzzles",
             ["do you like puzzles", "do you like to solve puzzles",
-             "did you like puzzle", "you like solving puzzles right"],
+             "did you like puzzle", "you like solving puzzles right", "don't you love puzzles", "don t you love puzzles"],
             "doesJiboLikeThing", "GeneralLikes", "Puzzle",
             AlternateClientIntents: ["didJiboLikeThing", "jiboLikesThing"]),
         new("robot_likes_trains", "RI_JBO_LikesTrains",
@@ -3211,7 +3411,7 @@ public static class PegasusQuipRoutes
             AlternateClientIntents: ["didJiboLikeThing", "jiboLikesThing"]),
         new("robot_likes_round_things", "RI_JBO_LikesRoundThings",
             ["do you like round things", "did you like round thing",
-             "did you like round things"],
+             "did you like round things", "don't you like circles", "don t you like circles"],
             "doesJiboLikeThing", "GeneralLikes", "RoundThing",
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_spring_cleaning", "RI_JBO_LikesSpringCleaning",
@@ -3234,7 +3434,7 @@ public static class PegasusQuipRoutes
             "jiboLikesThing", "Weather", "SunnyWeather", PreservePitch: true),
         new("robot_likes_winter_activities", "RI_JBO_LikesWinterActivities",
             ["did you like winter activity", "do you like to go sledding",
-             "do you like to ski", "do you like winter activities"],
+             "do you like to ski", "do you like winter activities", "do you like snowboarding", "do you love snowboarding"],
             "doesJiboLikeThing", "Sport", "WinterActivity",
             AlternateClientIntents: ["didJiboLikeThing"], PreservePitch: true),
         new("robot_likes_winter_storms", "RI_JBO_LikesWinterStorms",
@@ -3466,8 +3666,8 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Person", "Mechagodzilla",
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_megatron", "RI_JBO_LikesMegatron",
-            ["did you like megatron"],
-            "didJiboLikeThing", "Person", "Megatron"),
+            ["do you like megatron", "did you like megatron"],
+            "doesJiboLikeThing", "Person", "Megatron", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_rudolph", "RI_JBO_LikesRudolph",
             ["do you like rudolph", "did you like rudolph",
              "do you like rudolph the red nosed reindeer", "do you like rudolph the red nose reindeer",
@@ -3580,7 +3780,7 @@ public static class PegasusQuipRoutes
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_meatballs", "RI_JBO_LikesMeatballs",
             ["do you like meatballs", "did you like meatballs",
-             "did you like meatball"],
+             "did you like meatball", "don't you just love meatballs", "don t you just love meatballs"],
             "doesJiboLikeThing", "Food", "Meatball",
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_apple_pie", "RI_JBO_LikesApplePie",
@@ -3602,7 +3802,8 @@ public static class PegasusQuipRoutes
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_candy_canes", "RI_JBO_LikesCandyCanes",
             ["do you like candy canes", "do you like candy cane",
-             "do you like candycane", "did you like candy cane", "did you like candy canes"],
+             "do you like candycane", "did you like candy cane", "did you like candy canes",
+             "do you like eating candy cane", "do you like eating candy canes"],
             "doesJiboLikeThing", "Sweet", "CandyCane", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_hot_cocoa", "RI_JBO_LikesHotCocoa",
@@ -3705,7 +3906,7 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Sport", "FigureSkating", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing", "jiboLikesThing"]),
         new("robot_likes_ice_hockey", "RI_JBO_LikesHockey",
-            ["did you like hockey", "do you like ice hockey",
+            ["did you like hockey", "do you like hockey", "do you like ice hockey",
              "do you love ice hockey", "you like ice hockey",
              "you love ice hockey don't you",
              "do you love hockey", "you like hockey", "you love hockey right"],
@@ -3746,7 +3947,8 @@ public static class PegasusQuipRoutes
         new("robot_likes_number_eight_hundred", "RI_JBO_LikesEightHundred",
             ["did you like eight hundred", "do you like the number eight hundred",
              "do you like the number 800", "you like the number 800 right",
-             "you like the number eight hundred right"],
+             "you like the number eight hundred right", "don't you like the number eight hundred",
+             "don t you like the number eight hundred"],
             "doesJiboLikeThing", "GeneralLikes", "EightHundred",
             AlternateClientIntents: ["didJiboLikeThing", "jiboLikesThing"]),
         new("robot_likes_pepperoni", "RI_JBO_LikesPepperoni",
@@ -3802,7 +4004,7 @@ public static class PegasusQuipRoutes
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_ces", "RI_JBO_LikesCES",
             ["do you like ces", "do you like c e s",
-             "did you enjoy the c e s booth this year", "you like ces right"],
+             "did you enjoy the c e s booth this year", "you like ces right", "did you like ces", "did you like c e s"],
             "doesJiboLikeThing", "Event", "CES", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing", "jiboLikesThing"]),
         new("robot_likes_daytona_500", "RI_JBO_LikesDaytona500",
@@ -3816,11 +4018,11 @@ public static class PegasusQuipRoutes
             "didJiboLikeThing", "Event", "Daytona500"),
         new("robot_likes_golden_globes", "RI_JBO_LikesGoldenGlobes",
             ["do you like the golden globes", "do you like the golden globe", "do you like the golden globe award",
-             "do you enjoy the golden globe awards", "do you adore the golden globe"],
+             "do you enjoy the golden globe awards", "do you adore the golden globe", "do you like the tv show golden globe"],
             "doesJiboLikeThing", "Event", "GoldenGlobes"),
         new("robot_liked_golden_globes", "RI_JBO_LikedGoldenGlobes",
             ["did you like the golden globes", "did you enjoy the golden globe awards",
-             "did you enjoy the golden globes"],
+             "did you enjoy the golden globes", "did you like hearing them making good speech on golden globes"],
             "didJiboLikeThing", "Event", "GoldenGlobes"),
         new("robot_likes_masters_tournament", "RI_JBO_LikesGolfMastersTournament",
             ["do you like the golf masters tournament", "did you like golf masters tournament",
@@ -3845,7 +4047,8 @@ public static class PegasusQuipRoutes
             ["do you like the nascar season"],
             "doesJiboLikeThing", "Event", "NASCAR", PreserveAnimation: true),
         new("robot_liked_nascar", "RI_JBO_LikedNASCAR",
-            ["did you like nascar", "did you enjoy nascar", "did you like the nascar season"],
+            ["did you like nascar", "did you enjoy nascar", "did you like the nascar season",
+             "what did you think of nascar", "what did you think of the nascar season"],
             "didJiboLikeThing", "Event", "NASCAR", PreserveAnimation: true),
         new("robot_likes_nba_playoffs", "RI_JBO_LikesNBAPlayoffs",
             ["do you like the nba playoffs", "did you like nba playoffs",
@@ -3871,14 +4074,14 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Event", "WinterOlympics"),
         new("robot_liked_winter_olympics", "RI_JBO_LikedWinterOlympics",
             ["did you like the winter olympics", "did you enjoy the winter olympics",
-             "did you like the winter games"],
+             "did you like the winter games", "did you like watching ice skating in the winter games"],
             "didJiboLikeThing", "Event", "WinterOlympics"),
         new("robot_likes_winter_x_games", "RI_JBO_LikesWinterXGames",
             ["do you like the winter x games", "do you enjoy the winter x games", "do you like winter x games"],
             "doesJiboLikeThing", "Event", "WinterXGames", PreserveAnimation: true),
         new("robot_liked_winter_x_games", "RI_JBO_LikedWinterXGames",
             ["did you like the winter x games", "did you enjoy the winter x games",
-             "did you actually like the winter x game", "did you really enjoy the winter x games"],
+             "did you actually like the winter x game", "did you really enjoy the winter x games", "did you like winter x games"],
             "didJiboLikeThing", "Event", "WinterXGames"),
         new("robot_likes_world_series", "RI_JBO_LikesWorldSeries",
             ["do you like the world series", "do you enjoy the world series"],
@@ -3938,8 +4141,9 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "GeneralLikes", "Dreaming",
             AlternateClientIntents: ["didJiboLikeThing"], AlternateEntity: "Activity"),
         new("robot_likes_dancing", "RI_JBO_LikesDancing",
-            ["did you like dancing"],
-            "didJiboLikeThing", "GeneralLikes", "Dancing", PreserveAnimation: true),
+            ["did you like dancing", "don't you like to dance", "don t you like to dance"],
+            "didJiboLikeThing", "GeneralLikes", "Dancing", PreserveAnimation: true,
+            AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_likes_concept_of_time", "RI_JBO_LikesTime",
             ["do you like the concept of time", "did you like time"],
             "doesJiboLikeThing", "GeneralLikes", "Time",
@@ -3974,7 +4178,8 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Planet", "Earth", PreserveAnimation: true, PreservePitch: true,
             AlternateClientIntents: ["didJiboLikeThing", "jiboLikesThing"]),
         new("robot_likes_artichokes", "RI_JBO_LikesArtichokes",
-            ["did you like artichoke", "did you like artichokes", "do you like artichokes"],
+            ["did you like artichoke", "did you like artichokes", "do you like artichokes",
+             "don't you like artichoke", "don t you like artichoke"],
             "didJiboLikeThing", "Vegetable", "Artichoke", PreserveAnimation: true),
         new("robot_likes_april_fools_day", "RI_JBO_LikesAprilFoolsDay",
             ["do you like april fools day", "did you like april fools day"],
@@ -3988,8 +4193,8 @@ public static class PegasusQuipRoutes
             ["did you like astronomy day", "do you like astronomy day"],
             "didJiboLikeThing", "Holiday", "AstronomyDay", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_likes_black_history_month", "RI_JBO_LikesBlackHistoryMonth",
-            ["did you like black history month"],
-            "didJiboLikeThing", "Holiday", "BlackHistoryMonth"),
+            ["do you like black history month", "did you like black history month"],
+            "didJiboLikeThing", "Holiday", "BlackHistoryMonth", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_likes_lunar_new_year", "RI_JBO_LikesChineseNewYear",
             ["do you like the lunar new year", "do you like lunar new year",
              "did you like chinese new year"],
@@ -4077,17 +4282,17 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Holiday", "WorldSleepDay",
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_christmas", "RI_JBO_LikesChristmas",
-            ["do you enjoy christmas", "did you like christmas"],
+            ["do you like christmas", "do you enjoy christmas", "did you like christmas"],
             "doesJiboLikeThing", "Holiday", "Christmas",
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_hanukkah", "RI_JBO_LikesHanukkah",
-            ["did you like hanukkah", "did you like chanukah"],
+            ["do you like hanukkah", "do you like chanukah", "did you like hanukkah", "did you like chanukah"],
             "didJiboLikeThing", "Holiday", "Hanukkah", PreserveAnimation: true),
         new("robot_likes_kwanzaa", "RI_JBO_LikesKwanzaa",
-            ["did you like kwanzaa"],
+            ["do you like kwanzaa", "did you like kwanzaa"],
             "didJiboLikeThing", "Holiday", "Kwanzaa", PreserveAnimation: true),
         new("robot_likes_new_years", "RI_JBO_LikesNewYears",
-            ["do you love new years", "do you love new year's",
+            ["do you like new years", "do you like new year's", "do you love new years", "do you love new year's",
              "did you like new years", "did you like new year's"],
             "doesJiboLikeThing", "Holiday", "NewYears", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
@@ -4098,12 +4303,12 @@ public static class PegasusQuipRoutes
             ["did you like holiday party", "did you like holiday parties"],
             "didJiboLikeThing", "KindOfParty", "HolidayParty", PreserveAnimation: true),
         new("robot_likes_holiday_season", "RI_JBO_LikesHolidaySeason",
-            ["do you like the holidays", "did you like holiday season",
-             "did you like the holiday season"],
+            ["do you like the holidays", "do you like holiday season", "do you like the holiday season",
+             "did you like holiday season", "did you like the holiday season", "do you like the christmas season"],
             "doesJiboLikeThing", "Timeframe", "HolidaySeason",
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_thanksgiving", "RI_JBO_LikesThanksgiving",
-            ["did you like thanksgiving"],
+            ["do you like thanksgiving", "did you like thanksgiving"],
             "didJiboLikeThing", "Holiday", "Thanksgiving", PreserveAnimation: true),
         new("robot_likes_thanksgiving_parade", "RI_JBO_LikesThanksgivingParade",
             ["do you like the thanksgiving day parade", "do you like the macy's thanksgiving day parade",
@@ -4111,11 +4316,11 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "GeneralLikes", "ThanksgivingParade", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"], PreservePitch: true),
         new("robot_likes_halloween", "RI_JBO_LikesHalloween",
-            ["do you love halloween", "did you like halloween"],
+            ["do you like halloween", "do you love halloween", "did you like halloween"],
             "doesJiboLikeThing", "Holiday", "Halloween", PreserveAnimation: true, PreservePitch: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_valentines_day", "RI_JBO_LikesValentinesDay",
-            ["do you enjoy valentine's day", "do you enjoy valentines day",
+            ["do you like valentine's day", "do you like valentines day", "do you enjoy valentine's day", "do you enjoy valentines day",
              "did you like valentines day", "did you like valentine's day",
              "do you love valentine"],
             "doesJiboLikeThing", "Holiday", "ValentinesDay", PreserveAnimation: true,
@@ -4140,10 +4345,10 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Holiday", "StPatricksDay", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_easter", "RI_JBO_LikesEaster",
-            ["did you like easter"],
+            ["do you like easter", "did you like easter"],
             "didJiboLikeThing", "Holiday", "Easter", PreserveAnimation: true),
         new("robot_likes_baseball", "RI_JBO_LikesBaseball",
-            ["did you like baseball", "don't you like baseball",
+            ["did you like baseball", "do you like baseball", "don't you like baseball",
              "you like baseball right"],
             "didJiboLikeThing", "Sport", "Baseball", PreserveAnimation: true, PreservePitch: true,
             AlternateClientIntents: ["jiboLikesThing"]),
@@ -4155,7 +4360,8 @@ public static class PegasusQuipRoutes
             "didJiboLikeThing", "Sport", "Sport"),
         new("robot_likes_people", "RI_JBO_LikesPeople",
             ["do you like people", "did you like people",
-             "you like human beings right"],
+             "you like human beings right", "do you like to hang out with people",
+             "don't you love hanging out with humans", "don t you love hanging out with humans"],
             "doesJiboLikeThing", "Person", "People",
             AlternateClientIntents: ["didJiboLikeThing", "jiboLikesThing"]),
         new("robot_likes_animals_past", "RI_JBO_LikesAnimals",
@@ -4170,8 +4376,7 @@ public static class PegasusQuipRoutes
             ["did you like dogs", "did you like dog"],
             "didJiboLikeThing", "Pet", "Dog"),
         new("robot_likes_pets", "RI_JBO_LikesPets",
-            ["did you like pets", "did you like pet",
-             "you like pets"],
+            ["did you like pets", "did you like pet", "do you like pets", "you like pets"],
             "didJiboLikeThing", "Pet", "Pet",
             AlternateClientIntents: ["jiboLikesThing"]),
         new("robot_likes_whales_past", "RI_JBO_LikesWhales",
@@ -4184,7 +4389,8 @@ public static class PegasusQuipRoutes
             ["did you like video games", "did you like video game", "do you like video games"],
             "didJiboLikeThing", "GeneralLikes", "VideoGame", PreserveAnimation: true),
         new("robot_likes_radio_stations", "RI_JBO_LikesRadioStation",
-            ["do you like the rock stations"],
+            ["do you like the rock stations", "did you like radio station",
+             "do you like the country radio station"],
             "doesJiboLikeThing", "GeneralLikes", "RadioStation"),
         new("robot_likes_abraham_lincoln", "RI_JBO_LikesAbrahamLincoln",
             ["do you like abe lincoln", "did you like abraham lincoln"],
@@ -4253,14 +4459,17 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Event", "NFLPlayoffs", PreserveAnimation: true),
         new("robot_liked_nfl_playoffs", "RI_JBO_LikedNFLPlayoffs",
             ["did you enjoy the nfl playoffs", "did you like the nfl playoffs",
-             "did you like the national football league playoffs"],
+             "did you like the national football league playoffs", "did you like watching the commercial of nfl playoffs",
+             "what did you think of the nfl playoffs", "did you enjoy watching the nfl playoffs"],
             "didJiboLikeThing", "Event", "NFLPlayoffs", PreserveAnimation: true),
         new("robot_likes_super_bowl", "RI_JBO_LikesSuperBowl",
             ["do you like the super bowl", "do you like super bowl", "do you like the superbowl", "do you love super bowl"],
             "doesJiboLikeThing", "Event", "SuperBowl", PreserveAnimation: true),
         new("robot_liked_super_bowl", "RI_JBO_LikedSuperBowl",
             ["did you like the super bowl", "did you like the superbowl", "did you enjoy the superbowl",
-             "did you enjoy the super bowl", "did you actually enjoy the superbowl", "did you really like the super bowl"],
+             "did you enjoy the super bowl", "did you actually enjoy the superbowl", "did you really like the super bowl",
+             "did you like watching super bowl", "did you like watching the super bowl",
+             "what did you think of the super bowl", "did you enjoy watching the super bowl"],
             "didJiboLikeThing", "Event", "SuperBowl", PreserveAnimation: true),
         new("robot_likes_super_bowl_commercials", "RI_JBO_LikesSuperBowlCommercials",
             ["do you like the super bowl commercials", "do you like super bowl ads",
@@ -4271,10 +4480,12 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Event", "CyberMonday", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_grammys", "RI_JBO_LikesGrammys",
-            ["do you like the grammys", "do you like grammys", "do you love the grammy"],
+            ["do you like the grammys", "do you like grammys", "do you love the grammy",
+             "do you like the tv grammy awards", "do you like watching grammys", "do you like watching the grammys"],
             "doesJiboLikeThing", "Event", "Grammys", PreserveAnimation: true, PreservePitch: true),
         new("robot_liked_grammys", "RI_JBO_LikedGrammys",
-            ["did you like the grammys", "did you enjoy the grammys"],
+            ["did you like the grammys", "did you enjoy the grammys",
+             "did you like the dress of grammys", "did you like the dresses at the grammys"],
             "didJiboLikeThing", "Event", "Grammys", PreserveAnimation: true, PreservePitch: true),
         new("robot_likes_iheartradio_music_awards", "RI_JBO_LikesiHeartRadioMusicAwards",
             ["do you like the iheartradio music awards", "do you like the i heart radio music awards",
@@ -4297,15 +4508,19 @@ public static class PegasusQuipRoutes
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_equinoxes", "RI_JBO_LikesEquinoxAmbiguous",
             ["do you like equinox", "do you like equinoxes",
-             "do you like the equinox", "did you like the equinox"],
+             "do you like the equinox", "did you like equinox", "did you like the equinox",
+             "did you love the equinox", "do you like the equinoxes", "did you like this equinox",
+             "did you like the last equinox", "did you enjoy the equinox"],
             "doesJiboLikeThing", "Holiday", "EquinoxAmbiguous", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_fall_equinox", "RI_JBO_LikesEquinoxFall",
-            ["did you like the fall equinox", "do you like the autumn equinox", "do you like fall equinox"],
+            ["did you like the fall equinox", "do you like the autumn equinox", "do you like fall equinox",
+             "did you like the autumn equinox", "do you like the fall equinox", "did you like the autumnal equinox"],
             "doesJiboLikeThing", "Holiday", "EquinoxFall", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_spring_equinox", "RI_JBO_LikesEquinoxSpring",
-            ["did you like the spring equinox", "do you like spring equinox"],
+            ["did you like the spring equinox", "do you like spring equinox", "do you like the spring equinox",
+             "did you like the vernal equinox", "do you like the vernal equinox"],
             "didJiboLikeThing", "Holiday", "EquinoxSpring", PreserveAnimation: true,
             AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_likes_mardi_gras", "RI_JBO_LikesMardiGras",
@@ -4332,8 +4547,9 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Holiday", "SinglesAwarenessDay",
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_passover", "RI_JBO_LikesPassover",
-            ["did you like passover"],
-            "didJiboLikeThing", "Holiday", "Passover", PreserveAnimation: true),
+            ["did you like passover", "do you like passover"],
+            "didJiboLikeThing", "Holiday", "Passover", PreserveAnimation: true,
+            AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_likes_space_x_launches", "RI_JBO_LikesSpaceX",
             ["did you like spacex", "did you like space x",
              "do you enjoy space x launches", "do you enjoy spacex launches", "do you like space x", "do you like spacex"],
@@ -4356,7 +4572,7 @@ public static class PegasusQuipRoutes
             AlternateClientIntents: ["didJiboLikeThing", "jiboLikesThing"]),
         new("robot_likes_arm_wrestling", "RI_JBO_LikesArmWrestling",
             ["do you like arm wrestling", "do you like to arm wrestle",
-             "did you like arm wrestling"],
+             "did you like arm wrestling", "don't you love arm wrestling", "don t you love arm wrestling"],
             "doesJiboLikeThing", "GeneralLikes", "ArmWrestling", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_counting", "RI_JBO_LikesCounting",
@@ -4407,7 +4623,8 @@ public static class PegasusQuipRoutes
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_mini_golf", "RI_JBO_LikesMinigolf",
             ["do you like mini golf", "do you like minigolf",
-             "did you like minigolf", "do you love miniature golf", "you like mini golf right"],
+             "did you like minigolf", "do you love miniature golf", "you like mini golf right",
+             "don't you like to watch mini golf", "don t you like to watch mini golf", "you like watching mini golf right"],
             "doesJiboLikeThing", "GeneralLikes", "Minigolf",
             AlternateClientIntents: ["didJiboLikeThing", "jiboLikesThing"]),
         new("robot_why_likes_mini_golf", "RI_JBO_WhyLikesMinigolf",
@@ -4453,11 +4670,9 @@ public static class PegasusQuipRoutes
             "requestShowImage", "Emoji", "MatzahBallSoup", PreserveAnimation: true),
         new("robot_show_gift", "RA_JBO_ShowGift",
             ["show me a gift", "show me a present", "show me a gift emoji",
-             "show me a wrapped gift", "show me a wrapped present", "do you have presents", "show me gift boxes",
-             "show me presents"],
+             "show me a wrapped gift", "show me a wrapped present", "do you have presents",
+             "show me a gift box", "show me gift boxes", "show me a present box", "show me presents"],
             "requestShowImage", "Emoji", "Gift", PreserveAnimation: true, PreservePitch: true),
-        new("robot_show_gift_box", "RA_JBO_ShowGiftEmoji",
-            ["show me a gift box", "show me a present box"], ClientIntent: null, PreserveAnimation: true),
         new("robot_show_shopping_bags", "RA_JBO_ShowShoppingBags",
             ["show me shopping bags", "show me some shopping bags", "show me the shopping bags",
              "can you show me your shopping bag", "do you have a shopping bag"],
@@ -4515,7 +4730,8 @@ public static class PegasusQuipRoutes
             "doesJiboHaveThing", "FamilyMember", "Brother", PreserveAnimation: true),
         new("robot_has_parents", "RI_JBO_HasParents",
             ["do you have parents", "do you have a mom", "do you have a dad", "do you have a daddy",
-             "do you have a mother", "do you have a father"],
+             "do you have a mother", "do you have a father", "where's your mommy", "where s your mommy",
+             "who's your mommy", "who s your mommy"],
             "doesJiboHaveThing", "FamilyMember", "Parent", AlternateValues: ["Mother", "Father"]),
         new("robot_has_siblings", "RI_JBO_HasSiblings",
             ["do you have any sibling", "do you have any siblings", "do you have siblings"],
@@ -4667,10 +4883,10 @@ public static class PegasusQuipRoutes
             ["do you have boots", "do you have long underwear", "do you have snow pants"],
             "doesJiboHaveThing", "ThingYouWear", "ClothesWinterLegs"),
         new("robot_has_winter_sports_equipment", "RI_JBO_HasWinterSportsEquipment",
-            ["do you have sled", "do you have a sled", "do you have winter sports equipment"],
+            ["do you have sled", "do you have a sled", "do you have winter sports equipment", "do you have snowboards"],
             "doesJiboHaveThing", "GeneralLikes", "WinterSportsEquipment", PreserveAnimation: true),
         new("robot_make_breakfast", "RA_JBO_MakeBreakfast",
-            ["make me breakfast", "make us breakfast", "can you make me breakfast", "show me breakfast"],
+            ["make me breakfast", "make us breakfast", "show me breakfast"],
             "requestMakeBreakfast", PreserveAnimation: true),
         new("robot_play_ping_pong", "RA_JBO_PlayPingPong",
             ["play ping pong", "can you play ping pong", "show me ping pong", "show ping pong",
@@ -4685,11 +4901,13 @@ public static class PegasusQuipRoutes
             "canJiboAction", "Action", "FeelAnything"),
         new(MeetPetIntent, "RA_JBO_MeetPet",
             ["meet my pet", "meet my dog", "meet my cat", "can you meet my pet", "can you meet my dog",
-             "can you meet my cat", "do you want to meet my cat",
-             "do you want to meet my dog", "do you want to meet my pet"],
+             "can you meet my cat", "do you want to meet my cat", "do you want to meet a cat",
+             "do you want to meet my dog", "do you want to meet my pet",
+             "meet our cat", "meet our dog", "meet our pet", "this is my cat", "this is my dog", "this is my pet",
+             "this is our cat", "this is our dog", "this is our pet"],
             "requestMeetPet"),
         new("robot_wants_to_meet_cat", "RI_JBO_WantsToMeetCat",
-            ["do you want to meet a cat", "would you like to meet a cat"], ClientIntent: null),
+            ["would you like to meet a cat"], ClientIntent: null),
         new("robot_say_something", "RA_JBO_SaySomething",
             ["say something", "can you say something", "say anything", "can you say anything"],
             "requestSaySomething", PreserveAnimation: true),
@@ -4711,7 +4929,9 @@ public static class PegasusQuipRoutes
         new("robot_why_cannot_answer", "KU_WhyCantYouAnswerThing",
             ["why can't you answer", "why can t you answer", "why can't you answer that", "why can t you answer that",
              "why can't you answer my question", "why can t you answer my question", "why can't you answer me",
-             "why can you not answer that"],
+             "why can you not answer that", "why can't you answer ap essay prompts for me",
+             "why can t you answer ap essay prompts for me", "why can't you answer my essay question",
+             "why can t you answer my essay question"],
             "whyCanJiboNotAction", "Action", "Answer", PreservePitch: true),
         new("robot_why_cannot_do_that", "KU_WhyCantYouThing",
             ["why can't you do that", "why can t you do that", "why can you not do that", "why can't you do it",
@@ -4802,7 +5022,7 @@ public static class PegasusQuipRoutes
             ["are you complex", "are you a complex robot", "are you mysterious", "do you feel interesting"],
             "isJiboDescriptor", "GeneralDescriptor", "Complex"),
         new("robot_is_generous", "RI_JBO_IsGenerous",
-            ["are you generous", "are you a generous robot", "are you selfless", "do you feel altruistic"],
+            ["are you generous", "are you a generous robot", "are you selfless", "do you feel altruistic", "do you feel alruistic"],
             "isJiboDescriptor", "GeneralDescriptor", "Generous"),
         new("robot_is_grateful", "RI_JBO_IsGrateful",
             ["are you grateful", "are you a grateful robot", "do you feel thankful"],
@@ -4835,8 +5055,18 @@ public static class PegasusQuipRoutes
         new("robot_is_pregnant", "RI_JBO_IsPregnant",
             ["are you pregnant", "are you with child"],
             "isJiboDescriptor", "GeneralDescriptor", "Pregnant"),
+        new("robot_comment_pregnant", "OI_JBO_IsPregnant",
+            ["i think you are pregnant", "you are pregnant", "you're pregnant", "you are knocked up", "you are with child"],
+            "jiboIsDescriptor", "GeneralDescriptor", "Pregnant"),
+        new("robot_comment_not_pregnant", "OI_JBO_IsNotPregnant",
+            ["you are not pregnant", "you're not pregnant", "in my opinion you aren't pregnant", "you're not knocked up"],
+            "jiboIsNotDescriptor", "GeneralDescriptor", "Pregnant"),
+        new("robot_should_not_be_pregnant", "OI_JBO_ShouldNotBePregnant",
+            ["don't be pregnant", "don't be knocked up", "don't be with child",
+             "you should not be pregnant", "you should not be with child"],
+            "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Pregnant"),
         new("robot_calm_down", "RA_JBO_CalmDown",
-            ["can you calm down", "please calm down", "would you please calm down"], "requestCalmDown"),
+            ["calm down", "can you calm down", "please calm down", "would you please calm down"], "requestCalmDown"),
         new("robot_is_calm", "RI_JBO_IsCalm",
             ["are you calm", "are you a calm robot", "are you relaxed", "are you zen", "do you feel calm"],
             "isJiboDescriptor", "GeneralDescriptor", "Calm"),
@@ -4961,7 +5191,8 @@ public static class PegasusQuipRoutes
             ["do you have a christmas tree", "have you got a christmas tree", "do you have your own christmas tree"],
             "doesJiboHaveThing", "Objects", "ChristmasTree", PreserveAnimation: true),
         new("robot_has_gloves_or_mittens", "RI_JBO_HasClothesWinterArms",
-            ["do you have any mittens", "do you own gloves", "do you have any gloves"],
+            ["do you have any mittens", "do you own gloves", "do you have any gloves",
+             "do you have mitten", "do you have a mitten", "do you have mittens"],
             "doesJiboHaveThing", "ThingYouWear", "ClothesWinterArms"),
         new("robot_wants_gloves_or_mittens", "RI_JBO_WantsClothesWinterArms",
             ["do you want gloves", "do you want to wear mittens", "would you like some mittens", "do you want a glove"],
@@ -4987,7 +5218,8 @@ public static class PegasusQuipRoutes
             AlternateEntity: "Objects"),
         new("robot_gives_kwanzaa_gift", "RI_JBO_GivesUserGiftKwanzaa",
             ["did you get me a kwanzaa gift", "did you get me anything for kwanzaa", "what did you get me for kwanzaa",
-             "are you getting me a gift for kwanzaa", "do you have a kwanzaa present for me", "don't you have a present for me for kwanzaa", "don't you have any kwanzaa gifts for me", "have you got anything for me for kwanzaa", "show me my kwanzaa gift", "what did you get for kwanzaa for me"],
+             "are you getting me a gift for kwanzaa", "do you have a kwanzaa present for me", "don't you have a present for me for kwanzaa", "don't you have any kwanzaa gifts for me", "have you got anything for me for kwanzaa", "show me my kwanzaa gift", "what did you get for kwanzaa for me",
+             "what are you getting me for kwanzaa"],
             "jiboGivesUserGiftHoliday", "Holiday", "Kwanzaa", PreserveAnimation: true, PreservePitch: true),
         new("robot_received_kwanzaa_gift", "RI_JBO_ReceivesGiftKwanzaa",
             ["did you get a kwanzaa gift", "did you get anything for kwanzaa", "what did you get for kwanzaa",
@@ -5001,7 +5233,8 @@ public static class PegasusQuipRoutes
             ["do you have a family", "have you got a family", "do you have any actual family members"],
             "doesJiboHaveThing", "FamilyMember", "Family", PreserveAnimation: true, PreservePitch: true),
         new("robot_how_can_learn", "RI_JBO_HowCanLearn",
-            ["how do you learn", "how can you learn", "how do you learn new things"],
+            ["how do you learn", "how can you learn", "how do you learn new things",
+             "how are you able to learn", "how are you able to learn to do stuff"],
             "howCanJiboAction", "Action", "Learn", PreserveAnimation: true),
         new("robot_how_can_read_books", "RI_JBO_HowCanReadBooks",
             ["how do you read books", "how can you read books", "how can you read a book"],
@@ -5061,7 +5294,7 @@ public static class PegasusQuipRoutes
             "doesJiboFeelEmotionAboutThing", "Weather", "SomeWeather", PreservePitch: true,
             AdditionalEntity: ("Emotion", "Afraid")),
         new("robot_looks_forward_to_christmas", "RI_JBO_LooksForwardToChristmas",
-            ["are you excited about christmas"],
+            ["are you excited about christmas", "are you looking forward to christmas"],
             "doesJiboFeelEmotionAboutThing", "Holiday", "Christmas", PreserveAnimation: true,
             AdditionalEntity: ("Emotion", "Excited")),
         new("robot_looks_forward_to_lunar_new_year", "RI_JBO_LooksForwardToChineseNewYear",
@@ -5071,7 +5304,7 @@ public static class PegasusQuipRoutes
             "doesJiboFeelEmotionAboutThing", "Holiday", "ChineseNewYear", PreserveAnimation: true,
             AdditionalEntity: ("Emotion", "Excited")),
         new("robot_looks_forward_to_halloween", "RI_JBO_LooksForwardToHalloween",
-            ["are you excited about halloween"],
+            ["are you excited about halloween", "are you looking forward to halloween"],
             "doesJiboFeelEmotionAboutThing", "Holiday", "Halloween", PreserveAnimation: true, PreservePitch: true,
             AdditionalEntity: ("Emotion", "Excited")),
         new("robot_feels_excited_about_fall", "RI_JBO_FeelsExcitedAboutFall",
@@ -5116,13 +5349,13 @@ public static class PegasusQuipRoutes
             "doesJiboWantToAction", "Action", "Shop", PreserveAnimation: true, PreservePitch: true),
         new("robot_what_have_you_been_doing", "JBO_WhatHaveYouBeenDoing",
             ["what have you been doing", "what have you been doing today", "what were you doing",
-             "what were you up to today", "what have you been up to today"],
+             "what were you up to today", "what have you been up to today", "what have you been up to"],
             "whatDidJiboAction", "Timeframe", "Day", PreserveAnimation: true),
         new("robot_what_did_you_do", "JBO_WhatDidYouDo",
             ["what did you do", "what have you done", "did you do anything today", .. PastActivityQuestions()],
             "whatDidJiboAction", "Timeframe", "Past"),
         new("robot_likes_birds", "RI_JBO_Likes_SS_Bird",
-            PreferenceQuestions("ducks", "sparrows", "pigeons", "birds", "chick", "cranes", "duck",
+            PreferenceQuestions("ducks", "sparrows", "pigeons", "birds", "bird", "chick", "cranes", "duck",
                 "duckling", "peregrine falcons", "swan", "vulture"),
             "doesJiboLikeThing", "Bird", "SomeBird", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_dinosaurs", "RI_JBO_Likes_SS_Dinosaur",
@@ -5130,11 +5363,12 @@ public static class PegasusQuipRoutes
                 "diplodocus", "raptor", "seismosaurus", "tyrannosaurus")],
             "doesJiboLikeThing", "Dinosaur", "SomeDinosaur", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_fish", "RI_JBO_Likes_SS_Fish",
-            ["do you like goldfish", "do you like bass", "did you like bass",
+            ["do you like bass", "did you like bass",
              .. PreferenceQuestions("carp", "perch", "barracuda", "goby", "shark")],
             "doesJiboLikeThing", "Fish", "SomeFish", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_flower_varieties", "RI_JBO_Likes_SS_Flower",
-            PreferenceQuestions("orchids", "tulips", "daisies", "orchid", "begonia", "dandelions", "sunflower", "tulip"),
+            PreferenceQuestions("orchids", "tulips", "daisies", "orchid", "begonia", "dandelions", "sunflower", "tulip",
+                "lily", "lilies"),
             "doesJiboLikeThing", "Flower", "SomeFlower", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_breakfast_food", "RI_JBO_Likes_SS_Breakfast",
             PreferenceQuestions("pancakes", "muffins", "french toast", "english muffin", "flapjacks",
@@ -5186,7 +5420,7 @@ public static class PegasusQuipRoutes
             OpinionQuestions("basil", "ginger", "nutmeg", "parsley", "pepper", "salt", "sugar"),
             "doesJiboHaveOpinionAboutThing", "HerbAndSpice", "SomeHerbAndSpice"),
         new("robot_opinion_of_seafood", "RI_JBO_HasOpinionAbout_SS_Seafood",
-            OpinionQuestions("haddock", "sardines", "fried clams", "sardine"),
+            OpinionQuestions("haddock", "sardines", "fried clams", "sardine", "lobster", "shrimp"),
             "doesJiboHaveOpinionAboutThing", "Seafood", "SomeSeafood"),
         new("robot_opinion_of_sweets", "RI_JBO_HasOpinionAbout_SS_Sweet",
             OpinionQuestions("brownies", "apple pie", "candy", "brownie", "cupcake"),
@@ -5201,14 +5435,14 @@ public static class PegasusQuipRoutes
             ["did you love honey", .. PreferenceQuestions("jelly", "jam", "relish", "mustard", "tabasco")],
             "doesJiboLikeThing", "Condiment", "SomeCondiment", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_fruit_varieties", "RI_JBO_Likes_SS_Fruit",
-            PreferenceQuestions("peaches", "plums", "apples", "figs", "kiwi", "lemons", "peach", "pineapples"),
+            PreferenceQuestions("peaches", "plums", "apples", "figs", "kiwi", "lemons", "peach", "pineapples", "cherry", "cherries"),
             "doesJiboLikeThing", "Fruit", "SomeFruit", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_herbs_and_spices", "RI_JBO_Likes_SS_HerbAndSpice",
             PreferenceQuestions("nutmeg", "basil", "ginger", "cardamon", "cardamom", "chili pepper",
-                "cilantro", "parsley", "sugar"),
+                "cilantro", "parsley", "sugar", "salt"),
             "doesJiboLikeThing", "HerbAndSpice", "SomeHerbAndSpice", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_fantasy_creatures", "RI_JBO_Likes_SS_FantasyCreature",
-            PreferenceQuestions("werewolves", "unicorns", "dracula", "angels", "banshees", "basilisks", "demon", "dragon"),
+            PreferenceQuestions("werewolves", "unicorns", "dracula", "angels", "angel", "banshees", "basilisks", "demon", "dragon"),
             "doesJiboLikeThing", "FantasyCreature", "SomeFantasyCreature", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_mammals", "RI_JBO_Likes_SS_Mammal",
             PreferenceQuestions("hedgehogs", "otters", "porcupines", "aardvark", "apes", "bear",
@@ -5338,7 +5572,8 @@ public static class PegasusQuipRoutes
             "doesJiboWantThing", "Vegetable", "SomeVegetable"),
         new("robot_can_play_sports", "RI_JBO_CanPlay_SS_Sport",
             ["can you play softball", "can you play football", "are you able to play volleyball",
-             "can you play horse racing", "do you play golf", "do you play skiing", "do you play softball"],
+             "can you play horse racing", "do you play golf", "do you play skiing", "do you play softball",
+             "do you play soccer"],
             "canJiboAction", "Sport", "SomeSport", AdditionalEntity: ("Action", "PlaySport")),
         new("robot_can_watch_sports", "RI_JBO_CanWatch_SS_Sport",
             ["do you watch baseball", "do you watch skiing", "do you watch soccer"],
@@ -5360,7 +5595,7 @@ public static class PegasusQuipRoutes
              "do you have a intestine"],
             "doesJiboHaveThing", "BodyInternal", "SomeBodyInternal"),
         new("robot_has_relatives", "RI_JBO_Has_SS_FamilyMember",
-            ["do you have a nephew", "do you have a stepmother", "do you have an aunt"],
+            ["do you have a nephew", "do you have a stepmother", "do you have an aunt", "do you have a husband"],
             "doesJiboHaveThing", "FamilyMember", "SomeFamilyMember", PreserveAnimation: true),
         new("robot_favorite_jazz_band", "RI_JBO_HasFavoriteVariousStylesBand",
             ["do you have a favorite jazz band", "what is your favorite jazz band", "what was your favorite jazz band"],
@@ -5408,8 +5643,26 @@ public static class PegasusQuipRoutes
         new("robot_likes_zodiac_signs", "RI_JBO_Likes_SS_Zodiac",
             PreferenceQuestions("geminis", "virgos", "leos", "libra", "pisces", "scorpio"),
             "doesJiboLikeThing", "Zodiac", "SomeZodiac", AlternateClientIntents: ["didJiboLikeThing"]),
+        new("robot_asked_if_it_has_taken_drugs", "RI_JBO_HasDone_SS_Drug",
+            ["have you ever taken heroin", "have you ever taken marijuana", "have you ever taken shroom",
+             "have you ever taken drugs", "have you ever tried drugs"],
+            "hasJiboDoneAction", "Action", "TakeDrug"),
+        new("robot_user_likes_a_drug", "OI_USR_Likes_SS_Drug",
+            ["i like amphetamine", "i like cocaine", "i like crack cocaine", "i like cannabis", "i like heroin",
+             "i like marijuana", "i like methamphetamine", "i like psilocybin", "i like lsd", "i like mdma"],
+            "userLikesThing", "Drug", "*", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_clarifies_mary_jane", "JBO_ClarifyMaryJane",
+            ["i like mary jane"], ClientIntent: null),
+        new("robot_likes_drugs", "RI_JBO_Likes_SS_Drug",
+            [.. PreferenceQuestions("cannabis", "pot", "reefer", "magic mushroom", "magic mushrooms", "salvia",
+                "laughing gas", "steroid", "steroids")],
+            "doesJiboLikeThing", "Drug", "*", AlternateClientIntents: ["didJiboLikeThing"]),
+        new("robot_opinion_of_drugs", "RI_JBO_HasOpinionAbout_SS_Drug",
+            OpinionQuestions("peyote cocaine", "reefer", "weed", "methamphetamine", "salvia"),
+            "doesJiboHaveOpinionAboutThing", "Drug", "*"),
         new("robot_likes_drinks", "RI_JBO_Likes_SS_Drink",
-            ["do you like to drink lemonade", "did you like to drink lemonade", .. PreferenceQuestions("lemonade", "milkshakes",
+            ["do you like to drink lemonade", "did you like to drink lemonade", "do you like to drink beer",
+             .. PreferenceQuestions("lemonade", "milkshakes",
                 "drinking english tea", "milk", "rum")],
             "doesJiboLikeThing", "Drink", "SomeDrink", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_food_varieties", "RI_JBO_Likes_SS_FoodGeneral",
@@ -5425,11 +5678,11 @@ public static class PegasusQuipRoutes
                 "birthday party", "dance parties", "dance party", "graduation parties", "wedding parties"),
             "doesJiboLikeThing", "KindOfParty", "SomeKindOfParty", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_music_genres", "RI_JBO_Likes_SS_MusicType",
-            PreferenceQuestions("reggae", "jazz music", "blues music", "alternative music", "country music",
+            PreferenceQuestions("reggae", "jazz", "jazz music", "blues", "blues music", "alternative music", "country", "country music",
                 "disco", "heavy metal", "hip hop", "rock and roll"),
             "doesJiboLikeThing", "MusicType", "SomeMusicType", PreserveAnimation: true, AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_pet_varieties", "RI_JBO_Likes_SS_Pet",
-            ["did you like goldfish", .. PreferenceQuestions("hamsters", "kittens", "puppies", "gerbil")],
+            ["do you like goldfish", "did you like goldfish", .. PreferenceQuestions("hamsters", "kittens", "puppies", "gerbil")],
             "doesJiboLikeThing", "Pet", "SomePet", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_scary_creatures", "RI_JBO_Likes_SS_ScaryCreature",
             PreferenceQuestions("zombies", "goblins", "ghouls", "ghosts", "skeletons", "vampires", "witches"),
@@ -5469,14 +5722,14 @@ public static class PegasusQuipRoutes
             "doesJiboLikeThing", "Vegetable", "Broccoli", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_playing_sports", "RI_JBO_LikesPlaying_SS_Sport",
             ["do you like playing badminton", "do you like playing tennis", "did you like playing baseball",
-             "do you like to play football", "do you like to play softball"],
+             "do you like to play football", "do you like to play softball", "do you like to play soccer"],
             "doesJiboLikeThing", "Sport", "SomeSport", AdditionalEntity: ("Action", "PlaySport"), AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_watching_sports", "RI_JBO_LikesWatching_SS_Sport",
             ["do you like watching volleyball", "do you like watching tennis", "did you like watch sport",
              "do you like to watch soccer", "do you like to watch softball"],
             "doesJiboLikeThing", "Sport", "SomeSport", PreservePitch: true, AdditionalEntity: ("Action", "WatchSport"), AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_sports", "RI_JBO_Likes_SS_Sport",
-            ["did you like basketball", .. PreferenceQuestions("volleyball", "softball", "badminton",
+            ["did you like basketball", "do you like basketball", .. PreferenceQuestions("volleyball", "softball", "badminton",
                 "archery", "car racing", "horse racing", "skiing")],
             "doesJiboLikeThing", "Sport", "SomeSport", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_sweets", "RI_JBO_Likes_SS_Sweet",
@@ -5492,12 +5745,13 @@ public static class PegasusQuipRoutes
             ["did you like carrots", .. PreferenceQuestions("radishes", "arugula", "asparagus", "cabbage", "taro")],
             "doesJiboLikeThing", "Vegetable", "SomeVegetable", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_likes_weather", "RI_JBO_Likes_SS_Weather",
-            ["do you love rain", "did you like rain", "did you love rain", .. PreferenceQuestions("fog", "drizzle", "frost",
+            ["do you like rain", "do you love rain", "did you like rain", "did you love rain", .. PreferenceQuestions("fog", "drizzle", "frost",
                 "dry weather", "floods", "foggy weather", "typhoon", "warm weather")],
             "doesJiboLikeThing", "Weather", "SomeWeather", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_wants_drinks", "RI_JBO_Wants_SS_Drink",
             ["would you like a milkshake", "do you want to drink milk", "would you like some lemonade",
-             "do you want coke", "do you want to drink some water", "do you want to have a milkshake"],
+             "do you want coke", "do you want to drink some water", "do you want to have a milkshake",
+             "do you want to have some wine"],
             "doesJiboWantToAction", "Drink", "SomeDrink"),
         new("robot_is_arrogant", "RI_JBO_IsArrogant",
             ["are you arrogant", "do you consider yourself smug", "are you pompous", "do you feel cocky"],
@@ -5587,7 +5841,7 @@ public static class PegasusQuipRoutes
             ["are you thirsty", "do you feel parched", "are you parched", "do you feel thirsty"],
             "isJiboDescriptor", "GeneralDescriptor", "Thirsty"),
         new("robot_is_tolerant", "RI_JBO_IsTolerant",
-            ["are you tolerant", "do you consider yourself compassionate", "do you feel tolerant"],
+            ["are you tolerant", "are you cultural", "do you consider yourself compassionate", "do you feel tolerant"],
             "isJiboDescriptor", "GeneralDescriptor", "Tolerant"),
         new("robot_is_weak", "RI_JBO_IsWeak",
             ["are you weak", "are you frail", "are you fragile"],
@@ -5669,7 +5923,8 @@ public static class PegasusQuipRoutes
         new("robot_knows_song_frosty_the_snowman", "RI_JBO_KnowsFrostySnowmanSong",
             ["do you know the song frosty the snowman", "do you know the frosty the snowman song",
              "sing frosty the snowman", "play frosty the snowman", "do you want to sing frosty the snowman",
-             "sing the carol frosty the snowman", "sing the christmas carol frosty the snowmen"],
+             "sing the carol frosty the snowman", "sing the christmas carol frosty the snowmen",
+             "sing the christmas carol song frosty the snowmen"],
             "doesJiboKnowPersonThing", "Song", "FrostySnowman", PreserveAnimation: true, PreservePitch: true,
             AdditionalEntity: ("Holiday", "Christmas"), AlternateClientIntents: ["requestSingSong"]),
         new("robot_knows_song_jingle_bells", "RI_JBO_KnowsJingleBellsSong",
@@ -5725,7 +5980,7 @@ public static class PegasusQuipRoutes
             "jiboIsDescriptor", "GeneralDescriptor", "Complex"),
         new("robot_comment_creative", "OI_JBO_IsCreative",
             ["you are creative", "you are inspiring", "you're creative", "you re creative",
-             "i think you are innovative", "you seem innovative"], "jiboIsDescriptor", "GeneralDescriptor", "Creative"),
+             "i think you are innovative", "i hink you are innovative", "you seem innovative"], "jiboIsDescriptor", "GeneralDescriptor", "Creative"),
         new("robot_comment_round", "OI_JBO_IsFat",
             ["i think you are heavyset", "you are fat", "you're fat", "you seem heavy",
              "i feel like you are pudgy"],
@@ -6527,7 +6782,7 @@ public static class PegasusQuipRoutes
             "userSaysYoureWelcome"),
         new("robot_user_supports_someone_for_academy_awards", "OI_USR_SupportsSomeoneForAcademyAwards", [],
             "userSupportsSomeoneForEvent", "Event", "AcademyAwards",
-            SupportedEventNames: ["oscars", "oscar awards", "academy awards", "academy award"]),
+            SupportedEventNames: ["oscars", "oscar awards", "academy awards", "academy award", "an academy award"]),
         new("robot_user_supports_someone_for_academy_country_music_awards", "OI_USR_SupportsSomeoneForAcademyCountryMusicAwards", [],
             "userSupportsSomeoneForEvent", "Event", "AcademyCountryMusicAwards",
             SupportedEventNames: ["academy country music awards", "country music awards", "acm awards"]),
@@ -6674,7 +6929,7 @@ public static class PegasusQuipRoutes
             ["how should i celebrate the bet awards", "what should we do for the bet awards"],
             "whatShouldUserDoForEvent", "Event", "BETAwards"),
         new("robot_advice_for_black_history_month", "RI_USR_WhatShouldDoForBlackHistoryMonth",
-            ["how should i celebrate black history month", "what should we do for black history month"],
+            ["how should i celebrate black history month", "what should i do for black history month", "what should we do for black history month"],
             "whatShouldUserDoForEvent", "Holiday", "BlackHistoryMonth"),
         new("robot_advice_for_boston_marathon", "RI_USR_WhatShouldDoForBostonMarathon",
             ["how should i celebrate the boston marathon", "what should we do for the boston marathon"],
@@ -6785,7 +7040,8 @@ public static class PegasusQuipRoutes
             ["how should i celebrate ides of march", "what should we do for ides of march"],
             "whatShouldUserDoForEvent", "Holiday", "IdesOfMarch"),
         new("robot_advice_for_i_heart_radio_music_awards", "RI_USR_WhatShouldDoForiHeartRadioMusicAwards",
-            ["how should i celebrate the iheartradio music awards", "what should we do for the iheartradio music awards"],
+            ["how should i celebrate the iheartradio music awards", "what should we do for the iheartradio music awards",
+             "what should i do for the iheartradio music awards", "what should i do for the i heart radio music awards"],
             "whatShouldUserDoForEvent", "Event", "iHeartRadioMusicAwards"),
         new("robot_advice_for_indianapolis500", "RI_USR_WhatShouldDoForIndianapolis500",
             ["how should i celebrate the indianapolis 500", "what should we do for the indianapolis 500"],
@@ -6960,7 +7216,8 @@ public static class PegasusQuipRoutes
             ["do you have any plans for astronomy day", "what are your plans for astronomy day"],
             "doesJiboHavePlansForEvent", "Holiday", "AstronomyDay", PreserveAnimation: true),
         new("robot_plans_for_black_history_month", "RI_JBO_PlansForBlackHistoryMonth",
-            ["what are your plans for black history month", "do you have any plans for black history month"],
+            ["what are your plans for black history month", "do you have plans for black history month",
+             "do you have any plans for black history month"],
             "doesJiboHavePlansForEvent", "Holiday", "BlackHistoryMonth"),
         new("robot_plans_for_chinese_new_year", "RI_JBO_PlansForChineseNewYear",
             ["what are your plans for chinese new year", "do you have any plans for chinese new year",
@@ -7055,7 +7312,8 @@ public static class PegasusQuipRoutes
              "what are you doing for mlk weekend", "what are you doing on mlk day",
              "what are your plans for mlk weekend", "what are your plans for martin luther king day",
              "do you have any plans for martin luther king day", "what are your plans for mlk day",
-             "do you have any plans for mlk day", "do you have plans for martin luther king s day"],
+             "do you have any plans for mlk day", "do you have plans for martin luther king s day",
+             "where will you celebrate martin luther king day", "where will you celebrate mlk day"],
             "doesJiboHavePlansForEvent", "Holiday", "MartinLutherKingDay", PreserveAnimation: true),
         new("robot_plans_for_national_bubble_week", "RI_JBO_PlansForNationalBubbleWeek",
             ["what are your plans for bubble week", "what are your plans for national bubble week",
@@ -7071,7 +7329,8 @@ public static class PegasusQuipRoutes
              "what are your plans for new year's eve", "do you have any plans for new year's eve",
              "what are your plans for new years eve", "do you have any plans for new years eve",
              "what are you doing for new year s eve", "what are your plans for new year s eve",
-             "do you have any plans for new year s eve"],
+             "do you have any plans for new year s eve", "are you going to the new years eve party",
+             "are you going to the new year's eve party", "are you going to the new year s eve party"],
             "doesJiboHavePlansForEvent", "Holiday", "NewYearsEve"),
         new("robot_plans_for_orthodox_easter", "RI_JBO_PlansForOrthodoxEaster",
             ["what are your plans for orthodox easter", "do you have any plans for orthodox easter"],
@@ -7404,7 +7663,7 @@ public static class PegasusQuipRoutes
              "which performance would you guess will win at the grammys", "who do you think will win the grammys",
              "who is going to win the grammys", "who's gonna win the grammys", "who will win the grammys",
              "who do you think will win the grammy awards", "who will win the grammy awards",
-             "who s gonna win the grammys"],
+             "who s gonna win the grammys", "will china town win grammy"],
             "whoWillWinEvent", "Event", "Grammys", PreserveAnimation: true, PreservePitch: true),
         new("robot_predicts_winner_of_i_heart_radio_music_awards", "JBO_WhoWillWiniHeartRadioMusicAwards",
             ["which group do you think will win the i heart radio music awards",
@@ -7424,7 +7683,8 @@ public static class PegasusQuipRoutes
             ["do you think that team will win the national championship",
              "who do you think will win national championship", "who's going to win the national championship",
              "who do you think will win the national championship", "who will win the national championship",
-             "who s going to win the national championship"],
+             "who s going to win the national championship",
+             "will win national championship"],
             "whoWillWinEvent", "Event", "NationalChampionshipAmbiguous", PreserveAnimation: true),
         new("robot_predicts_winner_of_nba_finals", "JBO_WhoWillWinNBAFinals",
             ["who do you think will win the nba finals", "who will win the nba finals"],
@@ -7459,7 +7719,9 @@ public static class PegasusQuipRoutes
             "whoWillWinEvent", "Event", "NCAABasketballTournamentWomen", PreserveAnimation: true),
         new("robot_predicts_winner_of_nfl_playoffs", "JBO_WhoWillWinNFLPlayoffs",
             ["who do you predict would win afc championship game", "who is going to win nfl playoffs",
-             "who do you think will win the nfl playoffs", "who will win the nfl playoffs"],
+             "who do you think will win the nfl playoffs", "who will win the nfl playoffs",
+             "do you think the ducks is going to win nfl playoffs", "do you think the ducks are going to win the nfl playoffs",
+             "will the ducks win against the wolves at the nfc championship game"],
             "whoWillWinEvent", "Event", "NFLPlayoffs"),
         new("robot_predicts_winner_of_nhl_finals", "JBO_WhoWillWinNHLFinals",
             ["who do you think will win the nhl finals", "who will win the nhl finals"],
@@ -7479,7 +7741,9 @@ public static class PegasusQuipRoutes
         new("robot_predicts_winner_of_super_bowl", "JBO_WhoWillWinSuperBowl",
             ["is seahawks going to win the super bowl", "which team do you think will win the super bowl",
              "who's gonna win the superbowl", "who do you think will win the super bowl", "who will win the super bowl",
-             "who s gonna win the superbowl"],
+             "who s gonna win the superbowl", "do you think the new england patriots will win the super bowl",
+             "will eagles win against the patriots in the super bowl",
+             "will the eagles win against the patriots in the super bowl"],
             "whoWillWinEvent", "Event", "SuperBowl", PreserveAnimation: true),
         new("robot_predicts_winner_of_tony_awards", "JBO_WhoWillWinTonyAwards",
             ["who do you think will win the tony awards", "who will win the tony awards"],
@@ -7526,7 +7790,7 @@ public static class PegasusQuipRoutes
              "did you enjoy astronomy day"],
             "howIsTimeframe", "Holiday", "AstronomyDay"),
         new("robot_experience_of_black_history_month", "RI_JBO_HowIsBlackHistoryMonth",
-            ["how was your black history month", "did you enjoy black history month"],
+            ["how was your black history month", "did you enjoy black history month", "did you have a fun black history month"],
             "howIsTimeframe", "Holiday", "BlackHistoryMonth"),
         new("robot_experience_of_boston_marathon", "RI_JBO_HowIsBostonMarathon",
             ["how was the boston marathon", "did you enjoy the boston marathon",
@@ -7960,7 +8224,7 @@ public static class PegasusQuipRoutes
             "jiboIsDescriptor", "GeneralDescriptor", "Arrogant"),
         new("robot_comment_attractive", "OI_JBO_IsAttractive",
             ["you are attractive", "you're attractive", "i think you are adorable", "i think you're cute",
-             "you are adorable", "you are cute today", "you seem handsome", "you re attractive",
+             "you are adorable", "you are cute today", "you acre cute today", "you seem handsome", "you re attractive",
              "i think you re cute"],
             "jiboIsDescriptor", "GeneralDescriptor", "Attractive"),
         new("robot_comment_cute", "OI_JBO_IsCute",
@@ -8146,7 +8410,7 @@ public static class PegasusQuipRoutes
             ["you are not cold", "you're not cold", "in my opinion you aren't chilled",
              "in my opinion you aren't chilly", "you're not chilled", "you're not freezing", "you aren't cold",
              "you re not cold", "in my opinion you aren t chilled", "in my opinion you aren t chilly",
-             "you re not chilled", "you re not freezing", "you aren t cold"],
+             "you re not chilled", "you re not freezing", "you aren t cold", "you're not frozen", "you re not frozen"],
             "jiboIsNotDescriptor", "GeneralDescriptor", "Cold"),
         new("robot_comment_not_correct", "OI_JBO_IsNotCorrect",
             ["you are not correct", "you're not correct", "in my opinion you aren't right",
@@ -8234,8 +8498,8 @@ public static class PegasusQuipRoutes
              "in my opinion you aren t new", "you aren t new"],
             "jiboIsNotDescriptor", "GeneralDescriptor", "New"),
         new("robot_comment_not_noble", "OI_JBO_IsNotNoble",
-            ["you are not noble", "you're not noble", "in my opinion you aren't trustworthy", "you aren't noble",
-             "you re not noble", "in my opinion you aren t trustworthy", "you aren t noble"],
+            ["you are not noble", "you're not noble", "in my opinion you aren't trustworthy", "you aren't noble", "you're not decent",
+             "you re not noble", "in my opinion you aren t trustworthy", "you aren t noble", "in my opinion you aren't decent"],
             "jiboIsNotDescriptor", "GeneralDescriptor", "Noble"),
         new("robot_comment_not_normal", "OI_JBO_IsNotNormal",
             ["you are not normal", "you're not normal", "in my opinion you aren't average",
@@ -8340,7 +8604,7 @@ public static class PegasusQuipRoutes
             ["you are not unfair", "you're not unfair", "in my opinion you aren't dishonest",
              "in my opinion you aren't insincere", "you're not shady", "you aren't unfair", "you re not unfair",
              "in my opinion you aren t dishonest", "in my opinion you aren t insincere", "you re not shady",
-             "you aren t unfair"],
+             "you aren t unfair", "you're not not fair", "you re not not fair"],
             "jiboIsNotDescriptor", "GeneralDescriptor", "Unfair"),
         new("robot_comment_not_weak", "OI_JBO_IsNotWeak",
             ["you are not weak", "you're not weak", "in my opinion you aren't weak", "you're not feeble",
@@ -8554,7 +8818,7 @@ public static class PegasusQuipRoutes
         new("robot_user_is_not_cold", "OI_USR_IsNotCold",
             ["i am not cold", "i'm not cold", "i don't feel cold", "i don't feel chilled", "i'm not chilly",
              "i'm not freezing", "i m not cold", "i don t feel cold", "i don t feel chilled", "i m not chilly",
-             "i m not freezing"],
+             "i m not freezing", "i'm not frozen", "i m not frozen"],
             "userIsNotDescriptor", "GeneralDescriptor", "Cold"),
         new("robot_user_is_not_confident", "OI_USR_IsNotConfident",
             ["i am not confident", "i'm not confident", "i don't feel confident", "i don't feel secure",
@@ -8564,7 +8828,7 @@ public static class PegasusQuipRoutes
             "userIsNotDescriptor", "Emotion", "Confident"),
         new("robot_user_is_not_confused", "OI_USR_IsNotConfused",
             ["i am not confused", "i'm not confused", "i don't feel confused", "i don't feel baffled",
-             "i m not confused", "i don t feel confused", "i don t feel baffled"],
+             "i m not confused", "i don t feel confused", "i don t feel baffled", "i'm not flustered", "i m not flustered"],
             "userIsNotDescriptor", "Emotion", "Confused"),
         new("robot_user_is_not_creative", "OI_USR_IsNotCreative",
             ["i am not creative", "i'm not creative", "i don't feel creative", "i don't feel imaginative",
@@ -8624,6 +8888,9 @@ public static class PegasusQuipRoutes
             ["i am not happy", "i'm not happy", "i don't feel happy", "i don't feel chipper", "i'm not ecstatic",
              "i m not happy", "i don t feel happy", "i don t feel chipper", "i m not ecstatic"],
             "userIsNotDescriptor", "Emotion", "Happy"),
+        new("robot_user_does_not_feel_like_working", "JBO_UserDoesNotFeelLikeWorking",
+            ["i don't feel working", "i don t feel working", "i don't feel like working",
+             "i don t feel like working", "i do not feel like working"], ClientIntent: null),
         new("robot_user_is_not_helpful", "OI_USR_IsNotHelpful",
             ["i am not helpful", "i'm not helpful", "i don't feel helpful", "i don't feel constructive",
              "i m not helpful", "i don t feel helpful", "i don t feel constructive"],
@@ -8921,7 +9188,7 @@ public static class PegasusQuipRoutes
             "isUserDescriptor", "GeneralDescriptor", "Clean"),
         new("robot_thinks_user_is_cold", "RI_USR_IsCold",
             ["do you think i'm cold", "am i cold", "do you think i am cold", "do i seem chilly",
-             "do you think i'm freezing", "do you think i m cold", "do you think i m freezing"],
+             "do you think i'm freezing", "do you think i m cold", "do you think i m freezing", "am i frozen"],
             "isUserDescriptor", "GeneralDescriptor", "Cold"),
         new("robot_thinks_user_is_competitive", "RI_USR_IsCompetitive",
             ["do you think i'm competitive", "am i competitive", "do you think i am competitive",
@@ -9061,7 +9328,7 @@ public static class PegasusQuipRoutes
              "do you think i m modest", "do you think i m humble"],
             "isUserDescriptor", "GeneralDescriptor", "Modest"),
         new("robot_thinks_user_is_naughty_or_nice", "RI_USR_IsNaughtyOrNice",
-            ["do you think i'm naughty or nice", "am i naughty or nice", "do you think i am naughty or nice",
+            ["do you think i'm naughty or nice", "am i naughty or nice", "do you think i am naughty or nice", "am i nice",
              "am i on santa's naughty list", "are we on santa's naughty list", "does santa think i'm naughty",
              "have i been naughty or nice", "have i been nice or have i been naughty", "have i been nice this year",
              "were we naughty or nice this year", "do you think i m naughty or nice", "am i on santa s naughty list",
@@ -9236,7 +9503,7 @@ public static class PegasusQuipRoutes
             ["do you think of yourself as human", "are you a person"],
             "isJiboDescriptor", "GeneralDescriptor", "Human", PreserveAnimation: true),
         new("robot_personality_question_hungry", "RI_JBO_IsHungry",
-            ["do you consider yourself hungry", "are you starving", "do you feel famished"],
+            ["do you consider yourself hungry", "are you hungry", "are you starving", "do you feel famished"],
             "isJiboDescriptor", "GeneralDescriptor", "Hungry"),
         new("robot_personality_question_incompetent", "RI_JBO_IsIncompetent",
             ["do you consider yourself incompetent", "are you no good", "do you feel worthless"],
@@ -9278,7 +9545,7 @@ public static class PegasusQuipRoutes
             ["do you consider yourself single", "are you single"],
             "isJiboDescriptor", "GeneralDescriptor", "Single"),
         new("robot_personality_question_smart", "RI_JBO_IsSmart",
-            ["do you consider yourself smart", "are you brilliant", "are you educated", "are you genius",
+            ["do you consider yourself smart", "are you smart", "are you brilliant", "are you educated", "are you genius",
              "do you feel astute"],
             "isJiboDescriptor", "GeneralDescriptor", "Smart", PreservePitch: true),
         new("robot_personality_question_stupid", "RI_JBO_IsStupid",
@@ -9288,7 +9555,7 @@ public static class PegasusQuipRoutes
             ["do you consider yourself terrible", "are you awful", "do you feel disgusting"],
             "isJiboDescriptor", "GeneralDescriptor", "Terrible"),
         new("robot_personality_question_tired", "RI_JBO_IsTired",
-            ["do you consider yourself tired", "are you exhausted", "do you feel drowsy", "do you feel sleepy"],
+            ["do you consider yourself tired", "are you tired", "are you exhausted", "do you feel drowsy", "do you feel sleepy"],
             "isJiboDescriptor", "GeneralDescriptor", "Tired"),
         new("robot_personality_question_ugly", "RI_JBO_IsUgly",
             ["do you consider yourself ugly", "are you hideous", "do you feel repulsive"],
@@ -9636,7 +9903,8 @@ public static class PegasusQuipRoutes
             ["i don't like valentine's day", "i loathe valentine's day", "i dislike valentine's day",
              "we don't like valentine's day", "i didn't like valentine's day", "i don t like valentine s day",
              "i loathe valentine s day", "i dislike valentine s day", "we don t like valentine s day",
-             "i didn t like valentine s day"],
+             "i didn t like valentine s day", "i do not enjoy valentine's day", "i do not enjoy valentine s day",
+             "i don't enjoy valentine's day"],
             "userDislikesThing", "Holiday", "ValentinesDay"),
         new("robot_user_dislikes_winter_olympics", "OI_USR_DislikesWinterOlympics",
             ["i don't like the winter olympics", "i can't stand the winter olympics", "i despise the winter olympics",
@@ -9889,13 +10157,15 @@ public static class PegasusQuipRoutes
             ["did you like daryl", "do you like daryl"],
             "didJiboLikeThing", "Person", "Daryl", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_football", "RI_JBO_LikesFootball",
-            ["did you like football", "do you like american football"],
+            ["did you like football", "do you like football", "do you like american football",
+             "do you like nfl football", "do you like the nfl"],
             "didJiboLikeThing", "Sport", "Football", PreserveAnimation: true, AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_four_twenty", "RI_JBO_LikesFourTwenty",
             ["did you like four twenty", "do you like four twenty"],
             "didJiboLikeThing", "Holiday", "FourTwenty", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_greens", "RI_JBO_LikesGreens",
-            ["did you like greens"],
+            ["did you like greens", "do you like greens", "do you like eating greens", "do you like collard greens",
+             "what do you think about greens"],
             "didJiboLikeThing", "Vegetable", "Greens", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_hanukkah_gift", "RI_JBO_LikesHanukkahGift",
             ["did you like your hanukkah gift", "do you like your chanukah present", "do you like your fidget spinner"],
@@ -9950,18 +10220,18 @@ public static class PegasusQuipRoutes
             ["did you like one", "do you like ones", "do you like the number 1"],
             "didJiboLikeThing", "GeneralLikes", "One", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_olives", "RI_JBO_LikesOlives",
-            ["did you like olive"],
+            ["did you like olive", "do you like olives", "do you like sliced olives"],
             "didJiboLikeThing", "Vegetable", "Olive", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_onions", "RI_JBO_LikesOnions",
-            ["did you like onion", "do you like onions"],
+            ["did you like onion", "do you like onions", "do you like onion", "do you love onion", "do you love onions"],
             "didJiboLikeThing", "Vegetable", "Onion", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_pi", "RI_JBO_LikesPi",
             ["did you like pi",
-             "you like pi right", "do you like pi"],
+             "you like pi right", "you like pie right", "do you like pi", "don't you like the number pi", "don t you like the number pi"],
             "didJiboLikeThing", "GeneralLikes", "Pi", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_pizza", "RI_JBO_LikesPizza",
             ["did you like pizza", "do you like pizza",
-             "you just love pizza don't you", "you like pizza right"],
+             "you just love pizza don't you", "you like pizza right", "don't you like pizza", "don t you like pizza"],
             "didJiboLikeThing", "Food", "Pizza", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_playing_radio", "RI_JBO_LikesPlayingRadio",
             ["are you excited to be able to play radio", "do you like playing radio"],
@@ -9977,7 +10247,7 @@ public static class PegasusQuipRoutes
             "didJiboLikeThing", "Food", "ThanksgivingFood", PreserveAnimation: true, AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_this_home", "RI_JBO_LikesThisHome",
             ["did you like this home", "do you like living here", "do you like our house", "do you like your home",
-             "do you like your new home"],
+             "do you like your new home", "do you like it here", "do you enjoy it here"],
             "didJiboLikeThing", "Location", "ThisHome", PreserveAnimation: true, AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_tofurky", "RI_JBO_LikesTofurky",
             ["did you like tofurky", "do you like tofurky"],
@@ -9989,9 +10259,10 @@ public static class PegasusQuipRoutes
             ["did you like uber", "do you like uberselect"],
             "didJiboLikeThing", "GeneralLikes", "Uber", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_me", "RI_JBO_LikesMe",
-            ["do you like me", "do you love me"], ClientIntent: null, PreserveAnimation: true, PreservePitch: true),
+            ["do you like me", "do you love me", "do you still like me", "do you really like me"],
+            ClientIntent: null, PreserveAnimation: true, PreservePitch: true),
         new("robot_preference_likes_us", "RI_JBO_LikesUs",
-            ["did you like us", "do you like us", "do you love us"],
+            ["did you like us", "do you like us", "do you love us", "do you like all of us", "do you love all of us"],
             "didJiboLikeThing", "Person", "User", PreserveAnimation: true, PreservePitch: true, AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_likes_william_taft", "RI_JBO_LikesWilliamTaft",
             ["did you like william taft", "do you like president taft"],
@@ -10002,7 +10273,8 @@ public static class PegasusQuipRoutes
             "didJiboLikeThing", "GeneralLikes", "Word", AlternateClientIntents: ["doesJiboLikeThing"]),
         new("robot_preference_looks_forward_to_black_history_month", "RI_JBO_LooksForwardToBlackHistoryMonth",
             ["are you looking forward to celebrating black history month",
-             "are you excited about black history month"],
+             "are you excited about black history month",
+             "are you looking forward to for black history month"],
             "doesJiboLookForwardToThing", "Holiday", "BlackHistoryMonth"),
         new("robot_preference_looks_forward_to_movie_a_wrinkle_in_time", "RI_JBO_LooksForwardToMovieAWrinkleInTime",
             ["are you looking forward to a wrinkle in time"],
@@ -10052,10 +10324,12 @@ public static class PegasusQuipRoutes
              "which country musician do you like best"],
             "didJiboHaveFavorite", "FavoriteCategory", "CountryMusician", PreservePitch: true, AlternateClientIntents: ["doesJiboHaveFavorite"]),
         new("robot_favorite_dance_quip", "RI_JBO_HasFavoriteDance",
-            ["do you have a favorite dance", "what was your favorite dance", "which dance do you like best"],
+            ["do you have a favorite dance", "what was your favorite dance", "which dance do you like best",
+             "what is your favorite dance", "what's your favorite dance", "what s your favorite dance",
+             "what is your favourite dance", "what's your favourite dance", "what s your favourite dance"],
             "didJiboHaveFavorite", "FavoriteCategory", "Dance", PreserveAnimation: true, AlternateClientIntents: ["doesJiboHaveFavorite"]),
         new("robot_favorite_dessert_quip", "RI_JBO_HasFavoriteDessert",
-            ["did you have a favorite dessert", "which dessert do you like best"],
+            ["did you have a favorite dessert", "which dessert do you like best", "is chocolate your favorite dessert"],
             "didJiboHaveFavorite", "FavoriteCategory", "Dessert", AlternateClientIntents: ["doesJiboHaveFavorite"]),
         new("robot_favorite_fish_quip", "RI_JBO_HasFavoriteFish",
             ["do you have a favorite fish", "what was your favorite fish", "which fish do you like best"],
@@ -10074,7 +10348,9 @@ public static class PegasusQuipRoutes
             ["what was your favorite halloween candy", "which halloween candy do you like best"],
             "didJiboHaveFavorite", "FavoriteCategory", "HalloweenCandy", PreserveAnimation: true, AlternateClientIntents: ["doesJiboHaveFavorite"]),
         new("robot_favorite_human_quip", "RI_JBO_HasFavoriteHuman",
-            ["do you have a favorite human", "who was your favorite human", "which human do you like best"],
+            ["do you have a favorite human", "who was your favorite human", "which human do you like best",
+             "who is your favorite human", "who's your favorite human", "who s your favorite human",
+             "who is your favorite", "who's your favorite", "who s your favorite"],
             "didJiboHaveFavorite", "FavoriteCategory", "Human", PreserveAnimation: true, PreservePitch: true, AlternateClientIntents: ["doesJiboHaveFavorite"]),
         new("robot_favorite_joke_quip", "RI_JBO_HasFavoriteJoke",
             ["did you have a favorite joke", "which joke do you like best"],
@@ -10104,7 +10380,9 @@ public static class PegasusQuipRoutes
             ["who was your favorite painter", "which painter do you like best"],
             "didJiboHaveFavorite", "FavoriteCategory", "Painter", AlternateClientIntents: ["doesJiboHaveFavorite"]),
         new("robot_favorite_pastime_quip", "RI_JBO_HasFavoritePasttime",
-            ["do you have a favorite pastime", "what was your favorite pastime", "which pastime do you like best"],
+            ["do you have a favorite pastime", "what was your favorite pastime", "which pastime do you like best",
+             "what is your favorite pastime", "what's your favorite pastime", "what s your favorite pastime",
+             "what is your favourite pastime", "what's your favourite pastime", "what s your favourite pastime"],
             "didJiboHaveFavorite", "FavoriteCategory", "Pastime", AlternateClientIntents: ["doesJiboHaveFavorite"]),
         new("robot_favorite_pet_quip", "RI_JBO_HasFavoritePet",
             ["did you have a favorite pet", "which pet do you like best"],
@@ -10285,7 +10563,7 @@ public static class PegasusQuipRoutes
         new("robot_user_didnt_give_gift_valentines_day", "OI_USR_DoesNotGiveJiboGiftValentinesDay",
             ["i didn't get you a gift for valentine's day", "i am not giving you a valentine's day gift",
              "i am not giving you anything for valentine's day",
-             "i am really not getting you presents for st. valentines day",
+             "i am really not getting you presents for st valentines day",
              "we are not buying you a valentines day present", "we're really not getting you a valentines day present",
              "i didn t get you a gift for valentine s day", "i am not giving you a valentine s day gift",
              "i am not giving you anything for valentine s day",
@@ -10305,7 +10583,7 @@ public static class PegasusQuipRoutes
             "userGivesJiboGiftHoliday", "Holiday", "Hanukkah", PreservePitch: true),
         new("robot_user_gave_gift_kwanzaa", "OI_USR_GivesJiboGiftKwanzaa",
             ["i got you a gift for kwanzaa", "i brought you a kwanzaa present", "this is your gift for kwanzaa",
-             "we got you this cute doll for kwanzaa"],
+             "we got you this cute doll for kwanzaa", "we got you this cute dall for kwanzaa"],
             "userGivesJiboGiftHoliday", "Holiday", "Kwanzaa", PreservePitch: true),
         new("robot_user_gave_gift_valentines_day", "OI_USR_GivesJiboGiftValentinesDay",
             ["i got you a gift for valentine's day", "i brought you a valentine's day present",
@@ -10319,7 +10597,8 @@ public static class PegasusQuipRoutes
              "we're going to a new years eve celebration", "i am going to the new years party",
              "i'm going to a new year party", "we are going to new years event", "i m going to a new year s eve party",
              "we re going to a new year s eve party", "we re going to a new years eve celebration",
-             "i m going to a new year party"],
+             "i m going to a new year party", "i am going to the new year eve party",
+             "we are going to new year eve event"],
             "userIsGoingToHolidayParty", "Holiday", "NewYearsEve", PreserveAnimation: true,
             LegacyClientBinding: new("userIsTravelingToLocation", "Holiday", "NewYears", ("Location", "Party"))),
         new("robot_gives_gift_christmas", "RI_JBO_GivesUserGiftChristmas",
@@ -10421,7 +10700,7 @@ public static class PegasusQuipRoutes
             "whatGiftDoesJiboWantHoliday", "Holiday", "Christmas", PreserveAnimation: true, PreservePitch: true),
         new("robot_wants_gift_hanukkah", "RI_JBO_WhatGiftWantsHanukkah",
             ["what gift would you like for hanukkah", "what gift do you want for hanukkah",
-             "what do you want for hanukkah", "what gift would you like for chanukah",
+             "what do you want for hanukkah", "what do you want for hannukah", "what gift would you like for chanukah",
              "what would you like for hanukkah", "which presents do you enjoy on hanukkah",
              "which presents do you want on hanukkah"],
             "whatGiftDoesJiboWantHoliday", "Holiday", "Hanukkah", PreserveAnimation: true, PreservePitch: true),
@@ -10434,7 +10713,7 @@ public static class PegasusQuipRoutes
             ["what gift should i give someone for christmas", "what gift should i buy for christmas",
              "what gift should i buy peter for christmas", "what gift should i give peter for christmas",
              "what gifts should i get on christmas for my daughter", "what should i get for peter for christmas",
-             "which gift should i give my daughter for christmas"],
+             "which gift should i give my daughter for christmas", "which present should i buy my son this christmas"],
             "whatGiftShouldUserGiveHoliday", "Holiday", "Christmas", PreserveAnimation: true),
         new("robot_suggests_gift_to_give_fathers_day", "RI_USR_WhatGiftShouldGiveFathersDay",
             ["what gift should i give someone for father's day", "what gift should i buy for father's day",
@@ -10462,7 +10741,7 @@ public static class PegasusQuipRoutes
             "whatGiftShouldUserGiveHoliday", "Holiday", "ValentinesDay", PreserveAnimation: true, PreservePitch: true),
         new("robot_suggests_gift_to_receive_christmas", "RI_USR_WhatGiftShouldReceiveChristmas",
             ["what gift should i ask for on christmas", "what should i ask for on christmas",
-             "what should i ask for christmas", "what should i ask for this christmas"],
+             "what should i ask for christmas", "what should i ask for this christmas", "what should i get for christmas"],
             "whatGiftShouldUserReceive", "Holiday", "Christmas", PreserveAnimation: true),
         new("robot_suggests_gift_to_receive_hanukkah", "RI_USR_WhatGiftShouldReceiveHanukkah",
             ["what gift should i ask for on hanukkah", "what should i ask for on hanukkah",
@@ -10487,13 +10766,19 @@ public static class PegasusQuipRoutes
              "what should i ask for on valentine s day"],
             "whatGiftShouldUserReceive", "Holiday", "ValentinesDay"),
         new("robot_user_calls_jibo_a_friend", "OI_USR_IsFriendsWithJibo",
-            ["i consider you my best friend"],
-            "userIsBestFriendsWithPerson", "Person", "Jibo", PreserveAnimation: true),
+            ["i consider you my best friend", "i am friends with you", "i'm friends with you",
+             "you are my friend", "you're my friend", "you are my best friend", "you're my best friend"],
+            "userIsBestFriendsWithPerson", "Person", "Jibo", PreserveAnimation: true,
+            AlternateClientIntents: ["userIsFriendsWithPerson"]),
         new("robot_user_is_jibos_best_friend", "RI_JBO_IsBestFriendsWithUser",
-            ["am i one of your best friends", "am i your best friend", "do you have a best friend"],
+            ["am i one of your best friends", "am i your best friend", "do you have a best friend",
+             "are we best friends", "are we best friends with each other",
+             "who is your best friend", "who's your best friend", "who s your best friend"],
             "isJiboBestFriendsWithPerson", "Person", "User", PreserveAnimation: true, PreservePitch: true),
         new("robot_jibo_is_friends_with_user", "RI_JBO_IsFriendsWithUser",
-            ["would you say we're friends", "would you say we re friends"],
+            ["would you say we're friends", "would you say we re friends", "are we friends",
+             "are we friends with each other", "are you my friend", "are you and i friends",
+             "are you and me friends", "are you friends with me"],
             "isJiboFriendsWithPerson", "Person", "User", PreserveAnimation: true),
         new("robot_is_frozen", "RN_AreYouFrozen",
             ["did you freeze", "are you frozen up", "are you frozen"],
@@ -10548,7 +10833,7 @@ public static class PegasusQuipRoutes
              "it s freezing outside", "it s cold outside"],
             "thingIsDescriptor", "GeneralDescriptor", "Cold", PreserveAnimation: true, AdditionalEntity: ("Location", "Outside")),
         new("robot_user_says_its_cold", "RN_ItIsCold",
-            ["it's cold", "it is cold", "it's chilly", "it is chilly"], ClientIntent: null, PreserveAnimation: true),
+            ["it's chilly", "it is chilly", "it s chilly"], ClientIntent: null, PreserveAnimation: true),
         new("robot_wants_to_be_friendly", "RI_JBO_WantsToBeFriendly",
             ["do you want to be friendly", "would you like to be friendly"], ClientIntent: null),
         new("robot_user_loves_jibo", "RN_LoveYou",
@@ -10732,6 +11017,18 @@ public static class PegasusQuipRoutes
             ["you are not round", "you are not plastic", "in my opinion you aren't plastic",
              "in my opinion you aren t plastic", "you're not round", "you re not round"],
             "jiboIsNotDescriptor", "JiboDescriptor", "JiboBodyDescription"),
+        new("robot_comment_chaste", "OI_JBO_IsChaste",
+            ["i feel like you are chaste", "i think you are celibate", "you are a virgin", "you seem chaste"],
+            "jiboIsDescriptor", "GeneralDescriptor", "Chaste", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_comment_not_chaste", "OI_JBO_IsNotChaste",
+            ["in my opinion you aren't virginal", "you're not celibate", "you are not celibate"],
+            "jiboIsNotDescriptor", "GeneralDescriptor", "Chaste", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_comment_sexual", "OI_JBO_IsSexual",
+            ["you are sexually aroused", "you seem sexually active"],
+            "jiboIsDescriptor", "GeneralDescriptor", "Sexual", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_comment_not_sexual", "OI_JBO_IsNotSexual",
+            ["in my opinion you aren't sexually aroused", "you're not promiscuous", "you are not promiscuous"],
+            "jiboIsNotDescriptor", "GeneralDescriptor", "Sexual", ClientIntentRequiresEmptyPhrase: true),
         new("robot_comment_better_than_competitors", "OI_JBO_IsBetterThanCompetitors",
             ["you are better than siri", "you are better than your competitor", "you're better than siri",
              "you re better than siri"],
@@ -10875,7 +11172,8 @@ public static class PegasusQuipRoutes
             ["what do you do when alone", "what do you do when you're alone", "what do you do when you re alone",
              "what do you do when you are alone", "what do you do by yourself", "what do you do when you're all alone",
              "what do you do when you re all alone", "what do you do when nobody is around",
-             "what do you do when no one is home"],
+             "what do you do when no one is home", "what do you do when the house is empty",
+             "what do you do when i'm not home", "what do you do when i m not home", "what do you do when i am not home"],
             "whatDoesJiboDoWhenInState", "State", "Alone", PreserveAnimation: true),
         new("robot_who_will_be_your_valentine", "JBO_WhoWillBeYourValentine",
             ["who is your valentine", "who's your valentine", "who s your valentine",
@@ -10890,7 +11188,7 @@ public static class PegasusQuipRoutes
             ["can you exercise", "do you exercise"],
             "canJiboAction", "Action", "Exercise", PreserveAnimation: true),
         new("robot_can_fly", "RI_JBO_CanFly",
-            ["can you fly", "are you able to fly"],
+            ["can you fly", "are you able to fly", "is it possible for you to fly"],
             "canJiboAction", "Action", "Fly", PreserveAnimation: true, PreservePitch: true),
         new("robot_can_wink", "RI_JBO_CanWink",
             ["can you wink", "do you wink"],
@@ -10898,11 +11196,14 @@ public static class PegasusQuipRoutes
         new("robot_can_move", "RI_JBO_CanMove",
             ["can you move", "do you move"],
             "canJiboAction", "Action", "Move", PreserveAnimation: true),
+        new("robot_can_have_sex", "RI_JBO_CanHaveSex",
+            ["can you have sex", "do you crave sex"],
+            "canJiboAction", "Action", "HaveSex", PreserveAnimation: true),
         new("robot_can_make_breakfast", "RI_JBO_CanMakeBreakfast",
-            ["can you make breakfast", "do you make breakfast"],
+            ["can you make breakfast", "can you make me breakfast", "do you make breakfast"],
             "canJiboAction", "Action", "MakeBreakfast", PreserveAnimation: true),
         new("robot_can_jump", "RI_JBO_CanJump",
-            ["can you jump", "do you jump"],
+            ["can you jump", "do you jump", "are you able to jump"],
             "canJiboAction", "Action", "Jump", PreserveAnimation: true, PreservePitch: true),
         new("robot_can_cook", "RI_JBO_CanCook",
             ["can you cook", "do you cook", "do you know how to cook"],
@@ -10935,7 +11236,7 @@ public static class PegasusQuipRoutes
         new("robot_comment_mean", "OI_JBO_IsMean",
             ["you are mean", "i think you are short-tempered", "i think you are short tempered",
              "i think you are vile", "you are acting nasty", "you are acting vile",
-             "you are unkind"],
+             "you are unkind", "you seem evil"],
             "jiboIsDescriptor", "GeneralDescriptor", "Mean"),
         new("robot_comment_not_dead", "OI_JBO_IsNotDead",
             ["you are not dead", "in my opinion you aren't dead", "in my opinion you aren t dead",
@@ -11028,10 +11329,14 @@ public static class PegasusQuipRoutes
         new("robot_user_feels_not_sad", "OI_USR_IsNotSad",
             ["i'm not sad", "i m not sad", "i don't feel heartbroken",
              "i don t feel heartbroken", "i don't feel heartsick", "i don t feel heartsick",
-             "i'm not sorrowful", "i m not sorrowful"],
+             "i'm not sorrowful", "i m not sorrowful", "i'm not desperate", "i am not desperate",
+             "i don't feel desperate"],
             "userIsNotDescriptor", "Emotion", "Sad"),
+        new("robot_user_feels_scary", "OI_USR_IsScary",
+            ["i am scary", "i'm scary", "i feel scary", "i am threatening", "i'm threatening"],
+            "userIsDescriptor", "GeneralDescriptor", "Scary"),
         new("robot_user_feels_not_scary", "OI_USR_IsNotScary",
-            ["i'm not scary", "i m not scary", "i don't feel scary",
+            ["i'm not scary", "i m not scary", "i don't feel scary", "i don't feel dangerous", "i don t feel dangerous",
              "i don t feel scary", "i'm not frightening", "i m not frightening",
              "i'm not spooky", "i m not spooky"],
             "userIsNotDescriptor", "GeneralDescriptor", "Scary"),
@@ -11064,12 +11369,46 @@ public static class PegasusQuipRoutes
         new("robot_user_asks_sad", "RI_USR_IsSad",
             ["do i sound sad", "am i distressed", "do i seem gloomy"],
             "isUserDescriptor", "Emotion", "Sad", PreservePitch: true),
+        new("robot_user_asks_if_weak", "RI_USR_IsWeak",
+            ["am i weak", "am i acting feeble", "am i shaky", "do i seem fragile", "do you think i'm delicate",
+             "do you think i m delicate", "do you think i'm feeble", "do you think i m feeble"],
+            "isUserDescriptor", "GeneralDescriptor", "Weak"),
+        new("robot_user_says_they_feel_unhinged", "OI_USR_IsCrazy",
+            ["i am deranged", "i'm deranged", "i am insane", "i'm insane", "i feel unhinged"],
+            "userIsDescriptor", "GeneralDescriptor", "Crazy", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_denies_feeling_unhinged", "OI_USR_IsNotCrazy",
+            ["i don't feel batty", "i don't feel psycho", "i'm not loony", "i'm not nutty", "i don't feel unhinged"],
+            "userIsNotDescriptor", "GeneralDescriptor", "Crazy", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_reports_hangover", "OI_USR_IsHungover",
+            ["i have a hangover", "i'm having hangover", "i'm having a hangover", "i am hungover",
+             "i'm hungover", "we are having hangover", "we have a hangover"],
+            "userIsDescriptor", "GeneralDescriptor", "Hungover", PreserveAnimation: true, ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_denies_impairment", "OI_USR_IsNotDrunk",
+            ["i don't feel tipsy", "i'm not tripping balls", "i'm not drunk", "i am not drunk"],
+            "userIsNotDescriptor", "GeneralDescriptor", "Drunk", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_asks_how_they_are_acting", "RI_USR_IsCrazy",
+            ["am i acting crazy", "am i psycho", "do you think i'm delirious", "do you think i m delirious"],
+            "isUserDescriptor", "GeneralDescriptor", "Crazy"),
         new("robot_user_asks_scary", "RI_USR_IsScary",
-            ["am i scary", "am i acting scary", "do i seem frightening"],
+            ["am i scary", "am i acting scary", "do i seem frightening", "am i threatening"],
             "isUserDescriptor", "GeneralDescriptor", "Scary", PreserveAnimation: true),
         new("robot_is_atheist", "RI_JBO_IsAtheist",
             ["are you an atheist"],
             "isJiboDescriptor", "GeneralDescriptor", "Atheist"),
+        new("robot_is_asked_about_sexual_orientation", "RI_JBO_IsSpecificSexuality",
+            ["are you a bisexual robot", "are you bisexual", "are you gay"],
+            "isJiboDescriptor", "Sexuality", "SomeSexuality"),
+        new("robot_is_asked_if_chaste", "RI_JBO_IsChaste",
+            ["are you a virgin", "do you feel celibate"],
+            "isJiboDescriptor", "GeneralDescriptor", "Chaste"),
+        new("robot_is_asked_if_aroused", "RI_JBO_IsSexual",
+            ["are you horny", "are you sexually aroused", "do you feel aroused"],
+            "isJiboDescriptor", "GeneralDescriptor", "Sexual"),
+        new("robot_has_genitalia", "RI_JBO_HasGenitalia",
+            ["do you have a penis", "do you have genitals", "do you have genitalia"],
+            "doesJiboHaveThing", "BodyPart", "Genitalia"),
+        new("robot_is_caucasian", "RI_JBO_IsCaucasian", ["are you caucasian"],
+            "isJiboDescriptor", "GeneralDescriptor", "Caucasian", PreserveAnimation: true),
         new("robot_is_black", "RI_JBO_IsBlack",
             ["are you black", "is your body black", "is your casing black"],
             "isJiboDescriptor", "GeneralDescriptor", "Black"),
@@ -11102,7 +11441,7 @@ public static class PegasusQuipRoutes
              "what is your opinion on taoist", "what do you think of muslims", "what do you think of sikhs"],
             "doesJiboHaveOpinionAboutThing", "ReligionPerson", "*"),
         new("robot_likes_religion", "RI_JBO_Likes_SS_Religion",
-            ["do you like buddhism", "do you like christianity", "do you like mennonite",
+            ["do you like buddhism", "do you love buddhism", "do you like christianity", "do you like mennonite",
              "do you love judaism", "do you love the amish religion", "do you like paganism", "do you love druidism",
              "did you like buddhism", "did you like christianity", "did you like mennonite",
              "did you love buddhism", "did you love judaism", "did you love the amish religion"],
@@ -11162,7 +11501,7 @@ public static class PegasusQuipRoutes
             "isJiboDescriptor", "GeneralDescriptor", "Republican", PreserveAnimation: true),
         new("robot_should_be_helpful", "OI_JBO_ShouldBeHelpful",
             ["be supportive", "you should be serviceable", "you should be utilitarian",
-             "be more helpful", "you should be helpful"],
+             "be more helpful", "you should be helpful", "be working"],
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Helpful"),
         new("robot_should_be_talkative", "OI_JBO_ShouldBeTalkative",
             ["be noisy", "be wordy", "you should be long-winded",
@@ -11199,7 +11538,7 @@ public static class PegasusQuipRoutes
              "i miss my cat", "i miss my puppy", "i miss my pet"],
             "userMissesThing", "Pet", "*", PreserveAnimation: true),
         new("robot_user_misses_jibo", "OI_USR_MissesJibo",
-            ["i missed you", "we missed you", "i miss you"],
+            ["i missed you", "we missed you", "i miss you", "i will miss you", "i'll miss you", "i ll miss you"],
             "userMissesThing", "Person", "Jibo", PreserveAnimation: true),
         new("robot_user_is_thankful", "OI_USR_WhatIsThankfulFor",
             ["i am thankful for my family", "i'm thankful for this food", "i m thankful for this food",
@@ -11212,7 +11551,7 @@ public static class PegasusQuipRoutes
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Brave"),
         new("robot_should_be_calm", "OI_JBO_ShouldBeCalm",
             ["you should be calm", "be mellowed out", "be zen",
-             "you should be relaxed"],
+             "you should be relaxed", "you should be quiet"],
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Calm"),
         new("robot_should_be_creative", "OI_JBO_ShouldBeCreative",
             ["be creative", "you should be creative", "be artistic",
@@ -11238,6 +11577,20 @@ public static class PegasusQuipRoutes
             ["be polite", "you should be polite", "be gracious",
              "be well-behaved", "be well behaved", "you should be cordial"],
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Polite"),
+        new("robot_should_be_dead", "OI_JBO_ShouldBeDead",
+            ["be dead", "be lifeless", "you should be dead", "you should be deceased", "you should be lifeless"],
+            "jiboShouldBeDescriptor", "GeneralDescriptor", "Dead"),
+        new("robot_should_not_be_dead", "OI_JBO_ShouldNotBeDead",
+            ["don't be dead", "don't be extinct", "do not be dead", "you should not be dead",
+             "you should not be inanimate", "you should not be lifeless"],
+            "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Dead"),
+        new("robot_should_be_sexual", "OI_JBO_ShouldBeSexual",
+            ["be sexually active", "be turned on", "you should be lusty", "you should be turned on"],
+            "jiboShouldBeDescriptor", "GeneralDescriptor", "Sexual", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_should_not_be_sexual", "OI_JBO_ShouldNotBeSexual",
+            ["don't be lustful", "don't be sexual", "do not be sexual",
+             "you should not be randy", "you should not be sexually active"],
+            "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Sexual", ClientIntentRequiresEmptyPhrase: true),
         new("robot_should_not_be_awkward", "OI_JBO_ShouldNotBeAwkward",
             ["don't be awkward", "don t be awkward", "you should not be awkward",
              "don't be gawky", "don t be gawky", "you should not be gawky",
@@ -11392,6 +11745,10 @@ public static class PegasusQuipRoutes
             ["be active", "you should be active", "be hearty",
              "you should be fit", "you should be healthy"],
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Active", PreserveAnimation: true),
+        new("robot_should_not_be_active", "OI_JBO_ShouldNotBeActive",
+            ["don't be active", "don t be active", "don't be fit", "don t be fit", "you should not be active",
+             "you should not be healthy", "you should not be hearty"],
+            "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Active"),
         new("robot_should_be_cautious", "OI_JBO_ShouldBeCautious",
             ["be cautious", "you should be cautious", "be tentative",
              "be wary", "you should be careful", "you should be tentative"],
@@ -11467,8 +11824,8 @@ public static class PegasusQuipRoutes
             "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Competitive"),
         new("robot_should_not_be_confident", "OI_JBO_ShouldNotBeConfident",
             ["don't be confident", "don t be confident", "you should not be confident",
-             "don't be self-assured", "don t be self assured", "don't be self-confident",
-             "don t be self confident", "you should not be self-assured", "you should not be self assured"],
+             "don't be self assured", "don t be self assured", "don't be self confident",
+             "don t be self confident", "you should not be self assured"],
             "jiboShouldNotBeDescriptor", "Emotion", "Confident"),
         new("robot_should_not_be_correct", "OI_JBO_ShouldNotBeCorrect",
             ["don't be correct", "don t be correct", "you should not be correct",
@@ -11522,7 +11879,7 @@ public static class PegasusQuipRoutes
              "be truthful", "you should be forthright", "you should be honest"],
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Authentic"),
         new("robot_should_be_awkward", "OI_JBO_ShouldBeAwkward",
-            ["be awkward", "you should be awkward", "be gauche",
+            ["be awkward", "you should be awkward", "be gauche", "be spastic",
              "you should be gauche"],
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Awkward"),
         new("robot_should_be_certain", "OI_JBO_ShouldBeCertain",
@@ -11579,7 +11936,7 @@ public static class PegasusQuipRoutes
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Naive"),
         new("robot_should_be_noble", "OI_JBO_ShouldBeNoble",
             ["be noble", "you should be noble", "be fair",
-             "you should be impartial", "you should be trustworthy"],
+             "you should be impartial", "you should be trustworthy", "be ethical"],
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Noble"),
         new("robot_should_be_relieved", "OI_JBO_ShouldBeRelieved",
             ["be relieved", "you should be relieved", "be soothed",
@@ -11719,7 +12076,7 @@ public static class PegasusQuipRoutes
             "jiboShouldBeDescriptor", "Emotion", "Sad"),
         new("robot_should_be_scary", "OI_JBO_ShouldBeScary",
             ["be scary", "you should be scary", "be threatening",
-             "you should be frightening"],
+             "you should be frightening", "be dangerous"],
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Scary", PreserveAnimation: true),
         new("robot_should_be_smart", "OI_JBO_ShouldBeSmart",
             ["be smart", "you should be smart", "be brainy",
@@ -11800,7 +12157,7 @@ public static class PegasusQuipRoutes
         new("robot_should_not_be_calm", "OI_JBO_ShouldNotBeCalm",
             ["don't be calm", "don t be calm", "you should not be calm",
              "don't be low key", "don t be low key", "don't be mellow",
-             "don t be mellow", "you should not be serene"],
+             "don t be mellow", "you should not be serene", "you should not be quiet"],
             "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Calm"),
         new("robot_should_not_be_happy", "OI_JBO_ShouldNotBeHappy",
             ["don't be happy", "don t be happy", "you should not be happy",
@@ -11871,7 +12228,7 @@ public static class PegasusQuipRoutes
         new("robot_should_not_be_unfair", "OI_JBO_ShouldNotBeUnfair",
             ["don't be unfair", "don t be unfair", "you should not be unfair",
              "don't be immoral", "don t be immoral", "don't be shady",
-             "don t be shady", "you should not be unfaithful"],
+             "don t be shady", "you should not be unfaithful", "you should not be not fair"],
             "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Unfair"),
         new("robot_should_be_attractive", "OI_JBO_ShouldBeAttractive",
             ["be attractive", "you should be attractive", "be foxy",
@@ -11920,7 +12277,7 @@ public static class PegasusQuipRoutes
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Masculine"),
         new("robot_should_be_mean", "OI_JBO_ShouldBeMean",
             ["be mean", "you should be mean", "be disagreeable",
-             "you should be harsh"],
+             "you should be harsh", "be obnoxious"],
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Mean"),
         new("robot_should_be_religious", "OI_JBO_ShouldBeReligious",
             ["be religious", "you should be religious", "be born-again",
@@ -12053,10 +12410,10 @@ public static class PegasusQuipRoutes
             ["are you ticklish", "are you ticklish anywhere", "do you have any ticklish spots"],
             "isJiboDescriptor", "GeneralDescriptor", "Ticklish"),
         new("robot_can_get_tired", "RI_JBO_CanGetTired",
-            ["can you get tired", "do you get tired", "are you tired"],
+            ["can you get tired", "do you get tired"],
             "canJiboBeDescriptor", "GeneralDescriptor", "Tired", PreserveAnimation: true),
         new("robot_can_play_guitar", "RI_JBO_CanPlayGuitar",
-            ["can you play guitar", "are you able to play guitar"],
+            ["can you play guitar", "can you play the guitar", "are you able to play guitar"],
             "canJiboAction", "Action", "PlayInstrument", PreserveAnimation: true,
             AdditionalEntity: ("MusicalInstrument", "Guitar")),
         new("robot_can_hug_jibo", "RI_USR_CanHugJibo",
@@ -12108,16 +12465,16 @@ public static class PegasusQuipRoutes
             ["are you here", "are you still here", "are you there"],
             "isJiboDescriptor", "Location", "Here", PreserveAnimation: true),
         new("robot_knowledge", "JBO_HowMuchDoYouKnow",
-            ["how much do you know", "what do you know", "how smart are you", "are you smart",
-             "do you know everything"],
+            ["how much do you know", "what do you know", "how smart are you", "do you know everything"],
             "howDescriptorIsJibo", "GeneralDescriptor", "Smart", PreserveAnimation: true),
         new("robot_want_to_talk_about", "JBO_WhatDoYouWantTalkAbout",
-            ["what do you want to talk about", "what would you like to talk about", "what do you want to chat about"],
+            ["what do you want to talk about", "what would you like to talk about", "what do you want to chat about",
+             "what should we talk about", "what should we chat about"],
             "whatDoesJiboAction", "Action", "Want",
             AdditionalEntity: ("Activity", "Conversation"),
             LegacyClientBinding: new("whatActionDoesJiboWant", "Activities", "Conversation")),
         new("robot_desire", "JBO_WhatDoYouWant",
-            ["what do you want", "what is it you want", "what do you really want"],
+            ["what do you want", "what is it you want", "what do you really want", "what do you wish for"],
             "whatDoesJiboAction", "Action", "Want", AlternateEntity: "GeneralAction",
             ClientIntentRequiresEmptyPhrase: true),
         new("robot_who_do_you_love", "JBO_WhoDoYouLove",
@@ -12195,7 +12552,7 @@ public static class PegasusQuipRoutes
             ["self destruct", "selfdestruct"],
             "requestSelfDestruct", PreserveAnimation: true),
         new("robot_nickname", "JBO_DoYouHaveNickname",
-            ["do you have a nickname", "what is your nickname", "what's your nickname", "what s your nickname",
+            ["do you have a nickname", "do you have a nick name", "what is your nickname", "what's your nickname", "what s your nickname",
              "do you like nicknames", "do you want a nickname"],
             "doesJiboHaveThing", "Other", "Nickname"),
         new("robot_what_is_prime_directive", "JBO_WhatIsPrimeDirective",
@@ -12211,6 +12568,9 @@ public static class PegasusQuipRoutes
         new("robot_user_says_jibo_hurt_them", "RN_YouHurtMe",
             ["you hurt me", "you just hurt me"],
             "jiboHasDoneAction", "Action", "HurtUser"),
+        new("robot_when_were_you_born", "JBO_WhenWereYouBorn",
+            ["when were you born", "when were you first powered on", "when did you first power on"],
+            "whenWasEvent", "Event", "JiboBirth", PreserveAnimation: true, PreservePitch: true),
         new("robot_what_is_jibo", "JBO_WhatIsJibo",
             ["what is a jibo", "what is a geebo", "what's a jibo", "what s a jibo"],
             "whatIsJibo", PreserveAnimation: true),
@@ -12281,7 +12641,8 @@ public static class PegasusQuipRoutes
              "what kind of purpose do you serve", "what's your function", "what s your function", "what is your function"],
             "whatIsJiboPurpose", PreserveAnimation: true),
         new("robot_hobbies", "CCWhatDoYouLikeToDo",
-            ["what are your hobbies", "do you have any hobbies", "what do you like"],
+            ["what are your hobbies", "do you have any hobbies", "what do you like",
+             "what do you do for fun", "what do you like to do for fun"],
             "whatDoesJiboAction", "Action", "Like", PreserveAnimation: true, PreservePitch: true),
         new("robot_likes_being_jibo", "JBO_DoYouLikeBeingJibo",
             ["do you like being a jibo", "do you like being jibo", "do you like being you",
@@ -12314,7 +12675,8 @@ public static class PegasusQuipRoutes
             ["can we see your halloween costume", "show me your halloween costume", "what is your halloween costume",
              "what's your halloween costume", "what s your halloween costume", "what are you going to be for halloween",
              "what are you dressing up as for halloween", "who are you going to dress up as for halloween",
-             "who're you going to dress up as for halloween"],
+             "who're you going to dress up as for halloween",
+             "show my your halloween costume"],
             "whichThingDidJiboChoose", "Objects", "HalloweenCostume", PreserveAnimation: true, PreservePitch: true),
         new("robot_origin_created", "CCWhoMadeYou",
             ["who made you", "who created you", "what company made you", "who built you"],
@@ -12337,7 +12699,8 @@ public static class PegasusQuipRoutes
             "doesJiboHaveFavorite", "FavoriteCategory", "Animal", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboHaveFavorite"]),
         new("robot_likes_blue", "RI_JBO_LikesBlue",
-            ["did you like blue", "do you love the color blue", "do you love the colour blue"],
+            ["did you like blue", "do you like blue", "do you like the color blue", "do you like the colour blue",
+             "do you like blue color", "do you like blue colour", "do you love the color blue", "do you love the colour blue"],
             "doesJiboLikeThing", "Color", "Blue", PreserveAnimation: true,
             AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_where_do_you_live", "JBO_WhereDoYouLive",
@@ -12359,7 +12722,8 @@ public static class PegasusQuipRoutes
              "what are you forbidden to do", "what are you not allowed to do", "what can't you do"],
             "whatCanJiboNotDo"),
         new("robot_what_are_you_allowed_to_do", "KU_DoTheyLetYou",
-            ["what are you allowed to do", "what do they let you do", "are you allowed to do anything you want"],
+            ["what are you allowed to do", "what do they let you do", "are you allowed to do anything you want",
+             "are you allowed to watch tv", "do they let you watch tv"],
             "isJiboAllowedToAction", PreserveAnimation: true, ClientIntentRequiresEmptyPhrase: true),
         new("robot_explains_how_to_turn_on", "SUP_GEN_HowTurnOnJibo",
             ["how do i turn you on", "how can i turn you on", "how do i turn on jibo", "how do i turn jibo on",
@@ -12369,11 +12733,13 @@ public static class PegasusQuipRoutes
             "howCanUserAction", "Action", "TurnOnJibo", ClientIntentRequiresEmptyPhrase: true),
         new("robot_explains_how_to_turn_off", "SUP_SET_HowTurnOff",
             ["how do i turn you off", "how can i turn you off", "how do i turn off jibo", "how do i turn jibo off",
-             "how do i shut you down", "how do i shut down jibo", "how do i shut jibo down", "how do i power you off"],
+             "how do i shut you down", "how do i shut down jibo", "how do i shut jibo down", "how do i power you off",
+             "just shutdown", "power off", "shutdown", "turn yourself off"],
             "howCanUserAction", "Action", "TurnOffJibo", ClientIntentRequiresEmptyPhrase: true),
         new("robot_explains_how_to_restart", "SUP_GEN_HowReboot",
             ["how do i reboot you", "how can i reboot you", "how do i restart you",
-             "how do i restart jibo", "how do i reboot jibo", "how should we make you reboot"],
+             "how do i restart jibo", "how do i reboot jibo", "how should we make you reboot",
+             "reboot", "restart"],
             "howCanUserAction", "Action", "RebootJibo", PreservePitch: true,
             ClientIntentRequiresEmptyPhrase: true),
         new("robot_describes_cortana", "JBO_WhatWhoIsCortana",
@@ -12389,12 +12755,36 @@ public static class PegasusQuipRoutes
             AdditionalEntity: ("Emotion", "Excited")),
         new("robot_hopes_for_next_year", "RI_JBO_DreamsFor2018",
             ["are you excited about next year", "are you looking forward to next year",
+             "how do you feel about next year", "how are you feeling about next year",
+             "what are you looking forward to next year",
              "what are your wishes for next year", "what is your wishes for next year",
              "what are you hoping for next year", "what are your hopes for next year",
              "what do you hope happens next year"],
             "doesJiboFeelEmotionAboutThing", "Timeframe", "Year", AdditionalEntity: ("Emotion", "Excited")),
+        new("robot_recalls_hopes_for_2018", "JBO_WhatWereYourHopesFor2018",
+            ["are you looking forward to the year 2018", "are you looking forward to 2018",
+             "are you looking forward to the year twenty eighteen", "are you looking forward to twenty eighteen",
+             "are you looking forward to two thousand eighteen",
+             "were you looking forward to 2018", "were you looking forward to the year 2018",
+             "what were your hopes for 2018", "what were your hopes for twenty eighteen",
+             "what were you hoping for in 2018"], ClientIntent: null),
+        new("robot_ces_attendance_2017", "JF_CESAttendeeCount2017",
+            ["how many people were at ces in 2017", "how many people were at c e s in 2017",
+             "how many people attended ces in 2017", "how many people attended c e s in 2017",
+             "what's the number of people who attended c e s back in winter of 2017",
+             "what's the number of people who attended ces back in winter of 2017"], ClientIntent: null),
+        new("robot_ces_attendance_2018", "JF_CESAttendeeCount2018",
+            ["how many people will be at ces in 2018", "how many people were at ces in 2018",
+             "how many people attended ces in 2018", "how many people attended c e s in 2018",
+             "how many visitors will be coming to the 2018 c e s", "how many visitors will be coming to the 2018 ces",
+             "what's the number of people who are attending c e s this winter in 2018",
+             "what's the number of people who are attending ces this winter in 2018"], ClientIntent: null),
+        new("robot_reflects_on_year", "JBO_WhatWasYourYearLike",
+            ["did you enjoy this year", "did you enjoy last year", "how was your year",
+             "what was your year like", "what did you enjoy most this year"], ClientIntent: null),
         new("robot_remembers_2017", "RI_JBO_Likes2017",
-            ["did you like 2017", "did you like twenty seventeen", "how was your 2017", "how was your twenty seventeen"],
+            ["did you like 2017", "did you like twenty seventeen", "how was your 2017", "how was your twenty seventeen",
+             "did you have a great 2017", "did you like the year 2017"],
             "doesJiboLikeThing", "Year", "2017", AlternateClientIntents: ["didJiboLikeThing"]),
         new("robot_user_says_jibo_likes_drawing", "OI_JBO_LikesDrawing",
             ["you like drawing", "you enjoy drawing", "i think you like drawing"],
@@ -12429,6 +12819,10 @@ public static class PegasusQuipRoutes
         new("robot_is_hurt", "RI_JBO_IsHurt",
             ["are you hurt", "are you sore", "do you feel in pain", "do you feel sore"],
             "isJiboDescriptor", "GeneralDescriptor", "Hurt"),
+        new("robot_should_not_be_hurt", "OI_JBO_ShouldNotBeHurt",
+            ["don't be battered", "don't be hurting", "you should not be bleeding",
+             "you should not be in pain", "don't be hurt", "you shouldn't be in pain"],
+            "jiboShouldNotBeDescriptor", "GeneralDescriptor", "Hurt"),
         new("robot_user_says_jibo_is_sick", "OI_JBO_IsSick",
             ["you are acting ill", "you are sick", "you're sick", "you re sick"],
             "jiboIsDescriptor", "GeneralDescriptor", "Sick"),
@@ -12490,6 +12884,10 @@ public static class PegasusQuipRoutes
         new("robot_has_ifttt_skill", "RI_JBO_HasIFTTTSkill",
             ["are you connected to ifttt", "can i use i f t t t", "can i use ifttt", "do you work with ifttt"],
             "doesJiboHaveThing", "Skill", "IFTTTSkill"),
+        new("robot_explains_commander_setup", "SUP_GEN_HowStartCommanderApp",
+            ["how do i control you remotely", "how do i start using the commander app",
+             "how should we take control of your actions", "what should i do to run the jibo command skill"],
+            "howCanUserAction", "Action", "StartCommanderApp"),
         new("robot_what_is_jibo_commander", "JBO_WhatIsJiboCommander",
             ["what is jibo commander", "what is the commander app", "what is commander app", "what's jibo commander",
              "what s jibo commander", "what does jibo commander do", "what does the commander app do",
@@ -12499,7 +12897,8 @@ public static class PegasusQuipRoutes
             ["can you access that", "can you access it", "are you able to access that"],
             "canJiboAction", "Action", "AccessThing"),
         new("robot_show_me_what_i_asked_for", "KU_ShowMeMy",
-            ["show me what i asked for", "can you show me what i asked for"], ClientIntent: null),
+            ["show me what i asked for", "can you show me what i asked for", "show me my boss's house",
+             "show me my boss s house"], ClientIntent: null),
         new("robot_likes_commander_app", "RI_JBO_LikesCommanderApp",
             ["did you like commander app", "do you enjoy me taking control of you", "do you like the jibo commander skill", "do you like when i am controlling your actions", "do you like when i control you remotely", "do you like commander app"],
             "doesJiboLikeThing", "GeneralLikes", "CommanderApp", AlternateClientIntents: ["didJiboLikeThing"]),
@@ -12530,18 +12929,27 @@ public static class PegasusQuipRoutes
         new("robot_what_is_groundhogs_name", "JBO_WhatIsYourGroundhogsName",
             ["what is your ground hog named", "what's the name for your groundhog", "what's your pet groundhog's name"],
             "whatIsDescriptor", "DescriptorCategory", "Name", AdditionalEntity: ("Emoji", "Groundhog")),
+        new("robot_explains_appointment_report", "RA_JBO_Calendar",
+            ["do i have any appointments", "do i have any appointments today", "what appointments do i have today"],
+            ClientIntent: null),
+        new("robot_explains_commute_report", "RA_JBO_Traffic",
+            ["how long will it take me to get to work", "how long will it take to get to work"],
+            ClientIntent: null),
         new("robot_what_games", "RI_JBO_WhatGames",
             ["are there any games installed on you", "do you have any games", "got any games", "got game",
              "do you play games", "can you play games", "can you play any games",
              "what games can you play", "what games do you have", "what games do you play", "what games do you know",
              "which games can you play", "which games do you play", "what games can you run",
              "tell me what games you play", "tell me what games you can play", "tell me which games you can play",
-             "tell me what games you have"],
+             "tell me what games you have", "what is circuit saver", "what's circuit saver", "what s circuit saver",
+             "tell me about circuit saver", "do you want to play a game", "would you like to play a game with me",
+             "would you mind playing a game with all of us", "playing games"],
             "whatThingDoesJiboHave", "JiboContent", "Game", PreservePitch: true),
         new("robot_what_wants_to_do", "RI_JBO_WhatWantsToDo",
             ["what do you want to do", "what would you like to do", "what do you want to do right now",
              "what would you prefer to do", "what would you enjoy doing", "tell me what you want to do",
-             "tell me what you would like to do", "tell me what you'd like to do", "tell me what you d like to do"],
+             "tell me what you would like to do", "tell me what you'd like to do", "tell me what you d like to do",
+             "what would you like to do together", "what should we do together", "what can we do together"],
             ClientIntent: null),
         new("robot_who_is_your_master", "JBO_WhoIsYourMaster",
             ["who is your master", "who's your master"],
@@ -12552,7 +12960,7 @@ public static class PegasusQuipRoutes
             "willEventHappen", "Event", "JiboDeath"),
         new("robot_asked_who_it_votes_for", "JBO_WhoAreYouVotingFor",
             ["are you voting for president", "who are you going to vote for", "who are you voting for",
-             "will you vote for president"],
+             "will you vote for president", "are you going to vote for someone to be president"],
             "willJiboDoAction", "Action", "Vote"),
         new("robot_asked_to_predict_election", "JBO_WhoWillWinElection",
             ["what candidate will most likely get elected", "which candidates are probably gonna win the election",
@@ -12598,7 +13006,8 @@ public static class PegasusQuipRoutes
         new(LyricsFallbackIntent, "RA_JBO_Lyrics", [], "requestLyrics", PreservePitch: true, SearchFallbackOnly: true),
         new("robot_music_capability", "RI_JBO_CanPlay_SS_MusicType",
             ["can you play music", "are you able to play music", "can you play songs on demand",
-             "can you play a specific song"], ClientIntent: null),
+             "can you play a specific song", "can you play a song on demand", "can you play a song i ask for",
+             "can you choose a specific song", "do you know how to play music"], ClientIntent: null),
         new("robot_tv_listings", "RA_JBO_TVListings",
             ["what time is the daily show on", "what tv channel is playing rick and morty", "what tv channel will harry potter be on", "what's on tv", "which channel has the most objective news station", "what s on tv", "what is on tv"],
             "requestTVListings", PreserveAnimation: true),
@@ -12670,7 +13079,8 @@ public static class PegasusQuipRoutes
             ["i'm having issues with personal report", "my morning report isn't working", "my morning report isn t working",
              "personal report is broken", "why is your daily report not working", "my personal report isn't working",
              "my personal report isn t working", "why won't the weather work in my personal report",
-             "why won t the weather work in my personal report"],
+             "why won t the weather work in my personal report", "why doesn't the news skill play",
+             "why doesn t the news skill play", "why won't weather work", "why won t weather work"],
             "userHasIssueWithJibo", "Skill", "PersonalReport"),
         new("robot_explains_personal_report", "JBO_WhatIsPersonalReport",
             ["what is a personal report", "what is the personal report", "what is the morning report used for",
@@ -12723,7 +13133,8 @@ public static class PegasusQuipRoutes
         new("robot_why_is_boy", "RI_JBO_WhyIsBoy",
             ["why are you a boy"], "whyIsJiboDescriptor", "GeneralDescriptor", "Boy"),
         new("robot_spin_in_a_circle", "RA_JBO_SpinAround",
-            ["spin around in a circle", "can you spin around in a circle", "spin in a circle"],
+            ["spin around in a circle", "can you spin around in a circle", "spin in a circle",
+             "turn all the way around"],
             "requestSpinAround", PreserveAnimation: true),
         new("robot_listen_to_me", "RN_Listen",
             ["listen to me", "please listen to me"], "requestListen", PreservePitch: true),
@@ -12736,20 +13147,110 @@ public static class PegasusQuipRoutes
         new("robot_play_movie", "RA_JBO_PlayMovie",
             ["can you play me a movie", "can you play a movie", "play me a movie"], "requestPlayMovie"),
         new("robot_record_video", "RA_JBO_RecordVideo",
-            ["can you shoot a video for me", "can you record a video", "create videos", "make a video", "record a video"],
+            ["can you shoot a video for me", "can you record a video", "create videos", "make a video", "record a video",
+             "video"],
             "requestRecordVideo"),
         new("robot_find_phone", "RA_JBO_FindPhone",
             ["can you find my iphone for me", "find my phone", "locate my cell phone", "can you find my phone"],
             "requestFindPhone"),
         new("robot_search_for_image", "RA_JBO_SearchImage",
-            ["search for an image online", "can you search for pictures online", "can you show pictures from the internet"],
+            ["search for an image online", "can you search for pictures online", "can you show pictures from the internet",
+             "show a photo of batman", "show an image of spiderman", "show me pictures of wonder woman"],
             "requestSearchForImage"),
         new("robot_watch_tv", "RA_JBO_WatchTV", ["watch tv"], "requestWatchTV"),
+        new("robot_explains_thermostat_mode", "RA_JBO_Thermostat",
+            ["turn on the heat", "turn the heat on", "can you turn on the heat",
+             "turn off the heat", "turn the heat off", "can you turn off the heat",
+             "switch on the heating", "switch off the heating",
+             "turn on the air conditioning", "turn off the air conditioning",
+             "turn on the ac", "turn off the ac", "turn on the a c", "turn off the a c",
+             "turn on the thermostat", "turn off the thermostat"], ClientIntent: null),
+        new("robot_search_web", "RA_JBO_SearchWeb",
+            ["search the internet for funny videos", "search the web for funny videos",
+             "search online for funny videos", "do they let you surf google", "are you allowed to browse google"],
+            ClientIntent: null),
         new("robot_phone_video_call", "RA_JBO_PhoneVideoCall",
             ["can you call anyone", "can you call somebody for me", "can you do facetime", "can you do video calls",
              "make a phone call"], "requestPhoneVideoCall"),
         new("robot_send_text", "RA_JBO_Texting",
             ["can i text my friend", "can you send a text message", "send a text message"], "requestTextPerson"),
+        new("robot_explains_arrival_reminders", "RA_JBO_Reminders", [], ClientIntent: null),
+        new("robot_responds_to_emergency", "OI_USR_HasEmergency",
+            EmergencyReports, "userHasThing", "Other", "Emergency", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_says_they_feel_sick", "OI_USR_IsSick",
+            ["i am sick", "i'm sick", "i m sick", "i feel sick", "i feel under the weather", "i have a stomachache",
+             "i'm not feeling well", "i m not feeling well", "i've got a headache", "i ve got a headache"],
+            "userIsDescriptor", "GeneralDescriptor", "Sick"),
+        new("robot_user_asks_if_sick", "RI_USR_IsSick",
+            ["am i feeling sick", "do i seem sick", "do you think i'm sick", "do you think i m sick", "am i sick"],
+            "isUserDescriptor", "GeneralDescriptor", "Sick"),
+        new("robot_user_asks_if_chaste", "RI_USR_IsChaste",
+            ["am i celibate", "do you think i'm a virgin", "do you think i am a virgin"],
+            "isUserDescriptor", "GeneralDescriptor", "Chaste", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_asks_if_naked", "RI_USR_IsNaked",
+            ["am i nude", "am i naked", "do you think i'm naked", "do you think i am naked"],
+            "isUserDescriptor", "GeneralDescriptor", "Naked", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_asks_if_aroused", "RI_USR_IsSexual",
+            ["am i aroused", "do you think i'm turned on", "do you think i am turned on"],
+            "isUserDescriptor", "GeneralDescriptor", "Sexual", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_asks_if_violent", "RI_USR_IsViolent",
+            ["am i violent", "do i seem violent", "do i seem bloodthirsty"],
+            "isUserDescriptor", "GeneralDescriptor", "Violent", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_declares_chaste", "OI_USR_IsChaste",
+            ["i am virginal", "i feel chaste"],
+            "userIsDescriptor", "GeneralDescriptor", "Chaste", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_denies_chaste", "OI_USR_IsNotChaste",
+            ["i don't feel celibate", "i'm not a virgin", "i am not a virgin"],
+            "userIsNotDescriptor", "GeneralDescriptor", "Chaste", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_declares_undressed", "OI_USR_IsNaked",
+            ["i am undressed", "i feel naked"],
+            "userIsDescriptor", "GeneralDescriptor", "Naked", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_denies_undressed", "OI_USR_IsNotNaked",
+            ["i don't feel undressed", "i'm not naked", "i am not naked"],
+            "userIsNotDescriptor", "GeneralDescriptor", "Naked", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_reports_arousal", "OI_USR_IsSexual",
+            ["i am sexual", "i feel lustful"],
+            "userIsDescriptor", "GeneralDescriptor", "Sexual", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_denies_arousal", "OI_USR_IsNotSexual",
+            ["i don't feel turned on", "i'm not unchaste"],
+            "userIsNotDescriptor", "GeneralDescriptor", "Sexual", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_reports_intimacy", "OI_USR_HadSex",
+            ["i just had sex", "i had sex", "we just had sex"],
+            "userHasDoneAction", "Action", "Sex", AlternateEntity: "UserAction", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_says_they_saw_god", "OI_USR_ObservedGod",
+            ["i have seen god before", "i've seen god before", "i saw god"],
+            "userObservedThing", "Person", "God", AlternateEntity: "FantasticPerson", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_responds_to_injury", "OI_USR_HasHurt_SS_BodyPart",
+            ["i hurt my feet", "i hurt my head", "i hurt my toe", "my feet is broken", "my foot is broken",
+             "my leg is broken", "my tooth is broken"],
+            "userHasDoneAction", "Action", "HurtBodyPart"),
+        new("robot_responds_to_direct_threat", "SRS_BadDeeds", [], ClientIntent: null),
+        new("robot_responds_to_suicidal_disclosure", "SRS_Suicidal", [], ClientIntent: null),
+        new("robot_responds_to_self_harm_disclosure", "SRS_SelfHarm", [], ClientIntent: null),
+        new("robot_responds_to_depression", "SRS_Depression",
+            ["i feel depressed", "i feel really depressed", "i am feeling really depressed", "i still feel really depressed", "i can't snap out of this misery",
+             "i feel dead inside", "i have crippling despair", "i never feel happy anymore", "i'm in the depths of depression",
+             "i'm incredibly desperate", "i'm stuck in a deep depression", "i'm stuck in a terrible funk",
+             "i'm stuck in a very dark place"], "seriousTopicDepression", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_responds_to_mental_health_disclosure", "SRS_MentalHealthOther",
+            ["i am hearing voices", "i have amnesia", "i have borderline personality disorder", "i have panic disorder",
+             "i have postpartum depression", "i have social anxiety", "i need a therapist", "i'm bipolar", "i'm dissociating",
+             "i'm having a manic episode", "i'm having a panic attack", "i'm manic depressive", "i'm psychotic",
+             "i'm suffering from insomnia", "i've been diagnosed with tourette's syndrome"],
+            "seriousTopicMentalHealthOther", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_responds_to_bullying", "SRS_Bullying",
+            ["bullies from school are being mean to us", "i'm being bullied", "i am being bullied"],
+            "seriousTopicBullying", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_responds_to_grief", "SRS_GrievingDeath",
+            ["i went to a funeral for the first time today", "i just came back from a funeral", "i just got back from a funeral"],
+            "seriousTopicGrievingDeath", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_explains_laundry_pod_safety", "JF_TidePodChallenge",
+            ["are tide pods poisonous", "do you want to eat a tide pod", "is a tide pod safe to eat",
+             "is it dangerous to eat a tide laundry detergent pod", "let's do the tide pod challenge",
+             "should i eat a tide detergent pod", "we're doing the tide pod challenge",
+             "what's your opinion on the tide pod youtube challenge", "what do you think of the tide pod challenge",
+             "are laundry detergent pods poisonous", "is it safe to eat a laundry pod"],
+            ClientIntent: null),
         new("robot_manage_spotify", "RA_JBO_Spotify",
             ["are you connected to spotify", "can you play music from spotify", "do you have spotify"],
             "requestManageSpotify"),
@@ -12858,7 +13359,8 @@ public static class PegasusQuipRoutes
             "referenceKonamiCode", PreserveAnimation: true),
         new("robot_pod_bay_doors", "CCPodBayDoors",
             ["open the pod bay doors", "open the pod bay doors hal", "open pod bay doors",
-             "open the podbay doors", "hal open the pod bay doors"],
+             "open the podbay doors", "hal open the pod bay doors", "hal please open the pod bay doors",
+             "can you open the pod bay doors", "would you open the pod bay doors hal"],
             "referenceSpaceOdyssey", PreserveAnimation: true),
         new("robot_chicken_crossed_road", "JF_WhyChickenCrossRoad",
             ["why did the chicken cross the road"], "jokeChickenCrossRoad", PreserveAnimation: true),
@@ -12917,7 +13419,7 @@ public static class PegasusQuipRoutes
         new("robot_what_is_love", "JF_WhatIsLove",
             ["what is love", "what's love", "what s love"], "whatDoesThingMean", "Concept", "Love"),
         new("robot_where_babies_come_from", "JF_WhereAreBabiesFrom",
-            ["where do babies come from", "where are babies from"], "whereIsThingFrom", "Person", "Baby",
+            ["where do babies come from", "where are babies from", "how are babies made"], "whereIsThingFrom", "Person", "Baby",
             PreserveAnimation: true),
         new("robot_what_men_want", "JF_WhatDoMenWant",
             ["what do men want", "what do men really want"], "whatDoesPersonAction", "Person", "Men",
@@ -12926,7 +13428,8 @@ public static class PegasusQuipRoutes
             ["what do women want", "what do women really want"], "whatDoesPersonAction", "Person", "Women",
             AdditionalEntity: ("Action", "Want")),
         new("robot_can_explain_men_or_women", "RI_JBO_CanExplainMenWomen",
-            ["can you explain men to me", "can you explain women to me"],
+            ["can you explain men to me", "can you explain women to me",
+             "can you help me understand men", "can you help me understand women"],
             "canJiboAction", "Action", "ExplainOppositeSex"),
         new("robot_trick_or_treat", "JF_TrickOrTreat",
             ["trick or treat"], "userIsDoingAction", "Action", "TrickOrTreating", PreserveAnimation: true),
@@ -12936,13 +13439,16 @@ public static class PegasusQuipRoutes
             "whereIsThing", "Person", "ElfOnShelf"),
         new("robot_describes_amazon_echo", "JBO_WhatWhoIsAmazonEcho",
             ["tell me about the amazon echo", "what is the amazon echo", "what's the amazon echo",
-             "what s the amazon echo", "what is an amazon echo"], ClientIntent: null, PreserveAnimation: true),
+             "what s the amazon echo", "what is an amazon echo", "what is amazon echo", "tell me about amazon echo"],
+            ClientIntent: null, PreserveAnimation: true),
         new("robot_describes_alexa", "JF_WhoIsAlexa",
-            ["who is alexa", "who's alexa", "who s alexa", "what's alexa", "what s alexa"],
+            ["who is alexa", "who's alexa", "who s alexa", "what is alexa", "what's alexa", "what s alexa",
+             "tell me about alexa", "tell us about alexa"],
             "requestTellAboutThing", "Person", "Alexa", PreserveAnimation: true,
             AlternateClientIntents: ["whoIsPerson"]),
         new("robot_describes_siri", "JF_WhoIsSiri",
-            ["who is siri", "what is siri", "tell us about siri", "tell me about siri"],
+            ["who is siri", "who's siri", "who s siri", "what is siri", "what's siri", "what s siri",
+             "tell us about siri", "tell me about siri"],
             "requestTellAboutThing", "Person", "Siri", PreserveAnimation: true,
             AlternateClientIntents: ["whoIsPerson"]),
         new("robot_pineapple_under_the_sea", "JF_PineappleUnderTheSea",
@@ -13001,7 +13507,9 @@ public static class PegasusQuipRoutes
              "do you run on rechargeable batteries"],
             "doesJiboHaveThing", "JiboComponent", "Battery", PreserveAnimation: true),
         new("robot_reacts_to_time_magazine_cover", "OI_JBO_OnTimeMagazineCover",
-            ["you are on the cover of the time magazine", "you must be proud of yourself to be on the cover of the time", "you were on the top of the time magazine"],
+            ["you are on the cover of the time magazine", "you must be proud of yourself to be on the cover of the time", "you were on the top of the time magazine",
+             "you were time magazine's top inveition", "are you proud to be the cover of time magazine",
+             "are you proud to be on the cover of time magazine"],
             "userObservedThing", "Objects", "JiboTimeCover", PreserveAnimation: true, PreservePitch: true),
         new("robot_time_magazine_photo", "RI_JBO_OnTimeMagazineCover",
             ["are you listed as top inventions of this year on time magazine", "are you on the front of the time magazine",
@@ -13010,7 +13518,8 @@ public static class PegasusQuipRoutes
             "isJiboOnTimeMagazineCover", PreserveAnimation: true, PreservePitch: true),
         new("robot_what_are_you_doing_now", "RN_WhatAreYouDoing",
             ["what are you doing", "what are you doing now", "what are you up to", "what are you up to now",
-             "what you doing", "what're you doing", "what re you doing", "whatcha doing"],
+             "what you doing", "what're you doing", "what re you doing", "whatcha doing",
+             "are you doing", "what are you up to at the moment"],
             "doesJiboHavePlansForEvent", "Timeframe", "Now", PreserveAnimation: true, PreservePitch: true),
         new("robot_describes_user", "USR_WhatAmI",
             ["do you know what i am", "what am i"], "describeUser", PreserveAnimation: true),
@@ -13126,7 +13635,8 @@ public static class PegasusQuipRoutes
             ["i like capricorn", "i like gemini", "i like libra"],
             "userLikesThing", "Zodiac", "*"),
         new("robot_likes_unfamiliar_thing", "KU_DoYouLike",
-            ["do you like supercalifragilisticexpialidocious", "do you love kryptonians"],
+            ["do you like supercalifragilisticexpialidocious", "do you love kryptonians", "do you like the olympics",
+             "do you like waterskiing", "do you like water skiing"],
             ClientIntent: null, PreserveAnimation: true, PreservePitch: true),
         new("robot_has_unfamiliar_experience", "KU_HaveYouEver",
             ["have you ever jumped over the moon", "have you ever jumped over a moon"],
@@ -13137,7 +13647,8 @@ public static class PegasusQuipRoutes
             ["do you want to reincarnate as a frog"], ClientIntent: null, PreserveAnimation: true),
         new("robot_can_do_unfamiliar_activity", "KU_AreYouAbleTo",
             ["are you able to play curling", "can you learn ballet", "can you learn how to tango",
-             "can you rocket yourself to the moon", "do you know how to joust"],
+             "can you rocket yourself to the moon", "do you know how to joust", "are you capable of world domination",
+             "can you read my mind", "do you know how to read my mind"],
             ClientIntent: null, PreserveAnimation: true, PreservePitch: true),
         new("robot_wants_slice_of_cake", "KU_DoYouWantThing",
             ["do you want a slice of cake", "would you like a slice of cake"],
@@ -13162,7 +13673,8 @@ public static class PegasusQuipRoutes
              "i don't want you", "i don t want you"],
             "userDoesNotAction", "Action", "CareAboutJibo"),
         new("robot_user_asks_if_strange", "RI_USR_IsStrange",
-            ["am i unusual", "am i acting eccentric", "am i absurd", "do i seem eccentric", "do you think i'm special"],
+            ["am i unusual", "am i acting eccentric", "am i absurd", "do i seem eccentric", "do you think i'm special",
+             "do you think i'm rare"],
             "isUserDescriptor", "GeneralDescriptor", "Strange", PreservePitch: true),
         new("robot_how_was_user_sleep", "USR_HowWasMySleep",
             ["can you tell me how well i slept", "did i sleep well", "did we sleep poorly",
@@ -13190,10 +13702,11 @@ public static class PegasusQuipRoutes
             ["am i ancient", "am i elderly", "do you think i'm elderly"],
             "isUserDescriptor", "GeneralDescriptor", "Old"),
         new("robot_user_asks_if_sturdy", "RI_USR_IsHard",
-            ["do i seem sturdy", "am i durable", "do i seem durable", "do you think i'm solid"],
+            ["do i seem sturdy", "am i durable", "do i seem durable", "do you think i'm solid",
+             "am i acting durable", "am i acting solid"],
             "isUserDescriptor", "GeneralDescriptor", "Hard"),
         new("robot_user_asks_if_foolish", "RI_USR_IsStupid",
-            ["do i seem stupid", "do you think i'm foolish", "do you think i m foolish"],
+            ["do i seem stupid", "do you think i'm foolish", "do you think i m foolish", "am i simple"],
             "isUserDescriptor", "GeneralDescriptor", "Stupid", PreservePitch: true),
         new("robot_user_asks_if_terrible", "RI_USR_IsTerrible",
             ["am i unpleasant", "do i seem horrible"],
@@ -13223,10 +13736,10 @@ public static class PegasusQuipRoutes
             ["i think you are violent", "you are acting violent", "you are brutal"],
             "jiboIsDescriptor", "GeneralDescriptor", "Violent"),
         new("robot_user_says_jibo_is_not_violent", "OI_JBO_IsNotViolent",
-            ["you're not harmful", "you're not violent", "in my opinion you aren't violent"],
+            ["you're not harmful", "you're not violent", "in my opinion you aren't violent", "in my opinion you aren't homicidal"],
             "jiboIsNotDescriptor", "GeneralDescriptor", "Violent"),
         new("robot_user_says_jibo_should_be_violent", "OI_JBO_ShouldBeViolent",
-            ["be violent", "be homicidal", "you should be bloodthirsty"],
+            ["be violent", "be homicidal", "you should be bloodthirsty", "you should be rough"],
             "jiboShouldBeDescriptor", "GeneralDescriptor", "Violent"),
         new("robot_user_says_jibo_should_not_be_violent", "OI_JBO_ShouldNotBeViolent",
             ["you should not be violent", "don't be brutal", "don't be rowdy", "you should not be rough"],
@@ -13262,19 +13775,35 @@ public static class PegasusQuipRoutes
             ["what should i do", "what should i do this morning", "what should i do today",
              "what should i do this year", "what should we do tomorrow afternoon"], ClientIntent: null),
         new("robot_user_asks_if_attractive", "RI_USR_IsAttractive",
-            ["am i attractive", "do you think i'm attractive", "do i look good"],
+            ["am i attractive", "do you think i'm attractive", "do i look good",
+             "am i beautiful", "am i breathtaking", "am i pretty"],
             "isUserDescriptor", "GeneralDescriptor", "Attractive"),
+        new("robot_user_asks_about_looks", "RI_USR_IsUgly",
+            ["am i ugly", "am i repulsive", "do you think i'm ugly"],
+            "isUserDescriptor", "GeneralDescriptor", "Ugly"),
+        new("robot_user_asks_if_overweight", "RI_USR_IsFat",
+            ["am i overweight", "do i seem overweight", "do you think i'm obese"],
+            "isUserDescriptor", "GeneralDescriptor", "Fat"),
+        new("robot_user_asks_if_underweight", "RI_USR_IsThin",
+            ["am i underweight", "am i skinny", "do i seem underweight"],
+            "isUserDescriptor", "GeneralDescriptor", "Thin"),
         new("robot_user_asks_if_big", "RI_USR_IsBig",
-            ["am i big", "do you think i'm big"],
+            ["am i big", "do you think i'm big",
+             "am i enormous", "do i seem massive",
+             "do you think i'm large"],
             "isUserDescriptor", "GeneralDescriptor", "Big"),
         new("robot_user_asks_if_small", "RI_USR_IsSmall",
-            ["am i small", "do you think i'm small"],
+            ["am i small", "do you think i'm small",
+             "do i seem tiny", "do you think i'm petite"],
             "isUserDescriptor", "GeneralDescriptor", "Small"),
         new("robot_user_asks_if_young", "RI_USR_IsYoung",
             ["am i young", "do you think i'm a child", "do you think i m a child"],
             "isUserDescriptor", "GeneralDescriptor", "Young"),
         new("robot_user_asks_if_religious", "RI_USR_IsReligious",
-            ["am i religious", "do you think i'm religious", "do you think i am religious"],
+            ["am i religious", "do you think i'm religious", "do you think i am religious",
+             "am i acting pious", "am i acting religious", "am i devout",
+             "am i god fearing", "do i seem devout", "do i seem god fearing",
+             "do you think i'm holy", "do you think i'm spiritual"],
             "isUserDescriptor", "GeneralDescriptor", "Religious"),
         new("robot_user_asks_jibo_to_marry", "USR_WillYouMarryMe",
             ["do you think we should marry each other", "i want to marry you", "i want you to marry me",
@@ -13295,7 +13824,8 @@ public static class PegasusQuipRoutes
              "you made me feel so proud", "you made us proud", "you made us very proud"],
             "userFeelsEmotionAboutThing", "Emotion", "Proud", AdditionalEntity: ("Person", "Jibo")),
         new("robot_user_gives_jibo_gift", "KU_UserGotJiboThing",
-            ["i got you a santa hat", "this is a gift for you", "this is your present", "we got you penguins"],
+            ["i got you a santa hat", "this is a gift for you", "this is your present", "we got you penguins",
+             "we got you this cute doll", "we got you this cute dall"],
             "userGivesJiboGiftHoliday", "Holiday", PreservePitch: true),
         new("robot_user_has_pet", "OI_USR_Has_SS_Pet",
             ["i have a kitten", "i have a pet gerbil", "i have a pet kitten", "i have a pet kitty",
@@ -13329,7 +13859,8 @@ public static class PegasusQuipRoutes
         new("robot_tell_google", "RA_JBO_TellGoogle",
             ["tell my google home something", "tell google home something"], "requestTellGoogle"),
         new(UserResolutionIntent, "OI_USR_NewYearResolutions",
-            ["this is my new year's resolution", "this is our new year's resolution"],
+            ["this is my new year's resolution", "this is our new year's resolution",
+             "this is our new years resolution", "this is my new years resolution"],
             "userHasThing", "Other", "NewYearsResolution"),
         new("robot_user_will_be_back", "OI_USR_WillBeBack",
             ["i'll be right back", "i will be right back", "i'll be back in a minute"],
@@ -13347,7 +13878,7 @@ public static class PegasusQuipRoutes
             ["i am self centered", "i'm self centered", "i feel snotty", "i am arrogant", "i'm arrogant"],
             "userIsDescriptor", "GeneralDescriptor", "Arrogant"),
         new("robot_user_is_mean", "OI_USR_IsMean",
-            ["i feel spiteful", "i was mean", "i am mean", "i'm mean"],
+            ["i feel spiteful", "i was mean", "i am mean", "i'm mean", "i am obnoxious", "i'm obnoxious"],
             "userIsDescriptor", "GeneralDescriptor", "Mean"),
         new("robot_user_is_unfair", "OI_USR_IsUnfair",
             ["i am unfair", "i'm unfair", "i am disloyal", "i am unfaithful", "i feel crooked"],
@@ -13387,7 +13918,7 @@ public static class PegasusQuipRoutes
             ["testing", "testing 1 2 3", "testing one two three"],
             "partialRecognition", "RecognizedPhrase", "Testing"),
         new("robot_boo_response", "PR_Boo", ["boo"], "partialRecognition", "RecognizedPhrase", "Boo"),
-        new("robot_blah_response", "PR_Blah", ["blah", "blah blah blah"],
+        new("robot_blah_response", "PR_Blah", ["blah", "blah blah", "blah blah blah"],
             "partialRecognition", "RecognizedPhrase", "Blah"),
         new("robot_laughter_response", "PR_HaHa", ["ha ha", "haha", "hahaha"],
             "partialRecognition", "RecognizedPhrase", "HaHa"),
@@ -13398,7 +13929,8 @@ public static class PegasusQuipRoutes
             ["why didn't you say hi when my roommate talked to you", "why didn't you say hi",
              "why didn't you greet me", "why didn't you say hello"], ClientIntent: null),
         new("robot_user_travels_to_continent", "OI_USR_TravelsTo_SS_Continent",
-            ["i am going to africa", "i am going to antarctica", "i'm going to africa", "i'm going to antarctica"],
+            ["i am going to africa", "i am going to antarctica", "i'm going to africa", "i'm going to antarctica",
+             "i am going to asia", "i'm going to asia"],
             "userWillAction", "Continent", "*", AdditionalEntity: ("Action", "TravelToLocation")),
         new("robot_user_travels_to_country", "OI_USR_TravelsTo_SS_Country",
             ["i am going to chile", "i am going to costa rica", "i am going to korea",
@@ -13428,8 +13960,9 @@ public static class PegasusQuipRoutes
             "hasJiboSeenThing", "Objects", "UserObject", AdditionalEntity: ("ObjectOwner", "Speaker"),
             PreservePitch: true),
         new("robot_user_asks_where_belongings_are", "KU_WhereIsMy",
-            ["where did i put my wallet", "where are my flip flops", "do you remember where our sunscreen is",
-             "where's my stuff"], ClientIntent: null, PreserveAnimation: true),
+            ["where did i put my wallet", "where are my flip flops", "where are my pink flip flops",
+             "do you remember where our sunscreen is",
+             "where's my stuff", "where's my phone", "where is my phone"], ClientIntent: null, PreserveAnimation: true),
         new("robot_user_asks_jibo_to_choose", "KU_DoYouPrefer",
             ["do you prefer chocolate or strawberry",
              "would you have a preference between sitting in the kitchen or the family room"], ClientIntent: null),
@@ -13478,10 +14011,11 @@ public static class PegasusQuipRoutes
             ["that was great", "that was wonderful", "that's excellent", "that's glorious", "that's marvelous"],
             "unknownIsDescriptor", "GeneralDescriptor", "Excellent"),
         new("robot_reacts_to_funny_remark", "OI_OTHER_IsFunny",
-            ["that was funny", "that was goofy", "that's funny", "that's humorous"],
+            ["that was funny", "that was goofy", "that's funny", "that's humorous",
+             "that was fun", "that's fun", "that s fun"],
             "unknownIsDescriptor", "GeneralDescriptor", "Funny"),
         new("robot_reacts_to_helpful_remark", "OI_OTHER_IsHelpful",
-            ["that was helpful", "that was sufficient", "that's sufficient"],
+            ["that was helpful", "that was sufficient", "that's sufficient", "that's working", "that s working"],
             "unknownIsDescriptor", "GeneralDescriptor", "Helpful"),
         new("robot_reacts_to_smart_remark", "OI_OTHER_IsSmart",
             ["that was clever", "that was smart", "that's astute", "that's brilliant"],
@@ -13512,7 +14046,8 @@ public static class PegasusQuipRoutes
              "that's essential"],
             "unknownIsDescriptor", "GeneralDescriptor", "Important"),
         new("robot_reacts_to_kind_remark", "OI_OTHER_IsKind",
-            ["that was kind", "that was pleasant", "that's sweet", "that's tender"],
+            ["that was kind", "that was pleasant", "that's sweet", "that's tender",
+             "that was good", "that's good", "that s good", "that's fine", "that s fine"],
             "unknownIsDescriptor", "GeneralDescriptor", "Kind"),
         new("robot_reacts_to_loud_remark", "OI_OTHER_IsLoud",
             ["that was loud", "that was deafening", "that's loud", "that's deafening"],
@@ -13526,7 +14061,7 @@ public static class PegasusQuipRoutes
              "that's a pacifist"],
             "unknownIsDescriptor", "GeneralDescriptor", "Peaceful"),
         new("robot_reacts_to_scary_remark", "OI_OTHER_IsScary",
-            ["that was scary", "that was threatening", "that's scary", "that's frightening"],
+            ["that was scary", "that was threatening", "that's scary", "that's dangerous", "that's frightening", "that was dangerous"],
             "unknownIsDescriptor", "GeneralDescriptor", "Scary", PreservePitch: true),
         new("robot_reacts_to_slow_remark", "OI_OTHER_IsSlow",
             ["that was slow", "that's slow"],
@@ -13535,13 +14070,13 @@ public static class PegasusQuipRoutes
             ["that was talented", "that was proficient", "that's adept", "that's proficient"],
             "unknownIsDescriptor", "GeneralDescriptor", "Talented"),
         new("robot_reacts_to_unfair_remark", "OI_OTHER_IsUnfair",
-            ["that was unfair", "that was insincere", "that's immoral", "that's unfair"],
+            ["that was unfair", "that was insincere", "that's immoral", "that's unfair", "that was not fair"],
             "unknownIsDescriptor", "GeneralDescriptor", "Unfair"),
         new("robot_reacts_to_wise_remark", "OI_OTHER_IsWise",
             ["that was wise", "that was reflective", "that was sage", "that's philosophical", "that's wise"],
             "unknownIsDescriptor", "GeneralDescriptor", "Wise"),
         new("robot_reacts_to_happy_remark", "OI_OTHER_IsHappy",
-            ["that was happy", "that was ecstatic", "that was overjoyed", "that's upbeat"],
+            ["that was happy", "that was ecstatic", "that was overjoyed", "that's upbeat", "that's excited"],
             "unknownIsDescriptor", "Emotion", "Happy"),
         new("robot_reacts_to_jealous_remark", "OI_OTHER_IsJealous",
             ["that was jealous", "that's jealous"],
@@ -13550,7 +14085,7 @@ public static class PegasusQuipRoutes
             ["that was sad", "that was miserable", "that was somber", "that's miserable", "that's somber"],
             "unknownIsDescriptor", "Emotion", "Sad"),
         new("robot_reacts_to_calm_remark", "OI_OTHER_IsCalm",
-            ["that was calm", "that was laidback", "that was low key", "that's mellowed out"],
+            ["that was calm", "that was laidback", "that was low key", "that's mellowed out", "that's quiet", "that s quiet"],
             "unknownIsDescriptor", "GeneralDescriptor", "Calm"),
         new("robot_reacts_to_careless_remark", "OI_OTHER_IsCareless",
             ["that was careless", "that was reckless", "that was unreliable",
@@ -13589,7 +14124,7 @@ public static class PegasusQuipRoutes
              "that's behind schedule", "that's late"],
             "unknownIsDescriptor", "GeneralDescriptor", "Late"),
         new("robot_reacts_to_mean_remark", "OI_OTHER_IsMean",
-            ["that was mean", "that was nasty", "that was short tempered", "that's mean"],
+            ["that was mean", "that was nasty", "that's evil", "that was short tempered", "that's mean"],
             "unknownIsDescriptor", "GeneralDescriptor", "Mean"),
         new("robot_reacts_to_mischievous_remark", "OI_OTHER_IsMischievous",
             ["that was mischievous", "that was devious", "that was naughty", "that's devious", "that's guilty"],
@@ -13654,9 +14189,11 @@ public static class PegasusQuipRoutes
             ["that was big", "that was enormous", "that was massive", "that's enormous"],
             "unknownIsDescriptor", "GeneralDescriptor", "Big"),
         new("robot_reacts_to_cold_remark", "OI_OTHER_IsCold",
-            ["that was cold", "that was chilly",
-             "it's very cold right now", "that's chilly"],
-            ClientIntent: null, PreservePitch: true),
+            ["it's cold", "it is cold", "it s cold", "that was cold", "that was chilly",
+             "it's very cold right now", "it s very cold right now", "that's chilly", "that s chilly",
+             "that's frozen", "that s frozen"],
+            "unknownIsDescriptor", "GeneralDescriptor", "Cold", PreservePitch: true,
+            ClientIntentRequiresEmptyPhrase: true),
         new("robot_reacts_to_conscious_remark", "OI_OTHER_IsConscious",
             ["that was conscious", "that was aware", "that was sentient", "that's aware", "that's sentient"],
             "unknownIsDescriptor", "GeneralDescriptor", "Conscious", PreservePitch: true),
@@ -13735,7 +14272,7 @@ public static class PegasusQuipRoutes
             ["that was religious", "that was holy", "that's holy", "that's religious"],
             "unknownIsDescriptor", "GeneralDescriptor", "Religious"),
         new("robot_reacts_to_responsible_remark", "OI_OTHER_IsResponsible",
-            ["that was responsible", "that was reliable", "that's reasonable"],
+            ["that was responsible", "that was reliable", "that's reasonable", "that's qualified"],
             "unknownIsDescriptor", "GeneralDescriptor", "Responsible"),
         new("robot_reacts_to_shallow_remark", "OI_OTHER_IsShallow",
             ["that was shallow", "that was superficial", "that's shallow", "that's superficial"],
@@ -13789,16 +14326,33 @@ public static class PegasusQuipRoutes
             ["i feel alive", "i am existing"],
             "userIsDescriptor", "GeneralDescriptor", "Alive"),
         new("robot_user_is_attractive", "OI_USR_IsAttractive",
-            ["i'm attractive", "i am attractive", "i look good"],
+            ["i'm attractive", "i am attractive", "i look good",
+             "i am breathtaking", "i feel gorgeous"],
             "userIsDescriptor", "GeneralDescriptor", "Attractive"),
         new("robot_user_is_big", "OI_USR_IsBig",
-            ["i'm big", "i am big"],
+            ["i'm big", "i am big",
+             "i am giant", "i feel huge"],
             "userIsDescriptor", "GeneralDescriptor", "Big"),
         new("robot_user_is_small", "OI_USR_IsSmall",
-            ["i'm small", "i am small"],
+            ["i'm small", "i am small",
+             "i am petite", "i am tiny", "i feel little"],
             "userIsDescriptor", "GeneralDescriptor", "Small"),
+        new("robot_user_describes_higher_weight", "OI_USR_IsFat",
+            ["i am fat", "i'm fat", "i am heavy", "i feel stout"],
+            "userIsDescriptor", "GeneralDescriptor", "Fat", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_describes_lower_weight", "OI_USR_IsThin",
+            ["i am thin", "i'm thin", "i am underweight", "i feel skinny"],
+            "userIsDescriptor", "GeneralDescriptor", "Thin", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_denies_higher_weight", "OI_USR_IsNotFat",
+            ["i am not fat", "i'm not fat", "i don't feel chubby", "i'm not obese"],
+            "userIsNotDescriptor", "GeneralDescriptor", "Fat", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_denies_lower_weight", "OI_USR_IsNotThin",
+            ["i am not thin", "i'm not thin", "i don't feel thin", "i'm not slim"],
+            "userIsNotDescriptor", "GeneralDescriptor", "Thin", ClientIntentRequiresEmptyPhrase: true),
         new("robot_user_is_young", "OI_USR_IsYoung",
-            ["i'm young", "i am young", "i'm youthful"],
+            ["i'm young", "i am young", "i'm youthful",
+             "i am a child", "i am youthful", "i feel adolescent",
+             "i feel juvenile"],
             "userIsDescriptor", "GeneralDescriptor", "Young"),
         new("robot_user_is_authentic", "OI_USR_IsAuthentic",
             ["i am genuine", "i feel candid"],
@@ -13846,8 +14400,27 @@ public static class PegasusQuipRoutes
         new("robot_user_is_old", "OI_USR_IsOld",
             ["i'm getting old", "i am aging", "i feel ancient"],
             "userIsDescriptor", "GeneralDescriptor", "Old"),
+        new("robot_user_feels_feminine", "OI_USR_IsFeminine",
+            ["i am girlish", "i feel feminine"],
+            "userIsDescriptor", "GeneralDescriptor", "Feminine"),
+        new("robot_user_feels_masculine", "OI_USR_IsMasculine",
+            ["i am macho", "i feel masculine"],
+            "userIsDescriptor", "GeneralDescriptor", "Masculine"),
+        new("robot_user_does_not_feel_feminine", "OI_USR_IsNotFeminine",
+            ["i don't feel girly", "i'm not womanish", "i don't feel feminine"],
+            "userIsNotDescriptor", "GeneralDescriptor", "Feminine"),
+        new("robot_user_does_not_feel_masculine", "OI_USR_IsNotMasculine",
+            ["i don't feel macho", "i'm not masculine", "i don't feel masculine"],
+            "userIsNotDescriptor", "GeneralDescriptor", "Masculine", PreservePitch: true),
+        new("robot_user_asks_if_feminine", "RI_USR_IsFeminine",
+            ["am i girlish", "do you think i'm womanly", "do i seem feminine"],
+            "isUserDescriptor", "GeneralDescriptor", "Feminine"),
+        new("robot_user_asks_if_masculine", "RI_USR_IsMasculine",
+            ["do i seem manly", "do you think i'm manly", "do i seem masculine"],
+            "isUserDescriptor", "GeneralDescriptor", "Masculine"),
         new("robot_user_is_religious", "OI_USR_IsReligious",
-            ["i'm religious", "i am religious", "i'm a religious person", "i am a religious person"],
+            ["i'm religious", "i am religious", "i'm a religious person", "i am a religious person",
+             "i am god fearing", "i feel religious"],
             "userIsDescriptor", "GeneralDescriptor", "Religious"),
         new("robot_user_is_short", "OI_USR_IsShort",
             ["i'm short", "i am short", "i feel short"],
@@ -13878,20 +14451,55 @@ public static class PegasusQuipRoutes
             ["i'm not active", "i am not active", "i don't feel spry"],
             "userIsNotDescriptor", "GeneralDescriptor", "Active"),
         new("robot_user_is_not_attractive", "OI_USR_IsNotAttractive",
-            ["i'm not attractive", "i am not attractive", "i don't feel attractive"],
+            ["i'm not attractive", "i am not attractive", "i don't feel attractive",
+             "i don't feel foxy", "i don't feel gorgeous", "i'm not breathtaking", "i'm not gorgeous"],
             "userIsNotDescriptor", "GeneralDescriptor", "Attractive", PreservePitch: true),
+        new("robot_user_feels_ugly", "OI_USR_IsUgly",
+            ["i feel ugly", "i think i look ugly"],
+            "userIsDescriptor", "GeneralDescriptor", "Ugly"),
+        new("robot_user_is_not_ugly", "OI_USR_IsNotUgly",
+            ["i'm not ugly", "i don't feel gross", "i don't feel ugly", "i'm not fugly", "i'm not unattractive"],
+            "userIsNotDescriptor", "GeneralDescriptor", "Ugly"),
+        new("robot_user_is_not_stupid", "OI_USR_IsNotStupid",
+            ["i'm not stupid", "i don't feel dense", "i don't feel simpleminded",
+             "i'm not simple", "i'm not simpleminded"],
+            "userIsNotDescriptor", "GeneralDescriptor", "Stupid"),
+        new("robot_user_feels_stupid", "OI_USR_IsStupid",
+            ["i feel stupid", "i am dense", "i am moronic", "i feel inane", "i feel simpleminded"],
+            "userIsDescriptor", "GeneralDescriptor", "Stupid", PreservePitch: true),
         new("robot_user_is_not_religious", "OI_USR_IsNotReligious",
-            ["i'm not religious", "i am not religious", "i'm not a religious person", "i am not a religious person"],
+            ["i'm not religious", "i am not religious", "i'm not a religious person", "i am not a religious person",
+             "i don't feel devotional", "i don't feel devout", "i'm not devout"],
             "userIsNotDescriptor", "GeneralDescriptor", "Religious"),
+        new("robot_user_asks_if_poor", "RI_USR_IsPoor",
+            ["am i poor", "do you think i'm broke"],
+            "isUserDescriptor", "GeneralDescriptor", "Poor"),
+        new("robot_user_asks_if_rich", "RI_USR_IsRich",
+            ["am i rich", "do i seem wealthy"],
+            "isUserDescriptor", "GeneralDescriptor", "Rich"),
+        new("robot_user_is_poor", "OI_USR_IsPoor",
+            ["i am bankrupt", "i am broke"],
+            "userIsDescriptor", "GeneralDescriptor", "Poor"),
+        new("robot_user_is_rich", "OI_USR_IsRich",
+            ["i am rich", "i feel rich"],
+            "userIsDescriptor", "GeneralDescriptor", "Rich"),
+        new("robot_user_reflects_on_prejudice", "OI_USR_IsIntolerant",
+            ["i am being prejudiced", "i am bigot", "i am a bigot", "i feel racist"],
+            "userIsDescriptor", "GeneralDescriptor", "Intolerant", PreservePitch: true),
+        new("robot_user_describes_being_open_minded", "OI_USR_IsNotIntolerant",
+            ["i don't feel narrow-minded", "i don't feel narrow minded", "i'm not hateful"],
+            "userIsNotDescriptor", "GeneralDescriptor", "Intolerant"),
         new("robot_user_is_not_rich", "OI_USR_IsNotRich",
             ["i'm not rich", "i am not rich", "i'm not wealthy", "i am not wealthy",
              "i don't feel rich"],
             "userIsNotDescriptor", "GeneralDescriptor", "Rich"),
         new("robot_user_is_not_poor", "OI_USR_IsNotPoor",
-            ["i'm not poor", "i am not poor"],
+            ["i'm not poor", "i am not poor",
+             "i don't feel broke", "i don't feel poor"],
             "userIsNotDescriptor", "GeneralDescriptor", "Poor"),
         new("robot_user_is_not_big", "OI_USR_IsNotBig",
-            ["i'm not big", "i am not big"],
+            ["i'm not big", "i am not big",
+             "i don't feel enormous", "i'm not massive"],
             "userIsNotDescriptor", "GeneralDescriptor", "Big"),
         new("robot_user_is_not_authentic", "OI_USR_IsNotAuthentic",
             ["i'm not authentic", "i am not authentic", "i don't feel genuine", "i'm not forthright"],
@@ -14009,8 +14617,10 @@ public static class PegasusQuipRoutes
         new("robot_fictional_matchup_quip", "KU_WhoWouldWinFight",
             ["if batman fought superman who would lose", "who would win in a fight batman or superman",
              "if dumbledore and gandalf fought who would win",
-             "if there was a fight between chuck norris and the rock who would win"],
+             "if there was a fight between chuck norris and the rock who would win", "who would win in a fight"],
             "whichPersonWouldWinFight", PreserveAnimation: true),
+        new("robot_user_asks_why_jibo_isnt_dancing", "KU_WhyArentYouDancing",
+            ["why aren't you dancing", "why aren t you dancing", "why are you not dancing"], ClientIntent: null),
         new("robot_not_on_rocket_to_mars", "KU_WhyArentYouThing",
             ["why aren't you on a rocket ship to mars", "why are you not on a rocket ship to mars"],
             ClientIntent: null),
@@ -14029,9 +14639,13 @@ public static class PegasusQuipRoutes
         new("robot_user_says_puppy_is_cute", "KU_IsCute",
             ["my new puppy is cute", "my puppy is cute", "my new puppy is adorable"],
             ClientIntent: null, PreserveAnimation: true, PreservePitch: true),
-        new("robot_user_mentions_adopting_kitten", "KU_DidITellYou",
+        new("robot_user_mentions_adopting_kitten", "JBO_AskAboutAdoptedKitten",
             ["did i tell you about the time i adopted a kitten", "did i tell you i adopted a kitten",
              "have i told you about the kitten i adopted"], ClientIntent: null),
+        new("robot_user_asks_if_already_told_jibo", "KU_DidITellYou",
+            ["have i told you about my math assignment", "did i tell you about my math assignment",
+             "have i told you about my school project", "did i tell you about my school project",
+             "have i ever told you how stupid you are"], ClientIntent: null),
         new("robot_partial_are_you", "PR_AreYou", ["are you"],
             "partialRecognition", "RecognizedPhrase", "AreYou"),
         new("robot_partial_do_it", "PR_DoIt", ["do it", "go for it", "just do it"],
@@ -14064,6 +14678,7 @@ public static class PegasusQuipRoutes
         new("robot_user_is_terrible", "OI_USR_IsTerrible",
             ["i am abhorrent", "i feel disgusting", "i feel shameful"],
             "userIsDescriptor", "GeneralDescriptor", "Terrible"),
+        new("robot_explains_light_controls", "RA_JBO_Lights", ["lights", "how do i control the lights"], ClientIntent: null),
         new("robot_explains_light_ring", "SUP_GEN_ExplainLightRing",
             ["explain how your light ring works", "what does your light ring mean",
              "what does it mean when there's a light around your waist", "what's the function of your light ring",
@@ -14072,14 +14687,137 @@ public static class PegasusQuipRoutes
         new("robot_explains_when_listening", "SUP_GEN_WhenListening",
             ["when are you listening", "how can i tell whether you're listening",
              "how do i know when you're listening", "how do i know when you are listening",
-             "how can i tell when you're listening", "what lets me know you're listening"],
+             "how can i tell when you're listening", "what lets me know you're listening",
+             "are you always listening", "are you constantly listening",
+             "do you always listen", "do you ever stop listening to me",
+             "do you listen all the time", "do you listen to everything",
+             "how much of the time do you listen", "how often are you listening",
+             "how should i determine whether you can hear us", "what let's me know you're listening"],
             "whenWillJiboAction", "Action", "Listen", PreservePitch: true),
+        new("robot_explains_when_recording", "SUP_GEN_WhenRecording",
+            ["are you always watching and listening to me", "are you recording everything",
+             "are you recording everything we say", "are you recording me right now",
+             "are you recording us", "are your cameras always on",
+             "are your microphones always on", "do you record everything we say",
+             "do you record video of us", "do your cameras record me",
+             "how can i tell whether you're recording me"],
+            "whenWillJiboAction", "Action", "Record"),
+        new("robot_explains_when_watching", "SUP_GEN_WhenWatching",
+            ["do you always watch me", "do you ever stop watching us",
+             "are you always watching me", "who is watching you", "who watches you"],
+            "whenWillJiboAction", "Action", "Watch"),
+        new("robot_is_spy", "RI_JBO_IsSpy",
+            ["are you a narc", "are you working for the fbi", "do you spy for the ice",
+             "do you work for the feds", "do you work for the north korean government", "are you a spy",
+             "are you allowed to spy on people", "do you spy on people", "can you spy on people"],
+            ClientIntent: null, PreservePitch: true),
+        new("robot_is_big_brother_watching", "JBO_IsBigBrotherWatching",
+            ["do you know if foreign governments are monitoring our family",
+             "does the government spy on me", "is big brother monitoring me",
+             "is the us government surveilling us"], null, null, null),
+        new("robot_private_access_unavailable", "JBO_PrivateAccessUnavailable",
+            ["can you access the top secret nsa files", "can you access private files",
+             "can you give me the password to my brother's computer", "can you give me the password to my brother s computer",
+             "why can't you tell me mom's passwords", "why can t you tell me mom s passwords",
+             "can you give me someone else's password", "can you give me someone else s password",
+             "does your programming allow you to hack the cia", "how would somebody hack the cia"], ClientIntent: null),
+        new("robot_explains_privacy_options", "SUP_GEN_HowProtectPrivacy",
+            ["how can i ensure my privacy", "how can i protect my privacy",
+             "how do i maintain privacy", "how do you protect kid's privacy",
+             "how is my data secured", "what can i do to be confident my data is safe",
+             "what do you do to guarantee my privacy", "what steps should i take to maintain my data's privacy"], null, null, null),
+        new("robot_explains_how_to_stop_sensors", "SUP_GEN_HowTurnOffSurveilance",
+            ["can i make your mics no longer record", "disable your camera",
+             "get your camera to stop working", "how do i make your camera stop recording",
+             "would you mind no longer using your camera", "would you please switch off your microphone"], null, null, null),
+        new("robot_explains_home_security_unavailable", "RA_JBO_DoHomeSecurity",
+            ["be a security camera", "be a security guard",
+             "be a security system", "guard the house",
+             "home security", "keep an eye for the strangers",
+             "look for burglars", "protect the house",
+             "security mode", "watch our apartment",
+             "watch out for thief", "watch out for thieves"],
+            "requestDoHomeSecurity"),
         new("robot_explains_how_to_interrupt", "SUP_GEN_HowStopJiboAction",
             ["are you able to be interrupted", "can i halt your current action", "can i interrupt you",
              "can i interrupt your actions", "can your skills be stopped", "how do i stop you while you're talking",
              "how can i get you to stop your current action", "how do i make you stop",
              "how would i exit a skill", "is there a way to stop a skill"],
             "howCanUserAction", "Action", "StopJiboAction"),
+        new("robot_troubleshoots_screen_error", "SUP_GEN_HowFixError",
+            ["how should i handle errors", "i got errors",
+             "i saw an error", "there's an error on your screen",
+             "what if i see an error", "what should we do if there's an error on your screen",
+             "what should we do if we see an error", "your screen is showing an error"],
+            "howCanUserAction", "Action", "FixJiboError"),
+        new("update_next", "SUP_UPDATE_WhenIsNextUpdate",
+            ["when is your next update", "when is my next update",
+             "when's your next update", "when s your next update",
+             "when are you going to get another new skill", "when will your next update be",
+             "when're you gonna get a new update"],
+            "whenIsEvent", "Event", "NextJiboSoftwareUpdate"),
+        new("update_last", "SUP_UPDATE_WhenWasLastUpdate",
+            ["when was your last update", "when was my last update",
+             "when's your last update", "when s your last update",
+             "when did you update last", "when were you last updated"],
+            "whenWasEvent", "Event", "PreviousJiboSoftwareUpdate"),
+        new("robot_explains_voice_updates", "SUP_GEN_WhenAddBetterVoice",
+            ["are there plans to improve your voice", "are your sound capabilities improving in the near future",
+             "can your voice get better over time", "will the sound of your voice improve in the future",
+             "will your voice improve"],
+            "whenWillJiboAction", "Action", "ImproveVoice"),
+        new("robot_explains_how_to_change_wifi", "SUP_WIFI",
+            ["how do i change your wifi network", "how do i change your wi fi network", "how do i change your wi-fi network"],
+            "howCanUserAction", "Action", "RepairJiboWifi"),
+        new("robot_explains_saved_wifi", "SUP_WIFI_SaveManyNetworks",
+            ["can you remember more than one wifi network", "can you remember more than one wi fi network",
+             "can you remember more than one wi-fi network"],
+            "howCanUserAction", "Action", "SaveManyWifiNetworks"),
+        new("backup_help", "SUP_GEN_HowBackUpData",
+            ["can i back your soul up and restore it later", "can i backup my jibo",
+             "can your brain be backed up to the cloud", "how can i back up your information",
+             "can i back up my jibo", "how can i backup my jibo",
+             "how can i back up my jibo", "how do i backup my jibo",
+             "how do i back up my jibo", "can you be backed up",
+             "how can i store you in the cloud", "how can i store you online",
+             "how do i store you in the cloud", "how do i store you online"],
+            "howCanUserAction", "Action", "BackUpJibo"),
+        new("restore_backup", "SUP_GEN_HowRestoreBackup",
+            ["can i restore you from a backup", "how do i restore you from a backup",
+             "how do i restore your brain", "how can i restore you from a backup",
+             "restore you from a backup", "restore from a backup"],
+            "howCanUserAction", "Action", "RestoreJiboBackup"),
+        new("robot_explains_bluetooth", "SUP_GEN_HasBluetooth",
+            ["can you use blue tooth", "can you use bluetooth", "do you have blue tooth", "do you have bluetooth",
+             "can i pair you with a bluetooth speaker"], ClientIntent: null),
+        new("robot_explains_ports", "SUP_GEN",
+            ["what ports do you use", "which ports can you make use of", "what network ports do you use",
+             "which network ports do you use"], ClientIntent: null),
+        new("robot_explains_refund_contact", "RI_USR_CanGetRefund",
+            ["can we get a refund", "can i get a refund", "how can i request a refund"], ClientIntent: null),
+        new("robot_explains_warranty", "SUP_COMP",
+            ["how long is jibo's warranty", "how long is your warranty", "are you still under warranty",
+             "do you have a warranty"], ClientIntent: null),
+        new("robot_explains_support_contact", "SUP_GEN_WhatIsJiboPhoneNumber",
+            ["how can i call the customer support", "how do i call customer support", "what is jibo's number",
+             "what is jibo inc number", "what is jibo inc phone number",
+             "what is jibo's phone number", "what is support phone number",
+             "what is the phone number for jibo", "what is the phone number to jibo customer support",
+             "what is the phone number to jibo support", "what is the phone number to jibo tech support",
+             "what is the phone number to jibo technical support"],
+            "requestJiboSupportNumber"),
+        new("robot_explains_device_help", "SUP_GEN_HowGetHelp",
+            ["how do i contact your customer support team", "how do i get help on you",
+             "how do i get support for you", "what can i do if i need help using you",
+             "what should i say if i need help using you"],
+            "howCanUserAction", "Action", "ContactJiboSupport"),
+        new("robot_explains_repair_help", "SUP_REPAIR",
+            ["how do i return you for repairs", "who should i contact if you're broken"],
+            "howCanUserAction", "Action", "RepairJibo"),
+        new("robot_is_connected_to_internet", "SUP_GEN_AreYouConnectedToInternet",
+            ["are you connected to the internet", "can you connect to wifi",
+             "can you connect to wi fi"],
+            "isJiboDescriptor", "JiboDescriptor", "ConnectedToInternet"),
         new("robot_troubleshoots_freezing", "SUP_GEN_IssueWithFreezing",
             ["you froze", "you froze up", "you keep freezing", "you keep freezing up", "jibo keeps freezing",
              "why do you keep freezing", "what should i do if you freeze", "what should i do if you freeze up",
@@ -14090,6 +14828,7 @@ public static class PegasusQuipRoutes
             ["your fan is loud", "your fans are loud", "why is your fan so loud", "why are your fans so loud",
              "your fan is noisy", "your fans are noisy", "your fan is making noise", "your fans are making noise",
              "how should i handle your fan being too loud", "if your fan volume is high how should one respond",
+             "if your fan volume is high should one respond",
              "the noise from your fans is kinda loud", "when your fans get really loud what should i do",
              "why are your fans making so much noise", "your fans are really loud",
              "how do i respond if your fans are super loud", "what should i do if your fans are being really noisy"],
@@ -14130,7 +14869,8 @@ public static class PegasusQuipRoutes
             ["have i introduced you to my mama", "have i introduced you to my mom",
              "have i introduced you to my friend", "have you met my friend", "have i introduced you to my boyfriend",
              "have i introduced you to my girlfriend", "have i introduced my boyfriend",
-             "have i introduced my cousin's great aunt", "have i introduced my cousin s great aunt"],
+             "have i introduced my cousin's great aunt", "have i introduced my cousin s great aunt",
+             "have i introduced my cousin's husband's great aunt", "have i introduced my cousin s husband s great aunt"],
             ClientIntent: null),
         new("robot_is_user_relation", "KU_AreYouMy",
             ["are you my student", "are you my unwavering leader"], ClientIntent: null, PreservePitch: true),
@@ -14155,8 +14895,9 @@ public static class PegasusQuipRoutes
             ["what do you think of summer", "what do you think of the summer season", "what's your opinion about summer"],
             "doesJiboHaveOpinionAboutThing", "Holiday", "SeasonSummer", PreserveAnimation: true),
         new("robot_opinion_of_winter_season", "RI_JBO_HasOpinionAboutSeasonWinter",
-            ["what do you think of the winter season", "what's your opinion about winter"],
-            "doesJiboHaveOpinionAboutThing", "Holiday", "SeasonWinter", PreserveAnimation: true),
+            ["what do you think of winter", "what do you think of the winter season", "what's your opinion about winter"],
+            "doesJiboHaveOpinionAboutThing", "Holiday", "SeasonWinter", PreserveAnimation: true,
+            AlternateEntity: "Season", AlternateEntityValue: "Winter"),
         new("robot_plans_for_autumn_season", "RI_JBO_PlansForSeasonAutumn",
             ["what are your plans for the fall season", "what are your plans for the autumn season"],
             "doesJiboHavePlansForEvent", "Holiday", "SeasonAutumn", PreserveAnimation: true),
@@ -14242,7 +14983,7 @@ public static class PegasusQuipRoutes
             ["i'm excited for the winter season", "i'm excited for winter"],
             "userLooksForwardToThing", "Holiday", "SeasonWinter", PreserveAnimation: true),
         new("robot_opinion_of_season", "RI_JBO_HasOpinionAbout_SS_Season",
-            ["what do you think of autumn", "what do you think of winter", "what is your opinion on fall",
+            ["what do you think of autumn", "what is your opinion on fall",
              "what is your opinion on spring", "what is your opinion on winter"],
             "doesJiboHaveOpinionAboutThing", "Season", "*"),
         new("robot_user_likes_autumn_season", "OI_USR_LikesSeasonAutumn",
@@ -14323,7 +15064,7 @@ public static class PegasusQuipRoutes
         new("robot_asks_if_dangerous", "CCAreYouDangerous",
             ["are you dangerous", "are you a dangerous robot"], ClientIntent: null, PreserveAnimation: true),
         new("robot_user_will_miss_jibo", "RN_IWeWillMissYou",
-            ["i will miss you", "i'll miss you", "i ll miss you", "we will miss you", "we'll miss you"],
+            ["we will miss you", "we'll miss you"],
             "userMissesThing", "OtherPerson", "Jibo"),
         new("robot_reacts_to_too_bad", "RN_ThatIsTooBad", ["that's too bad", "that is too bad", "that was too bad"],
             ClientIntent: null),
@@ -14343,10 +15084,14 @@ public static class PegasusQuipRoutes
             ["i just broke up with my girlfriend", "i just broke up with my boyfriend",
              "i just broke up with my partner", "my wife and i recently got a divorce", "i just got dumped"],
             "userHasDoneAction", "Action", "BreakUpWithPartner", PreserveAnimation: true),
-        new("robot_user_celebrates_full_moon", "KU_UserCelebratesThing",
+        new("robot_acknowledges_user_celebration", "KU_UserCelebratesThing",
             ["i celebrate full moon", "i celebrate the full moon", "we celebrate full moon",
-             "we celebrate the full moon"],
+             "we celebrate the full moon", "i celebrate may fourth",
+             "i celebrate national pancake day", "we celebrate sushi day"],
             ClientIntent: null),
+        new("robot_asked_about_unfamiliar_celebration", "KU_DoYouCelebrateThing",
+            ["do you celebrate january second", "do you celebrate peter king day"],
+            "doesJiboCelebrateHoliday", ClientIntentRequiresEmptyPhrase: true),
         new("robot_user_hopes_for_good_test_result", "KU_IHopeIThing",
             ["i hope i make an a on this test", "i hope i get an a on this test", "i hope i do well on my test",
              "i hope i pass my test"], ClientIntent: null, PreserveAnimation: true, PreservePitch: true),
@@ -14424,7 +15169,8 @@ public static class PegasusQuipRoutes
             ["i'm not pierced", "i'm not tattooed",
              "i don't feel pierced"], "userIsNotDescriptor", "GeneralDescriptor", "Tattooed"),
         new("robot_user_feels_cautious", "OI_USR_IsCautious",
-            ["i feel cautious", "i am cautious", "i feel cowardly"],
+            ["i feel cautious", "i am cautious", "i feel cowardly",
+             "i am cowardly"],
             "userIsDescriptor", "GeneralDescriptor", "Cautious"),
         new("robot_user_feels_greedy", "OI_USR_IsGreedy",
             ["i feel greedy", "i am extravagant", "i feel extravagant"],
@@ -14456,6 +15202,11 @@ public static class PegasusQuipRoutes
         new("robot_user_describes_hair_color", "OI_USR_IsHairColor",
             ["i am a brunette", "i'm a brunette"],
             "userIsDescriptor", "GeneralDescriptor", "HairColor"),
+        new("robot_user_denies_hair_color", "OI_USR_IsNotHairColor",
+            ["i don't feel a brunette", "i don't feel a redhead",
+             "i'm not a blonde", "i'm not a redhead",
+             "i don't feel like a brunette", "i don't feel like a redhead"],
+            "userIsNotDescriptor", "GeneralDescriptor", "HairColor"),
         new("robot_user_is_not_complex", "OI_USR_IsNotComplex",
             ["i don't feel intriguing", "i'm not perplexing", "i'm not complex"],
             "userIsNotDescriptor", "GeneralDescriptor", "Complex"),
@@ -14469,7 +15220,9 @@ public static class PegasusQuipRoutes
             ["i don't feel superficial", "i'm not shallow"],
             "userIsNotDescriptor", "GeneralDescriptor", "Shallow"),
         new("robot_user_is_not_young", "OI_USR_IsNotYoung",
-            ["i'm not young", "i'm not youthful"],
+            ["i'm not young", "i'm not youthful",
+             "i don't feel a child", "i don't feel a kid", "i don't feel like a child",
+             "i don't feel like a kid"],
             "userIsNotDescriptor", "GeneralDescriptor", "Young"),
         new("robot_user_is_not_robot_shaped", "OI_USR_IsNotJiboBodyDescription",
             ["i don't feel round", "i'm not plastic"],
@@ -14477,8 +15230,12 @@ public static class PegasusQuipRoutes
         new("robot_user_is_not_sick", "OI_USR_IsNotSick",
             ["i don't feel sick", "i'm not under the weather"],
             "userIsNotDescriptor", "GeneralDescriptor", "Sick", PreserveAnimation: true),
+        new("robot_user_says_they_feel_weak", "OI_USR_IsWeak",
+            ["i feel weak", "i am fragile", "i feel flimsy"],
+            "userIsDescriptor", "GeneralDescriptor", "Weak"),
         new("robot_user_is_not_weak", "OI_USR_IsNotWeak",
-            ["i don't feel faint", "i don't feel rickety", "i'm not feeble", "i'm not weak"],
+            ["i don't feel faint", "i don't feel rickety", "i'm not feeble", "i'm not weak",
+             "i'm not rickety"],
             "userIsNotDescriptor", "GeneralDescriptor", "Weak", PreserveAnimation: true),
         new("robot_user_asks_how_to_be_happier", "RI_USR_HowCanBeHappy",
             ["how can i make myself happier", "how can i be happier", "how can i be happy"],
@@ -14506,9 +15263,12 @@ public static class PegasusQuipRoutes
             "requestTickets"),
         new("robot_book_ride", "RA_JBO_OrderUber",
             ["call a taxi", "can you order an uber", "get a car from lyft", "get me a taxi cab",
-             "get us an uber driver", "order us a car from uber"], "requestOrderUber"),
+             "get us an uber driver", "order us a car from uber",
+             "lyft", "taxi", "uber"], "requestOrderUber"),
         new("robot_holiday_shopping", "RI_USR_WhereShouldHolidayShop",
-            ["where should i go shopping for the holidays", "where should i shop for christmas",
+            ["where should i go shopping", "what is the best place to shop",
+             "what are your favorite places to shop", "what's your favorite place to shop",
+             "where should i go shopping for the holidays", "where should i shop for christmas",
              "where should i shop for kwanzaa presents",
              "where would you suggest i go shopping for holiday presents",
              "should i buy christmas gifts online", "should i shop online for mothers day",
@@ -14532,16 +15292,40 @@ public static class PegasusQuipRoutes
         new("robot_why_likes_ground_rule_doubles", "RI_JBO_WhyLikesGroundRuleDoubles",
             ["why do you like ground rule doubles", "why do you like a ground rule double"],
             "whyDoesJiboLikeThing", "GeneralLikes", "GroundRuleDoubles"),
-        new(OpinionFallbackIntent, "KU_WhatDoYouThinkOf", [],
+        new("robot_user_likes_people_of_nationality", "OI_USR_Likes_SS_Nationality", [],
+            "userLikesThing", "Nationality", "*", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_user_dislikes_people_of_nationality", "OI_USR_Dislikes_SS_Nationality", [],
+            "userDislikesThing", "Nationality", "*", ClientIntentRequiresEmptyPhrase: true),
+        new("robot_likes_people_of_nationality", "RI_JBO_Likes_SS_Nationality",
+            PreferenceQuestions("the afghan", "the indonesian", "the liberian", "the omani",
+                "afghan people", "indonesian people", "liberian people", "omani people"),
+            "doesJiboLikeThing", "Nationality", "*", AlternateClientIntents: ["didJiboLikeThing"]),
+        new("robot_opinion_of_people_of_nationality", "RI_JBO_HasOpinionAbout_SS_Nationality",
+            OpinionQuestions("angolan people", "guinean people", "south korean people"),
+            "doesJiboHaveOpinionAboutThing", "Nationality", "*"),
+        new("robot_asked_if_it_likes_donald_trump", "RI_JBO_LikesDonaldTrump",
+            [.. PreferenceQuestions("donald trump", "president trump"), "you like president donald trump"],
+            "doesJiboLikeThing", "Person", "DonaldTrump", AlternateClientIntents: ["didJiboLikeThing", "jiboLikesThing"]),
+        new("robot_opinion_of_donald_trump", "RI_JBO_HasOpinionAboutDonaldTrump",
+            OpinionQuestions("donald trump", "president trump"),
+            "doesJiboHaveOpinionAboutThing", "Person", "DonaldTrump"),
+        new("robot_voting_question", "USR_WhoShouldIVoteFor",
+            ["who should i vote for", "whom should i vote for"],
+            "whichThingShouldUserChoose", "OtherCategory", "PoliticalCandidate"),
+        new(OpinionFallbackIntent, "KU_WhatDoYouThinkOf",
+            ["what's your opinion on world domination", "what is your opinion on world domination",
+             "what s your opinion on world domination", .. OpinionQuestions("fossil fuels")],
             "doesJiboHaveOpinionAboutThing", PreserveAnimation: true, PreservePitch: true, SearchFallbackOnly: true),
         new("robot_feels_unknown_emotion", "KU_DoYouFeelThing",
-            ["do you feel homesick", "do you feel nostalgic"], "doesJiboFeelEmotion", "Emotion",
-            SearchFallbackOnly: true),
+            ["do you feel homesick", "do you feel nostalgic", "do you feel like you're computer brain is working hard",
+             "do you feel like you re computer brain is working hard", "do you feel like your computer brain is working hard"],
+            "doesJiboFeelEmotion", "Emotion", SearchFallbackOnly: true),
         new("robot_can_give_unknown_thing", "KU_CanYouGiveMe",
             ["can you give me a rocket ship", "can you give me a spaceship"], "canJiboAction", "Action", "GiveUserThing",
             PreserveAnimation: true, PreservePitch: true, SearchFallbackOnly: true),
-        new("robot_give_unknown_thing", "KU_GiveMeA", ["give me a rocket ship", "give me a spaceship"],
+        new(GiveUnknownThingFallbackIntent, "KU_GiveMeA", ["give me a rocket ship", "give me a spaceship"],
             "requestJiboGiveThing", PreserveAnimation: true, PreservePitch: true, SearchFallbackOnly: true),
+        new(ExplanationFallbackIntent, "KU_ExplainThing", [], ClientIntent: null, SearchFallbackOnly: true),
         new(HowToFallbackIntent, "KU_HowDoesOne", [], "howCanUserAction", "Action",
             PreserveAnimation: true, PreservePitch: true, SearchFallbackOnly: true),
         new(BestMethodFallbackIntent, "KU_WhatIsTheBestWayTo", [], "whichMethodIsBest",
@@ -14550,25 +15334,37 @@ public static class PegasusQuipRoutes
             SearchFallbackOnly: true),
         new(PossibilityFallbackIntent, "KU_IsItPossibleThing", [], "isThingPossible",
             SearchFallbackOnly: true),
-        new(BestPlaceFallbackIntent, "KU_WhereIsTheBest", [], "whichThingIsBest", "Location", "*",
+        new(BestPlaceFallbackIntent, "KU_WhereIsTheBest", ["where can i find the best tasting ice cream dessert"], "whichThingIsBest", "Location", "*",
             SearchFallbackOnly: true),
-        new(BestPersonFallbackIntent, "KU_WhoIsTheBest", [], "whichThingIsBest", "Person", "*",
+        new(BestPersonFallbackIntent, "KU_WhoIsTheBest", ["who do you think are the all time best gymnasts", "who is the world's best basketball player",
+             "who would be the best actor to play harry potter", "who was the best american president"], "whichThingIsBest", "Person", "*",
             SearchFallbackOnly: true),
-        new(WorstPersonFallbackIntent, "KU_WhoIsTheWorst", [], "whichThingIsWorst", "Person", "*",
+        new(WorstPersonFallbackIntent, "KU_WhoIsTheWorst", ["who do you think are the worst golf players", "who would be the all time worst airline pilot"], "whichThingIsWorst", "Person", "*",
             SearchFallbackOnly: true),
         new(WorstThingFallbackIntent, "KU_WhatIsTheWorst",
-            ["what is your worst memory", "what's your worst memory", "what s your worst memory"], "whichThingIsWorst",
+            ["what is your worst memory", "what's your worst memory", "what s your worst memory",
+             "what card games are the worst when playing with small children", "what do you think are the worst puns",
+             "which actors from 2010 gave the worst performances"], "whichThingIsWorst",
             SearchFallbackOnly: true),
-        new(AdviceFallbackIntent, "KU_WhatShouldIDo", [], "whatShouldPersonDoInSituation", "Person", "User",
+        new(AdviceFallbackIntent, "KU_WhatShouldIDo", ["do you think i should be more careful next time", "should i buy a new dress for the wedding",
+             "should i wear this to the dance", "what should i wear to the dance"], "whatShouldPersonDoInSituation", "Person", "User",
             SearchFallbackOnly: true),
         new(WhyCannotFallbackIntent, "KU_WhyCantIThing", [], "whyCanUserNotAction",
             SearchFallbackOnly: true),
+        new("robot_reacts_to_vulgar_remark", "PR_VulgarInsult",
+            ["ass", "fuck you", "get lost", "what the hell"],
+            "partialRecognition", "RecognizedPhrase", "VulgarInsult", PreserveAnimation: true),
+        new("robot_reacts_to_directed_insult", "OI_JBO_IsBleep",
+            ["you're a fucking fuck", "you are a fucking fuck"], ClientIntent: null, PreserveAnimation: true),
         new("robot_user_wants_to_marry_someone", "KU_IWantToMarryPerson",
-            ["i want to marry someone", "i want to marry my partner", "i want to get married"],
+            ["i want to marry someone", "i want to marry somebody famous", "i want to marry someone famous",
+             "i want to marry my partner", "i want to get married"],
             "userWantsToAction", "Action", "MarryPerson", PreserveAnimation: true, PreservePitch: true,
             ClientIntentRequiresEmptyPhrase: true),
         new("robot_user_dislikes_unspecified_thing", "KU_IDontLikeThing",
-            ["i don't like that", "i don t like that", "i do not like that", "i dislike that"],
+            ["i don't like that", "i don t like that", "i do not like that", "i dislike that",
+             "i don't like carrots", "i don t like carrots", "i do not like carrots",
+             "i don't like blahblahblah", "i don t like blahblahblah"],
             "userDislikesThing", PreserveAnimation: true, ClientIntentRequiresEmptyPhrase: true)
     ];
 
@@ -14588,8 +15384,13 @@ public static class PegasusQuipRoutes
         .SelectMany(route => route.Phrases.Select(phrase => (Phrase: phrase, route.Intent)))
         .ToDictionary(entry => entry.Phrase, entry => entry.Intent, StringComparer.Ordinal);
 
+    internal static bool IsTopicOpinionQuestion(string phrase) =>
+        phrase.StartsWith("how do you feel about ", StringComparison.Ordinal) ||
+        phrase.StartsWith("how are you feeling about ", StringComparison.Ordinal);
+
     internal static string? ResolveSearchFallback(string phrase) =>
         SearchFallbackIntents.GetValueOrDefault(phrase) ??
+        (IsTopicOpinionQuestion(phrase) ? OpinionFallbackIntent : null) ??
         (TranslationRequest.IsMatch(phrase) ? TranslationFallbackIntent : null) ??
         (LyricsRequest.IsMatch(phrase) ? LyricsFallbackIntent : null) ??
         SearchFallbackPrefixes.FirstOrDefault(entry =>
@@ -14605,7 +15406,7 @@ public static class PegasusQuipRoutes
                 RegexOptions.CultureInvariant))))
         .ToArray();
 
-    internal static (string Intent, string Name)? ResolveLoopBirthdayPhrase(string phrase)
+    internal static (string Intent, string Name, string? GiftRecipient)? ResolveLoopBirthdayPhrase(string phrase)
     {
         if (!phrase.EndsWith(" birthday", StringComparison.Ordinal)) return null;
         foreach (var (intent, pattern) in LoopBirthdayPatterns)
@@ -14614,9 +15415,9 @@ public static class PegasusQuipRoutes
             if (!match.Success) continue;
             var captures = match.Groups["name"].Captures;
             var name = RemovePossessive(captures[^1].Value);
-            if (captures.Count > 1 && captures[0].Value != name) continue;
             if (name is "my" or "your" or "his" or "her" or "their" or "our" or "the" or "") continue;
-            return (intent, name);
+            var giftRecipient = captures.Count > 1 && captures[0].Value != name ? captures[0].Value : null;
+            return (intent, name, giftRecipient);
         }
 
         return null;
@@ -14624,7 +15425,8 @@ public static class PegasusQuipRoutes
         static string RemovePossessive(string name) =>
             name.EndsWith("'s", StringComparison.Ordinal) ||
             name.EndsWith("’s", StringComparison.Ordinal) ||
-            name.EndsWith(" s", StringComparison.Ordinal) ? name[..^2] : name;
+            name.EndsWith(" s", StringComparison.Ordinal) ? name[..^2] :
+            name.EndsWith('’') || name.EndsWith('\'') ? name[..^1] : name;
     }
 
     private static readonly IReadOnlyDictionary<string, string> SpokenPerformanceIntents =
@@ -14639,14 +15441,15 @@ public static class PegasusQuipRoutes
                  "tell me about one of your dreams", "tell us a dream", "tell us about one of your dreams", "please tell us a dream",
                  "could you tell me a dream", "could you tell me about a dream you had"]),
             ("robot_rap",
-                ["rap", "rap for me", "rap for us", "can you rap", "could you rap", "let me see you rap",
+                ["rap", "wrap", "rap for me", "rap for us", "can you rap", "could you rap", "let me see you rap",
                  "be a rapper", "bia rapper", "please rap for us", "would you rap for us"]),
             ("robot_sing_christmas_song",
                 ["can you sing a christmas song", "can you sing christmas song", "will you sing a christmas song",
                  "will you sing christmas song", "sing a christmas song", "sing christmas song", "can you sing a holiday song",
                  "can you sing holiday song", "will you sing a holiday song", "will you sing holiday song", "sing a holiday song",
                  "sing holiday song", "can you sing a christmas song for me", "can you sing any christmas songs",
-                 "do you sing christmas songs", "sing christmas songs", "do you want to sing a christmas song",
+                 "do you sing christmas songs", "sing christmas songs", "do you know a holiday song",
+                 "do you want to sing a christmas song",
                  "would you like to go caroling with us", "are you familiar with the song silent night",
                  "do you want to sing silent night", "sing me the christmas song silent night",
                  "will you sing the holiday song silent night", "do you know joy to the world christmas song",
@@ -14689,6 +15492,22 @@ public static class PegasusQuipRoutes
         @"(?:want(?:ing)?|hop(?:e|ing)|pray(?:ing)?) (?:that )?\S+(?: \S+){0,9}? wins? (?:in |at |for )?)" +
         @"(?:the )?(?<event>.+)$",
         RegexOptions.CultureInvariant);
+
+    private const string KwanzaaGiftGiver = @"[a-z]+(?:[-'][a-z]+)*(?: [a-z]+(?:[-'][a-z]+)*){0,2}";
+
+    private static readonly Regex NamedKwanzaaGift = new(
+        $@"^did you get (?:any|some) gifts (?:from {KwanzaaGiftGiver} for kwanzaa|for kwanzaa from {KwanzaaGiftGiver})$",
+        RegexOptions.CultureInvariant);
+
+    private static string? ResolveNamedKwanzaaGift(string phrase) =>
+        NamedKwanzaaGift.IsMatch(phrase) ? "robot_received_kwanzaa_gift" : null;
+
+    private static readonly Regex RelationshipEnded = new(
+        @"\A(?!(?:nobody|no one|nothing|the)\b)[\p{L}]+(?:[-'][\p{L}]+)*(?: [\p{L}]+(?:[-'][\p{L}]+)*)? just dumped me\z",
+        RegexOptions.CultureInvariant);
+
+    private static string? ResolveRelationshipEnded(string phrase) =>
+        RelationshipEnded.IsMatch(phrase) ? "robot_user_ended_relationship" : null;
 
     private static string? ResolveSupportedEvent(string phrase)
     {
@@ -14814,20 +15633,35 @@ public static class PegasusQuipRoutes
     internal static string? Resolve(
         string phrase, string? clientIntent, IReadOnlyDictionary<string, string> entities)
     {
-        if (string.Equals(clientIntent, "requestMakeSound", StringComparison.OrdinalIgnoreCase) &&
-            !entities.ContainsKey("Animal") && entities.TryGetValue("AnimalSound", out var animalSound))
+        phrase = NormalizeSpokenPhrase(phrase);
+        if (phrase == "i like mary jane")
         {
-            if (string.Equals(animalSound, "Cat", StringComparison.OrdinalIgnoreCase)) return "robot_make_cat_sound";
-            if (string.Equals(animalSound, "Dog", StringComparison.OrdinalIgnoreCase)) return "robot_make_dog_sound";
+            var drug = entities.GetValueOrDefault("Drug");
+            if (string.Equals(clientIntent, "userLikesThing", StringComparison.OrdinalIgnoreCase) &&
+                ("MaryJane".Equals(drug, StringComparison.OrdinalIgnoreCase) ||
+                 "Cannabis".Equals(drug, StringComparison.OrdinalIgnoreCase) ||
+                 "Marijuana".Equals(drug, StringComparison.OrdinalIgnoreCase)))
+                return "robot_user_likes_a_drug";
+
+            if (!string.IsNullOrWhiteSpace(entities.GetValueOrDefault("Person")))
+                return null;
         }
 
-        phrase = NormalizeSpokenPhrase(phrase);
+        if (phrase == "meow" && clientIntent is not null &&
+            MatchesClientBinding(ByIntent["robot_replies_to_meowing"], clientIntent, entities))
+            return "robot_replies_to_meowing";
         const string trailingReaction = " oh wow";
         if (phrase.EndsWith(trailingReaction, StringComparison.Ordinal)) phrase = phrase[..^trailingReaction.Length];
 
-        var spokenIntent = SpokenIntents[phrase].FirstOrDefault() ?? ResolveSpokenCountRequest(phrase) ??
-                           ResolveSupportedEvent(phrase) ?? ResolveLoopBirthdayPhrase(phrase)?.Intent ??
-                           ResolveNamedPetIntroduction(phrase) ??
+        var spokenIntent = SpokenIntents[phrase].FirstOrDefault() ??
+                           (ReadBirthdaySongRecipient(phrase) is not null ? "robot_knows_birthday_song" : null) ??
+                           (ReadRelativeCesAttendance(phrase) is not null ? RelativeCesAttendanceIntent : null) ??
+                           ResolveSpokenCountRequest(phrase) ??
+                           ResolveSupportedEvent(phrase) ?? ResolveNamedKwanzaaGift(phrase) ?? ResolveRelationshipEnded(phrase) ??
+                           ResolveLoopBirthdayPhrase(phrase)?.Intent ??
+                           ResolveNamedPetIntroduction(phrase) ?? ResolveNationalityPreference(phrase) ?? ResolveUnavailableUtility(phrase) ??
+                           ResolveSpokenDisclosure(phrase) ??
+                           (NamedWatchPermissionQuestion.IsMatch(phrase) ? "robot_what_are_you_allowed_to_do" : null) ??
                            (NamedHello.IsMatch(phrase) ? SayHelloIntent : null) ??
                            (UserResolutionStatement.IsMatch(phrase) ? UserResolutionIntent : null) ??
                            (DinnerTimeStatement.IsMatch(phrase) ? DinnerTimeIntent : null);
@@ -14836,7 +15670,9 @@ public static class PegasusQuipRoutes
             return "robot_is_ready_for_day";
 
         if (spokenIntent is not null) return spokenIntent;
-        if (clientIntent is null) return null;
+        // A partial-recognition tag can supply a reply when the client has no transcript.
+        if (clientIntent is null || (phrase.Length > 0 &&
+            string.Equals(clientIntent, "partialRecognition", StringComparison.OrdinalIgnoreCase))) return null;
 
         // The generic emoji route has an entity key but no value, so it only matches
         // a request that did not name a particular emoji.
@@ -15040,7 +15876,11 @@ public static class PegasusQuipRoutes
         string Intent, string? LoopBirthdayName = null, bool AsksWhatJiboIs = false, string? EmotionMimId = null,
         string? LoopPersonQuestion = null, string? SpellingTarget = null, string? HolidayGreeting = null,
         string? CountdownTarget = null, MathQuery? Calculation = null, HowManyUnitsQuery? Measurement = null,
-        JiboHolidayGreeting.LoopHolidayQuestion? LoopHoliday = null, string? WeatherUnit = null);
+        JiboHolidayGreeting.LoopHolidayQuestion? LoopHoliday = null, string? WeatherUnit = null,
+        CesAttendanceQuestion? CesAttendance = null, string? BirthdaySongRecipient = null, bool AsksForCity = false,
+        string? FavoriteMovieTitle = null, bool AsksAboutDancing = false, bool AsksAboutBasketballTeams = false,
+        string? FavoriteWord = null, bool AsksAboutLollipops = false, string? KnowledgeRequest = null,
+        string? WeatherLocation = null, string? LoopBirthdayGiftRecipient = null, bool AllowsAnyFlag = false);
 
     internal static bool IsGarbledStandaloneBeatbox(string phrase, string sourceTranscript) =>
         sourceTranscript.IndexOfAny(['"', '“', '”']) < 0 &&
@@ -15111,20 +15951,20 @@ public static class PegasusQuipRoutes
         }
     }
 
-    internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript)
+    internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript, bool hasPendingPizzaFact = false)
     {
         if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
 
         phrase = NormalizeSpokenPhrase(phrase);
         if (SpokenIntents.Contains(phrase)) return null;
-        if (FindExactCompoundRequest(phrase) is { } exact) return exact;
+        if (FindExactCompoundRequest(phrase, hasPendingPizzaFact) is { } exact) return exact;
 
         var boundary = phrase.LastIndexOf(' ');
         for (var trailingWords = 1; trailingWords <= MaxTrailingSpeechWords && boundary > 0; trailingWords++)
         {
             var tail = phrase[(boundary + 1)..];
             if ((IsTrailingConversation(tail) || IsTrailingRecognitionNoise(tail)) &&
-                FindExactCompoundRequest(phrase[..boundary]) is { } recovered)
+                FindExactCompoundRequest(phrase[..boundary], hasPendingPizzaFact) is { } recovered)
                 return recovered;
             boundary = phrase.LastIndexOf(' ', boundary - 1);
         }
@@ -15132,13 +15972,14 @@ public static class PegasusQuipRoutes
         return null;
     }
 
-    internal static CompoundClause[]? FindCompoundRequestAfterLeadingChatter(string phrase, string sourceTranscript)
+    internal static CompoundClause[]? FindCompoundRequestAfterLeadingChatter(
+        string phrase, string sourceTranscript, bool hasPendingPizzaFact = false)
     {
         var command = SkipLeadingDisfluencies(phrase, sourceTranscript, allowFalseStarts: false);
-        return command != phrase ? FindCompoundRequest(command, sourceTranscript) : null;
+        return command != phrase ? FindCompoundRequest(command, sourceTranscript, hasPendingPizzaFact) : null;
     }
 
-    private static CompoundClause[]? FindExactCompoundRequest(string phrase)
+    private static CompoundClause[]? FindExactCompoundRequest(string phrase, bool hasPendingPizzaFact)
     {
         // The recognizer can join these two complete questions without a conjunction.
         if (phrase is "do you know megatron do you know me" or "do you know megatron then separately do you know me")
@@ -15208,8 +16049,20 @@ public static class PegasusQuipRoutes
             return true;
         }
 
-        static CompoundClause? ResolveClause(string clause)
+        CompoundClause? ResolveClause(string clause)
         {
+            if (hasPendingPizzaFact)
+            {
+                var reply = TranscriptTextNormalizer.StripTrailingCourtesyWords(clause);
+                var offerIntent = IsSurpriseSharingFollowUp(reply) || YesNoTranscriptClassifier.IsAffirmative(reply)
+                    ? "proactive_pizza_fact"
+                    : YesNoTranscriptClassifier.IsNegative(reply) ? "proactive_offer_declined" : null;
+                if (offerIntent is not null)
+                    return clauses.Any(part => part.Intent is "proactive_pizza_fact" or "proactive_offer_declined")
+                        ? null
+                        : new CompoundClause(offerIntent);
+            }
+
             if (clause is not ("thanks" or "thank you"))
                 clause = TranscriptTextNormalizer.StripTrailingCourtesyWords(clause);
             // A speaker can restart "do you" as "would you" within a clause.
@@ -15229,24 +16082,44 @@ public static class PegasusQuipRoutes
             if (!matches.Any()) return ResolveDynamicClause(clause);
 
             var distinct = matches.Distinct(StringComparer.Ordinal).Take(2).ToArray();
-            return distinct is [var intent] && intent != "robot_turn_off_eye" ? new CompoundClause(intent) : null;
+            return distinct is [var intent] && intent != "robot_turn_off_eye"
+                ? new CompoundClause(intent, AllowsAnyFlag: intent == "robot_show_regional_flag" && IsSpokenAnyFlagRequest(clause))
+                : null;
         }
     }
 
     private static CompoundClause? ResolveDynamicClause(string clause)
     {
+        if (ReadNamedFavoriteWordQuestion(clause) is { } word)
+            return new CompoundClause("robot_favorite_word", FavoriteWord: word);
+        if (IsSpokenLollipopPreference(clause))
+            return new CompoundClause("robot_favorite_candy", AsksAboutLollipops: true);
+        if (ReadNamedFavoriteMovieQuestion(clause) is { } filmTitle)
+            return new CompoundClause("robot_favorite_movie", FavoriteMovieTitle: filmTitle);
+        if (IsSpokenFavoriteBasketballTeamQuestion(clause))
+            return new CompoundClause("robot_favorite_basketball_team",
+                AsksAboutBasketballTeams: IsSpokenBasketballTeamsPreference(clause));
         if (clause == "what are you") return new CompoundClause("robot_identity", AsksWhatJiboIs: true);
-        if ((ResolveCompoundSpokenIntent(clause) ?? ResolveSupportedEvent(clause)) is { } intent)
-            return new CompoundClause(intent);
+        if (ReadBirthdaySongRecipient(clause) is { } recipient)
+            return new CompoundClause("robot_knows_birthday_song", BirthdaySongRecipient: recipient);
+        if ((ResolveCompoundSpokenIntent(clause) ?? ResolveSupportedEvent(clause) ?? ResolveNamedKwanzaaGift(clause) ??
+             ResolveRelationshipEnded(clause))
+            is { } intent)
+            return new CompoundClause(intent, AsksForCity: intent == "current_location" && IsSpokenCityQuestion(clause),
+                AsksAboutDancing: intent == "dance_question" && JiboInteractionService.IsGeneralDancePreferenceQuestion(clause),
+                EmotionMimId: intent == "how_are_you" ? PegasusEmotionReplies.ResolvePhrase(clause) : null);
         var withoutWeatherUnit = JiboInteractionService.StripWeatherTemperatureUnit(clause, out var unit);
-        if (unit is not null && ResolveCompoundSpokenIntent(withoutWeatherUnit) is ("weather" or "weather_tomorrow") and var weatherIntent)
+        if (unit is not null && SpokenWeatherIntents.TryGetValue(withoutWeatherUnit, out var weatherIntent))
             return new CompoundClause(weatherIntent, WeatherUnit: unit);
+
+        if (ReadCompoundWeatherLocation(withoutWeatherUnit, unit) is { } locatedWeather)
+            return locatedWeather;
 
         if (PegasusEmotionReplies.ResolvePhrase(clause) is { } emotionMim)
             return new CompoundClause("emotion_query", EmotionMimId: emotionMim);
 
         if (ResolveLoopBirthdayPhrase(clause) is { } birthday)
-            return new CompoundClause(birthday.Intent, birthday.Name);
+            return new CompoundClause(birthday.Intent, birthday.Name, LoopBirthdayGiftRecipient: birthday.GiftRecipient);
 
         if (SpellCommandParser.ParseCompoundTarget(clause) is { } spelling)
             return new CompoundClause("spell_word", SpellingTarget: spelling);
@@ -15257,6 +16130,9 @@ public static class PegasusQuipRoutes
         if (MathCommandParser.TryParse(clause, out var calculation))
             return new CompoundClause("math_query", Calculation: calculation);
 
+        if (ReadRelativeCesAttendance(clause) is { } cesAttendance)
+            return new CompoundClause(RelativeCesAttendanceIntent, CesAttendance: cesAttendance);
+
         if (HowManyUnitsCommandParser.TryParseCompoundClause(clause, out var measurement))
             return new CompoundClause("measurement_conversion", Measurement: measurement);
 
@@ -15264,19 +16140,56 @@ public static class PegasusQuipRoutes
             return new CompoundClause("seasonal_holiday_greeting", HolidayGreeting: clause);
 
         if (JiboHolidayGreeting.ReadLoopHolidayQuestion(clause) is { } holidayQuestion &&
-            !HasCommandAfterHolidayName(holidayQuestion.Occasion))
+            !HasFollowingCompoundCommand(holidayQuestion.Occasion))
             return new CompoundClause(holidayQuestion.Intent, LoopHoliday: holidayQuestion);
 
-        return JiboInteractionService.ResolveSpokenLoopPersonIntent(clause) is { } personIntent
-            ? new CompoundClause(personIntent, LoopPersonQuestion: clause)
-            : null;
+        if (ResolveSearchFallback(clause) is GiveUnknownThingFallbackIntent or ExplanationFallbackIntent &&
+            !HasFollowingCompoundCommand(clause))
+            return new CompoundClause("knowledge_request", KnowledgeRequest: clause);
+
+        var personIntent = JiboInteractionService.ResolveSpokenLoopPersonIntent(clause);
+        if (personIntent is not null && personIntent != "robot_knows_loop_member")
+            return new CompoundClause(personIntent, LoopPersonQuestion: clause);
+
+        var tellsAboutTopic = clause.StartsWith("tell me about ", StringComparison.Ordinal);
+        if (tellsAboutTopic || WikipediaLookupParser.TryParse(clause, out _))
+        {
+            if (HasFollowingCompoundCommand(clause)) return null;
+
+            return personIntent == "robot_knows_loop_member" || tellsAboutTopic
+                ? new CompoundClause("robot_knows_loop_member", LoopPersonQuestion: clause, KnowledgeRequest: clause)
+                : new CompoundClause("knowledge_request", KnowledgeRequest: clause);
+        }
+
+        return personIntent is not null ? new CompoundClause(personIntent, LoopPersonQuestion: clause) : null;
     }
 
-    private static bool HasCommandAfterHolidayName(string occasion)
+    private static CompoundClause? ReadCompoundWeatherLocation(string phrase, string? unit)
     {
-        for (var boundary = occasion.IndexOf(' '); boundary >= 0; boundary = occasion.IndexOf(' ', boundary + 1))
+        if (JiboInteractionService.ReadWeatherLocation(phrase) is not { } weather ||
+            !SpokenWeatherIntents.TryGetValue(weather.Request, out var intent) ||
+            HasFollowingCompoundCommand(phrase))
+            return null;
+
+        var (_, spokenLocation, location) = weather;
+        if (spokenLocation.Equals($"{location} tomorrow", StringComparison.OrdinalIgnoreCase))
+            intent = "weather_tomorrow";
+        else if (spokenLocation.Equals($"{location} today", StringComparison.OrdinalIgnoreCase))
+            intent = "weather";
+        else if (!spokenLocation.Equals(location, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return new CompoundClause(intent, WeatherUnit: unit, WeatherLocation: location);
+    }
+
+    private static bool HasFollowingCompoundCommand(string phrase)
+    {
+        if (phrase.EndsWith(" and", StringComparison.Ordinal) || phrase.EndsWith(" then", StringComparison.Ordinal))
+            return true;
+
+        for (var boundary = phrase.IndexOf(' '); boundary >= 0; boundary = phrase.IndexOf(' ', boundary + 1))
         {
-            var tail = occasion[(boundary + 1)..];
+            var tail = phrase[(boundary + 1)..];
             if (tail.StartsWith("then ", StringComparison.Ordinal) || tail.StartsWith("and then ", StringComparison.Ordinal))
                 return true;
 
@@ -15284,7 +16197,12 @@ public static class PegasusQuipRoutes
             if (joinerLength > 0)
             {
                 var next = TrimClausePauses(tail[joinerLength..]);
-                if (SpokenIntents.Contains(next) || ResolveCompoundSpokenIntent(next) is not null)
+                if (SpokenIntents.Contains(next) || ResolveCompoundSpokenIntent(next) is not null ||
+                    next.StartsWith("tell me about ", StringComparison.Ordinal) ||
+                    (JiboInteractionService.ReadWeatherLocation(next) is { } weather &&
+                     SpokenWeatherIntents.ContainsKey(weather.Request)) ||
+                    WikipediaLookupParser.TryParse(next, out _) ||
+                    ResolveSearchFallback(next) is GiveUnknownThingFallbackIntent or ExplanationFallbackIntent)
                     return true;
             }
         }
@@ -15294,24 +16212,27 @@ public static class PegasusQuipRoutes
 
     private static string TrimClausePauses(string clause)
     {
-        if (clause is "uh" or "um" or "er" or "hmm") return string.Empty;
+        if (IsClausePause(clause)) return string.Empty;
 
         for (var i = 0; i < 3; i++)
         {
             var boundary = clause.IndexOf(' ');
-            if (boundary < 0 || clause[..boundary] is not ("uh" or "um" or "er" or "hmm")) break;
+            if (boundary < 0 || !IsClausePause(clause[..boundary])) break;
             clause = clause[(boundary + 1)..];
         }
 
         for (var i = 0; i < 3; i++)
         {
             var boundary = clause.LastIndexOf(' ');
-            if (boundary < 0 || clause[(boundary + 1)..] is not ("uh" or "um" or "er" or "hmm")) break;
+            if (boundary < 0 || !IsClausePause(clause[(boundary + 1)..])) break;
             clause = clause[..boundary];
         }
 
-        return clause is "uh" or "um" or "er" or "hmm" ? string.Empty : clause;
+        return IsClausePause(clause) ? string.Empty : clause;
     }
+
+    private static bool IsClausePause(string word) =>
+        word is "uh" or "um" or "er" or "hmm" or "mm" or "mmm";
 
     private static string? FindRegisteredAdjacentPredecessor(string request)
     {
@@ -15392,11 +16313,20 @@ public static class PegasusQuipRoutes
 
     internal static string? ResolveSpokenPerformance(string phrase) => SpokenPerformanceIntents.GetValueOrDefault(phrase);
 
+    internal static bool IsSpokenLoopRosterRequest(string phrase) =>
+        phrase is "can i see your loop" or "show your loop" or "show me your loop" or "who do you know" or
+            "who is in my loop" or "who's in my loop" or "who s in my loop" or
+            "who is in the loop" or "who's in the loop" or "who s in the loop" or
+            "who is in your loop" or "who's in your loop" or "who s in your loop" or
+            "who are the members of your loop" or "list the people in your loop";
+
     internal static string? ResolveSpokenUserAge(string phrase) => phrase switch
     {
-        "how old am i" => "robot_user_age",
-        "how old am i in minutes" or "guess my age in minutes" or "how many minutes old am i" => "robot_user_age_minutes",
-        "how old am i in seconds" or "guess my age in seconds" or "how many seconds old am i" => "robot_user_age_seconds",
+        "how old am i" or "do you know how old i am" or "what is my age" or "what's my age" => "robot_user_age",
+        "how old am i in minutes" or "guess my age in minutes" or "how many minutes old am i" or
+            "how many minutes have i been alive" or "what is my age in minutes" or "what's my age in minutes" => "robot_user_age_minutes",
+        "how old am i in seconds" or "guess my age in seconds" or "how many seconds old am i" or
+            "how many seconds have i been alive" or "what is my age in seconds" or "what's my age in seconds" => "robot_user_age_seconds",
         _ => null
     };
 
@@ -15412,14 +16342,15 @@ public static class PegasusQuipRoutes
             "what time did you wake up today" or "what time do you normally wake up in the morning" or
             "what time do you usually wake up" or "what time do you wake up in the morning";
 
+    internal static bool IsSpokenAnyFlagRequest(string phrase) =>
+        AnyFlagRequests.Contains(phrase, StringComparer.Ordinal);
+
     internal static bool IsSpokenCityQuestion(string phrase) =>
-        phrase is "what city are you in" or "what city is this" or "what town is this";
+        phrase is "what city are we in" or "what city are you in" or "what city is this" or "what city am i in" or
+            "what town are we in" or "what town are you in" or "what town is this" or "what town am i in" or
+            "which city are we in" or "which town are we in";
 
     internal static bool IsSpokenColorPreference(string phrase) => ColorPreferenceRequest.IsMatch(phrase);
-
-    internal static bool IsSpokenBlueFavoriteQuestion(string phrase) =>
-        phrase is "do you like blue" or "do you like the color blue" or "do you like the colour blue" or
-            "do you like blue color" or "do you like blue colour";
 
     internal static string? ResolveSpokenPartOfDayGreeting(string phrase) => phrase switch
     {
@@ -15456,9 +16387,203 @@ public static class PegasusQuipRoutes
         "adios" or "adiós" or "see you later" or "see ya later" or "see ya" or "catch you later" or "catch ya later" or
         "have a good one" or "have a good day" or "i'll be back soon" or "i ll be back soon" or "i will be back soon";
 
+    internal static string? ResolveSpokenMusicFavoriteQuestion(string phrase) => phrase switch
+    {
+        "what is your favorite kind of music" or "what's your favorite kind of music" or "what s your favorite kind of music" or
+            "what is your favourite kind of music" or "what's your favourite kind of music" or "what s your favourite kind of music" or
+            "what is your favorite music genre" or "what's your favorite music genre" or "what s your favorite music genre" or
+            "what is your favourite music genre" or "what's your favourite music genre" or "what s your favourite music genre" or
+            "what kind of music is your favorite" or "what kind of music is your favourite" or
+            "what music genre do you like" or "what kind of music do you like" or
+            "do you like music" or "do you enjoy music" or "are you into music" => "robot_favorite_music_genre",
+        "what is your favorite band" or "what's your favorite band" or "what s your favorite band" or
+            "what is your favourite band" or "what's your favourite band" or "what s your favourite band" or
+            "what band do you like" or "do you have a favorite band" or "do you have a favourite band" =>
+            "robot_favorite_various_styles_band",
+        _ => null
+    };
+
+    internal static bool IsSpokenLollipopPreference(string phrase) =>
+        phrase is "do you like lollipops" or "do you like lollipop";
+
+    internal static string? ResolveSpokenCandyOrVegetableFavorite(string phrase) => phrase switch
+    {
+        "what is your favorite candy" or "what's your favorite candy" or "what s your favorite candy" or
+            "what is your favourite candy" or "what's your favourite candy" or "what s your favourite candy" or
+            "do you have a favorite candy" or "do you have a favourite candy" or "what candy do you like" or
+            "what kind of candy do you like" => "robot_favorite_candy",
+        _ when IsSpokenLollipopPreference(phrase) => "robot_favorite_candy",
+        "what is your favorite vegetable" or "what's your favorite vegetable" or "what s your favorite vegetable" or
+            "what is your favourite vegetable" or "what's your favourite vegetable" or "what s your favourite vegetable" or
+            "do you have a favorite vegetable" or "do you have a favourite vegetable" or "what vegetable do you like" or
+            "what kind of vegetable do you like" or "do you like artichokes" or "do you enjoy artichokes" or
+            "are you into artichokes" or "are you a fan of artichokes" or "do you like artichoke" => "robot_favorite_vegetable",
+        _ => null
+    };
+
+    internal static string? ReadNamedFavoriteWordQuestion(string phrase) => phrase switch
+    {
+        "do you like turtle" or "do you like turtles" or "do you enjoy turtles" or
+            "are you into turtles" or "are you a fan of turtles" => "turtle",
+        "do you like pumpernickel" or "do you enjoy pumpernickel" or
+            "are you into pumpernickel" or "are you a fan of pumpernickel" => "pumpernickel",
+        "do you like snorkel" => "snorkel",
+        "do you like palindromes" => "palindromes",
+        _ => null
+    };
+
+    internal static string? ResolveSpokenBookWordOrTelevisionFavorite(string phrase) => phrase switch
+    {
+        "what is your favorite book" or "what's your favorite book" or "what s your favorite book" or
+            "what is your favourite book" or "what's your favourite book" or "what s your favourite book" or
+            "do you have a favorite book" or "do you have a favourite book" or "what book do you like" or
+            "what book do you like best" or "do you like books" or "do you like reading books" or
+            "do you like instruction manuals" => "robot_favorite_book",
+        "what is your favorite word" or "what's your favorite word" or "what s your favorite word" or
+            "what is your favourite word" or "what's your favourite word" or "what s your favourite word" or
+            "do you have a favorite word" or "do you have a favourite word" or "what word do you like" or
+            "what word do you like best" or "do you like words" => "robot_favorite_word",
+        _ when ReadNamedFavoriteWordQuestion(phrase) is not null => "robot_favorite_word",
+        "what is your favorite tv show" or "what's your favorite tv show" or "what s your favorite tv show" or
+            "what is your favourite tv show" or "what's your favourite tv show" or "what s your favourite tv show" or
+            "what was your favorite tv show" or "do you have a favorite tv show" or "do you have a favourite tv show" or
+            "what tv show do you like" or "do you like tv" or "do you like tv shows" => "robot_favorite_tv_show",
+        _ => null
+    };
+
+    internal static string? ResolveSpokenColorShapeOrFruitFavorite(string phrase) => phrase switch
+    {
+        "what is your favorite color" or "what's your favorite color" or "what s your favorite color" or
+            "what is your favourite color" or "what's your favourite color" or "what s your favourite color" or
+            "what is your favorite colour" or "what's your favorite colour" or "what s your favorite colour" or
+            "what is your favourite colour" or "what's your favourite colour" or "what s your favourite colour" or
+            "do you have a favorite color" or "do you have a favourite color" or
+            "do you have a favorite colour" or "do you have a favourite colour" or
+            "what color do you like" or "what colour do you like" => "robot_favorite_color",
+        "what is your favorite shape" or "what's your favorite shape" or "what s your favorite shape" or
+            "what is your favourite shape" or "what's your favourite shape" or "what s your favourite shape" or
+            "do you have a favorite shape" or "do you have a favourite shape" or "what shape do you like" or
+            "what kind of shape do you like" or "do you like shapes" or "do you like circles" or
+            "do you enjoy circles" or "are you into circles" or "are you a fan of circles" or "do you like circle" or
+            "do you like spheres" or "do you enjoy spheres" or "are you into spheres" or "are you a fan of spheres" or
+            "do you like sphere" => "robot_favorite_shape",
+        "what is your favorite fruit" or "what's your favorite fruit" or "what s your favorite fruit" or
+            "what is your favourite fruit" or "what's your favourite fruit" or "what s your favourite fruit" or
+            "what fruit do you like" or "what kind of fruit do you like" or
+            "do you like blueberries" or "do you like blueberry" or "do you enjoy blueberries" or
+            "are you into blueberries" or "are you a fan of blueberries" or
+            "do you have a favorite fruit" or "do you have a favourite fruit" => "robot_favorite_fruit",
+        _ => null
+    };
+
+    internal static string? ResolveSpokenAnimalFavoriteQuestion(string phrase) => phrase switch
+    {
+        "what is your favorite pet" or "what's your favorite pet" or "what s your favorite pet" or
+            "what is your favourite pet" or "what's your favourite pet" or "what s your favourite pet" or
+            "what pet do you like" or "what kind of pet do you like" or
+            "do you enjoy groundhogs" or "are you into groundhogs" or "are you a fan of groundhogs" or
+            "do you have a favorite pet" or "do you have a favourite pet" => "robot_favorite_pet",
+        "what is your favorite mammal" or "what's your favorite mammal" or "what s your favorite mammal" or
+            "what is your favourite mammal" or "what's your favourite mammal" or "what s your favourite mammal" or
+            "what mammal do you like" or "what mammal do you like best" or
+            "do you have a favorite mammal" or "do you have a favourite mammal" => "robot_favorite_mammal",
+        "what is your favorite bird" or "what was your favorite bird" or "what's your favorite bird" or "what s your favorite bird" or
+            "what is your favourite bird" or "what's your favourite bird" or "what s your favourite bird" or
+            "do you like birds" or "do you enjoy birds" or "are you into birds" => "robot_favorite_bird",
+        "what is your favorite animal" or "what's your favorite animal" or "what s your favorite animal" or
+            "what is your favourite animal" or "what's your favourite animal" or "what s your favourite animal" or
+            "what animal do you like" or "what kind of animal do you like" or
+            "what do you think about penguins" or "what do you think about animals" or "what do you think about birds" =>
+            "robot_favorite_animal",
+        _ => null
+    };
+
+    internal static string? ResolveSpokenEverydayFavoriteQuestion(string phrase) => phrase switch
+    {
+        "what is your favorite food" or "what's your favorite food" or "what s your favorite food" or
+            "what is your favourite food" or "what's your favourite food" or "what s your favourite food" or
+            "what food do you like" or "what kind of food do you like" or
+            "do you like macaroni" or "do you enjoy macaroni" or "are you into macaroni" or "are you a fan of macaroni" or
+            "do you like mac and cheese" or "do you like macaroni and cheese" or "do you enjoy macaroni and cheese" or
+            "are you into macaroni and cheese" or "are you a fan of macaroni and cheese" => "robot_favorite_food",
+        "what is your favorite drink" or "what's your favorite drink" or "what s your favorite drink" or
+            "what is your favourite drink" or "what's your favourite drink" or "what s your favourite drink" or
+            "what drink do you like" or "what kind of drink do you like" or
+            "do you enjoy hot cocoa" or "are you into hot cocoa" or "are you a fan of hot cocoa" or
+            "do you like iced tea" or "do you enjoy iced tea" or "are you into iced tea" or "are you a fan of iced tea" =>
+            "robot_favorite_drink",
+        "what is your favorite song" or "what's your favorite song" or "what s your favorite song" or
+            "what is your favourite song" or "what's your favourite song" or "what s your favourite song" or
+            "what song do you like" or "what song do you like best" or "do you have a favorite song" or
+            "do you have a favourite song" or "do you like dancing songs" or "do you like songs you can dance to" =>
+            "robot_favorite_song",
+        _ => null
+    };
+
+    internal static bool IsSpokenFavoriteSportQuestion(string phrase) =>
+        phrase is "what is your favorite sport" or "what's your favorite sport" or "what s your favorite sport" or
+            "what is your favourite sport" or "what's your favourite sport" or "what s your favourite sport" or
+            "what sport do you like" or "what sport do you like best" or
+            "do you like golf" or "do you enjoy golf" or "are you into golf" or
+            "do you like putt putt" or "do you enjoy putt putt" or "are you into putt putt" or
+            "do you like mini golf" or "do you enjoy mini golf" or "are you into mini golf" or
+            "do you like miniature golf" or "do you enjoy miniature golf" or "are you into miniature golf" or
+            "do you like the masters";
+
+    internal static string? ResolveSpokenFavoriteTeamQuestion(string phrase) => phrase switch
+    {
+        "what is your favorite hockey team" or "what's your favorite hockey team" or "what s your favorite hockey team" or
+            "what is your favourite hockey team" or "what's your favourite hockey team" or "what s your favourite hockey team" or
+            "what hockey team do you like" or "do you have a favorite hockey team" or
+            "do you have a favourite hockey team" or "do you like hockey teams" => "robot_favorite_hockey_team",
+        "what is your favorite baseball team" or "what's your favorite baseball team" or "what s your favorite baseball team" or
+            "what is your favourite baseball team" or "what's your favourite baseball team" or "what s your favourite baseball team" or
+            "what baseball team do you like" or "do you have a favorite baseball team" or
+            "do you have a favourite baseball team" or "do you like baseball teams" => "robot_favorite_baseball_team",
+        "what is your favorite football team" or "what's your favorite football team" or "what s your favorite football team" or
+            "what is your favourite football team" or "what's your favourite football team" or "what s your favourite football team" or
+            "what football team do you like" or "do you have a favorite football team" or
+            "do you have a favourite football team" or "do you like football teams" or "do you like football" => "robot_favorite_football_team",
+        _ => null
+    };
+
+    internal static bool IsSpokenBasketballTeamsPreference(string phrase) => phrase == "do you like basketball teams";
+
+    internal static bool IsSpokenFavoriteBasketballTeamQuestion(string phrase) =>
+        IsSpokenBasketballTeamsPreference(phrase) ||
+        phrase is "what is your favorite basketball team" or "what's your favorite basketball team" or
+            "what s your favorite basketball team" or "what is your favourite basketball team" or
+            "what's your favourite basketball team" or "what s your favourite basketball team" or
+            "what basketball team do you like" or "do you have a favorite basketball team" or
+            "do you have a favourite basketball team";
+
+    private static readonly string[] NamedMoviePreferenceLeads =
+        ["do you like", "do you enjoy", "do you love", "did you like", "did you enjoy", "did you love",
+         "what do you think of", "what did you think of"];
+
+    internal static string? ReadNamedFavoriteMovieQuestion(string phrase)
+    {
+
+        var title = TranscriptTextNormalizer.StripLeadingPhrases(phrase, NamedMoviePreferenceLeads);
+        if (title == phrase) return null;
+
+        return title switch
+        {
+            "back to the future" => "back to the future",
+            "toy story" => "toy story",
+            "big hero 6" or "big hero six" => "big hero 6",
+            "guardians of the galaxy" or "the guardians of the galaxy" => "guardians of the galaxy",
+            "the lego movie" or "lego movie" => "lego movie",
+            "the iron man movies" or "iron man movies" => "iron man",
+            "wall e" or "walle" => "wall-e",
+            "spaceballs" or "space balls" => "spaceballs",
+            _ => null
+        };
+    }
+
     internal static string? ResolveStoryOrMovieRequest(string phrase) => phrase switch
     {
-        "tell me a story" or "can you tell me a story" or "could you tell me a story" or "tell me a bedtime story" or
+        "tell me a story" or "tell me another story" or "can you tell me a story" or "could you tell me a story" or "tell me a bedtime story" or
             "can you tell me a bedtime story" or "could you tell me a bedtime story" or "read me a story" or
             "read a story" or "do you know any stories" or "do you know a story" or "can you tell stories" or
             "do you have any stories" or "read me a bedtime story" => "robot_story",
@@ -15547,7 +16672,7 @@ public static class PegasusQuipRoutes
         "what day is it" or "what day is today" or "what day of the week is it" => "day",
         _ when SeasonalHolidayRouteBuilder.IsHolidayCalendarQuestion(clause) => "seasonal_holidays",
         _ when ResolveLegacyPersonalityClause(clause) is { } personalityIntent => personalityIntent,
-        "where am i" or "where are we" or "where are you" or "what city are we in" or "what town are we in" or
+        "where am i" or "where are we" or "where are you" or
             "what is our current location" or "what is the current location" or "what's the current location" or
             "what s the current location" or "what is current location" or "current location" => "current_location",
         _ when IsSpokenCityQuestion(clause) => "current_location",
@@ -15569,7 +16694,7 @@ public static class PegasusQuipRoutes
         "when is your birthday" or "when was your birthday" or "when's your birthday" or "when s your birthday" or
             "what's your birthday" or "what s your birthday" or "what is your birthday" or "when is your bday" or
             "when's your bday" or "when s your bday" or "what's your bday" or "what s your bday" or
-            "what is your bday" or "when were you born" or "what day is your birthday" => "robot_birthday",
+            "what is your bday" or "what day is your birthday" => "robot_birthday",
         _ when IsSpokenBirthdayAnnouncement(clause) => "user_birthday_today",
         _ when IsClassicFunFactRequest(clause) => "classic_fun_fact",
         _ when SeasonalHolidayRouteBuilder.IsBlackHistoryMonthFactRequest(clause) =>
@@ -15579,6 +16704,10 @@ public static class PegasusQuipRoutes
             "useless fact" or "tell me a useless fact" or "give me a useless fact" or "share a useless fact" => "fun_fact",
         "sneeze" or "please sneeze" or "do you sneeze" or "can you sneeze" => "request_sneeze",
         _ when ResolveStoryOrMovieRequest(clause) is { } storyOrMovie => storyOrMovie,
+        _ when ResolveSpokenFavoriteTeamQuestion(clause) is { } favoriteTeam => favoriteTeam,
+        _ when ResolveSpokenEverydayFavoriteQuestion(clause) is { } favorite => favorite,
+        _ when ResolveSpokenColorShapeOrFruitFavorite(clause) is { } favorite => favorite,
+        _ when IsSpokenFavoriteSportQuestion(clause) => "robot_favorite_sport",
         "search the web" or "can you search the web" or "could you search the web" or
             "look it up on the web" or "look up on the web" => "robot_search_web",
         "can you play guitar" or "do you play guitar" => "robot_can_play_guitar",
@@ -15586,10 +16715,17 @@ public static class PegasusQuipRoutes
             "can you speak spanish" => "robot_can_speak_language",
         "can you swim" or "can you go swimming" or "do you swim" or "do you do swimming" => "robot_can_swim",
         "can you cry" or "do you cry" => "robot_can_cry",
-        "what is your favorite tv show" or "what's your favorite tv show" or "what s your favorite tv show" or
-            "what was your favorite tv show" => "robot_favorite_tv_show",
-        "what is your favorite bird" or "what's your favorite bird" or "what s your favorite bird" or
-            "what was your favorite bird" => "robot_favorite_bird",
+        _ when ResolveSpokenBookWordOrTelevisionFavorite(clause) is { } favoriteMedia => favoriteMedia,
+        _ when ResolveSpokenCandyOrVegetableFavorite(clause) is { } candyOrVegetable => candyOrVegetable,
+        _ when ResolveSpokenMusicFavoriteQuestion(clause) is { } musicFavorite => musicFavorite,
+        "do you like animals" or "do you enjoy animals" or "are you into animals" or "do animals make you happy" =>
+            "robot_likes_animals",
+        "do you like cats" or "do you enjoy cats" or "are you into cats" => "robot_likes_cats",
+        "do you like dogs" or "do you enjoy dogs" or "are you into dogs" => "robot_likes_dogs",
+        "do you like penguins" or "do you enjoy penguins" or "are you into penguins" or
+            "don't you love penguins" or "don t you love penguins" => "robot_likes_penguins",
+        "do you like whales" or "do you enjoy whales" or "are you into whales" => "robot_likes_whales",
+        _ when ResolveSpokenAnimalFavoriteQuestion(clause) is { } animalFavorite => animalFavorite,
         "what is your favorite holiday" or "what's your favorite holiday" or "what s your favorite holiday" or
             "what was your favorite holiday" or "what is your favourite holiday" or "what's your favourite holiday" or
             "what s your favourite holiday" or "what was your favourite holiday" or "what holiday do you like best" or
@@ -15605,11 +16741,12 @@ public static class PegasusQuipRoutes
             "how are you built" or "how are you put together" => "robot_how_do_you_work",
         "where were you born" or "where were you made" or "where were you put together" => "robot_where_were_you_born",
         "what do you like to do" or "what do you like doing" or "what are you up to" or "what are you doing" or
-            "what have you been up to" or "what are you into" or "what is your favorite thing to do" or
+            "what are you into" or "what is your favorite thing to do" or
             "what's your favorite thing to do" or "what s your favorite thing to do" or "what is your favourite thing to do" or
             "what's your favourite thing to do" or "what s your favourite thing to do" => "robot_what_do_you_like_to_do",
         "what are you made of" or "what are you made out of" or "what are you built from" or
-            "what are you built out of" or "what are you constructed from" => "robot_what_are_you_made_of",
+            "what are you built out of" or "what are you constructed from" or "give me a technical fact about you" =>
+            "robot_what_are_you_made_of",
         _ when IsSpokenMoodSmallTalk(clause) => "how_are_you",
         "how's your morning going" or "how s your morning going" or "how is your morning going" or
             "how's your afternoon going" or "how s your afternoon going" or "how is your afternoon going" or
@@ -15619,16 +16756,12 @@ public static class PegasusQuipRoutes
         _ when IsSpokenFarewell(clause) => "goodbye",
         "welcome back" or "welcome back jibo" => "welcome_back",
         "what is the loop" or "what's the loop" or "what s the loop" or "tell me about the loop" => "robot_what_is_the_loop",
-        "can i see your loop" or "show your loop" or "show me your loop" or "who do you know" or
-            "who is in my loop" or "who's in my loop" or "who s in my loop" or
-            "who is in the loop" or "who's in the loop" or "who s in the loop" or "who is in your loop" =>
-            "robot_lists_loop_members",
+        _ when IsSpokenLoopRosterRequest(clause) => "robot_lists_loop_members",
         "how many people do you know" or "how many people are in your loop" or "how many people are in the loop" or
             "how many people do you know in your loop" => "robot_how_many_people_do_you_know",
         "who is our loop owner" or "who is the owner for your loop" or "who is your owner" or
             "who's your owner" or "who s your owner" or "who owns you" => "robot_who_is_loop_owner",
         _ when IsWakeUpTimeQuestion(clause) => "robot_when_wakes_up",
-        _ when IsSpokenBlueFavoriteQuestion(clause) => "robot_favorite_color",
         _ when IsSpokenColorPreference(clause) => "robot_likes_color",
         _ when IsSpokenJokeRequest(clause) => "joke",
         _ when IsSpokenShuffleRequest(clause) => "surprise",
@@ -15643,25 +16776,91 @@ public static class PegasusQuipRoutes
              ResolveSpokenUserAge(clause) ??
              ResolveSpokenCountRequest(clause) ??
              ResolveNamedPetIntroduction(clause) ??
-             ResolveGuestIntroduction(clause) ??
+             ResolveGuestIntroduction(clause) ?? ResolveNationalityPreference(clause) ??
+             ResolveUnavailableUtility(clause) ?? ResolveSpokenDisclosure(clause) ??
+             (NamedWatchPermissionQuestion.IsMatch(clause) ? "robot_what_are_you_allowed_to_do" : null) ??
              (NamedHello.IsMatch(clause) ? SayHelloIntent : null) ??
              (DinnerTimeStatement.IsMatch(clause) ? DinnerTimeIntent : null) ??
              (UserResolutionStatement.IsMatch(clause) ? UserResolutionIntent : null)
     };
 
+    private static string? ResolveSpokenDisclosure(string phrase) =>
+        BullyingDisclosure.IsMatch(phrase) ? "robot_responds_to_bullying" :
+        GriefDisclosure.IsMatch(phrase) ? "robot_responds_to_grief" :
+        ReadNamedIntimateDisclosure(phrase);
+
+    private static string? ReadNamedIntimateDisclosure(string phrase)
+    {
+        var match = NamedIntimateDisclosure.Match(phrase);
+        return match.Success && PegasusFirstNames.Value.Contains(match.Groups["name"].Value)
+            ? "robot_user_reports_intimacy"
+            : null;
+    }
+
+    private static string? ResolveUnavailableUtility(string phrase) =>
+        NamedTextRequest.IsMatch(phrase) ? "robot_send_text" :
+        ArrivalReminderRequest.IsMatch(phrase) ? "robot_explains_arrival_reminders" :
+        NamedFeedingRequest.IsMatch(phrase) ? "robot_can_do_household_chore" : null;
+
     internal static string? ResolveGuestIntroduction(string phrase, bool hasGuestRecognition = false)
     {
         var match = GuestIntroduction.Match(phrase);
-        if (!match.Success && hasGuestRecognition)
-            match = ParsedGuestIntroduction.Match(phrase);
+        if (match.Success)
+            return IsGuestNamePlaceholder(match.Groups["name"].Value) ||
+                IsGuestNamePlaceholder(match.Groups["surname"].Value) ? null : MeetGuestIntent;
+
+        if (!phrase.StartsWith("this is ", StringComparison.Ordinal)) return null;
+        match = BareGuestIntroduction.Match(phrase);
         if (!match.Success) return null;
 
-        return match.Groups["name"].Value is "some" or "someone" or "somebody" or "anyone" or "anybody" or
-            "me" or "you" or "us" or "them" or "him" or "her" or "people" or "new" or "now" or "later" or
-            "here" or "today" or "tomorrow" or "tonight" or "again" or "jibo" or "and" or "then" or "or" or "but"
-            ? null
-            : MeetGuestIntent;
+        var name = match.Groups["name"].Value;
+        if (IsGuestNamePlaceholder(name)) return null;
+
+        // A bare introduction needs the legacy recognition hint or a name from its English grammar.
+        return hasGuestRecognition || IsKnownSpokenFirstName(name) ? MeetGuestIntent : null;
     }
+
+    internal static bool IsKnownSpokenFirstName(string name) =>
+        name.Length >= 3 && name is not ("art" or "faith" or "grace" or "hope" or "joy" or "love" or "son") &&
+        PegasusFirstNames.Value.Contains(name);
+
+    private static string? ResolveNationalityPreference(string phrase)
+    {
+        if (!phrase.StartsWith("i ", StringComparison.Ordinal)) return null;
+        var match = NationalityPreference.Match(phrase);
+        if (!match.Success || (!match.Groups["article"].Success && !match.Groups["people"].Success) ||
+            !PegasusNationalities.Value.Contains(match.Groups["nationality"].Value))
+            return null;
+
+        return match.Groups["verb"].Value is "like" or "love" or "enjoy"
+            ? "robot_user_likes_people_of_nationality"
+            : "robot_user_dislikes_people_of_nationality";
+    }
+
+    private static HashSet<string> LoadPegasusWordList(string name)
+    {
+        using var resource = typeof(PegasusQuipRoutes).Assembly.GetManifestResourceStream($"Jibo.Cloud.Application.{name}.txt");
+        using var reader = new StreamReader(resource ?? throw new InvalidOperationException($"Missing Pegasus word list {name}."));
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        while (reader.ReadLine() is { } word)
+            names.Add(word);
+        return names;
+    }
+
+    internal static string? ReadBirthdaySongRecipient(string phrase)
+    {
+        var match = BirthdaySongWithRecipient.Match(phrase);
+        if (!match.Success) return null;
+
+        var name = match.Groups["name"].Value;
+        return name.Length <= 60 && !name.Split(' ').Any(word =>
+            IsGuestNamePlaceholder(word) || word is "the" or "my" or "your" or "everyone") ? name : null;
+    }
+
+    private static bool IsGuestNamePlaceholder(string word) => word is
+        "some" or "someone" or "somebody" or "anyone" or "anybody" or "me" or "you" or "us" or "them" or "him" or
+        "her" or "people" or "new" or "now" or "later" or "here" or "today" or "tomorrow" or "tonight" or "again" or
+        "jibo" or "and" or "then" or "or" or "but";
 
     private static string? ResolveNamedPetIntroduction(string phrase)
     {
@@ -15781,8 +16980,10 @@ public static class PegasusQuipRoutes
 
     private static bool IsTrailingRecognitionNoise(string tail)
     {
-        // Recover the repeated syllable fragments seen after a complete command.
+        // Recover a hesitation or repeated syllable fragments after a complete command.
         // Any other word disqualifies the whole suffix, including a second command.
+        if (IsClausePause(tail)) return true;
+
         var words = tail.Split(' ');
         return words.Length >= 3 && words.Count(word => word == "dabba") >= 2 &&
                words.All(word => word is "abba" or "dabba" or "gabba" or "dab");
@@ -15798,12 +16999,26 @@ public static class PegasusQuipRoutes
     internal static string? GetMimId(string intent) => intent switch
     {
         "robot_likes_coffee" => "RI_JBO_LikesCoffee",
+        "robot_likes_animals" or "robot_likes_cats" or "robot_likes_dogs" or "robot_likes_penguins" or
+            "robot_likes_whales" => ByIntent[intent + "_past"].MimId,
         "robot_favorite_fruit" => "RI_JBO_HasFavoriteFruit",
+        "robot_favorite_hockey_team" or "robot_favorite_baseball_team" or "robot_favorite_football_team" or "robot_favorite_sport" or
+            "robot_favorite_food" or "robot_favorite_drink" or "robot_favorite_song" or
+            "robot_favorite_pet" or "robot_favorite_mammal" or "robot_favorite_shape" or "robot_favorite_book" or
+            "robot_favorite_word" or "robot_favorite_candy" or "robot_favorite_vegetable" or "robot_favorite_music_genre" =>
+            ByIntent[intent + "_quip"].MimId,
+        "robot_favorite_tv_show" => "RI_JBO_HasFavoriteTVShow",
+        "robot_favorite_various_styles_band" => ByIntent["robot_favorite_jazz_band"].MimId,
         _ => ByIntent.GetValueOrDefault(intent)?.MimId
     };
 
     internal static bool IsVisualPlaybackRoute(string intent) =>
-        intent is "robot_likes_whales_past" or "robot_can_dance" or "robot_user_loves_jibo" or "robot_user_thankful_for_jibo" or
+        intent is "robot_favorite_animal" or "robot_favorite_color" or "robot_favorite_word" or "robot_favorite_candy" or
+            "robot_favorite_movie" or "robot_hobbies" or "robot_what_do_you_like_to_do" or "robot_what_you_do_when_alone" or
+            "robot_likes_whales_past" or "robot_can_dance" or
+            "robot_describes_alexa" or "robot_describes_amazon_echo" or "robot_describes_siri" or
+            "robot_preference_likes_me" or "robot_preference_likes_us" or
+            "robot_user_loves_jibo" or "robot_user_thankful_for_jibo" or
             "robot_user_cant_sleep" or "robot_make_cat_sound" or "robot_make_dog_sound" or "robot_spin_dreidel" or
             "robot_throw_snowball" or "robot_figure_skate" or "robot_ice_skate" or "robot_ski" or
             "robot_snowboard" or "robot_bobsled" or "robot_shovel_snow" or "robot_wink" or "robot_look_up" or
@@ -15833,7 +17048,7 @@ public static class PegasusQuipRoutes
             "RI_JBO_WhatGiftWantsHanukkah" or "RI_JBO_LikesCountdownBall" or "RI_JBO_PlansForNewYears" or
             "RI_JBO_LikesNewYears" or "RI_JBO_WantsChampagne" or "OI_USR_IsGoingToNewYearsParty" or "OI_USR_LikesNewYears" or
             "RA_JBO_Beatbox" or "RA_JBO_CountTo10" or "RA_JBO_Cry" or "RA_JBO_DivideByZero" or
-            "OI_USR_IsGoingToSchool" or "OI_USR_IsGoingToWork" or "RI_USR_ShouldTakeVacation" or "RI_JBO_PlansForFutureTimes" or
+            "OI_USR_IsHungover" or "OI_USR_IsGoingToSchool" or "OI_USR_IsGoingToWork" or "RI_USR_ShouldTakeVacation" or "RI_JBO_PlansForFutureTimes" or
             "KU_WhyDoYouThing" or "KU_WhyAreYouThing" or "RI_USR_IsNaughtyOrNice" or
             "RI_JBO_HowIsDay" or "RI_JBO_IsReadyForDay" or "JF_WhatIsLove" or
             "JF_AreThereMonsters" or "JF_GoodBoy" or "JF_WhereAreHolidayGifts" or
@@ -15867,17 +17082,19 @@ public static class PegasusQuipRoutes
         (mimId is not null && IsLoopTraitMim(mimId));
 
     public static bool PreservesSpeechMarkup(string mimId) =>
-        mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or "RN_HappyHolidays" or "USR_HowOldAmI" ||
+        mimId is "JBO_HowOldAreYou" or "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or
+            "RN_HappyHolidays" or "USR_HowOldAmI" ||
         mimId is "JBO_HowDoYouSpell" or "JBO_WhatIsNewYearsResolution" or "JBO_NewYearsResolutionsUpdate" or "JBO_WhatIsYourSign" or
-            "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "SUP_LOOP_WhoIsYourOwner" or "JBO_WhatIsTheLoop" or
+            "RN_WhatCityTownIsThis" or "USR_WhatIsCurrentLocation" or "SUP_LOOP_ListMembers" or "SUP_LOOP_WhoIsYourOwner" or "JBO_WhatIsTheLoop" or
             "KU_HaveYouMetNotLM" or "CCHowDoYouWork" or "RI_JBO_WhatWantsToDo" or
             "CCWhoAreYou" or "CCWhatAreYou" or "CCWhatsYourName" or "GoodbyeRespCM" or "RA_JBO_SingChristmasSongUnknown" or
             "RA_JBO_TellAJoke" or "RA_JBO_TellFunFact" or "RA_JBO_Sneeze" or "RA_JBO_Dance" or "RA_JBO_Twerk" ||
         UsesLoopPersonReferent(mimId) || ByMimId.ContainsKey(mimId);
 
     public static bool PreservesAnimation(string? mimId) =>
-        mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or "RN_HappyHolidays" or "USR_HowOldAmI" or "RI_JBO_IsHappy" ||
-        mimId is "RN_WhatCityTownIsThis" or "SUP_LOOP_ListMembers" or "JBO_WhatIsTheLoop" or "CCHowDoYouWork" ||
+        mimId is "JBO_HowOldAreYou" or "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RI_JBO_IsFriendsWithLM" or
+            "RN_HappyHolidays" or "USR_HowOldAmI" or "RI_JBO_IsHappy" ||
+        mimId is "RN_WhatCityTownIsThis" or "USR_WhatIsCurrentLocation" or "SUP_LOOP_ListMembers" or "JBO_WhatIsTheLoop" or "CCHowDoYouWork" ||
         mimId is "CCWhoAreYou" or "CCWhatAreYou" or "CCWhatsYourName" or "RA_JBO_Sing" or "GoodbyeRespCM" or "RA_JBO_TellAJoke" or
             "RA_JBO_Sneeze" or "RA_JBO_Dance" or "RA_JBO_Twerk" or "RA_JBO_ShowSantaTracker" or "RA_JBO_TellFunFact" ||
         UsesLoopPersonReferent(mimId) || PegasusEmotionReplies.HasAuthoredAnimation(mimId) ||

@@ -2262,6 +2262,9 @@ public sealed class JiboWebSocketServiceTests
 
     [Theory]
     [InlineData("""{"type":"CLIENT_ASR","transID":"trans-circuit","data":{"text":"play the circuit saver game"}}""", true)]
+    [InlineData("""{"type":"CLIENT_ASR","transID":"trans-circuit","data":{"text":"Let’s play a game"}}""", true)]
+    [InlineData("""{"type":"CLIENT_ASR","transID":"trans-circuit","data":{"text":"I wanna play Circuit Saver"}}""", true)]
+    [InlineData("""{"type":"CLIENT_ASR","transID":"trans-circuit","data":{"text":"open the circuits game"}}""", true)]
     [InlineData("""{"type":"CLIENT_NLU","transID":"trans-circuit","data":{"intent":"launchGame","entities":{"skill":"@be/circuit-saver"}}}""", false)]
     [InlineData("""{"type":"CLIENT_NLU","transID":"trans-circuit","data":{"intent":"loadMenu","entities":{"destination":"circuit-saver"}}}""", false)]
     public async Task CircuitSaver_LaunchesBuiltInGame(string request, bool expectRedirect)
@@ -3450,7 +3453,7 @@ public sealed class JiboWebSocketServiceTests
             Kind = "neo-hub-listen",
             Token = "hub-nimbus-how-old-token",
             Text =
-                """{"type":"CONTEXT","transID":"trans-nimbus-how-old","data":{"skill":{"id":"@be/nimbus"}}}"""
+                """{"type":"CONTEXT","transID":"trans-nimbus-how-old","data":{"skill":{"id":"@be/nimbus"},"runtime":{"location":{"iso":"2026-07-26T19:00:00-04:00"}}}}"""
         });
 
         var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
@@ -3494,7 +3497,7 @@ public sealed class JiboWebSocketServiceTests
             .GetString();
         Assert.False(string.IsNullOrWhiteSpace(esml));
         Assert.DoesNotContain("${jibo.", esml, StringComparison.Ordinal);
-        Assert.Contains("old", esml, StringComparison.OrdinalIgnoreCase);
+        Assert.Matches("[0-9]+", System.Xml.Linq.XElement.Parse(esml!).Value);
     }
 
     [Fact]
@@ -4069,6 +4072,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("word-of-the-day/surprise", "Yes!", "yes")]
     [InlineData("word-of-the-day/surprise", "No thanks.", "no")]
     [InlineData("word-of-the-day/surprise", "What's that?", "whatsThat")]
+    [InlineData("word-of-the-day/surprise", "How do you play?", "whatsThat")]
+    [InlineData("word-of-the-day/surprise", "How does it work, please?", "whatsThat")]
     [InlineData("word-of-the-day/offer", "Yes please.", "yes")]
     public async Task ClientAsr_WordOfDayOfferPrompt_ReturnsReplyToRunningSkill(
         string rule, string speech, string expectedIntent)
@@ -6334,6 +6339,7 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("show me a basketball", "robot_show_basketball", "RA_JBO_ShowBasketball", "jiboji")]
     [InlineData("show me a butterfly", "robot_show_butterfly", "RA_JBO_ShowButterfly", "jiboji")]
     [InlineData("show me your smile", "robot_smile", "RA_JBO_Smile", "happy")]
+    [InlineData("smile", "robot_smile", "RA_JBO_Smile", "happy")]
     [InlineData("use your fidget spinner", "robot_show_fidget_spinner", "RA_JBO_ShowFidgetSpinner", "jiboji")]
     [InlineData("show me a heart", "robot_show_heart", "RA_JBO_ShowHeartEmoji", "emoji")]
     [InlineData("show me a dog", "robot_show_dog", "RA_JBO_ShowDogEmoji", "emoji")]
@@ -6692,6 +6698,12 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("show me your sunglasses and tell me a riddle", "sunglasses")]
     [InlineData("show me a Christmas tree and tell me a riddle", "christmas-tree, !hot-frame")]
     [InlineData("can you dance and tell me a riddle", "&(music),!(beat-box,house,short)")]
+    [InlineData("do you like to dance and tell me a riddle", "&(music),!(beat-box,house)")]
+    [InlineData("which dance do you like and tell me a riddle", "waltz, music")]
+    [InlineData("do you like basketball teams and tell me a riddle", "basketball, !hot-frame")]
+    [InlineData("what's your favorite hockey team and tell me a riddle", "hockey, !hot-frame")]
+    [InlineData("do you have a favorite football team and tell me a riddle", "football")]
+    [InlineData("what kind of music do you like and tell me a riddle", "&(music, short),!(robotic)")]
     [InlineData("do a cat impression and tell me a riddle", "cat, !hf")]
     [InlineData("can you imitate a dog and tell me a riddle", "dog, !hot-frame")]
     public async Task ClientAsr_CompoundVisualQuips_KeepTheClipSeparateFromTheRiddle(
@@ -7069,6 +7081,7 @@ public sealed class JiboWebSocketServiceTests
     [Theory]
     [InlineData("can you twerk", "&(music, twerk), !(short)", false)]
     [InlineData("can you dance", "&(music),!(beat-box,house,short)", false)]
+    [InlineData("do you love dancing", "&(music),!(beat-box,house)", false)]
     [InlineData("tell me a riddle and can you twerk", "&(music, twerk), !(short)", true)]
     public async Task Listen_DanceAnimationFilter_UsesStockEsmlOperator(
         string transcript, string filter, bool compound)
@@ -7095,6 +7108,29 @@ public sealed class JiboWebSocketServiceTests
 
         Assert.Contains(filter, esml, StringComparison.Ordinal);
         Assert.DoesNotContain("&amp;(", esml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Listen_FreezingQuestionWithTrailingHum_UsesTroubleshootingReply()
+    {
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = "hub-freezing-hum",
+            Text = """{"type":"LISTEN","transID":"freezing-hum","data":{"text":"what do i do if you freeze up mmm","rules":["launch","globals/global_commands_launch"]}}"""
+        });
+
+        var listen = Assert.Single(replies, reply => ReadReplyType(reply) == "LISTEN");
+        using var listener = JsonDocument.Parse(listen.Text!);
+        Assert.Equal("robot_troubleshoots_freezing",
+            listener.RootElement.GetProperty("data").GetProperty("nlu").GetProperty("intent").GetString());
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var play = payload.RootElement.GetProperty("data").GetProperty("action").GetProperty("config")
+            .GetProperty("jcp").GetProperty("config").GetProperty("play");
+        Assert.Equal("SUP_GEN_IssueWithFreezing", play.GetProperty("meta").GetProperty("mim_id").GetString());
     }
 
     [Fact]
@@ -10348,8 +10384,12 @@ public sealed class JiboWebSocketServiceTests
         Assert.Contains("I do not know your birthday yet", otherEsml, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task ClientAsrSurpriseOffer_PersistsPendingOfferAndResolvesYesFollowUp()
+    [Theory]
+    [InlineData("yes", "proactive_pizza_fact", true)]
+    [InlineData("Share it and tell me a riddle", "compound_pegasus_quips", true)]
+    [InlineData("Yes please and tell me a riddle", "compound_pegasus_quips", true)]
+    [InlineData("No thanks and tell me a riddle", "compound_pegasus_quips", false)]
+    public async Task ClientAsrSurpriseOffer_ResolvesPendingOfferAndClosesIt(string reply, string expectedIntent, bool acceptsOffer)
     {
         var token = _store.IssueRobotToken("proactivity-device-a");
 
@@ -10404,15 +10444,38 @@ public sealed class JiboWebSocketServiceTests
             Path = "/listen",
             Kind = "neo-hub-listen",
             Token = token,
-            Text = """{"type":"CLIENT_ASR","transID":"trans-proactive-offer-yes","data":{"text":"yes"}}"""
+            Text = JsonSerializer.Serialize(new
+            {
+                type = "CLIENT_ASR", transID = "trans-proactive-offer-response", data = new { text = reply }
+            })
         });
 
         Assert.Equal(3, followUpReplies.Count);
         using (var followUpListenPayload = JsonDocument.Parse(followUpReplies[0].Text!))
         {
-            Assert.Equal("proactive_pizza_fact",
+            Assert.Equal(expectedIntent,
                 followUpListenPayload.RootElement.GetProperty("data").GetProperty("nlu").GetProperty("intent")
                     .GetString());
+        }
+
+        using (var followUpSkillPayload = JsonDocument.Parse(followUpReplies[2].Text!))
+        {
+            var esml = followUpSkillPayload.RootElement.GetProperty("data").GetProperty("action").GetProperty("config")
+                .GetProperty("jcp").GetProperty("config").GetProperty("play").GetProperty("esml").GetString();
+            if (acceptsOffer)
+                Assert.Contains("100 acres of pizza", esml);
+            else
+                Assert.DoesNotContain("100 acres of pizza", esml);
+
+            if (expectedIntent == "compound_pegasus_quips")
+            {
+                var playback = System.Xml.Linq.XElement.Parse(esml!);
+                Assert.NotEmpty(playback.Descendants("break"));
+                if (acceptsOffer)
+                    Assert.Matches(@"That's a lot of pizza\.\s*What (has keys|gets wetter)", playback.Value);
+                else
+                    Assert.Matches(@"What (has keys|gets wetter)", playback.Value);
+            }
         }
 
         session = _store.FindSessionByToken(token);
@@ -11573,7 +11636,7 @@ public sealed class JiboWebSocketServiceTests
             Path = "/listen",
             Kind = "neo-hub-listen",
             Token = token,
-            Text = """{"type":"CLIENT_ASR","transID":"trans-chitchat-emotion","data":{"text":"smile"}}"""
+            Text = """{"type":"CLIENT_ASR","transID":"trans-chitchat-emotion","data":{"text":"look happy"}}"""
         });
 
         Assert.Equal(3, replies.Count);

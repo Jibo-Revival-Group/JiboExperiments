@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "It's not possible to turn off my microphones or cameras, but you can always shut me down for a little while if you want, by going to the Settings menu.<break size='0.3'/> Also, you can find lots of information about your privacy on the jibo website, at jibo dot com slash privacy.",
+			"prompt": "I can't switch off those sensors by voice. Power me off if you want my microphones and cameras to stop.",
 			"media": "TTS",
 			"prompt_id": "SUP_GEN_HowTurnOffSurveilance_AN_01",
 			"weight": 1

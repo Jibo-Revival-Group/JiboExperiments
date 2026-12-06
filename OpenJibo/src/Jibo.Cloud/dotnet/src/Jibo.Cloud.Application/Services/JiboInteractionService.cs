@@ -46,12 +46,8 @@ public sealed partial class JiboInteractionService(
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex VolumeLevelPattern = new(
-        @"\b(?:volume|loudness)\s*(?:to|at|level|is)?\s*(?<value>10|\d|one|two|three|four|five|six|seven|eight|nine|ten)\b|\b(?:set|change|make|turn)\s+(?:the\s+|your\s+)?(?:volume|loudness)\s*(?:to|at)?\s*(?<value>10|\d|one|two|three|four|five|six|seven|eight|nine|ten)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
-    private static readonly Regex VolumeToValueHomophonePattern = new(
-        @"\b(?:volume|loudness)\s+(?:2|two|to)\s+(?<value>10|\d|one|two|three|four|five|six|seven|eight|nine|ten)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        @"\A(?:(?:set|change|make|turn|adjust) )?(?:the |your )?(?:volume|loudness)(?: level(?: (?:to|at))?| (?:to|at|2|two)(?: level)?)? (?<value>10|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten|max|maximum|min|minimum)\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly string[] CommandLeadPhrases =
     [
@@ -421,6 +417,13 @@ public sealed partial class JiboInteractionService(
         ("music", "entertainment")
     ];
 
+    private static readonly string[] RadioPlaybackLeads =
+    [
+        "play", "turn on", "put on", "start", "tune in to", "tune to", "tune the radio to", "switch to",
+        "listen to", "let's listen to", "let s listen to", "can you play", "could you play", "would you play",
+        "will you play", "can you put on", "could you put on", "can you turn on", "could you turn on"
+    ];
+
     private static readonly (string Phrase, string Station)[] RadioGenreAliases =
     [
         ("country music", "Country"),
@@ -431,7 +434,6 @@ public sealed partial class JiboInteractionService(
         ("classic rock", "ClassicRock"),
         ("soft rock", "SoftRock"),
         ("hip hop", "HipHop"),
-        ("hip-hop", "HipHop"),
         ("news and talk", "NewsAndTalk"),
         ("news talk", "NewsAndTalk"),
         ("news radio", "NewsAndTalk"),

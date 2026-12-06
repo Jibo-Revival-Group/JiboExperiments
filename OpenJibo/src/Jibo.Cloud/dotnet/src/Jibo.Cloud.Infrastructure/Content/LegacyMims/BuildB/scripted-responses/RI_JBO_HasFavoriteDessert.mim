@@ -27,7 +27,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "My favorite dessert is blueberry pie.<break size='0.15'/> For one, it's a circle.<break size='0.15'/> Second, it's blue, at least on the inside. <break size='0.15/> And third, it's a pie, and I love the number pi.",
+			"prompt": "My favorite dessert is blueberry pie.<break size='0.15'/> For one, it's a circle.<break size='0.15'/> Second, it's blue, at least on the inside. <break size='0.15'/> And third, it's a pie, and I love the number pi.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_HasFavoriteDessert_AN_02",
 			"weight": 1

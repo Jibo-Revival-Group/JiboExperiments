@@ -29,7 +29,8 @@ internal static class LegacyMimConditionEvaluator
         int? LocalHour = null,
         IReadOnlyList<string>? ActiveHolidays = null,
         int? LoopMemberCount = null,
-        string? ReferentGender = null);
+        string? ReferentGender = null,
+        DateTimeOffset? ReferenceMoment = null);
 
     internal static bool Matches(string? condition, Context context)
     {
@@ -179,6 +180,7 @@ internal static class LegacyMimConditionEvaluator
                 case "!jibo.isbirthday": return !isBirthday;
                 case "jibo.age.days.value>1": return context.CurrentDate.DayNumber - birthdate.DayNumber > 1;
                 case "jibo.age.value==0": return context.CurrentDate == birthdate;
+                case "jibo.age.value>=1": return JiboInteractionService.ComputeAgeYears(context.CurrentDate, birthdate) >= 1;
             }
         }
 

@@ -82,7 +82,7 @@ internal static class SeasonalHolidayRouteBuilder
 
         if ((string.Equals(clientIntent, "requestTellJiboContent", StringComparison.OrdinalIgnoreCase) &&
              string.Equals(clientEntities.GetValueOrDefault("JiboContent"), "BlackHistoryMonthFact", StringComparison.OrdinalIgnoreCase)) ||
-            IsBlackHistoryMonthFactRequest(loweredTranscript, allowEmbedded: true))
+            IsBlackHistoryMonthFactRequest(loweredTranscript))
         {
             semanticIntent = BlackHistoryMonthFactIntent;
             return true;
@@ -719,8 +719,24 @@ internal static class SeasonalHolidayRouteBuilder
     }
 
     internal static JiboInteractionDecision BuildBlackHistoryMonthFactDecision(
-        JiboExperienceCatalog catalog, IJiboRandomizer randomizer) =>
-        BuildHolidayDecision(catalog.BlackHistoryMonthFactReplies, randomizer, BlackHistoryMonthFactIntent);
+        JiboExperienceCatalog catalog, IJiboRandomizer randomizer)
+    {
+        const string mimId = "RA_JBO_TellBlackHistoryMonthFact";
+        var fact = BuildHolidayDecision(catalog.BlackHistoryMonthFactReplies, randomizer, BlackHistoryMonthFactIntent);
+        var authored = (catalog.MimReplies.GetValueOrDefault(mimId) ?? [])
+            .FirstOrDefault(reply => string.Equals(
+                LegacyMimPromptNormalizer.Normalize(reply.Reply, preservePlaceholders: false).Text,
+                fact.ReplyText, StringComparison.OrdinalIgnoreCase));
+        if (authored is null) return fact;
+
+        var selection = LegacyMimReplySelector.Select([authored], randomizer,
+            LegacyMimScriptedReplyBuilder.BuildScriptedContext(), null, fact.ReplyText, mimId);
+        return fact with
+        {
+            ReplyText = selection.ReplyText,
+            SkillPayload = LegacyMimDecisionMetadata.BuildSkillPayload(selection, mimId)
+        };
+    }
 
     private static JiboInteractionDecision BuildHolidayDecision(
         IReadOnlyList<string> replies,
@@ -873,13 +889,17 @@ internal static class SeasonalHolidayRouteBuilder
     [
         "give me a black history month fact", "give me black history month fact",
         "tell me a black history month fact", "tell me something about african american history",
-        "tell me something about black history month", "share a black history month fact"
+        "tell me something about black history month", "share a black history month fact",
+        "give me a black history fact", "tell me a fact about black history", "tell me a fact about african american history"
     ];
 
-    internal static bool IsBlackHistoryMonthFactRequest(string phrase, bool allowEmbedded = false) =>
-        allowEmbedded
-            ? MatchesAny(phrase, BlackHistoryMonthFactRequests)
-            : BlackHistoryMonthFactRequests.Contains(phrase, StringComparer.OrdinalIgnoreCase);
+    internal static bool IsBlackHistoryMonthFactRequest(string phrase)
+    {
+        var request = TranscriptTextNormalizer.StripTrailingCourtesyWords(
+            TranscriptTextNormalizer.StripLeadingWakePhrase(TranscriptTextNormalizer.NormalizeLooseText(phrase)));
+        request = TranscriptTextNormalizer.StripLeadingPhrases(request, "please", "can you", "could you", "would you");
+        return BlackHistoryMonthFactRequests.Contains(request, StringComparer.Ordinal);
+    }
 
     private static bool MatchesAny(string loweredTranscript, params string[] phrases)
     {

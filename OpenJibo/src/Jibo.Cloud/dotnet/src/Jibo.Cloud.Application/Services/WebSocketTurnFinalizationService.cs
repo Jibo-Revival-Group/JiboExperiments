@@ -155,6 +155,14 @@ public sealed class WebSocketTurnFinalizationService(
     private static readonly HashSet<string> SingleTokenUsableTranscripts = new(StringComparer.Ordinal)
     {
         "rap",
+        "wrap",
+        "lyft",
+        "taxi",
+        "uber",
+        "video",
+        "reboot",
+        "restart",
+        "shutdown",
         "sing",
         "beatbox",
         "beatboxing",

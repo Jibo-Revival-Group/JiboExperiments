@@ -13,9 +13,11 @@ internal static class WordOfDayOffer
         IsSurpriseRule(rule) || string.Equals(rule, OfferRule, StringComparison.OrdinalIgnoreCase);
 
     public static bool IsTutorialReply(string transcript) =>
-        TranscriptTextNormalizer.NormalizeLooseText(transcript.Replace('\'', ' ')) is
+        TranscriptTextNormalizer.StripTrailingCourtesyWords(transcript.Replace('\'', ' ')) is
             "whats that" or "what s that" or "what is that" or "what was that" or
             "play what" or "playing what" or "say what" or "word of the day" or "word of the day game" or
             "whats word of the day" or "what s word of the day" or "what is word of the day" or
-            "whats word of the day game" or "what s word of the day game" or "what is word of the day game";
+            "whats word of the day game" or "what s word of the day game" or "what is word of the day game" or
+            "how do you play" or "how does it work" or "how do we play" or "can you explain the game" or
+            "can you explain the word of the day game";
 }

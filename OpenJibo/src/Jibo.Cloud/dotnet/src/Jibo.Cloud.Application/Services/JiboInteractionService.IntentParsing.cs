@@ -69,11 +69,14 @@ public sealed partial class JiboInteractionService
 
     private static string? TryReadHomeCountryCode(TurnContext turn)
     {
-        if (!TryGetContextRuntime(turn, out var runtime) ||
-            !runtime.TryGetProperty("location", out var location) || location.ValueKind != JsonValueKind.Object)
-            return null;
+        if (!TryGetContextRuntime(turn, out var runtime)) return null;
 
-        return TryReadStringProperty(location, "countryCode");
+        if (runtime.TryGetProperty("location", out var location) && location.ValueKind == JsonValueKind.Object &&
+            location.TryGetProperty("home", out var home) && home.ValueKind == JsonValueKind.Object &&
+            TryReadStringProperty(home, "countryCode") is { } homeCountry)
+            return homeCountry;
+
+        return ReadRuntimeLocationField(runtime, "countryCode") ?? TryReadStringProperty(runtime, "countryCode");
     }
 
     private static (string? Name, double? Valence) ReadRuntimeEmotion(TurnContext turn)
@@ -427,23 +430,19 @@ public sealed partial class JiboInteractionService
         return WeatherTopicLocationPattern.IsMatch(normalizedTranscript);
     }
 
-    private static string? TryResolveWeatherLocationQuery(string transcript)
+    private static string? TryResolveWeatherLocationQuery(string transcript) =>
+        ReadWeatherLocation(StripWeatherTemperatureUnit(NormalizeCommandPhrase(transcript), out _))?.Location;
+
+    internal static (string Request, string SpokenLocation, string Location)? ReadWeatherLocation(string phrase)
     {
-        var normalized = NormalizeCommandPhrase(transcript);
-        var match = WeatherLocationPattern.Match(StripWeatherTemperatureUnit(normalized, out _));
+        var match = WeatherLocationPattern.Match(phrase);
         if (!match.Success) return null;
 
-        var candidate = match.Groups["location"].Value.Trim();
-        if (string.IsNullOrWhiteSpace(candidate)) return null;
+        var spokenLocation = match.Groups["location"].Value.Trim();
+        var location = WeatherLocationSuffixPattern.Replace(spokenLocation, string.Empty).Trim();
+        if (location.Length == 0 || GenericWeatherLocationTerms.Contains(location)) return null;
 
-        candidate = WeatherLocationSuffixPattern.Replace(candidate, string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(candidate) ||
-            GenericWeatherLocationTerms.Contains(candidate))
-            return null;
-
-        return string.IsNullOrWhiteSpace(candidate)
-            ? null
-            : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(candidate);
+        return (phrase[..match.Index].TrimEnd(), spokenLocation, CultureInfo.InvariantCulture.TextInfo.ToTitleCase(location));
     }
 
     private static (double Latitude, double Longitude)? TryResolveWeatherCoordinates(TurnContext turn)
@@ -486,55 +485,28 @@ public sealed partial class JiboInteractionService
             !string.IsNullOrWhiteSpace(locationText))
             return locationText.Trim();
 
-        if (!turn.Attributes.TryGetValue("context", out var contextValue) ||
-            contextValue is null ||
-            string.IsNullOrWhiteSpace(contextValue.ToString()))
-            return null;
+        if (!TryGetContextRuntime(turn, out var runtime)) return null;
 
-        try
-        {
-            using var document = JsonDocument.Parse(contextValue.ToString()!);
-            if (!document.RootElement.TryGetProperty("runtime", out var runtime) ||
-                runtime.ValueKind != JsonValueKind.Object)
-                return null;
+        return ReadRuntimeLocationField(runtime, "displayName", "name", "city", "locationName", "placeName",
+                   "label", "title", "address")
+            ?? TryReadStringProperty(runtime, "locationName", "currentLocation", "city", "placeName");
+    }
 
-            string? resolvedLocation;
-            if (runtime.TryGetProperty("location", out var location) &&
-                location.ValueKind == JsonValueKind.Object)
-            {
-                resolvedLocation = TryReadStringProperty(location,
-                    "displayName",
-                    "name",
-                    "city",
-                    "locationName",
-                    "placeName",
-                    "label",
-                    "title",
-                    "address");
-                if (!string.IsNullOrWhiteSpace(resolvedLocation)) return resolvedLocation;
-            }
+    private static string? TryResolveCurrentCity(TurnContext turn) =>
+        TryGetContextRuntime(turn, out var runtime)
+            ? ReadRuntimeLocationField(runtime, "city") ?? TryReadStringProperty(runtime, "city")
+            : null;
 
-            if (!runtime.TryGetProperty("currentLocation", out var currentLocation) ||
-                currentLocation.ValueKind != JsonValueKind.Object)
-                return TryReadStringProperty(runtime, "locationName", "currentLocation", "city", "placeName");
+    private static string? ReadRuntimeLocationField(JsonElement runtime, params string[] fields)
+    {
+        if (runtime.TryGetProperty("location", out var location) && location.ValueKind == JsonValueKind.Object &&
+            TryReadStringProperty(location, fields) is { Length: > 0 } knownLocation)
+            return knownLocation;
 
-            resolvedLocation = TryReadStringProperty(currentLocation,
-                "displayName",
-                "name",
-                "city",
-                "locationName",
-                "placeName",
-                "label",
-                "title",
-                "address");
-            return !string.IsNullOrWhiteSpace(resolvedLocation)
-                ? resolvedLocation
-                : TryReadStringProperty(runtime, "locationName", "currentLocation", "city", "placeName");
-        }
-        catch
-        {
-            return null;
-        }
+        return runtime.TryGetProperty("currentLocation", out var currentLocation) &&
+               currentLocation.ValueKind == JsonValueKind.Object
+            ? TryReadStringProperty(currentLocation, fields)
+            : null;
     }
 
     private void SyncLoopPeopleFromTurn(TurnContext turn)
@@ -1087,7 +1059,6 @@ public sealed partial class JiboInteractionService
         var normalized = NormalizeCommandPhrase(loweredTranscript);
         return normalized is
                    "turn around" or
-                   "turn all the way around" or
                    "turn back around" or
                    "spin around" or
                    "spin" or
@@ -1144,15 +1115,15 @@ public sealed partial class JiboInteractionService
             "please wake back up";
     }
 
+    internal static bool IsGeneralDancePreferenceQuestion(string phrase) =>
+        phrase is "do you like to dance" or "do you like dancing" or "do you enjoy dancing" or
+            "do you love to dance" or "do you love dancing";
+
     internal static bool IsDanceQuestion(string loweredTranscript, bool allowAdditionalWords = true)
     {
         var normalized = NormalizeCommandPhrase(loweredTranscript);
-        return normalized is
-                   "do you like to dance" or
-                   "do you like dancing" or
-                   "do you enjoy dancing" or
-                   "do you love to dance" or
-                   "do you love dancing" or
+        return IsGeneralDancePreferenceQuestion(normalized) ||
+               normalized is
                    "what kind of dance do you like" or
                    "what kind of dancing do you like" or
                    "what is your favorite dance" or
@@ -1188,9 +1159,7 @@ public sealed partial class JiboInteractionService
                    "can you do the dance" or
                    "can you please do a dance" or
                    "could you do a dance" or
-                   "could you please do a dance" or
-                   "would you do a dance" or
-                   "would you please do a dance" ||
+                   "could you please do a dance" ||
                allowTrailingWords &&
                (normalized.StartsWith("can you dance ", StringComparison.Ordinal) ||
                 normalized.StartsWith("can you please dance ", StringComparison.Ordinal) ||
@@ -1224,6 +1193,8 @@ public sealed partial class JiboInteractionService
                    "dance with us" or
                    "can you do a cute little dance for everyone" or
                    "can you do another dance" or
+                   "would you do a dance" or
+                   "would you please do a dance" or
                    "do you want to dance" or
                    "give us a dance" or
                    "have a dance party" or
@@ -2074,13 +2045,17 @@ public sealed partial class JiboInteractionService
 
     private static string? TryResolveRadioGenre(string loweredTranscript)
     {
-        if (loweredTranscript.Contains("favorite", StringComparison.Ordinal) ||
-            loweredTranscript.Contains("favourite", StringComparison.Ordinal))
-            return null;
+        var command = TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(loweredTranscript));
+        var genre = TranscriptTextNormalizer.StripLeadingPhrases(command, RadioPlaybackLeads);
+        if (!string.Equals(genre, command, StringComparison.Ordinal))
+            genre = TranscriptTextNormalizer.StripLeadingPhrases(genre, "some", "the");
 
         foreach (var (phrase, station) in RadioGenreAliases)
-            if (loweredTranscript.Contains(phrase, StringComparison.Ordinal))
+        {
+            if (genre.StartsWith(phrase, StringComparison.Ordinal) &&
+                genre[phrase.Length..] is "" or " music" or " radio" or " station" or " radio station" or " on the radio")
                 return station;
+        }
 
         return null;
     }
@@ -2313,7 +2288,7 @@ public sealed partial class JiboInteractionService
     }
 
     private static bool IsGlobalStopRequest(
-        string loweredTranscript,
+        string controlRequest,
         string? clientIntent,
         IReadOnlyDictionary<string, string> clientEntities)
     {
@@ -2321,17 +2296,16 @@ public sealed partial class JiboInteractionService
             IsGlobalCommandsDomain(clientEntities))
             return true;
 
-        var normalizedTranscript = NormalizeCommandPhrase(loweredTranscript);
-        return normalizedTranscript is "stop" or "stop it" or "stop that" or "stop talking" or "be quiet"
-                   or "be silent" or "shut up" or "silence" or "never mind" or "nevermind" or "forget it"
-                   or "why won't you stop" or "why won t you stop" ||
-               MatchesAny(normalizedTranscript, "that s enough", "that will do", "that ll do", "cut it out",
-                   "cut that out", "no more music", "no more dancing", "quiet down");
+        return controlRequest is
+            "stop" or "stop it" or "stop that" or "stop talking" or "be quiet" or "be silent" or "shut up" or
+            "silence" or "never mind" or "nevermind" or "forget it" or "why won't you stop" or "why won t you stop" or
+            "that's enough" or "that s enough" or "that will do" or "that'll do" or "that ll do" or "cut it out" or
+            "cut that out" or "no more music" or "no more dancing" or "quiet down";
     }
 
     private static bool IsVolumeQueryRequest(string loweredTranscript)
     {
-        return MatchesAny(
+        return MatchesVolumeRequest(
             loweredTranscript,
             "volume controls",
             "volume control",
@@ -2339,10 +2313,17 @@ public sealed partial class JiboInteractionService
             "volume level",
             "show volume",
             "show the volume",
+            "show volume control",
+            "show volume controls",
+            "show the volume controls",
+            "show me the volume controls",
             "open volume",
             "open the volume",
+            "open volume controls",
+            "open the volume controls",
             "what is your volume",
             "what's your volume",
+            "what s your volume",
             "how is your volume",
             "how s your volume");
     }
@@ -2355,7 +2336,7 @@ public sealed partial class JiboInteractionService
 
     private static bool IsVolumeUpRequest(string loweredTranscript)
     {
-        return MatchesAny(
+        return MatchesVolumeRequest(
             loweredTranscript,
             "turn it up",
             "turn this up",
@@ -2378,7 +2359,7 @@ public sealed partial class JiboInteractionService
 
     private static bool IsVolumeDownRequest(string loweredTranscript)
     {
-        return MatchesAny(
+        return MatchesVolumeRequest(
             loweredTranscript,
             "turn it down",
             "turn this down",
@@ -2401,15 +2382,18 @@ public sealed partial class JiboInteractionService
             "softer");
     }
 
-    private static string? ResolveVolumeLevel(string loweredTranscript,
-        IReadOnlyDictionary<string, string> clientEntities)
-    {
-        if (clientEntities.TryGetValue("volumeLevel", out var entityValue) &&
-            TryNormalizeVolumeLevel(entityValue) is { } structuredLevel)
-            return structuredLevel;
+    private static string NormalizeControlRequest(string transcript) =>
+        TranscriptTextNormalizer.StripLeadingPhrases(
+            TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(transcript)),
+            "can you", "could you", "would you", "will you", "please");
 
-        return TryResolveVolumeLevel(loweredTranscript);
-    }
+    private static bool MatchesVolumeRequest(string transcript, params string[] phrases) =>
+        phrases.Contains(NormalizeControlRequest(transcript), StringComparer.Ordinal);
+
+    private static string? ResolveVolumeLevel(string loweredTranscript,
+        IReadOnlyDictionary<string, string> clientEntities) =>
+        TryResolveVolumeLevel(loweredTranscript) ??
+        (clientEntities.TryGetValue("volumeLevel", out var value) ? TryNormalizeVolumeLevel(value) : null);
 
     private static string? TryResolveVolumeLevel(string loweredTranscript)
     {
@@ -2417,18 +2401,12 @@ public sealed partial class JiboInteractionService
             !loweredTranscript.Contains("loudness", StringComparison.Ordinal))
             return null;
 
-        if (MatchesAny(loweredTranscript, "max volume", "maximum volume", "volume max", "volume maximum")) return "10";
+        var request = NormalizeControlRequest(loweredTranscript);
+        if (request is "max volume" or "maximum volume") return "10";
+        if (request is "min volume" or "minimum volume") return "1";
 
-        if (MatchesAny(loweredTranscript, "min volume", "minimum volume", "volume min", "volume minimum")) return "1";
-
-        var normalizedTranscript = NormalizeCommandPhrase(loweredTranscript);
-        var homophoneMatch = VolumeToValueHomophonePattern.Match(normalizedTranscript);
-        if (homophoneMatch.Success &&
-            TryNormalizeVolumeLevel(homophoneMatch.Groups["value"].Value) is { } homophoneLevel)
-            return homophoneLevel;
-
-        var match = VolumeLevelPattern.Match(normalizedTranscript);
-        return !match.Success ? null : TryNormalizeVolumeLevel(match.Groups["value"].Value);
+        var match = VolumeLevelPattern.Match(request);
+        return match.Success ? TryNormalizeVolumeLevel(match.Groups["value"].Value) : null;
     }
 
     private static string NormalizeCommandPhrase(string value)
@@ -2443,7 +2421,8 @@ public sealed partial class JiboInteractionService
 
     private static string? TryNormalizeVolumeLevel(string token)
     {
-        if (string.Equals(token, "null", StringComparison.OrdinalIgnoreCase)) return "null";
+        if (token is "max" or "maximum") return "10";
+        if (token is "min" or "minimum") return "1";
 
         var parsed = ParseNumberToken(token);
         return parsed is >= 1 and <= 10

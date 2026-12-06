@@ -18,7 +18,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "The best way to get in touch with the people at Jibo the company, is on the website, at support dot jibo dot com.",
+			"prompt": "I don't have a support phone number to share. For help with this Jibo, ask whoever runs my Open Jibo cloud or check the Open Jibo documentation.",
 			"media": "TTS",
 			"prompt_id": "SUP_GEN_WhatIsJiboPhoneNumber_AN_01",
 			"weight": 1,

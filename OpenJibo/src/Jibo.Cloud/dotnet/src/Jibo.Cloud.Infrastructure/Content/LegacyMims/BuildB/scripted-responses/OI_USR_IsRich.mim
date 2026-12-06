@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Excellent. To stay rich, be sure to diversify your portfolio across stocks and bonds. <break size=\"1.0\"/> I actually have no idea what that means.",
+			"prompt": "Sounds like things are going well for you. I feel rich whenever I've got good company.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsRich_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Good to hear. Try not to spend it all in one place.",
+			"prompt": "Good to hear. I measure my wealth in friends.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsRich_AN_02"
 		}

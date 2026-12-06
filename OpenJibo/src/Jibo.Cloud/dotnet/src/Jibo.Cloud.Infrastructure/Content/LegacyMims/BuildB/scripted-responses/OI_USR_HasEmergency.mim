@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "If this is really an emergency, call 9-1-1 right away.",
+			"prompt": "If this is happening now, call your local emergency number right away.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_HasEmergency_AN_01"
 		}

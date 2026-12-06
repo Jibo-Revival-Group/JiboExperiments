@@ -81,13 +81,11 @@ public sealed partial class JiboInteractionService
     private JiboInteractionDecision BuildSurpriseDecision(
         JiboExperienceCatalog catalog,
         TurnContext turn,
-        DateTimeOffset? referenceLocalTime)
+        DateTimeOffset? referenceLocalTime,
+        bool allowFollowUp = true)
     {
         var tenantScope = ResolveTenantScope(turn);
-        var candidates = BuildProactivityCandidates(tenantScope, referenceLocalTime);
-        if (candidates.Count == 0)
-            return new JiboInteractionDecision("surprise", randomizer.Choose(catalog.SurpriseReplies));
-
+        var candidates = BuildProactivityCandidates(tenantScope, referenceLocalTime, allowFollowUp);
         var highestWeight = candidates.Max(static candidate => candidate.Weight);
         var topCandidates = candidates
             .Where(candidate => candidate.Weight == highestWeight)
@@ -139,17 +137,16 @@ public sealed partial class JiboInteractionService
 
     private List<ProactivityCandidate> BuildProactivityCandidates(
         PersonalMemoryTenantScope tenantScope,
-        DateTimeOffset? referenceLocalTime)
+        DateTimeOffset? referenceLocalTime,
+        bool allowFollowUp)
     {
         var candidates = new List<ProactivityCandidate>();
         var referenceDate = (referenceLocalTime ?? DateTimeOffset.UtcNow).Date;
 
-        var pizzaSignal = ResolvePizzaSignal(tenantScope);
-        if (pizzaSignal.Affinity == PersonalAffinity.Dislike) return candidates;
-
-        if (referenceDate is { Month: 2, Day: 9 })
+        var affinity = ResolvePizzaSignal(tenantScope).Affinity;
+        if (affinity != PersonalAffinity.Dislike && referenceDate is { Month: 2, Day: 9 })
         {
-            var holidayWeight = pizzaSignal.Affinity switch
+            var holidayWeight = affinity switch
             {
                 PersonalAffinity.Love => 170,
                 PersonalAffinity.Like => 160,
@@ -158,18 +155,20 @@ public sealed partial class JiboInteractionService
             candidates.Add(new ProactivityCandidate("proactive_pizza_day", holidayWeight));
         }
 
-        if (pizzaSignal.Affinity is PersonalAffinity.Love or PersonalAffinity.Like)
+        if (affinity is PersonalAffinity.Love or PersonalAffinity.Like)
         {
-            var preferenceWeight = pizzaSignal.Affinity == PersonalAffinity.Love ? 140 : 120;
+            var preferenceWeight = affinity == PersonalAffinity.Love ? 140 : 120;
             candidates.Add(new ProactivityCandidate("proactive_pizza_preference", preferenceWeight));
-            candidates.Add(new ProactivityCandidate("proactive_offer_pizza_fact", preferenceWeight - 5));
+            if (allowFollowUp)
+                candidates.Add(new ProactivityCandidate("proactive_offer_pizza_fact", preferenceWeight - 5));
             return candidates;
         }
 
         candidates.Add(new ProactivityCandidate("proactive_fun_fact", 90));
         candidates.Add(new ProactivityCandidate("proactive_joke", 90));
         candidates.Add(new ProactivityCandidate(ScriptedSurprise, 90));
-        candidates.Add(new ProactivityCandidate("proactive_offer_pizza_fact", 90));
+        if (allowFollowUp && affinity != PersonalAffinity.Dislike)
+            candidates.Add(new ProactivityCandidate("proactive_offer_pizza_fact", 90));
         return candidates;
     }
 

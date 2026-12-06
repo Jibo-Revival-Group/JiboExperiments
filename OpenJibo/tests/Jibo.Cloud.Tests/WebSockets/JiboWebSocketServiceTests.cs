@@ -6830,6 +6830,7 @@ public sealed class JiboWebSocketServiceTests
 
     [Theory]
     [InlineData("tell me the weather today and what is the weather tomorrow and tell me your cloud version", 0, 1)]
+    [InlineData("tell me the weather today, then tell me the weather tomorrow, then tell me your cloud version", 0, 1)]
     [InlineData("what will the weather be tomorrow and then tell me today's weather and tell me your cloud version", 1, 0)]
     public async Task ClientAsr_CompoundForecasts_ShowEachDaysCardBeforeSpeakingCloudVersion(
         string transcript, int todayIndex, int tomorrowIndex)
@@ -9272,6 +9273,9 @@ public sealed class JiboWebSocketServiceTests
         false, null, "compound_request_incomplete", null,
         "tell me the weather today then tell me the weather tomorrow then tell me your cloud")]
     [InlineData("do you want mac and cheese and would you like some hot cha", false, true, false,
+        "do you want mac and cheese and would you like some hot chocolate", "compound_pegasus_quips",
+        null, "do you want mac and cheese and would you like some hot chocolate")]
+    [InlineData("do you want mac and cheese and would you like some hot", false, true, false,
         "do you want mac and cheese and would you like some hot chocolate", "compound_pegasus_quips",
         null, "do you want mac and cheese and would you like some hot chocolate")]
     [InlineData("do you want some mac and cheese and then do you would you like some hot choc", false, true, false,

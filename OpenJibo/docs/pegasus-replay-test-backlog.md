@@ -35,11 +35,24 @@ The Pegasus hub-client test manifest adds 451 distinct prompt-and-reply cases be
 
 Start after the test robot is connected to the candidate build. Record the build revision and local test time with the robot and cloud logs. For a miss, keep the exact prompt, recognized transcript, selected intents, and what Jibo actually said or showed. An intent match verifies routing. Visual playback still needs an observation from the robot.
 
+### Closeout checks
+
+Run these first on the deployed revision. Repeat a failed spoken prompt once in quiet and compare the two transcripts before changing the routing rules.
+
 | Check | Say to Jibo | Expected on the robot |
 | --- | --- | --- |
 | Support and search | “What do I do if you freeze up?” Then separately, “Explain how airplanes stay up.” | The first gets the freezing guidance. The second gives the configured provider’s explanation or the Pegasus explanation fallback if no answer comes back. |
 | Audio timing and order | “What are your plans for NASCAR and tell me … a riddle.” Pause briefly before “a riddle,” first in quiet and then with background conversation. | Jibo answers NASCAR and then tells the riddle. Record whether the recognized transcript contains both requests. |
 | Standalone and combined animation | “Can you twerk?” Then “Tell me a riddle and twerk.” | The dance has movement and music. In the combined turn, the riddle finishes before the dance starts. |
+| Beatbox with a follow-up | “Can you beatbox?” Then “Beatbox and tell me a riddle.” | Beatbox plays its audio and motion. In the combined turn, the riddle follows the clip. |
+| Stutter and cutoff | “Do you want mac and cheese and would you like some hot … chocolate?” Repeat a word once near the join, then pause briefly before “chocolate.” | Jibo answers both food questions in order when speech recognition captures both. Record a cutoff separately from a transcript that contains both requests. |
+| Keep a second request intact | “Show me ping-pong and we go.” Then “Show me ping-pong and chess.” | The first plays ping-pong. The second stays a two-topic request and can ask for clarification. |
+| Three replies | “Tell me the weather today, then tell me the weather tomorrow, then tell me your cloud version.” Use a configured weather provider. | Both forecasts play in order, followed by the version spoken with dots. |
+
+### Additional coverage
+
+| Check | Say to Jibo | Expected on the robot |
+| --- | --- | --- |
 | Visual alias | “Show me the flag of Canada and tell me a riddle.” | The Canadian flag appears even on a robot configured for the United States. The riddle follows the flag reply. |
 | Personal and group replies | “Do you still like me and tell me a riddle?” Then “Do you like all of us?” | The first turn uses the personal reply and plays any animation before the riddle. The second selects the group reply. |
 | Assistant descriptions | “What is Alexa?” Then “Tell me about Alexa and tell me a riddle.” | Jibo gives his Alexa quip with its animation. On the paired turn, the riddle follows the quip. |

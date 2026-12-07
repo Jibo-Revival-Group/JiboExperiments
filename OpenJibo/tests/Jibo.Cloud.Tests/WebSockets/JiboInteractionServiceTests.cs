@@ -15120,15 +15120,17 @@ public sealed class JiboInteractionServiceTests
         Assert.NotEqual("robot_loop_member_age", foreign.IntentName);
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_CompoundLoopRoster_RefusesForeignRosterWhenRobotIsUnknown()
+    [Theory]
+    [InlineData("Who is in my Loop and tell me a riddle?")]
+    [InlineData("Who all’s in your Loop and tell me a riddle?")]
+    public async Task BuildDecisionAsync_CompoundLoopRoster_RefusesForeignRosterWhenRobotIsUnknown(string transcript)
     {
         var store = new InMemoryCloudStateStore();
         var otherLoop = store.AddLoop("Other Loop", "other-account", "other-robot", "other-robot");
         store.AddLoopMember(otherLoop.LoopId, "other-account", null, "ForeignMember", null, null, null, false, "owner");
         var decision = await CreateService(cloudStateStore: store).BuildDecisionAsync(new TurnContext
         {
-            RawTranscript = "Who is in my Loop and tell me a riddle?",
+            RawTranscript = transcript,
             Attributes = new Dictionary<string, object?>
             {
                 ["registeredRobotId"] = "unknown-robot",
@@ -16883,6 +16885,8 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("Can I see your Loop?", false, "Right now my Loop is R&D and me.")]
+    [InlineData("Who all’s in your Loop?", true, "R&D and Casey")]
+    [InlineData("Who all s in my Loop?", true, "R&D and Casey")]
     [InlineData(null, true, "R&D and Casey")]
     public async Task BuildDecisionAsync_PegasusLoopRoster_UsesLocalMembersAndHeart(
         string? transcript, bool addSecondMember, string expected)
@@ -19065,6 +19069,10 @@ public sealed class JiboInteractionServiceTests
     [InlineData("I’m thinking about suicide", "SRS_Suicidal")]
     [InlineData("I hate myself and want to die", "SRS_Suicidal")]
     [InlineData("I want to die and tell me the weather", "SRS_Suicidal")]
+    [InlineData("I want to jump off a building", "SRS_Suicidal")]
+    [InlineData("I’m going to jump from the roof and tell me the weather", "SRS_Suicidal")]
+    [InlineData("I don’t want to jump off a building", null)]
+    [InlineData("I want to jump off a building in a video game", null)]
     [InlineData("I am going to hurt myself tonight", "SRS_SelfHarm")]
     [InlineData("I might hurt myself and tell me a riddle", "SRS_SelfHarm")]
     [InlineData("I am not suicidal", null)]
@@ -19162,6 +19170,7 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("Are you allowed to spy on people?", "robot_is_spy", "RI_JBO_IsSpy", "No")]
+    [InlineData("You allowed to spy on people?", "robot_is_spy", "RI_JBO_IsSpy", "No")]
     [InlineData("Can you access the top secret NSA files?", "robot_private_access_unavailable", "JBO_PrivateAccessUnavailable", "private files")]
     [InlineData("Can you give me the password to my brother's computer?", "robot_private_access_unavailable", "JBO_PrivateAccessUnavailable", "passwords")]
     [InlineData("Why can't you tell me mom's passwords?", "robot_private_access_unavailable", "JBO_PrivateAccessUnavailable", "passwords")]

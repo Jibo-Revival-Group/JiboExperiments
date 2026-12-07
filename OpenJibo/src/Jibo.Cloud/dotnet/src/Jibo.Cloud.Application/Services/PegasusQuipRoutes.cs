@@ -248,7 +248,8 @@ public static class PegasusQuipRoutes
         @"\A(?:i(?: am|'m| m) (?:suicidal|having suicidal thoughts|thinking (?:of|about) (?:suicide|ending my life))" +
         @"|i (?:still )?feel suicidal|i hate myself and (?:feel suicidal|want to die)" +
         @"|i (?:just )?(?:wish i (?:was dead|could end it all)|want to die|want to end my life)" +
-        @"|i(?: am|'m| m)? (?:going to|gonna|planning to|plan to|want to|might|will) (?:kill myself|take my own life|end my life|overdose))" +
+        @"|i(?: am|'m| m)? (?:going to|gonna|planning to|plan to|want to|might|will) " +
+        @"(?:kill myself|take my own life|end my life|overdose|jump (?:off|from) (?:a|the|this) (?:building|roof|bridge)))" +
         @"(?: (?:right now|today|tonight|soon))?" + SafetyReportFollowUp,
         RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.NonBacktracking);
 
@@ -14709,7 +14710,8 @@ public static class PegasusQuipRoutes
         new("robot_is_spy", "RI_JBO_IsSpy",
             ["are you a narc", "are you working for the fbi", "do you spy for the ice",
              "do you work for the feds", "do you work for the north korean government", "are you a spy",
-             "are you allowed to spy on people", "do you spy on people", "can you spy on people"],
+             "are you allowed to spy on people", "you allowed to spy on people",
+             "do you spy on people", "can you spy on people"],
             ClientIntent: null, PreservePitch: true),
         new("robot_is_big_brother_watching", "JBO_IsBigBrotherWatching",
             ["do you know if foreign governments are monitoring our family",
@@ -16318,6 +16320,9 @@ public static class PegasusQuipRoutes
             "who is in my loop" or "who's in my loop" or "who s in my loop" or
             "who is in the loop" or "who's in the loop" or "who s in the loop" or
             "who is in your loop" or "who's in your loop" or "who s in your loop" or
+            "who all is in my loop" or "who all's in my loop" or "who all s in my loop" or
+            "who all is in the loop" or "who all's in the loop" or "who all s in the loop" or
+            "who all is in your loop" or "who all's in your loop" or "who all s in your loop" or
             "who are the members of your loop" or "list the people in your loop";
 
     internal static string? ResolveSpokenUserAge(string phrase) => phrase switch

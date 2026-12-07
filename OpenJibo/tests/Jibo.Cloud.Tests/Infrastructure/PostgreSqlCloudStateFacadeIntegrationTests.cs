@@ -50,6 +50,48 @@ public sealed partial class PostgreSqlCloudStateFacadeIntegrationTests
 
     [PostgreSqlIntegrationFact]
     [Trait("Category", "PostgreSqlIntegration")]
+    public async Task StockListenContext_PreservesRegistrationForTheLoopRoster()
+    {
+        await using var database = await CloudStateTestDatabase.CreateAsync();
+        await using var source = new PostgreSqlCloudStateDataSource(database.ConnectionString, 2);
+        var store = new PostgreSqlCloudStateStore(source, new PlaintextTestProtector());
+        var device = store.UpsertDevice(new DeviceRegistration
+        {
+            DeviceId = "roster-device",
+            RobotId = "roster-friendly-robot"
+        });
+        var loop = store.AddLoop("Roster", null, device.RobotId, device.RobotId);
+        var ownerEdge = $"openjibo-stock-owner-{loop.LoopId}";
+        var stockSession = new CloudSession { DeviceId = device.DeviceId };
+        var directSession = new CloudSession { DeviceId = device.DeviceId };
+        var linkedSession = new CloudSession { DeviceId = "roster-observed-runtime" };
+        Assert.True(store.BindObservedIdentityToDevice(linkedSession.DeviceId, device.DeviceId));
+
+        foreach (var (session, reportedId) in new[]
+                 {
+                     (stockSession, ownerEdge), (directSession, device.RobotId), (linkedSession, ownerEdge)
+                 })
+        {
+            var observedId = session.DeviceId;
+            store.ReinheritDialogMetadata(session);
+            var context = JsonSerializer.Serialize(new
+            {
+                runtime = new { loop = new { loopId = loop.LoopId, jibo = new { id = reportedId } } }
+            });
+            session.TurnState.ContextPayload = context;
+            Assert.True(SessionRobotIdentityBinder.TryBindFromContextPayload(session, context, store));
+            store.ReinheritDialogMetadata(session);
+
+            var turn = ProtocolToTurnContextMapper.MapListenMessage(new WebSocketMessageEnvelope(), session, "AUTO_FINALIZE");
+            Assert.Equal(observedId, session.DeviceId);
+            Assert.Equal(device.RobotId, turn.DeviceId);
+            var registeredId = Assert.IsType<string>(turn.Attributes["registeredRobotId"]);
+            Assert.Equal(loop.LoopId, JiboIdentityResolver.FindRegisteredRobotLoop(registeredId, store)?.LoopId);
+        }
+    }
+
+    [PostgreSqlIntegrationFact]
+    [Trait("Category", "PostgreSqlIntegration")]
     public async Task LoopRemoval_SurvivesRobotRosterReplayOnAnotherReplica()
     {
         await using var database = await CloudStateTestDatabase.CreateAsync();

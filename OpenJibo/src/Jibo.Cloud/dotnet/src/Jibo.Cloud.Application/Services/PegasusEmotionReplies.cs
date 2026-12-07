@@ -64,7 +64,7 @@ public static class PegasusEmotionReplies
         .ToDictionary(entry => entry.word, entry => entry.Emotion, StringComparer.Ordinal);
 
     private static readonly string[] ObservationLeadIns =
-        ["i feel like", "i feel as though", "i think", "i believe", "i assume", "in my opinion"];
+        ["i feel like", "i feel as though", "i think", "i believe", "i assume", "in my opinion", "so"];
 
     private static readonly string[] EmotionQualifiers =
         ["actually", "absolutely", "all that", "also", "extremely", "incredibly", "kind of", "kinda", "pretty",

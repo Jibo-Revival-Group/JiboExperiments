@@ -10324,7 +10324,7 @@ public static class PegasusQuipRoutes
              "which country musician do you like best"],
             "didJiboHaveFavorite", "FavoriteCategory", "CountryMusician", PreservePitch: true, AlternateClientIntents: ["doesJiboHaveFavorite"]),
         new("robot_favorite_dance_quip", "RI_JBO_HasFavoriteDance",
-            ["do you have a favorite dance", "what was your favorite dance", "which dance do you like best",
+            ["do you have a favorite dance", "what was your favorite dance", "which dance do you like best", "which dance is your favorite", "which dance is your favourite",
              "what is your favorite dance", "what's your favorite dance", "what s your favorite dance",
              "what is your favourite dance", "what's your favourite dance", "what s your favourite dance"],
             "didJiboHaveFavorite", "FavoriteCategory", "Dance", PreserveAnimation: true, AlternateClientIntents: ["doesJiboHaveFavorite"]),
@@ -16322,7 +16322,7 @@ public static class PegasusQuipRoutes
 
     internal static string? ResolveSpokenUserAge(string phrase) => phrase switch
     {
-        "how old am i" or "do you know how old i am" or "what is my age" or "what's my age" => "robot_user_age",
+        "how old am i" or "how old do you think i am" or "do you know how old i am" or "what is my age" or "what's my age" => "robot_user_age",
         "how old am i in minutes" or "guess my age in minutes" or "how many minutes old am i" or
             "how many minutes have i been alive" or "what is my age in minutes" or "what's my age in minutes" => "robot_user_age_minutes",
         "how old am i in seconds" or "guess my age in seconds" or "how many seconds old am i" or

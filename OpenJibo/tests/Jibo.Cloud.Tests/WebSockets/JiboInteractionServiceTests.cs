@@ -2822,6 +2822,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("How many seconds old am I?", null, true, "robot_user_age_seconds", "About 63158400 seconds")]
     [InlineData("How old am I in seconds?", null, false, "robot_user_age_seconds", "full birth date")]
     [InlineData("Do you know how old I am?", null, true, "robot_user_age", "2 years old")]
+    [InlineData("How old do you think I am?", null, true, "robot_user_age", "2 years old")]
     [InlineData("What's my age in minutes?", null, true, "robot_user_age_minutes", "1052640 minutes")]
     [InlineData("How many seconds have I been alive?", null, false, "robot_user_age_seconds", "full birth date")]
     public async Task BuildDecisionAsync_UserAge_UsesOnlyRecognizedLoopMemberBirthDate(
@@ -6168,6 +6169,7 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Do you like Megatron and tell me a riddle", "robot_likes_megatron", "robot_tell_riddle")]
     [InlineData("Smile and tell me a riddle", "robot_smile", "robot_tell_riddle")]
     [InlineData("Tell me a riddle and what is your favorite dance", "robot_tell_riddle", "robot_favorite_dance_quip")]
+    [InlineData("Tell me a riddle and which dance is your favorite", "robot_tell_riddle", "robot_favorite_dance_quip")]
     [InlineData("Your fans are loud and tell me a riddle", "robot_troubleshoots_fan_noise", "robot_tell_riddle")]
     [InlineData("You keep freezing and tell me a riddle", "robot_troubleshoots_freezing", "robot_tell_riddle")]
     [InlineData("How do I shut you down and tell me a riddle", "robot_explains_how_to_turn_off", "robot_tell_riddle")]
@@ -18558,26 +18560,52 @@ public sealed class JiboInteractionServiceTests
     {
         var cloudStateStore = new InMemoryCloudStateStore();
         var memoryStore = new InMemoryPersonalMemoryStore();
+        var loop = cloudStateStore.AddLoop("Birthday Loop", cloudStateStore.GetAccount().AccountId, "device-a", "device-a");
         var service = CreateService(memoryStore, cloudStateStore);
 
         var setDecision = await service.BuildDecisionAsync(new TurnContext
         {
             RawTranscript = "my birthday is April 12",
-            NormalizedTranscript = "my birthday is April 12",
             Attributes = new Dictionary<string, object?>
             {
-                ["accountId"] = "acct-a",
-                ["loopId"] = "loop-a"
+                ["accountId"] = loop.OwnerAccountId,
+                ["loopId"] = loop.LoopId
             },
             DeviceId = "device-a"
         });
 
         Assert.Equal("memory_set_birthday", setDecision.IntentName);
         Assert.Equal("Got it. I will remember your birthday is april 12.", setDecision.ReplyText);
-        Assert.Contains(cloudStateStore.GetHolidays("loop-a"),
+        Assert.Contains(cloudStateStore.GetHolidays(loop.LoopId),
             holiday => holiday.Category == "birthday" &&
-                       holiday.LoopId == "loop-a" &&
+                       holiday.LoopId == loop.LoopId &&
                        holiday.Name.Contains("Birthday", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_BirthdayMemory_WithoutPersistedLoop_SavesAndRecallsWithoutWritingCalendar()
+    {
+        const string missingLoopId = "unlinked-birthday-loop";
+        var cloudStateStore = new InMemoryCloudStateStore();
+        var service = CreateService(new InMemoryPersonalMemoryStore(), cloudStateStore);
+        var setDecision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "my birthday is April 12th, 1982",
+            DeviceId = "unlinked-birthday-robot",
+            Attributes = new Dictionary<string, object?> { ["loopId"] = missingLoopId }
+        });
+        var recall = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "when is my birthday",
+            DeviceId = "unlinked-birthday-robot",
+            Attributes = new Dictionary<string, object?> { ["loopId"] = missingLoopId }
+        });
+
+        Assert.Equal("memory_set_birthday", setDecision.IntentName);
+        Assert.StartsWith("Got it. I will remember your birthday", setDecision.ReplyText);
+        Assert.StartsWith("You told me your birthday is", recall.ReplyText);
+        Assert.Contains("1982", recall.ReplyText);
+        Assert.DoesNotContain(cloudStateStore.GetHolidays(missingLoopId), holiday => holiday.Category == "birthday");
     }
 
     [Theory]
@@ -19363,6 +19391,7 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("You seem spooked", "OI_JBO_SeemsAfraid")]
+    [InlineData("So you seem spooked", "OI_JBO_SeemsAfraid")]
     [InlineData("You seem giggly", "OI_JBO_SeemsAmused")]
     [InlineData("You sound like you're really worried", "OI_JBO_SeemsAnxious")]
     [InlineData("You don't sound very worried today", "OI_JBO_IsNotAnxious")]

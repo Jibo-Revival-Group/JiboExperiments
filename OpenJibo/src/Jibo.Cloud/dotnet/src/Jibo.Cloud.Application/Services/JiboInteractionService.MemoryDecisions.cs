@@ -65,13 +65,18 @@ public sealed partial class JiboInteractionService
             ResolveTenantScope(turn);
         personalMemoryStore.SetBirthday(tenantScope, birthday);
         var birthdayDate = TryParseBirthdayDate(birthday);
-        if (birthdayDate is null)
+        // Voice memory can use a default scope before a persisted Loop has been identified.
+        // The calendar repository requires a real Loop owned by the account.
+        if (birthdayDate is null || cloudStateStore is null ||
+            !cloudStateStore.GetLoops().Any(loop => !loop.IsSuspended &&
+                string.Equals(loop.LoopId, tenantScope.LoopId, StringComparison.Ordinal) &&
+                string.Equals(loop.OwnerAccountId, tenantScope.AccountId, StringComparison.Ordinal)))
             return new JiboInteractionDecision(
                 "memory_set_birthday",
                 $"Got it. I will remember your birthday is {birthday}.");
 
         var birthdayLabel = ResolvePreferredBirthdayLabel(turn);
-        cloudStateStore?.UpsertHoliday(new HolidayRecord
+        cloudStateStore.UpsertHoliday(new HolidayRecord
         {
             EventId = $"birthday-{tenantScope.LoopId}-{tenantScope.PersonId ?? "loop"}",
             Name = string.IsNullOrWhiteSpace(birthdayLabel) ? "Birthday" : $"{birthdayLabel}'s Birthday",

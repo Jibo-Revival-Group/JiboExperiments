@@ -99,10 +99,7 @@ public sealed partial class JiboInteractionService
     {
         var speaker = ReadKnownGreetingSpeaker(turn);
         var registeredScope = ResolveRegisteredBirthdayScope(turn, speaker);
-        var birthday = registeredScope is null
-            ? personalMemoryStore.GetBirthday(ResolveTenantScope(turn))
-            : personalMemoryStore.GetBirthday(registeredScope) ??
-              personalMemoryStore.GetBirthday(registeredScope with { DeviceId = ResolveTenantScope(turn).DeviceId });
+        var birthday = ReadRememberedBirthday(turn, registeredScope);
         return string.IsNullOrWhiteSpace(birthday)
             ? new JiboInteractionDecision(
                 "memory_get_birthday",
@@ -110,6 +107,15 @@ public sealed partial class JiboInteractionService
             : new JiboInteractionDecision(
                 "memory_get_birthday",
                 $"You told me your birthday is {birthday}.");
+    }
+
+    private string? ReadRememberedBirthday(TurnContext turn, PersonalMemoryTenantScope? registeredScope)
+    {
+        var turnScope = ResolveTenantScope(turn);
+        return registeredScope is null
+            ? personalMemoryStore.GetBirthday(turnScope)
+            : personalMemoryStore.GetBirthday(registeredScope) ??
+              personalMemoryStore.GetBirthday(registeredScope with { DeviceId = turnScope.DeviceId });
     }
 
     private PersonalMemoryTenantScope? ResolveRegisteredBirthdayScope(TurnContext turn, string? personId)
@@ -139,6 +145,7 @@ public sealed partial class JiboInteractionService
             .FirstOrDefault(member => member.Id.Equals(scope.PersonId, StringComparison.OrdinalIgnoreCase));
         var birthdate = ReadLoopMemberBirthdate(member);
         if (birthdate > today) birthdate = null;
+        birthdate ??= TryParseSavedBirthdate(ReadRememberedBirthday(turn, scope), today);
 
         var mimId = intent switch
         {
@@ -146,7 +153,7 @@ public sealed partial class JiboInteractionService
             "robot_user_age_seconds" => "USR_HowOldAmISeconds",
             _ => "USR_HowOldAmI"
         };
-        if (intent == "robot_user_age" || birthdate is not null)
+        if (birthdate is null ? intent == "robot_user_age" : !string.IsNullOrWhiteSpace(member?.FirstName))
         {
             var context = new LegacyMimConditionEvaluator.Context(
                 null, null, today, HasSpeaker: birthdate is not null, SpeakerBirthdate: birthdate, HasReferent: false);
@@ -159,7 +166,7 @@ public sealed partial class JiboInteractionService
         }
 
         if (birthdate is not { } birthDate) return new JiboInteractionDecision(intent, unknown);
-        // The Loop stores a birth date. Whole calendar days keep this an estimate.
+        // A birth date has no time of day, so these are estimates based on whole calendar days.
         var days = (long)today.DayNumber - birthDate.DayNumber;
         var reply = intent switch
         {
@@ -185,12 +192,33 @@ public sealed partial class JiboInteractionService
 
     private static DateOnly? TryParseBirthdayDate(string? birthdayText)
     {
+        if (ParseBirthdayParts(birthdayText) is not { } parts) return null;
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var birthday = CreateBirthdayDate(today.Year, parts.Month, parts.Day);
+        return birthday is { } date && date < today ? date.AddYears(1) : birthday;
+    }
+
+    private static DateOnly? TryParseSavedBirthdate(string? birthdayText, DateOnly today)
+    {
+        if (ParseBirthdayParts(birthdayText) is not { Year: int year } parts || year > today.Year)
+            return null;
+
+        var birthday = CreateBirthdayDate(year, parts.Month, parts.Day);
+        return birthday > today ? null : birthday;
+    }
+
+    private static DateOnly? CreateBirthdayDate(int year, int month, int day) =>
+        year >= 1 && day <= DateTime.DaysInMonth(year, month) ? new DateOnly(year, month, day) : null;
+
+    private static (int Month, int Day, int? Year)? ParseBirthdayParts(string? birthdayText)
+    {
         if (string.IsNullOrWhiteSpace(birthdayText)) return null;
 
         var normalized = birthdayText.Trim().ToLowerInvariant();
         var match = Regex.Match(
             normalized,
-            @"\b(?<month>january|february|march|april|may|june|july|august|september|october|november|december)\s+(?<day>\d{1,2})(?:st|nd|rd|th)?\b",
+            @"\b(?<month>january|february|march|april|may|june|july|august|september|october|november|december)\s+(?<day>\d{1,2})(?:\s*(?:st|nd|rd|th))?\b(?:[\s,]+(?<year>\d{4})\s*$)?",
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         if (!match.Success) return null;
 
@@ -210,26 +238,10 @@ public sealed partial class JiboInteractionService
             "december" => 12,
             _ => 0
         };
-        if (month == 0) return null;
-
-        if (!int.TryParse(match.Groups["day"].Value, out var day) || day is < 1 or > 31) return null;
-
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var year = today.Year;
-        if (day > DateTime.DaysInMonth(year, month)) return null;
-
-        DateOnly birthday;
-        try
-        {
-            birthday = new DateOnly(year, month, day);
-        }
-        catch
-        {
+        if (month == 0 || !int.TryParse(match.Groups["day"].Value, out var day) || day is < 1 or > 31)
             return null;
-        }
 
-        if (birthday < today) birthday = birthday.AddYears(1);
-        return birthday;
+        return (month, day, int.TryParse(match.Groups["year"].Value, out var year) ? year : null);
     }
 
     private static string? ResolvePreferredBirthdayLabel(TurnContext turn)

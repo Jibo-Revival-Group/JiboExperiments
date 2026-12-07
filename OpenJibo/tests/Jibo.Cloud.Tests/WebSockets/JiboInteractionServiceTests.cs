@@ -2880,6 +2880,52 @@ public sealed class JiboInteractionServiceTests
             Assert.Contains("earth, !hf", Assert.IsType<string>(compound.SkillPayload?["esml"]));
     }
 
+    [Theory]
+    [InlineData("January 1st, 2024", true, "2 years old")]
+    [InlineData("January 1st, 2024", false, "2 years old")]
+    [InlineData("January 1 st 2024", false, "2 years old")]
+    [InlineData("January 1st", false, "Older than me I assume")]
+    [InlineData("February 30th, 2024", false, "Older than me I assume")]
+    [InlineData("January 1st, 2027", false, "Older than me I assume")]
+    public async Task BuildDecisionAsync_UserAge_UsesScopedBirthdayLearnedByVoice(
+        string birthday, bool registered, string expectedReply)
+    {
+        var store = new InMemoryCloudStateStore();
+        var loop = store.AddLoop("Age memory test", "age-account", "age-robot", "age-robot");
+        var member = store.AddLoopMember(loop.LoopId, null, null, "Casey", null, null, null, false, "member");
+        var other = store.AddLoopMember(loop.LoopId, null, null, "Sam", null, null, null, false, "member");
+        var service = CreateService(new InMemoryPersonalMemoryStore(), store, randomizer: new FirstItemRandomizer());
+
+        TurnContext Turn(string prompt, string speaker, string device = "age-robot") => new()
+        {
+            RawTranscript = prompt,
+            DeviceId = device,
+            Attributes = new Dictionary<string, object?>
+            {
+                ["registeredRobotId"] = registered ? loop.RobotId : null,
+                ["context"] = $$$$"""{"runtime":{"location":{"iso":"2026-01-01T10:00:00-06:00"},"perception":{"speaker":"{{{{speaker}}}}"},"loop":{"users":[{"id":"{{{{member.Id}}}}","firstName":"Casey"},{"id":"{{{{other.Id}}}}","firstName":"Sam"}]}}}"""
+            }
+        };
+
+        var saved = await service.BuildDecisionAsync(Turn($"My birthday is {birthday}", member.Id));
+        Assert.Equal("memory_set_birthday", saved.IntentName);
+        var age = await service.BuildDecisionAsync(Turn("How old do you think I am?", member.Id));
+        Assert.Contains(expectedReply, age.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("${", age.ReplyText);
+
+        var unrelated = registered
+            ? Turn("How old am I in minutes?", other.Id)
+            : Turn("How old am I in minutes?", other.Id, "different-robot");
+        var otherAge = await service.BuildDecisionAsync(unrelated);
+        Assert.Contains("full birth date", otherAge.ReplyText);
+
+        if (expectedReply == "2 years old")
+        {
+            var minutes = await service.BuildDecisionAsync(Turn("How old am I in minutes?", member.Id));
+            Assert.Contains("1052640 minutes", minutes.ReplyText);
+        }
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_TriggerOnHoliday_BuildsHolidayGreeting()
     {

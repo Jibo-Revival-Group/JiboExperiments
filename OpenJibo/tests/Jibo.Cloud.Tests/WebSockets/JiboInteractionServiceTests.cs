@@ -2087,7 +2087,7 @@ public sealed class JiboInteractionServiceTests
             Attributes = new Dictionary<string, object?>
             {
                 ["context"] =
-                    """{"runtime":{"loop":{"jibo":{"id":"robot-1","birthdate":1544234645598}}}}"""
+                    """{"runtime":{"location":{"iso":"2027-12-07T23:55:00-06:00"},"loop":{"jibo":{"id":"robot-1","birthdate":1544234645598}}}}"""
             }
         });
 

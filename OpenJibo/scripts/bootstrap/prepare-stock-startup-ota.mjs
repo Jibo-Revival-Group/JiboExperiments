@@ -10,17 +10,14 @@ import { verifyStartupLabOffer, parseStartupLabOffer } from './verify-startup-ot
 const materializer = fileURLToPath(new URL('./materialize-startup-ota-lab.py', import.meta.url));
 const digest = (data) => createHash('sha256').update(data).digest('hex');
 
-// Run only in the detached lab. The independently provisioned delegation key
-// authorizes the exact publisher-verified files for one opted-in study target.
-export function prepareStockStartupApproval({ device, baselineHashes, publisherOffer, delegationKey,
+// The authorized signer can sign these exact bytes without exporting a key
+// to the machine that verifies the publisher offer and materializes the files.
+export function prepareStockStartupApprovalRequest({ device, baselineHashes, publisherOffer,
     python = process.platform === 'win32' ? 'python' : 'python3' }) {
-    const length = delegationKey instanceof KeyObject && delegationKey.asymmetricKeyDetails?.modulusLength;
     if (typeof device !== 'string' || device.length !== 32 || !/^[a-f0-9]+$/.test(device) ||
         !baselineHashes || Object.keys(baselineHashes).length !== robot.fileNames.length ||
         robot.fileNames.some((name) => typeof baselineHashes[name] !== 'string' ||
-            baselineHashes[name].length !== 64 || !/^[a-f0-9]+$/.test(baselineHashes[name])) ||
-        delegationKey?.type !== 'private' || delegationKey.asymmetricKeyType !== 'rsa' ||
-        !Number.isInteger(length) || length < 2048 || length > 4096) {
+            baselineHashes[name].length !== 64 || !/^[a-f0-9]+$/.test(baselineHashes[name]))) {
         throw new Error('Invalid detached Startup delegation configuration.');
     }
     const verified = verifyStartupLabOffer(publisherOffer);
@@ -46,8 +43,19 @@ export function prepareStockStartupApproval({ device, baselineHashes, publisherO
             baselineSha256: digest(Buffer.from(JSON.stringify(sortedBaseline))),
             files: Object.fromEntries(robot.fileNames.map((name) => [name, digest(files[name])])),
         }));
-        return { metadata, signature: sign('RSA-SHA256', metadata, delegationKey), files };
+        return { metadata, files };
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
+}
+
+// Existing detached fixtures can keep using disposable in-process keys.
+export function prepareStockStartupApproval({ delegationKey, ...request }) {
+    const length = delegationKey instanceof KeyObject && delegationKey.asymmetricKeyDetails?.modulusLength;
+    if (delegationKey?.type !== 'private' || delegationKey.asymmetricKeyType !== 'rsa' ||
+        !Number.isInteger(length) || length < 2048 || length > 4096) {
+        throw new Error('Invalid detached Startup delegation configuration.');
+    }
+    const { metadata, files } = prepareStockStartupApprovalRequest(request);
+    return { metadata, signature: sign('RSA-SHA256', metadata, delegationKey), files };
 }

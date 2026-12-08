@@ -22,7 +22,7 @@ assert(args.length === 3 && (arm || args[0] === 'host-fixture'));
 assert.strictEqual(process.platform, 'linux');
 if (arm) {
     assert.strictEqual(process.arch, 'arm');
-    assert(/^v6\./.test(process.version), 'Expected the qualified stock Node major version');
+    assert.strictEqual(process.version, 'v5.10.0', 'Expected the embedded Node runtime from stock Electron 1.0.1.');
 }
 
 var fixture = JSON.parse(fs.readFileSync(args[1], 'utf8'), function (_, value) {
@@ -170,9 +170,10 @@ function checkStockTransport() {
                 var contents = Object.assign(new EventEmitter(), {
                     getURL: function () { return url; },
                     isCrashed: function () { return false; }, isLoadingMainFrame: function () { return false; },
-                    executeJavaScript: function (_, gesture, callback) {
-                        assert.strictEqual(gesture, false);
-                        setImmediate(function () { callback(process.pid); });
+                    send: function (event, channel, expectedUrl) {
+                        assert.strictEqual(event, 'openjibo-startup-renderer-identity');
+                        assert.strictEqual(expectedUrl, url);
+                        setImmediate(function () { ipc.emit(channel, { sender: contents }, process.pid); });
                     }
                 });
                 var window = { webContents: contents, isVisible: function () { return url !== 'about:blank'; } };

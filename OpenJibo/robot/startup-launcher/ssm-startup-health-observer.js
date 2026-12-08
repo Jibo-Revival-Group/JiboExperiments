@@ -1,6 +1,7 @@
 'use strict';
 
 var posix = require('path').posix;
+var randomBytes = require('crypto').randomBytes;
 // Call from trusted SSM main-process code before or just after the first
 // navigation commits. Pass awaitNavigation for a fresh, unnavigated window.
 function observe(options, callback, skillOnly) {
@@ -23,6 +24,8 @@ function observe(options, callback, skillOnly) {
     var reported = false;
     var subscribed = false;
     var acknowledged = false;
+    var pidChannel = options.onRendererPid && 'openjibo-startup-renderer-pid-' + randomBytes(16).toString('hex');
+    var pidRequested = false;
     var awaitingCommit = options.awaitNavigation === true;
     var loadingStarted = false;
     var deadline;
@@ -30,6 +33,7 @@ function observe(options, callback, skillOnly) {
     var events = {
         'did-start-loading': startedLoading,
         'did-navigate': committed,
+        'did-finish-load': requestRendererPid,
         'did-navigate-in-page': invalidate,
         'did-fail-load': invalidate,
         crashed: invalidate,
@@ -52,6 +56,7 @@ function observe(options, callback, skillOnly) {
         clearTimeout(poll);
         if (!subscribed) return;
         options.ipcMain.removeListener('init-done', acknowledge);
+        if (pidChannel) options.ipcMain.removeListener(pidChannel, receiveRendererPid);
         Object.keys(events).forEach(function (event) { contents.removeListener(event, events[event]); });
     }
 
@@ -71,16 +76,20 @@ function observe(options, callback, skillOnly) {
     function committed(_event, url) {
         if (!awaitingCommit || !loadingStarted || url !== expectedUrl || !stillCurrent()) { invalidate(); return; }
         awaitingCommit = false;
-        if (options.onRendererPid) {
-            var expression = 'document.URL === ' + JSON.stringify(expectedUrl) + ' && process.pid';
-            try {
-                contents.executeJavaScript(expression, false, function (pid) {
-                    if (!stopped && stillCurrent() && Number.isInteger(pid) && pid > 0 && pid <= 0x7fffffff) {
-                        options.onRendererPid(pid);
-                    }
-                });
-            } catch (_) { invalidate(); }
-        }
+    }
+
+    function requestRendererPid() {
+        if (!pidChannel || pidRequested || stopped || awaitingCommit || !stillCurrent()) return;
+        pidRequested = true;
+        try { contents.send('openjibo-startup-renderer-identity', pidChannel, expectedUrl); }
+        catch (_) { invalidate(); }
+    }
+
+    function receiveRendererPid(event, pid) {
+        if (stopped || !pidRequested || !event || event.sender !== contents || !stillCurrent() ||
+            !Number.isInteger(pid) || pid < 1 || pid > 0x7fffffff) return;
+        options.ipcMain.removeListener(pidChannel, receiveRendererPid);
+        options.onRendererPid(pid);
     }
 
     function stillCurrent() {
@@ -140,6 +149,8 @@ function observe(options, callback, skillOnly) {
         if (!event || event.sender !== contents || awaitingCommit || acknowledged) return;
         if (!stillCurrent()) { invalidate(); return; }
         acknowledged = true;
+        requestRendererPid();
+        if (stopped) return;
         // Give the stock init-done listener its turn before reading visibility.
         poll = setTimeout(sampleVisibility, 0);
     }
@@ -150,6 +161,7 @@ function observe(options, callback, skillOnly) {
     }
     Object.keys(events).forEach(function (event) { contents.on(event, events[event]); });
     options.ipcMain.on('init-done', acknowledge);
+    if (pidChannel) options.ipcMain.on(pidChannel, receiveRendererPid);
     subscribed = true;
     deadline = setTimeout(invalidate, options.timeoutMs);
     return cancel;

@@ -1,8 +1,9 @@
 'use strict';
 
-// This module is loaded by a single local supervisor. That supervisor owns the
-// private root exclusively, including across process restarts.
+// The waiting supervisor holds the private root's writer lock. Skill hosts
+// open the same state for read-only verification while a trial is active.
 var crypto = require('crypto');
+var spawnSync = require('child_process').spawnSync;
 var EventEmitter = require('events').EventEmitter;
 var fs = require('fs');
 // Stock Electron embeds Node 5.10, which exports these via constants.
@@ -10,6 +11,7 @@ var flags = require('constants');
 var path = require('path');
 
 var names = ['LICENSE', 'index.html', 'openjibo-hero.png', 'package.json', 'startup.js'];
+var writerFile = '.writer.lock';
 var profile = 'ssm-3.8.3-int-developer';
 var limit = 4 * 1024 * 1024;
 var sha = /^[a-f0-9]{64}$/;
@@ -44,6 +46,33 @@ function privateDir(directory) {
     requireMatch(info.isDirectory() && !info.isSymbolicLink() &&
         info.uid === process.getuid() && (info.mode & 63) === 0 &&
         fs.realpathSync(directory) === directory, 'Expected an owned private OTA directory.');
+}
+
+function lockWriter(root) {
+    privateDir(root);
+    requireMatch(flags.O_RDWR > 0 && flags.O_CREAT > 0 && flags.O_NOFOLLOW > 0 && flags.O_NONBLOCK > 0,
+        'Stock Node cannot safely open the OTA writer lock.');
+    var name = path.join(root, writerFile);
+    var fd = fs.openSync(name, flags.O_RDWR | flags.O_CREAT | flags.O_NOFOLLOW | flags.O_NONBLOCK, 384);
+    try {
+        var info = fs.fstatSync(fd);
+        requireMatch(info.isFile() && info.nlink === 1 && info.uid === process.getuid() &&
+            (info.mode & 63) === 0 && info.size === 0, 'Expected an owned private OTA writer lock file.');
+        // flock locks the shared open file description. The waiting process
+        // keeps its copy of the descriptor until dispatch finishes or exits.
+        var attempt = spawnSync('/usr/bin/flock', ['-n', '-E', '75', '3'],
+            { stdio: ['ignore', 'ignore', 'ignore', fd], timeout: 5000 });
+        if (attempt.error) throw attempt.error;
+        requireMatch(attempt.status !== 75, 'A Startup OTA operation is already active.');
+        requireMatch(attempt.status === 0, 'Could not acquire the stock Startup OTA writer lock.');
+        var entry = fs.lstatSync(name);
+        requireMatch(entry.isFile() && entry.nlink === 1 && entry.dev === info.dev && entry.ino === info.ino,
+            'The Startup OTA writer lock changed during acquisition.');
+        return fd;
+    } catch (error) {
+        fs.closeSync(fd);
+        throw error;
+    }
 }
 
 function read(file, maximum) {
@@ -161,11 +190,14 @@ function initial(config) {
 // in an initialized directory never causes the sequence floor to be reset.
 function initialize(options, baselineFiles) {
     var config = configuration(options);
-    requireMatch(fs.readdirSync(config.root).length === 0);
-    checkFiles(baselineFiles, config.baselineHashes, '0.3.0');
-    writeFiles(path.join(config.root, 'baseline'), baselineFiles);
-    write(path.join(config.root, 'ota-state.json'), json(initial(config)));
-    syncDir(config.root);
+    var fd = lockWriter(config.root);
+    try {
+        requireMatch(fs.readdirSync(config.root).every(function (name) { return name === writerFile; }));
+        checkFiles(baselineFiles, config.baselineHashes, '0.3.0');
+        writeFiles(path.join(config.root, 'baseline'), baselineFiles);
+        write(path.join(config.root, 'ota-state.json'), json(initial(config)));
+        syncDir(config.root);
+    } finally { fs.closeSync(fd); }
 }
 
 function open(options) {
@@ -179,6 +211,18 @@ function open(options) {
         requireMatch(Number.isSafeInteger(value) && value > 0);
         return value;
     };
+    function withWriter(action) {
+        return Promise.resolve().then(function () {
+            var fd = lockWriter(root);
+            return Promise.resolve().then(action).then(function (result) {
+                fs.closeSync(fd);
+                return result;
+            }, function (error) {
+                fs.closeSync(fd);
+                throw error;
+            });
+        });
+    }
     function verifyBaseline() { checkFiles(readFiles(baseline), config.baselineHashes, '0.3.0'); }
     function readState() {
         var state = JSON.parse(read(statePath, 4096).toString('utf8'));
@@ -336,10 +380,11 @@ function open(options) {
         save(state);
         return { state: 'baseline-restored', directory: baseline };
     }
-    function recover(systemBootId, adapter, timeoutMs) {
+    function recover(systemBootId, adapter, timeoutMs, rollbackConfirmedLaunch) {
         requireMatch(typeof adapter === 'function' && Number.isSafeInteger(timeoutMs) &&
             timeoutMs > 0 && timeoutMs <= 30000 && token(systemBootId, bootIdPattern, 36));
-        var pending = selection();
+        var state = readState();
+        var pending = rollbackConfirmedLaunch && state.phase === 'confirmed' ? restore(state) : selection();
         if (pending.state !== 'rollback-pending') return Promise.resolve(pending);
         var cancellation = cancellationScope();
         return bounded(function () {
@@ -377,7 +422,7 @@ function open(options) {
     // No new boot may reuse an interrupted launch. The caller must reconcile
     // renderer exit and the original waiting screen before clearing rollback.
     verifyBaseline();
-    return { begin: begin, pinRenderer: pinRenderer, selection: selection, verifySkillLaunch: verifySkillLaunch,
+    return { withWriter: withWriter, begin: begin, pinRenderer: pinRenderer, selection: selection, verifySkillLaunch: verifySkillLaunch,
         recover: recover, runTrial: runTrial };
 }
 

@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -109,6 +109,51 @@ if (process.argv[2] === '--fixture-only') {
         waiting: { ...launch, systemBootId, waitingScreenVisible: true, isCurrent: () => Promise.resolve(true) },
     });
     const linux = { skip: process.platform !== 'linux' };
+
+    test('a second supervisor cannot mutate the journal and a killed writer releases the lock', linux, async (t) => {
+        const { options, root, packets } = state(t);
+        const journal = join(root, 'ota-state.json');
+        const before = readFileSync(journal);
+        const source = fileURLToPath(new URL('../../robot/startup-launcher/stock-startup-supervisor.js', import.meta.url));
+        const child = spawn(process.execPath, ['-e', `
+            const options = JSON.parse(process.argv[2], (_, value) =>
+                value?.type === 'Buffer' ? Buffer.from(value.data) : value);
+            require(process.argv[1]).open(options, {}, 2000).recover(() => new Promise(() => {
+                setInterval(() => {}, 1000);
+                process.send('locked');
+            })).catch(error => { console.error(error); process.exit(1); });
+        `, source, JSON.stringify(options)], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+        const closed = once(child, 'exit');
+        const contender = supervisor.open(options, {}, 2000);
+        try {
+            await Promise.race([
+                once(child, 'message').then(([message]) => assert.equal(message, 'locked')),
+                closed.then(() => assert.fail('The writer exited before locking the journal')),
+            ]);
+            await assert.rejects(contender.recover(), /already active/);
+            await assert.rejects(contender.run(packets[0]), /already active/);
+            assert.equal(robot.open(options).verifySkillLaunch(join(root, 'baseline'), boot), 'baseline');
+            assert.deepEqual(readFileSync(journal), before);
+        } finally {
+            if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+            await closed;
+        }
+        assert.equal((await contender.recover()).state, 'baseline');
+        await assert.rejects(contender.recover(() => { throw new Error('dispatch failed'); }), /dispatch failed/);
+        assert.equal((await contender.recover()).state, 'baseline');
+        assert.deepEqual(readFileSync(journal), before);
+    });
+
+    test('refuses a symlink in the writer lock slot without touching the journal', linux, async (t) => {
+        const { options, root } = state(t);
+        const lock = join(root, '.writer.lock');
+        const journal = join(root, 'ota-state.json');
+        const before = readFileSync(journal);
+        unlinkSync(lock);
+        symlinkSync(journal, lock);
+        await assert.rejects(supervisor.open(options, {}, 2000).recover(), { code: 'ELOOP' });
+        assert.deepEqual(readFileSync(journal), before);
+    });
 
     test('waiting-process startup recovers a persisted interrupted trial across boots', linux, async (t) => {
         const { root, service, options, packets } = state(t);
@@ -345,6 +390,7 @@ if (process.argv[2] === '--fixture-only') {
         service.pinRenderer(launch, stockProcess.pin(launch, child.pid));
         const alias = registration.publish(options, developerSkillRoot, launch.loadedDirectory);
         let running = true;
+        let staleAfterExit = false;
         let wrongPath = true;
         let listed = true;
         let visible = false;
@@ -362,8 +408,9 @@ if (process.argv[2] === '--fixture-only') {
             if (request.url === '/skill/list') {
                 response.end(JSON.stringify({ skills: listed ? [
                     { name: 'openjibo-startup', path: wrongPath ? '/fixture/other' : alias + '/',
-                        version: '0.3.1', running },
+                        version: '0.3.1', running: running || staleAfterExit },
                 ] : [] }));
+                staleAfterExit = false;
             } else if (request.url === '/terminate') {
                 const chunks = [];
                 for await (const chunk of request) chunks.push(chunk);
@@ -371,6 +418,7 @@ if (process.argv[2] === '--fixture-only') {
                 child.kill();
                 await exited;
                 running = false;
+                staleAfterExit = true;
                 visible = true;
                 window.emit('show');
                 response.destroy();
@@ -394,7 +442,7 @@ if (process.argv[2] === '--fixture-only') {
         calls.length = 0;
         assert.equal((await controller.recover()).state, 'baseline-restored');
         assert.deepEqual(calls, ['GET /skill/list', 'POST /terminate', '{"command":"openjibo-startup"}',
-            'GET /skill/list', 'POST /skill/refresh', 'GET /skill/list']);
+            'GET /skill/list', 'GET /skill/list', 'POST /skill/refresh', 'GET /skill/list']);
         assert.equal(visible, true);
         assert.equal(service.selection().state, 'baseline');
         assert.throws(() => service.begin(packets[0], stockProcess.currentBootId()), /already used/);
@@ -410,6 +458,36 @@ if (process.argv[2] === '--fixture-only') {
         assert.throws(() => robot.open({ ...options, publicKeySha256: 'f'.repeat(64) }));
         assert.throws(() => robot.open({ ...options, now: () => now + 50001 }).begin(candidate, boot), /expired/);
         assert.equal(service.selection().state, 'baseline');
+    });
+
+    test('an approval that expires during startup cannot confirm and can still roll back', linux, async (t) => {
+        let clock = now;
+        const { service, options, packets } = state(t, { now: () => clock });
+        const candidate = packets[0];
+        const expiresAt = JSON.parse(candidate.metadata).expiresAtMs;
+        let expiredLaunchRefused = false;
+        const receipt = await service.runTrial(candidate, boot, {
+            activate(launch, pin) {
+                assert.equal(service.verifySkillLaunch(launch.loadedDirectory, boot), 'trial');
+                pin(renderer(launch));
+                const observed = display(launch);
+                observed.waiting.isCurrent = () => {
+                    clock = expiresAt;
+                    assert.throws(() => service.verifySkillLaunch(launch.loadedDirectory, boot), /expired/);
+                    expiredLaunchRefused = true;
+                    return true;
+                };
+                return observed;
+            },
+            restore: rollback,
+        }, 3000);
+        assert.equal(clock, expiresAt);
+        assert.equal(expiredLaunchRefused, true);
+        assert.equal(receipt.state, 'baseline-restored');
+        assert.equal(robot.open(options).selection().state, 'baseline');
+        // Even a subsequent clock correction cannot make this sequence reusable.
+        clock = now;
+        assert.throws(() => service.begin(candidate, boot), /already used/);
     });
 
     test('timeout and late health restore the baseline and retire the sequence', linux, async (t) => {
@@ -552,10 +630,10 @@ if (process.argv[2] === '--fixture-only') {
                 const waitingDoc = 'file:///fixture/stock-waiting/index.html';
                 const waiting = window(waitingDoc, true);
                 const skill = window('about:blank', false);
-                skill.webContents.executeJavaScript = (expression, userGesture, callback) => {
-                    assert.equal(userGesture, false);
-                    assert.ok(expression.includes('document.URL') && expression.includes('process.pid'));
-                    setImmediate(() => callback(child.pid));
+                skill.webContents.send = (event, channelName, expectedUrl) => {
+                    assert.equal(event, 'openjibo-startup-renderer-identity');
+                    assert.equal(expectedUrl, skill.webContents.url);
+                    setImmediate(() => ipcMain.emit(channelName, { sender: skill.webContents }, child.pid));
                 };
                 const ipcMain = new EventEmitter();
                 const skillChannel = channel();
@@ -582,6 +660,7 @@ if (process.argv[2] === '--fixture-only') {
                                 skill.webContents.emit('did-start-loading');
                                 skill.webContents.url = pathToFileURL(join(expected.loadedDirectory, 'index.html')).href;
                                 skill.webContents.emit('did-navigate', {}, skill.webContents.url);
+                                skill.webContents.emit('did-finish-load');
                                 skill.visible = true;
                                 if (healthy) ipcMain.emit('init-done', { sender: skill.webContents });
                             },

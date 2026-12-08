@@ -30,7 +30,7 @@ function open(config) {
 
 // Called by the trusted waiting process before its ready handler runs.
 function start(config) {
-    return open(config).recover().then(function (selection) {
+    return open(config).recover(function (selection) {
         if (selection.state !== 'confirmed' || config.skillsServicePort === undefined) return selection;
         return waitingHook.awaitInitialWaiting(config.timeoutMs).then(function (isCurrent) {
             var alias = config.developerSkillRoot && registration.location(config.developerSkillRoot);

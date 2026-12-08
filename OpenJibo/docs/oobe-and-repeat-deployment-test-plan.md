@@ -103,7 +103,7 @@ attended run. Keep the eligible starting version, package and baseline
 digests, and the authorized trial scope with the receipt.
 
 Run the [detached stock runtime probes](robot-build-and-ota-plan.md#stock-startup-ota-adapter) first.
-Retain the exact source revision and three separate results.
+Retain the exact source revision and record the following results separately.
 
 - Stock ARMv7 Node reports `stock-armv7` and `stockTransportConfirmed: true`.
   This verifies the stock runtime with synthetic SSM services.
@@ -113,6 +113,19 @@ Retain the exact source revision and three separate results.
   staged path, then removes that registration on rollback. Retain the
   independent renderer-exit and registry receipts alongside the display
   receipt. A launch or terminate acknowledgment is only transport evidence.
+- The signed ARMv7 round trip verifies confirmation and rollback of the same
+  offer through native System Manager with fixture renderer events. Record
+  signature refusal, process exit, registry and baseline hash restoration,
+  and rejection of the retired sequence.
+- The stock ARMv7 Electron pixel probe passed with OSMesa in the detached
+  lab. The combined signed run verified real SSM readiness, `initDone`,
+  waiting hide and show events, process exit, and baseline readback after
+  same-boot rollback. Body and speech input were simulated in the lab.
+  Repeat the display and rollback checks in the attended study-unit trial.
+
+Record a graphics setup failure as blocked before launch. Keep it separate
+from a candidate launch failure or rollback failure. Use a detached
+loopback-only lab and a disposable signing fixture for the retry.
 
 1. For OTA-01, correlate the skill window load and the original waiting
    window's hide event to one launch. Confirm the candidate only after both
@@ -131,6 +144,30 @@ Retain the exact source revision and three separate results.
    record the target filesystem and fault boundary, the baseline readback,
    retirement of the failed sequence, and fresh admission for a newer
    signed offer after capacity is restored.
+
+Before admitting an attended offer, compare the study unit’s UTC clock with
+the trusted signing host and record both timestamps and the signed expiry.
+Repeat the comparison after a reboot if the trial includes one. Resolve an
+unknown or incorrect clock before accepting an offer. Use the detached clock
+fixture for the expiry boundary. It verifies refusal to confirm when an offer
+expires during startup, successful rollback, and sequence retirement after
+the clock moves back.
+
+Verify that the installed waiting supervisor uses the reviewed local
+`/usr/bin/flock` and the same private OTA state directory for launch and
+recovery. Carry the detached writer-contest receipt into the attended
+record. It checks refusal of a second writer, read-only access by the skill
+host, and recovery access after the first writer exits.
+
+The read-only Ubuntu preflight comes before installing any OTA hooks. Run
+the [capture command](../scripts/bootstrap/capture-study-startup-ota.py) with
+the previously verified study SSH target while the study waiting screen is
+visible. Leave the existing host key pinned. The receipt compares the stock
+SSM entries, Electron package marker, OTA registration slot, and exact
+writer helper. It brackets the study clock against the Ubuntu clock.
+Authentication and transport time can widen the bracket. Use a trusted UTC
+reference and retain the comparison before an offer is admitted. The
+preflight never acquires the lock, starts a skill, or changes the robot.
 
 Keep raw process and window evidence private. Keep the detached results with
 the source revision and record the study-unit display, reconnect and physical

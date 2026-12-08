@@ -55,10 +55,11 @@ test('renderer PID from a replaced document is discarded before the owner can pi
     const runtime = fixture();
     const url = runtime.contents.url;
     runtime.contents.url = 'about:blank';
-    let callback;
-    runtime.contents.executeJavaScript = (_, userGesture, complete) => {
-        assert.equal(userGesture, false);
-        callback = complete;
+    let channel;
+    runtime.contents.send = (event, replyChannel, expectedUrl) => {
+        assert.equal(event, 'openjibo-startup-renderer-identity');
+        assert.equal(expectedUrl, url);
+        channel = replyChannel;
     };
     const seen = [];
     const { cancel } = runtime.observeSkill(500, { awaitNavigation: true, onRendererPid: (pid) => seen.push(pid) });
@@ -66,10 +67,34 @@ test('renderer PID from a replaced document is discarded before the owner can pi
     runtime.contents.emit('did-start-loading');
     runtime.contents.url = url;
     runtime.contents.emit('did-navigate', {}, url);
-    assert.equal(typeof callback, 'function');
+    runtime.ipcMain.emit('init-done', { sender: runtime.contents });
+    assert.ok(channel);
     runtime.contents.emit('did-start-loading');
-    callback(4321);
+    runtime.ipcMain.emit(channel, { sender: runtime.contents }, 4321);
     assert.deepEqual(seen, []);
+});
+
+test('renderer PID requires the exact once-only challenge and WebContents sender', (t) => {
+    const runtime = fixture();
+    const url = runtime.contents.url;
+    runtime.contents.url = 'about:blank';
+    const reported = [];
+    let channel;
+    runtime.contents.send = (_, replyChannel) => {
+        assert.match(replyChannel, /^openjibo-startup-renderer-pid-[0-9a-f]{32}$/);
+        channel = replyChannel;
+    };
+    t.after(runtime.observeSkill(500, { awaitNavigation: true, onRendererPid: (pid) => reported.push(pid) }).cancel);
+    runtime.contents.emit('did-start-loading');
+    runtime.contents.url = url;
+    runtime.contents.emit('did-navigate', {}, url);
+    runtime.ipcMain.emit('init-done', { sender: runtime.contents });
+    runtime.ipcMain.emit(channel, { sender: {} }, 1234);
+    runtime.ipcMain.emit(channel + 'wrong', { sender: runtime.contents }, 1234);
+    assert.deepEqual(reported, []);
+    runtime.ipcMain.emit(channel, { sender: runtime.contents }, 4321);
+    runtime.ipcMain.emit(channel, { sender: runtime.contents }, 5432);
+    assert.deepEqual(reported, [4321]);
 });
 
 test('reports the skill independently and invalidates it if the same document reloads', async () => {

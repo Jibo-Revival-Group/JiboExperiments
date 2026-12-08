@@ -9,19 +9,6 @@ var owner = require('./ssm-startup-waiting-rollback-ipc.js');
 // The skill host starts with its first navigation paused until its owner is armed.
 function open(options, ssm, timeoutMs) {
     var service = ota.open(options);
-    var busy = false;
-
-    function dispatch(action) {
-        if (busy) return Promise.reject(new Error('A Startup OTA operation is already active.'));
-        busy = true;
-        return Promise.resolve().then(action).then(function (result) {
-            busy = false;
-            return result;
-        }, function (error) {
-            busy = false;
-            throw error;
-        });
-    }
 
     function requireActive(cancellation) {
         if (cancellation.cancelled) throw new Error('The Startup OTA operation expired.');
@@ -58,13 +45,25 @@ function open(options, ssm, timeoutMs) {
     }
 
     return {
-        run: function (packet) {
-            return dispatch(function () {
-                return service.runTrial(packet, proc.currentBootId(), { activate: activate, restore: restore }, timeoutMs);
+        run: function (packet, afterTrial) {
+            return service.withWriter(function () {
+                var boot = proc.currentBootId();
+                return service.runTrial(packet, boot, { activate: activate, restore: restore }, timeoutMs)
+                    .then(function (result) {
+                        if (!afterTrial) return result;
+                        return afterTrial(result, function () { return service.recover(boot, restore, timeoutMs, true); });
+                    });
             });
         },
-        recover: function () {
-            return dispatch(function () { return service.recover(proc.currentBootId(), restore, timeoutMs); });
+        recover: function (afterRecovery) {
+            return service.withWriter(function () {
+                return service.recover(proc.currentBootId(), restore, timeoutMs).then(afterRecovery);
+            });
+        },
+        rollback: function () {
+            return service.withWriter(function () {
+                return service.recover(proc.currentBootId(), restore, timeoutMs, true);
+            });
         }
     };
 }

@@ -66,6 +66,10 @@ public sealed partial class JiboInteractionService
         if (TranscriptHeuristics.IsLikelySkillOfferPromptEcho(loweredTranscript))
             return isYesNoTurn || isSkillOwnedListen ? "skill_listen" : "prompt_echo";
 
+        if (WordOfDayOffer.IsYesNoRule(yesNoRule) &&
+            WordOfDayOffer.IsCancellation(NormalizeCommandPhrase(loweredTranscript)))
+            return "no";
+
         if (isSkillOwnedListen && WordOfDayOffer.IsSurpriseRule(yesNoRule) &&
             ((loweredTranscript.Length == 0 && string.Equals(clientIntent, "whatsThat", StringComparison.OrdinalIgnoreCase)) ||
              WordOfDayOffer.IsTutorialReply(loweredTranscript)))

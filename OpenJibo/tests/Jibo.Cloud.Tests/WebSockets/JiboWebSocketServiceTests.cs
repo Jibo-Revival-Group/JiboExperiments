@@ -4075,6 +4075,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("word-of-the-day/surprise", "How do you play?", "whatsThat")]
     [InlineData("word-of-the-day/surprise", "How does it work, please?", "whatsThat")]
     [InlineData("word-of-the-day/offer", "Yes please.", "yes")]
+    [InlineData("word-of-the-day/surprise", "Stop.", "no")]
+    [InlineData("word-of-the-day/offer", "Never mind.", "no")]
     public async Task ClientAsr_WordOfDayOfferPrompt_ReturnsReplyToRunningSkill(
         string rule, string speech, string expectedIntent)
     {
@@ -4115,6 +4117,28 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal(rule, Assert.Single(nlu.GetProperty("rules").EnumerateArray()).GetString());
         Assert.False(data.TryGetProperty("match", out var match) && match.TryGetProperty("launch", out var launch) &&
             launch.GetBoolean());
+        Assert.True(listenPayload.RootElement.GetProperty("final").GetBoolean());
+        Assert.Equal("trans-wod-offer-yes", listenPayload.RootElement.GetProperty("transID").GetString());
+    }
+
+    [Theory]
+    [InlineData("word-of-the-day/surprise")]
+    [InlineData("word-of-the-day/offer")]
+    public void ResponsePlanMapper_WordOfDayOfferNoInput_CompletesTheLocalListen(string rule)
+    {
+        var replies = ResponsePlanToSocketMessagesMapper.MapNoInput("trans-wod-offer-silent", [rule]);
+
+        Assert.Equal(2, replies.Count);
+        using var listen = JsonDocument.Parse(replies[0].Text!);
+        using var eos = JsonDocument.Parse(replies[1].Text!);
+        Assert.Equal("LISTEN", listen.RootElement.GetProperty("type").GetString());
+        Assert.True(listen.RootElement.GetProperty("final").GetBoolean());
+        var data = listen.RootElement.GetProperty("data");
+        Assert.Equal(string.Empty, data.GetProperty("nlu").GetProperty("intent").GetString());
+        Assert.Equal(rule, data.GetProperty("nlu").GetProperty("rules")[0].GetString());
+        Assert.False(data.TryGetProperty("match", out _));
+        Assert.Equal("EOS", eos.RootElement.GetProperty("type").GetString());
+        Assert.Equal("trans-wod-offer-silent", eos.RootElement.GetProperty("transID").GetString());
     }
 
     [Fact]
@@ -7521,8 +7545,10 @@ public sealed class JiboWebSocketServiceTests
     [Theory]
     [InlineData("surprises-date/offer_date_fact", "Yes.", "yes")]
     [InlineData("word-of-the-day/surprise", "What's that?", "whatsThat")]
+    [InlineData("word-of-the-day/surprise", "Yeah.", "yes")]
+    [InlineData("word-of-the-day/surprise", "Stop.", "no", false)]
     public async Task BufferedAudio_SurpriseOfferPrompt_ReturnsLocalReplyWithoutSkillAction(
-        string rule, string speech, string expectedIntent)
+        string rule, string speech, string expectedIntent, bool includeGlobalLaunchRule = true)
     {
         var stateStore = new InMemoryCloudStateStore();
         var service = CreateService(stateStore, sttStrategies:
@@ -7542,7 +7568,9 @@ public sealed class JiboWebSocketServiceTests
                 data = new
                 {
                     hotphrase = false,
-                    rules = new[] { rule, "globals/gui_nav", "globals/mim_repeat", "globals/global_commands_launch" },
+                    rules = includeGlobalLaunchRule
+                        ? new[] { rule, "globals/gui_nav", "globals/mim_repeat", "globals/global_commands_launch" }
+                        : new[] { rule, "globals/gui_nav", "globals/mim_repeat" },
                     asr = new { hints = new[] { "$YESNO" }, earlyEOS = new[] { "$YESNO" }, encoding = "OGG_OPUS", sampleRate = 16000 }
                 }
             })
@@ -7594,6 +7622,8 @@ public sealed class JiboWebSocketServiceTests
             listenPayload.RootElement.GetProperty("data").GetProperty("nlu").GetProperty("intent").GetString());
         Assert.Equal(rule,
             listenPayload.RootElement.GetProperty("data").GetProperty("nlu").GetProperty("rules")[0].GetString());
+        if (rule == "word-of-the-day/surprise")
+            Assert.True(listenPayload.RootElement.GetProperty("final").GetBoolean());
         Assert.False(session.TurnState.AwaitingTurnCompletion);
     }
 

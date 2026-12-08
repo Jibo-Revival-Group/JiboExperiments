@@ -12,6 +12,11 @@ internal static class WordOfDayOffer
     public static bool IsYesNoRule(string? rule) =>
         IsSurpriseRule(rule) || string.Equals(rule, OfferRule, StringComparison.OrdinalIgnoreCase);
 
+    public static bool IsCancellation(string transcript) =>
+        TranscriptTextNormalizer.StripTrailingCourtesyWords(
+            TranscriptTextNormalizer.StripLeadingWakePhrase(transcript)) is
+            "stop" or "stop it" or "stop that" or "cancel" or "never mind" or "nevermind";
+
     public static bool IsTutorialReply(string transcript) =>
         TranscriptTextNormalizer.StripTrailingCourtesyWords(transcript.Replace('\'', ' ')) is
             "whats that" or "what s that" or "what is that" or "what was that" or

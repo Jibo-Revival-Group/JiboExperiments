@@ -33,7 +33,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
 
         if (string.Equals(plan.IntentName, WordOfDayOffer.TutorialIntent, StringComparison.Ordinal))
             return MapRobotSkillFollowUp(transId, WordOfDayOffer.SurpriseRule, transcript, "whatsThat",
-                new Dictionary<string, object?>());
+                new Dictionary<string, object?>(), final: true);
 
         var clientIntent = ReadAttribute(turn, "clientIntent");
         var rules = ReadRules(turn, messageType);
@@ -348,6 +348,9 @@ public sealed class ResponsePlanToSocketMessagesMapper
         };
         if (isAnswerCloudSkill)
             listenPayload["final"] = false;
+        else if (isYesNoIntent && WordOfDayOffer.IsYesNoRule(yesNoRule))
+            // This is the terminal result for the robot's existing local listen.
+            listenPayload["final"] = true;
 
         var skipListenAndEos = session.Metadata.TryGetValue(
                                     SearchThinkingPreludeFactory.PreludeMetadataKey,
@@ -654,7 +657,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
 
     private static IReadOnlyList<SocketReplyPlan> MapRobotSkillFollowUp(
         string transId, string localRule, string transcript, string intent,
-        IReadOnlyDictionary<string, object?> entities, string? skillId = null)
+        IReadOnlyDictionary<string, object?> entities, string? skillId = null, bool final = false)
     {
         var data = new Dictionary<string, object>
         {
@@ -670,8 +673,9 @@ public sealed class ResponsePlanToSocketMessagesMapper
         if (skillId is not null)
         {
             data["match"] = new { skillID = skillId, launch = false, onRobot = true };
-            reply["final"] = true;
         }
+        if (final || skillId is not null)
+            reply["final"] = true;
 
         return
         [
@@ -689,6 +693,10 @@ public sealed class ResponsePlanToSocketMessagesMapper
 
     public static IReadOnlyList<SocketReplyPlan> MapNoInput(string transId, IReadOnlyList<string> rules)
     {
+        if (rules.Count == 1 && WordOfDayOffer.IsYesNoRule(rules[0]))
+            return MapRobotSkillFollowUp(transId, rules[0], string.Empty, string.Empty,
+                new Dictionary<string, object?>(), final: true);
+
         return
         [
             new SocketReplyPlan(JsonSerializer.Serialize(new

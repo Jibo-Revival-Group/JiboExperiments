@@ -3871,8 +3871,10 @@ public sealed class WebSocketTurnFinalizationService(
     {
         var yesNoReply = TryClassifyYesNoReply(normalizedTranscript);
         if (yesNoReply is YesNoReply.Affirmative or YesNoReply.Negative or YesNoReply.Ambiguous) return true;
-        if (WordOfDayOffer.IsSurpriseRule(ReadPrimaryYesNoRule(turn)) &&
-            WordOfDayOffer.IsTutorialReply(normalizedTranscript))
+        var localRule = ReadPrimaryYesNoRule(turn);
+        if (WordOfDayOffer.IsYesNoRule(localRule) && WordOfDayOffer.IsCancellation(normalizedTranscript))
+            return true;
+        if (WordOfDayOffer.IsSurpriseRule(localRule) && WordOfDayOffer.IsTutorialReply(normalizedTranscript))
             return true;
 
         if (!ReadRules(turn, "listenRules")

@@ -383,9 +383,28 @@ until recovery completes.
 The offline ARMv7 rehearsal used disposable signatures and recorded one
 native launch and one terminate, a confirmed display, restored baseline
 hashes, unchanged signed candidate files, and rejection of replay.
-This runner assumes the reviewed waiting and skill hooks and a trusted
-local configuration. The study-unit hook installation, post-trial
-restoration of the original SSM files, and device acceptance remain open.
+The hook transaction prepares both SSM entry points from the reviewed
+stock bytes. It records the originals in a private recovery journal before
+installing hooks, installs the waiting entry last, and verifies readbacks.
+On restore it puts the original waiting entry back first. It keeps the
+modules available to any old SSM process and permits cleanup after a later
+boot. Installation and restore never restart a service.
+
+```sh
+node OpenJibo/scripts/bootstrap/prepare-study-startup-hook-bundle.mjs \
+  "$detached_stock_lib" "$trusted_config" "$new_private_bundle"
+node OpenJibo/scripts/bootstrap/study-startup-hook-transaction.js \
+  install "$detached_lib" "$private_journal" "$new_private_bundle" "$manifest_sha256"
+node OpenJibo/scripts/bootstrap/study-startup-hook-transaction.js \
+  restore "$detached_lib" "$private_journal"
+```
+
+The manifest pin comes from preparation. Use owner-only bundle and journal
+directories, and retain the journal after restoring the original files.
+Complete the Startup runtime rollback before restoring the SSM entries in
+the normal attended flow. The hook transaction and the signed runtime trial
+have separate offline receipts. A signed study configuration and device
+acceptance remain open.
 
 Run the detached fixture on Linux from the repository root with Node 22 and Python 3.12:
 

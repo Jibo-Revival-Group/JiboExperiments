@@ -45,14 +45,24 @@ function open(options, ssm, timeoutMs) {
     }
 
     return {
-        run: function (packet) {
+        run: function (packet, afterTrial) {
             return service.withWriter(function () {
-                return service.runTrial(packet, proc.currentBootId(), { activate: activate, restore: restore }, timeoutMs);
+                var boot = proc.currentBootId();
+                return service.runTrial(packet, boot, { activate: activate, restore: restore }, timeoutMs)
+                    .then(function (result) {
+                        if (!afterTrial) return result;
+                        return afterTrial(result, function () { return service.recover(boot, restore, timeoutMs, true); });
+                    });
             });
         },
         recover: function (afterRecovery) {
             return service.withWriter(function () {
                 return service.recover(proc.currentBootId(), restore, timeoutMs).then(afterRecovery);
+            });
+        },
+        rollback: function () {
+            return service.withWriter(function () {
+                return service.recover(proc.currentBootId(), restore, timeoutMs, true);
             });
         }
     };

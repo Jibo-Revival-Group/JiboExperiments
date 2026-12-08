@@ -380,10 +380,11 @@ function open(options) {
         save(state);
         return { state: 'baseline-restored', directory: baseline };
     }
-    function recover(systemBootId, adapter, timeoutMs) {
+    function recover(systemBootId, adapter, timeoutMs, rollbackConfirmedLaunch) {
         requireMatch(typeof adapter === 'function' && Number.isSafeInteger(timeoutMs) &&
             timeoutMs > 0 && timeoutMs <= 30000 && token(systemBootId, bootIdPattern, 36));
-        var pending = selection();
+        var state = readState();
+        var pending = rollbackConfirmedLaunch && state.phase === 'confirmed' ? restore(state) : selection();
         if (pending.state !== 'rollback-pending') return Promise.resolve(pending);
         var cancellation = cancellationScope();
         return bounded(function () {

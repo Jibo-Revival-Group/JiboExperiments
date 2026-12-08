@@ -346,9 +346,46 @@ processes and exercised on the study unit.
 
 The offline adapter stages a Startup skill update from 0.3.0 to 0.3.1 for an opted-in converted robot on the `ssm-3.8.3-int-developer` profile. It updates the local launcher selection and leaves firmware, system services, and cloud settings outside the trial.
 
-1. Use Node 22 and Python 3.12 in a detached lab. The existing verifier checks the publisher's Ed25519 signature and the ZIP digest. `prepare-stock-startup-ota.mjs` materializes the approved ZIP and uses a separate RSA delegation key to sign a manifest binding the target device, profile, baseline hashes, archive digest, all five file digests, sequence, and expiration. Keep the private delegation key in the lab.
+1. Use Node 22 and Python 3.12 in a detached lab. The existing verifier checks the publisher's Ed25519 signature and the ZIP digest. `prepare-stock-startup-ota.mjs` materializes the approved ZIP and prepares a manifest binding the target device, profile, baseline hashes, archive digest, all five file digests, sequence, and expiration. The authorized signer keeps the separate RSA delegation key.
 2. Establish the baseline and pin the delegation public key through trusted local configuration. The stock-side `stock-startup-ota.js` uses RSA/SHA-256 and a private Linux directory. A single local supervisor must hold exclusive access to that directory. The adapter verifies both releases, stages the candidate, and records the selection and sequence together. Reopening after an interrupted trial selects the verified baseline for recovery. A used sequence remains retired after rollback.
 3. The supervisor must arm the SSM observers before activation, record the actual renderer PID and process start ticks, and confirm only after the selected document acknowledges `init-done`, becomes visible, and the original waiting screen hides. A timeout invalidates the trial. Recovery requires proof that the pinned renderer is gone and that the current stock waiting screen is visible. Supply the current boot ID to `recover` and bind both reports to that boot and the invalidated launch. A trial without a recorded renderer stays pending for attended reconciliation.
+
+For a study-only handoff, have the publisher sign the exact `offer.json`
+bytes and return the raw Ed25519 signature. Check it against an independently
+trusted DER SPKI key or key digest. Then prepare the exact unsigned device
+approval using the separately reviewed study profile:
+
+```sh
+node OpenJibo/scripts/bootstrap/prepare-study-startup-delegation.mjs \
+  "$request" "$request_sha256" "$publisher_signature" "$publisher_der" \
+  "$publisher_sha256" "$private_study_profile" "$new_approval_directory"
+```
+
+The private study profile supplies `device`, `profile`, `installedVersion`,
+`optedIn`, `converted`, `confirmedSequence`, and the five original file
+digests in `baselineHashes`. Obtain these from the reviewed enrollment and
+baseline. The authorized delegation signer signs the generated
+`approval.json` bytes with RSA/SHA-256 and returns the raw signature.
+Pin the delegation SPKI from a trusted source independently of the package.
+The publisher offer names a release and profile. The delegated approval
+enforces the exact study device and baseline.
+
+The attended runner lives in `stock-startup-study-runner.js`. Call
+`run(config, packet, observationMs, report)` from the trusted waiting
+process after the operator sees the stock ready screen. The runner keeps
+the writer lock through activation, the display observation window, and
+rollback. It withdraws the confirmed selection explicitly and checks the
+same exit, display, registry, and baseline proofs as recovery. Call
+`rollback(config)` from the waiting process for an attended retry if a
+previous run remained pending. Keep the hooks and private state in place
+until recovery completes.
+
+The offline ARMv7 rehearsal used disposable signatures and recorded one
+native launch and one terminate, a confirmed display, restored baseline
+hashes, unchanged signed candidate files, and rejection of replay.
+This runner assumes the reviewed waiting and skill hooks and a trusted
+local configuration. The study-unit hook installation, post-trial
+restoration of the original SSM files, and device acceptance remain open.
 
 Run the detached fixture on Linux from the repository root with Node 22 and Python 3.12:
 

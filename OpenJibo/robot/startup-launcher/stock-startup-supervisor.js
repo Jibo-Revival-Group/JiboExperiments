@@ -47,6 +47,7 @@ function open(options, ssm, timeoutMs) {
     return {
         run: function (packet, afterTrial) {
             return service.withWriter(function () {
+                if (options.authorizeTrial) options.authorizeTrial();
                 var boot = proc.currentBootId();
                 return service.runTrial(packet, boot, { activate: activate, restore: restore }, timeoutMs)
                     .then(function (result) {

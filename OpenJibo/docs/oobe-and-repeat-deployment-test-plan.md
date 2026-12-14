@@ -121,7 +121,17 @@ Retain the exact source revision and record the following results separately.
   lab. The combined signed run verified real SSM readiness, `initDone`,
   waiting hide and show events, process exit, and baseline readback after
   same-boot rollback. Body and speech input were simulated in the lab.
-  Repeat the display and rollback checks in the attended study-unit trial.
+  The study trial below repeated the runtime confirmation and rollback checks.
+
+**Study result, December 14, 2026.** The signed Startup 0.3.1 trial started
+from the pinned 0.3.0 baseline at sequence floor 0. Stock SSM reported
+`candidateConfirmed: true` and `baselineRestored: true` in the same boot.
+The final journal was at baseline with floor 1. The stock entries were
+restored, the temporary hooks were removed after reboot, and the read-only
+post-cleanup preflight matched the reviewed stock profile. The journal was
+retained. The operator missed the display transition, so the visual result
+is **not observed**. A subsequent trial on this enrollment needs a fresh
+signed approval for sequence 2 or higher.
 
 Record a graphics setup failure as blocked before launch. Keep it separate
 from a candidate launch failure or rollback failure. Use a detached
@@ -130,6 +140,12 @@ loopback-only lab and a disposable signing fixture for the retry.
 1. For OTA-01, correlate the skill window load and the original waiting
    window's hide event to one launch. Confirm the candidate only after both
    observations are current and within the same deadline.
+   Before issuing the run command, put the study display in view and have the
+   operator ready to watch after entering the SSH password. The terminal
+   emits `watchScreen: true` immediately before calling the runner. Watch for
+   the Open Jibo Startup screen, then keep watching until the original stock
+   waiting screen returns. Record both visual observations separately from
+   the runtime receipt, and mark either missed observation as not observed.
 2. For OTA-02, record the system boot, launch ID, PID and kernel start time
    of the old skill process. Arm the waiting-window observer while the
    reviewed waiting document is hidden. Do both before invalidating the launch.

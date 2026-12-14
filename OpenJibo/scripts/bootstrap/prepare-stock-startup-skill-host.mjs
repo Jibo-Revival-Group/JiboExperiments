@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { Script } from 'node:vm';
+import { pathToFileURL } from 'node:url';
 
 const stockSha256 = '758343d9f4d44cf67e18557cce0c945c7fdd88b80360e263dfcde5ac8e7cb8fc';
 const waitingSha256 = '5dcad186368b4034ae18d7a1276a3170dc721dccb4e7eb914d22c7df15305888';
@@ -55,7 +56,7 @@ function prepareSkill(text) {
     ].map((line) => indent + line).join('\n'));
 }
 
-function prepareWaiting(text) {
+export function prepareWaiting(text) {
     if (Array.from(text.matchAll(waitingNavigation)).length !== 1 ||
         Array.from(text.matchAll(waitingInitialShow)).length !== 1 ||
         Array.from(text.matchAll(waitingReady)).length !== 1) {
@@ -70,6 +71,18 @@ function prepareWaiting(text) {
         original
     ].join('\n')).replace(waitingInitialShow, '$1otaWaitingHook.showInitialWaitingWindow(otaWaitingWindow);')
         .replace(waitingReady, (original, indent) => [
+            'var attendedConfigPath = require(\'path\').join(__dirname, \'openjibo-startup-ota/waiting-recovery-config.js\');',
+            'try {',
+            '    if (require(\'fs\').existsSync(attendedConfigPath)) {',
+            '        var attendedConfig = require(attendedConfigPath);',
+            '        if (attendedConfig.attended) {',
+            '            delete process.env.OPENJIBO_STARTUP_OTA_RECOVERY;',
+            '            require(\'./openjibo-startup-ota/stock-startup-attended.js\').start(attendedConfig).catch(function () {',
+            '                log.error(\'Open Jibo attended Startup service could not start.\');',
+            '            });',
+            '        }',
+            '    }',
+            '} catch (_) { log.error(\'Open Jibo attended Startup settings were rejected.\'); }',
             'if (process.env.OPENJIBO_STARTUP_OTA_RECOVERY === \'1\') {',
             '    delete process.env.OPENJIBO_STARTUP_OTA_RECOVERY;',
             '    function reportRecoveryFailure() { log.error(\'Open Jibo Startup recovery could not run.\'); }',
@@ -85,13 +98,14 @@ function prepareWaiting(text) {
         ].map((line) => indent + line).join('\n'));
 }
 
-const args = process.argv.slice(2);
-const waiting = args[0] === '--waiting';
-const [input, output, ...extra] = waiting ? args.slice(1) : args;
-if (!input || !output || extra.length) {
-    console.error('Usage: node prepare-stock-startup-skill-host.mjs [--waiting] DETACHED_STOCK_JS NEW_CANDIDATE_JS');
-    process.exitCode = 2;
-} else {
+async function main(args) {
+    const waiting = args[0] === '--waiting';
+    const [input, output, ...extra] = waiting ? args.slice(1) : args;
+    if (!input || !output || extra.length) {
+        console.error('Usage: node prepare-stock-startup-skill-host.mjs [--waiting] DETACHED_STOCK_JS NEW_CANDIDATE_JS');
+        process.exitCode = 2;
+        return;
+    }
     try {
         const source = await readFile(input);
         if (createHash('sha256').update(source).digest('hex') !== (waiting ? waitingSha256 : stockSha256)) {
@@ -105,4 +119,8 @@ if (!input || !output || extra.length) {
         console.error(error.message);
         process.exitCode = 1;
     }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    await main(process.argv.slice(2));
 }

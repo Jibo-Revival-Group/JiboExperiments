@@ -402,9 +402,16 @@ node OpenJibo/scripts/bootstrap/study-startup-hook-transaction.js \
 The manifest pin comes from preparation. Use owner-only bundle and journal
 directories, and retain the journal after restoring the original files.
 Complete the Startup runtime rollback before restoring the SSM entries in
-the normal attended flow. The hook transaction and the signed runtime trial
-have separate offline receipts. A signed study configuration and device
-acceptance remain open.
+the normal attended flow. Use the Node runtime embedded in stock Electron for
+study-side installation, status, run, and recovery. The separate stock shell
+Node lacks the Buffer APIs used by the adapter. Ubuntu prepares the hook
+bundle with Node 22 or later.
+
+The first signed study trial confirmed Startup 0.3.1, restored its 0.3.0
+baseline, and passed stock cleanup with sequence 1 retired. The operator
+missed the display transition. A subsequent attended run should capture
+the visible Startup screen and the stock waiting screen's return.
+[Attended study result and visual observation steps](oobe-and-repeat-deployment-test-plan.md#ota-01-and-ota-02--startup-confirmation-and-rollback).
 
 Run the detached fixture on Linux from the repository root with Node 22 and Python 3.12:
 
@@ -461,7 +468,7 @@ The expected receipt is `stock-armv7-webgl` with `result: pixel-verified` and ex
 
 `stock-startup-supervisor.js` coordinates the existing SSM observers over dedicated local channels. The waiting owner arms before SSM starts the skill host. The skill host creates its window with navigation paused and arms its own observer. The first observation request for the current boot and launch releases that window over the local owner channel. A changed window or expired preparation remains paused. The skill owner supplies the renderer PID before confirmation. Rollback arms the waiting owner before requesting baseline restoration, then waits for that display and the pinned process exit. The coordinator releases observation listeners after confirmation or timeout. The fixtures use disposable keys.
 
-The skill host hook in `stock-startup-skill-hook.js` uses the private Unix socket address from the supervisor. It closes the channel and abandons the paused window if the coordinator disconnects before navigation. The Linux test exercises both the disconnect and the successful navigation handoff across two processes. The combined ARMv7 rehearsal verified the successful handoff through stock SSM. The attended trial still needs to check this on the study unit’s installed services and display.
+The skill host hook in `stock-startup-skill-hook.js` uses the private Unix socket address from the supervisor. It closes the channel and abandons the paused window if the coordinator disconnects before navigation. The Linux test exercises both the disconnect and the successful navigation handoff across two processes. The combined ARMv7 rehearsal and the attended study trial verified the successful handoff through stock SSM. The operator's visual confirmation is pending a future attended run.
 
 Before a study trial, attach those hooks in the reviewed SSM entry points and verify their timing on the exact stock build. The launch owner must dispose of a cancelled preparation while its window is still paused. After navigation, the rollback hook owns renderer shutdown. Confirm the target clock before accepting offers.
 

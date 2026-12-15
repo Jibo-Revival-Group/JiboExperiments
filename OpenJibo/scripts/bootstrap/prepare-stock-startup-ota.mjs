@@ -10,6 +10,22 @@ import { verifyStartupLabOffer, parseStartupLabOffer } from './verify-startup-ot
 const materializer = fileURLToPath(new URL('./materialize-startup-ota-lab.py', import.meta.url));
 const digest = (data) => createHash('sha256').update(data).digest('hex');
 
+export function materializeDetachedStartupFiles(packageBytes, version,
+    python = process.platform === 'win32' ? 'python' : 'python3') {
+    const packageSha256 = digest(packageBytes);
+    const dir = mkdtempSync(join(realpathSync.native(tmpdir()), 'openjibo-stock-approval-'));
+    try {
+        const result = JSON.parse(execFileSync(python, ['-I', '-B', materializer, 'prepare', dir, version],
+            { input: packageBytes, encoding: 'utf8', timeout: 15000 }));
+        const relative = 'releases/' + packageSha256;
+        if (result.relativeDirectory !== relative || result.packageSha256 !== packageSha256 ||
+            result.version !== version) throw new Error('Detached materialization differs from the verified inputs.');
+        return Object.fromEntries(robot.fileNames.map(name => [name, readFileSync(join(dir, relative, name))]));
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+}
+
 // The authorized signer can sign these exact bytes without exporting a key
 // to the machine that verifies the publisher offer and materializes the files.
 export function prepareStockStartupApprovalRequest({ device, baselineHashes, publisherOffer,
@@ -23,30 +39,20 @@ export function prepareStockStartupApprovalRequest({ device, baselineHashes, pub
     const verified = verifyStartupLabOffer(publisherOffer);
     if (!verified.accepted) throw new Error('Startup publisher offer was refused.');
     const { offer } = parseStartupLabOffer(publisherOffer.metadata);
-    const dir = mkdtempSync(join(realpathSync.native(tmpdir()), 'openjibo-stock-approval-'));
-    try {
-        const result = JSON.parse(execFileSync(python, ['-I', '-B', materializer, 'prepare', dir, offer.toVersion],
-            { input: publisherOffer.packageBytes, encoding: 'utf8', timeout: 15000 }));
-        const relative = 'releases/' + offer.sha256;
-        if (result.relativeDirectory !== relative || result.packageSha256 !== offer.sha256 ||
-            result.version !== offer.toVersion) throw new Error('Detached materialization differs from the verified offer.');
-        const files = Object.fromEntries(robot.fileNames.map((name) => [name, readFileSync(join(dir, relative, name))]));
-        const sortedBaseline = Object.fromEntries(robot.fileNames.map((name) => [name, baselineHashes[name]]));
-        const metadata = Buffer.from(JSON.stringify({
-            schema: 'openjibo.stock-startup-approval.v1',
-            device,
-            profile: offer.profile,
-            version: offer.toVersion,
-            sequence: offer.sequence,
-            expiresAtMs: offer.expiresAtMs,
-            archiveSha256: offer.sha256,
-            baselineSha256: digest(Buffer.from(JSON.stringify(sortedBaseline))),
-            files: Object.fromEntries(robot.fileNames.map((name) => [name, digest(files[name])])),
-        }));
-        return { metadata, files };
-    } finally {
-        rmSync(dir, { recursive: true, force: true });
-    }
+    const files = materializeDetachedStartupFiles(publisherOffer.packageBytes, offer.toVersion, python);
+    const sortedBaseline = Object.fromEntries(robot.fileNames.map(name => [name, baselineHashes[name]]));
+    const metadata = Buffer.from(JSON.stringify({
+        schema: 'openjibo.stock-startup-approval.v1',
+        device,
+        profile: offer.profile,
+        version: offer.toVersion,
+        sequence: offer.sequence,
+        expiresAtMs: offer.expiresAtMs,
+        archiveSha256: offer.sha256,
+        baselineSha256: digest(Buffer.from(JSON.stringify(sortedBaseline))),
+        files: Object.fromEntries(robot.fileNames.map(name => [name, digest(files[name])])),
+    }));
+    return { metadata, files };
 }
 
 // Existing detached fixtures can keep using disposable in-process keys.

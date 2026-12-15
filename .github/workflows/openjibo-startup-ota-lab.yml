@@ -13,6 +13,7 @@ on:
       - 'OpenJibo/robot/startup-launcher/stock-startup-*.js'
       - 'OpenJibo/scripts/bootstrap/*startup-ota-lab*'
       - 'OpenJibo/scripts/bootstrap/check-startup-ota-signing-request.mjs'
+      - 'OpenJibo/scripts/bootstrap/plan-conversion-startup-ota.mjs'
       - 'OpenJibo/scripts/bootstrap/prepare-stock-startup-ota.mjs'
       - 'OpenJibo/scripts/bootstrap/prepare-stock-startup-skill-host.mjs'
       - 'OpenJibo/scripts/bootstrap/qualify-stock-startup-ota.sh'
@@ -70,11 +71,13 @@ jobs:
           tests/Jibo.Cloud.JavaScript.Tests/openjibo-startup.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/openjibo-startup-ssm.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/verify-startup-ota-lab.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/plan-conversion-startup-ota.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/startup-ota-release-handoff.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/startup-ota-lab-delivery.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/startup-ota-linux-exit.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/ssm-startup-health-observer.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/stock-startup-ota.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/stock-startup-attended.test.mjs
       - name: Exercise the stock runtime probe on the detached Linux host
         if: runner.os == 'Linux'
         shell: bash

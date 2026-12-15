@@ -78,6 +78,72 @@ Example:
 
 ## OOBE OTA bootstrap planning
 
+### Plan signed Startup OTA after conversion
+
+`plan-conversion-startup-ota.mjs` takes the offline conversion preparation
+plan exported by Jibo Auto-Mod and a separately reviewed post-conversion
+runtime record for the same inventory fingerprint. The runtime record uses
+`openjibo.conversion-startup-ota-state.v1`. It contains
+`deviceFingerprintSha256`, the OTA enrollment `device`, the reviewed SSM
+`profile`, `installedVersion`, `converted`, `optedIn`, the anti-replay floor
+as `confirmedSequence`, and the five original file digests in
+`baselineHashes`. Use independently retained pins for the runtime record
+and the publisher's Ed25519 DER SPKI key.
+
+```bash
+ota_inputs=(
+  --conversion-plan "$conversion_plan" \
+  --runtime-state "$runtime_state" --runtime-state-sha256 "$runtime_state_pin" \
+  --offer "$offer" --signature "$publisher_signature" --package "$candidate_zip" \
+  --publisher-key "$publisher_der" --publisher-key-sha256 "$publisher_pin"
+)
+node plan-conversion-startup-ota.mjs "${ota_inputs[@]}" \
+  --output "$new_ota_plan"
+```
+
+This verifies the signed Startup offer and archive against the opted-in
+post-conversion state. The exported plan records their digests, sequence,
+and eligibility for device-specific delegation. It performs no network or
+robot operations. The chosen provider is independent of this check. Device
+approval and installation remain separate steps. Retain the printed
+`reviewedPlanSha256` after reviewing the plan. Prepare the exact device
+approval bytes using that pin and the same inputs.
+
+```bash
+node plan-conversion-startup-ota.mjs "${ota_inputs[@]}" \
+  --action prepare-delegation --reviewed-plan-sha256 "$reviewed_plan_pin" \
+  --output "$new_device_request_dir"
+```
+
+The device signer receives the exact `approval.json` and signs it with the
+approved offline RSA key using SHA-256. Retain an independent SHA-256 pin for
+the public SPKI PEM. Check the signature returned by the signer against
+the reviewed plan and the current runtime evidence.
+
+```bash
+node plan-conversion-startup-ota.mjs "${ota_inputs[@]}" \
+  --action verify-delegation --reviewed-plan-sha256 "$reviewed_plan_pin" \
+  --device-approval "$new_device_request_dir/approval.json" \
+  --device-signature "$device_signature" \
+  --delegation-key "$delegation_public_pem" --delegation-key-sha256 "$delegation_pin" \
+  --output "$new_approval_receipt"
+```
+
+The verification reconstructs the expected approval from the signed package,
+the pinned runtime record, and the reviewed plan. Its receipt confirms the
+signature and leaves `readyForApply` false. Runtime eligibility and rollback
+remain the responsibility of the on-device installation flow.
+
+For a detached handoff, use the signed inputs above with
+`--action prepare-packet`, `--baseline-package "$baseline_zip"` and a new
+output directory. This verifies the baseline file digests against the signed
+device approval and exports the original signature, public key, materialized
+baseline and candidate files, and `verification.json`. Keep the packet
+private. The receipt confirms the detached checks and carries no apply
+authorization.
+
+### Plan stock OOBE OTA evidence collection
+
 Use `plan-oobe-ota-bootstrap.sh` to document the proposed static-DNS OOBE OTA path. It is planning-only: it performs no network or robot operations, never offers updates, and always reports `CanProceed: false` until the stock OTA contract, package format and provenance, publisher trust/digest policy, HTTPS robot trust, and lab installation/recovery are independently verified. Supplying an existing trace path only records that the path exists; it does not validate its contents. `--strict` therefore remains blocked even when a trace path exists.
 
 Package tarball format and SHA-1 metadata are unverified assumptions. The plan lists candidate metadata only; capture and validate the robot's actual request and package behavior before treating any field, digest algorithm, or archive format as part of the contract.

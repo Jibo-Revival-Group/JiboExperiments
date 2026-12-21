@@ -58,7 +58,7 @@ The player filters catalog entries to the stream types it can try, including sec
 
 ## Owner-set spoken name
 
-The account portal's **My Robots** page saves the paired robot's friendly name without writing its device ID or robot ID. For a verified robot turn, “What's your name?” uses that friendly name when it is a usable nickname. The same logic runs in a combined request. Factory display names and a name set to **Jibo** use the stock reply. The acoustic wake phrase is still “Hey Jibo.”
+The account portal's **Your Jibos** page saves the paired robot's friendly name without writing its device ID or robot ID. For a verified robot turn, “What's your name?” uses that friendly name when it is a usable nickname. The same logic runs in a combined request. Factory display names and a name set to **Jibo** use the stock reply. The acoustic wake phrase is still “Hey Jibo.”
 
 Save a name, try both forms, and test again after a reconnect. Set the name to **Jibo** to restore the stock spoken reply. The [daytime test plan](regression-test-plan.md#platform-polish-daytime-pass) includes both prompts.
 

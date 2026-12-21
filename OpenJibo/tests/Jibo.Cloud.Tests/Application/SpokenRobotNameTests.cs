@@ -26,11 +26,11 @@ public sealed class SpokenRobotNameTests
         Assert.Contains("My name is Patrick.", combined.ReplyText);
         Assert.Equal("robot-a", store.FindDeviceByFriendlyId("device-a")!.RobotId);
 
-        Assert.Contains("Jibo", (await service.BuildDecisionAsync(Turn("What's your name?", "missing"))).ReplyText,
-            StringComparison.OrdinalIgnoreCase);
+        var unverified = await service.BuildDecisionAsync(Turn("What's your name?", "missing"));
+        Assert.Equal("CCWhatsYourName", unverified.SkillPayload!["mim_id"]);
         store.RenameDeviceName("device-a", "Jibo");
-        Assert.Contains("Jibo", (await service.BuildDecisionAsync(Turn("What's your name?", "device-a"))).ReplyText,
-            StringComparison.OrdinalIgnoreCase);
+        var reset = await service.BuildDecisionAsync(Turn("What's your name?", "device-a"));
+        Assert.Equal("CCWhatsYourName", reset.SkillPayload!["mim_id"]);
     }
 
     private static TurnContext Turn(string transcript, string deviceId) => new()

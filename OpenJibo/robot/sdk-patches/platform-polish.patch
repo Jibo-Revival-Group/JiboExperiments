@@ -1,0 +1,2052 @@
+diff --git a/packages/jibo-radio/src/iHeart/IHeartPlayer.ts b/packages/jibo-radio/src/iHeart/IHeartPlayer.ts
+index 81308ffed33c9fe57a8d57f47dee41d869f26820..9f217d3bef7f30b74162511ce40d716b43c809a2 100644
+--- a/packages/jibo-radio/src/iHeart/IHeartPlayer.ts
++++ b/packages/jibo-radio/src/iHeart/IHeartPlayer.ts
+@@ -26,8 +26,24 @@ const DEVICE_NAME = 'Jibo';
+ const INITIAL_HOSTNAME = 'jibo.appliance';
+ const INIT_ID = 8169;
+ const NATIONAL_DIGITAL = 575;
++type StationCatalog = 'legacy-national' | 'regional';
++const STATION_CATALOG_BY_COUNTRY = new Map<string, StationCatalog>([
++    ['us', 'legacy-national'],
++    ['ca', 'legacy-national'],
++    ['au', 'regional'],
++    ['mx', 'regional'],
++    ['nz', 'regional'],
++]);
+ const PLAYER = 'iHeartRadioJibo';
+ 
++function streamPriority(station: IHeartStation): number {
++    const streams = station.streams;
++    if (!streams) return 0;
++    if (streams.secure_hls_stream || streams.hls_stream) return 3;
++    if (streams.shoutcast_stream) return 2;
++    return streams.pls_stream ? 1 : 0;
++}
++
+ const GET_LOCATION_URI = `https://global.api.iheart.com/api/v3/locationConfig?hostname=${INITIAL_HOSTNAME}&version=1.0.0`;
+ 
+ const ENDPOINTS = Object.freeze({
+@@ -65,6 +81,7 @@ declare type StationCache = {[callLetters: string]: IHeartStation};
+ export default class IHeartPlayer extends RadioPlayer {
+ 
+     private _countryCode: string;
++    private _stationCatalog: StationCatalog;
+     private _iHeartBaseURI: string;
+     private _iHeartHostname: string;
+     private _iHeartLog: Log;
+@@ -128,30 +145,19 @@ export default class IHeartPlayer extends RadioPlayer {
+         }
+         const limit = options.limit || DEFAULT_NUM_STATIONS_PER_GENRE;
+         const genreId = IHeartGenres[options.genreName];
++        const useRegionalCatalog = this._stationCatalog === 'regional';
+         let stations: IHeartStation[] = await this._promises.wrap(
+             this._getLiveStations({
+                 genreId,
+                 ...(options.locality === Locality.Local
+                     ? {lat: this._lat, lng: this._lng}
+-                    : {marketId: NATIONAL_DIGITAL}),
++                    : useRegionalCatalog ? {} : {marketId: NATIONAL_DIGITAL}),
+                 limit,
+             }));
+-        // Move stations with HLS streams to the top, and stations with only
+-        // PLS streams to the bottom (prefer HLS and then Shoutcast)
+-        stations = stations.sort((left, right) => {
+-            if (!left.streams || !right.streams) {
+-                return left.streams ? -1 : right.streams ? 1 : 0;
+-            }
+-            const leftScore =
+-                left.streams.hls_stream ? 2 :
+-                left.streams.shoutcast_stream ? 1 :
+-                0;
+-            const rightScore =
+-                right.streams.hls_stream ? 2 :
+-                right.streams.shoutcast_stream ? 1 :
+-                0;
+-            return rightScore - leftScore;
+-        });
++        // Expose only stations that the stock player can attempt. An empty
++        // result lets the radio skill try the other locality.
++        stations = stations.filter(station => streamPriority(station) > 0)
++            .sort((left, right) => streamPriority(right) - streamPriority(left));
+         // Include preferred station for each genre at top of list
+         if (options.preferredStation) {
+             const station = stations.find(station =>
+@@ -162,13 +168,14 @@ export default class IHeartPlayer extends RadioPlayer {
+                     const rightScore = right === station ? 1 : 0;
+                     return rightScore - leftScore;
+                 });
+-            } else {
++            } else if (!useRegionalCatalog) {
+                 const gottenStations = await this._promises.wrap(
+                     this._getLiveStations({
+                         callLetters: options.preferredStation,
+                     }));
+-                if (gottenStations && gottenStations.length) {
+-                    stations = [gottenStations[0], ...stations.slice(0, limit - 1)];
++                const playablePreset = gottenStations && gottenStations.find(station => streamPriority(station) > 0);
++                if (playablePreset) {
++                    stations = [playablePreset, ...stations.slice(0, limit - 1)];
+                 }
+             }
+         }
+@@ -204,12 +211,12 @@ export default class IHeartPlayer extends RadioPlayer {
+                 callLetters,
+                 limit: 1,
+             }));
+-            if (!stations.length) {
+-                throw new Error(`Station ${callLetters} not found`);
++            const playable = stations.find(station =>
++                station.callLetters === callLetters && streamPriority(station) > 0);
++            if (!playable) {
++                throw new Error(`No compatible stream found for station ${callLetters}`);
+             }
+-            this._station =
+-                this._stationCache[this._station.callLetters] =
+-                    stations[0];
++            this._station = this._stationCache[callLetters] = playable;
+         }
+         return this._promises.wrap(this._streamStation());
+     }
+@@ -346,9 +353,11 @@ export default class IHeartPlayer extends RadioPlayer {
+         const result = await this._promises.wrap(
+             axios.get<GetLocationConfigResponse>(GET_LOCATION_URI));
+         this._countryCode = result.data.countryCode.toLowerCase();
++        this._stationCatalog = STATION_CATALOG_BY_COUNTRY.get(this._countryCode) || 'legacy-national';
+         this._iHeartBaseURI = result.data.config.apiUrl;
+         this._iHeartHostname = result.data.config.hostName;
+         this._iHeartTerminal = result.data.config.terminalId;
++        this._iHeartLog.info(`iHeart country ${this._countryCode}, station catalog ${this._stationCatalog}`);
+     }
+ 
+     private _getURI(endpoint: string): string {
+@@ -425,6 +434,9 @@ export default class IHeartPlayer extends RadioPlayer {
+ 
+     private async _streamStation(): Promise<void> {
+         const streams = this._station.streams;
++        if (!streams) {
++            throw new Error('No compatible stream found');
++        }
+         if (streams.secure_hls_stream){
+             return this._promises.wrap(this._iHeartStreamHLS(streams.secure_hls_stream));
+         } else if (streams.hls_stream) {
+diff --git a/skills/create/src/flows/subs/create-photo-rollup.flow b/skills/create/src/flows/subs/create-photo-rollup.flow
+index a3f6749a19539a3ffc4988e6a0cd2bd3b717db6c..7bc7d0aa0d0be7b9900037c7fc7fef91d109c176 100644
+--- a/skills/create/src/flows/subs/create-photo-rollup.flow
++++ b/skills/create/src/flows/subs/create-photo-rollup.flow
+@@ -16,7 +16,8 @@
+                 "inputParameters": [
+                     "()=>{",
+                     "  return {",
+-                    "    photos: []",
++                    "    photos: [],",
++                    "    captureType: null",
+                     "  };",
+                     "}"
+                 ]
+@@ -180,7 +181,21 @@
+                     "        done('~photoError');",
+                     "      }",
+                     "      else{",
+-                    "        done();",
++                    "        const captureType = notepad.params.captureType;",
++                    "        if (!result || !result.id || (captureType !== 'photo' && captureType !== 'photobooth')) {",
++                    "          done();",
++                    "          return;",
++                    "        }",
++                    "        jibo.kb.createModel('/openjibo/gallery-capture-types').loadRoot().then((root) => {",
++                    "          root.data = root.data || {};",
++                    "          const captureTypes = Object.assign(Object.create(null), root.data.captureTypes);",
++                    "          captureTypes[result.id] = captureType;",
++                    "          root.data.captureTypes = captureTypes;",
++                    "          return root.save();",
++                    "        }).then(() => done(), (error) => {",
++                    "          blackboard.log.warn('Photo saved without a gallery capture type', error);",
++                    "          done();",
++                    "        });",
+                     "      }",
+                     "    });",
+                     "}"
+@@ -787,4 +802,4 @@
+             "text": ""
+         }
+     ]
+-}
+\ No newline at end of file
++}
+diff --git a/skills/create/src/flows/subs/create-photo.flow b/skills/create/src/flows/subs/create-photo.flow
+index 86aaf706217d4f346ac9969db701ad5be65c067a..0e8ab0ffa69590871d2b1b4ef49155aefbddca1c 100644
+--- a/skills/create/src/flows/subs/create-photo.flow
++++ b/skills/create/src/flows/subs/create-photo.flow
+@@ -83,7 +83,8 @@
+                 "inputParameters": [
+                     "()=>{",
+                     "  return {",
+-                    "    photos: notepad.photos",
++                    "    photos: notepad.photos,",
++                    "    captureType: notepad.params.numPhotos > 1 ? 'photobooth' : 'photo'",
+                     "  };",
+                     "}"
+                 ],
+@@ -1242,4 +1243,4 @@
+             "text": ""
+         }
+     ]
+-}
+\ No newline at end of file
++}
+diff --git a/skills/gallery/src/flows/itemView.flow b/skills/gallery/src/flows/itemView.flow
+index 9f5cb7d5d72db6551080c64f783b2670554a13e5..8a6324cadde3676e1fe959b9eeee2b70bfff269d 100644
+--- a/skills/gallery/src/flows/itemView.flow
++++ b/skills/gallery/src/flows/itemView.flow
+@@ -72,7 +72,7 @@
+                 "getConfig": [
+                     "(callback) => {",
+                     "    notepad.itemId = notepad.params.itemId;",
+-                    "    let config = blackboard.buildItemList(blackboard.userData, notepad.itemId);",
++                    "    let config = blackboard.buildItemList(blackboard.userData, notepad.itemId, blackboard.galleryFilter);",
+                     "    //save some CPU time by piggybacking on the view config ",
+                     "    //construction's calculation of page index",
+                     "    notepad.itemIndex = config.viewConfig.pageIndex;",
+@@ -210,4 +210,4 @@
+             "text": "delete"
+         }
+     ]
+-}
+\ No newline at end of file
++}
+diff --git a/skills/gallery/src/flows/main.flow b/skills/gallery/src/flows/main.flow
+index aae53417614941db7f25d47178a27d267aeaeabc..8bf9c70af0dfe1b0f3b2ed61755289a9a0580472 100644
+--- a/skills/gallery/src/flows/main.flow
++++ b/skills/gallery/src/flows/main.flow
+@@ -157,22 +157,23 @@
+                     "    notepad.log.debug(`Entering thumbnail list with focus index of ${this.in}`);",
+                     "    let indexFromItemView = this.in;",
+                     "    const userData = blackboard.userData;",
+-                    "    let config = blackboard.buildThumbList(userData, this.activeFilter || 'all');",
++                    "    blackboard.enableTouchBrowsing();",
++                    "    let config = blackboard.buildThumbList(userData, blackboard.galleryFilter);",
++                    "    const filterButtonCount = config.viewConfig.filterButtonCount;",
++                    "    const visibleCount = config.viewConfig.list.length - filterButtonCount;",
+                     "    //if we are returning to this view, then make sure we bring it down from the top",
+-                    "    if (indexFromItemView > -1) {",
++                    "    if (indexFromItemView > -1 && visibleCount > 0) {",
+                     "        config.baseMim = 'mims/en-us/ReopenGallery.mim';",
+                     "        config.open.transitionOpen = 'trans_down';",
+                     "        //figure out what page we should start on",
+-                    "        if (indexFromItemView >= userData.length) {",
+-                    "            //in case of deletions, don't go off the end for safety",
+-                    "            indexFromItemView = userData.length - 1;",
+-                    "        }",
+-                    "        config.viewConfig.pageIndex = Math.floor(indexFromItemView / 3);",
+-                    "        config.viewConfig.indexOfAction = indexFromItemView;",
+-                    "    } else {",
++                    "        const focusIndex = Math.min(indexFromItemView, visibleCount - 1) + filterButtonCount;",
++                    "        config.viewConfig.pageIndex = Math.floor(focusIndex / 3);",
++                    "        config.viewConfig.indexOfAction = focusIndex;",
++                    "    } else if (!notepad.galleryFilterChanged) {",
+                     "        //if opening the skill, use the MIM that says stuff",
+                     "        config.baseMim = 'mims/en-us/OpenGallery.mim';",
+                     "    }",
++                    "    notepad.galleryFilterChanged = false;",
+                     "    callback(config);",
+                     "}"
+                 ],
+@@ -185,12 +186,10 @@
+                 "onItemChosen": [
+                     "(chosen, menu, overrideMenuTransition) => {",
+                     "    if (chosen.filter) {",
+-                    "        //replace with the same menu, but with a different item filter",
+-                    "        this.out = chosen.filter;",
+-                    "        //TODO: According to the lucidchart flow, filtering is out of scope for EAU, so",
+-                    "        //this is just a placeholder - the filter grammar has been disabled in the rule",
+-                    "        //and the actual replacement of this menu with the next one has not been set up",
+-                    "        //in anyway",
++                    "        blackboard.galleryFilter = chosen.filter;",
++                    "        notepad.galleryFilterChanged = true;",
++                    "        this.out = -1;",
++                    "        overrideMenuTransition({remove: true, leaveEmpty: true});",
+                     "        return 'filter';",
+                     "    } else {",
+                     "        notepad.log.debug('Item opened on Thumbnail List - id: ', chosen.id);",
+@@ -272,11 +271,18 @@
+                     "        jibo.face.views.forceEyeView();",
+                     "        return 'empty';",
+                     "    }",
++                    "    const visibleItems = blackboard.userData.itemsFor(blackboard.galleryFilter);",
++                    "    if (!visibleItems.length) {",
++                    "        notepad.galleryFilterChanged = true;",
++                    "        this.out = -1;",
++                    "        jibo.face.views.forceEyeView();",
++                    "        return 'filterEmpty';",
++                    "    }",
+                     "    //prep to return to item view",
+                     "    const itemView = jibo.face.views.currentView;",
+                     "    itemView.pause(false);",
+-                    "    const index = Math.min(this.in.itemIndex, blackboard.userData.length - 1);",
+-                    "    this.out = itemView.list.getComponentByIndex(index).id; ",
++                    "    const index = Math.min(this.in.itemIndex, visibleItems.length - 1);",
++                    "    this.out = visibleItems[index].id;",
+                     "}"
+                 ]
+             },
+@@ -525,6 +531,20 @@
+             },
+             "segmentOffset": "67 3"
+         },
++        {
++            "from": "96126817-66c4-4881-a8cf-9e0f0f64043b",
++            "to": "96126817-66c4-4881-a8cf-9e0f0f64043b",
++            "fromPort": "",
++            "toPort": "",
++            "text": "filter"
++        },
++        {
++            "from": "91d79b7a-75ea-411e-a73a-81dc85dd6c46",
++            "to": "96126817-66c4-4881-a8cf-9e0f0f64043b",
++            "fromPort": "",
++            "toPort": "",
++            "text": "filterEmpty"
++        },
+         {
+             "from": "96126817-66c4-4881-a8cf-9e0f0f64043b",
+             "to": "5d3cfe07-4810-49ff-a825-affcae31146e",
+@@ -715,4 +735,4 @@
+             }
+         }
+     ]
+-}
+\ No newline at end of file
++}
+diff --git a/skills/gallery/src/gui/ItemView.ts b/skills/gallery/src/gui/ItemView.ts
+index e645955fe128be52a1b6f953e3a026813adb1ec3..9aa2672e54ba32583ab31d756903efc469e7536d 100644
+--- a/skills/gallery/src/gui/ItemView.ts
++++ b/skills/gallery/src/gui/ItemView.ts
+@@ -27,7 +27,7 @@ export default class ItemView extends MenuView {
+     public actionHandler(action:ActionData, fromComponent?:any):void {
+         const component = this._list.getComponentByIndex(this._list.pageIndex);
+         //intercept paged events to add data
+-        if (action.type === ActionData.EVENT && action.data.event === List.PAGED) {
++        if (component && action.type === ActionData.EVENT && action.data.event === List.PAGED) {
+             action.data.itemId = component.id;
+             action.data.index = this._list.pageIndex;
+         }
+@@ -177,23 +177,23 @@ export default class ItemView extends MenuView {
+     }
+ 
+     private onItemsDeleted(deleted:string[]):void {
+-        //because we can't delete many items at once currently, delete one at a time
+-        //most of the time it shouldn't be a problem anyway
+-        let prom:Promise<void> = Promise.resolve();
+-        prom = prom.then(() => {
+-            return new Promise<void>((resolve) => {
+-                const id = deleted.shift();
+-                if (jibo.face.views.currentView !== this && id === this.list.getComponentByIndex(this.list.pageIndex).id) {
+-                    jibo.face.views.changeView({removeTo: this.id}, () => {
+-                        resolve();
+-                    });
+-                    this.list.removeComponent(id);
+-                } else {
+-                    this.list.removeComponent(id, () => {
+-                        resolve();
+-                    });
++        deleted.reduce((pending, id) => pending.then(() => new Promise<void>(resolve => {
++            if (!this.list || !this.list.getComponentById(id)) {
++                resolve();
++                return;
++            }
++            const remove = () => this.list.removeComponent(id, () => {
++                if (this.list && !this.list.getComponentByIndex(0) && jibo.face.views.currentView === this) {
++                    this.actionHandler(new ActionData(ActionData.CLOSE_VIEW));
+                 }
++                resolve();
+             });
+-        });
++            const selected = this.list.getComponentByIndex(this.list.pageIndex);
++            if (selected && id === selected.id && jibo.face.views.currentView !== this) {
++                jibo.face.views.changeView({removeTo: this.id}, remove, remove);
++            } else {
++                remove();
++            }
++        })), Promise.resolve());
+     }
+ }
+diff --git a/skills/gallery/src/gui/ListView.ts b/skills/gallery/src/gui/ListView.ts
+index 5f905719414e70cbd85326faf097ae4d0dc009fe..0b1df418643615ecf9009d7aa4ea75a4edd89d4d 100644
+--- a/skills/gallery/src/gui/ListView.ts
++++ b/skills/gallery/src/gui/ListView.ts
+@@ -51,16 +51,15 @@ export default class ListView extends MenuView {
+     }
+     
+     private onItemsDeleted(deleted:string[]):void {
+-        //because we can't delete many items at once currently, delete one at a time
+-        //most of the time it shouldn't be a problem anyway
+-        let prom:Promise<void> = Promise.resolve();
+-        prom = prom.then(() => {
+-            return new Promise<void>((resolve) => {
+-                this.list.removeComponent(deleted.shift(), () => {
+-                    resolve();
+-                });
++        deleted.reduce((pending, id) => pending.then(() => new Promise<void>(resolve => {
++            if (!this.list || !this.list.getComponentById(id)) {
++                resolve();
++                return;
++            }
++            this.list.removeComponent(id, () => {
+                 this.actionHandler(new ActionData(List.REMOVE_ELEMENT));
++                resolve();
+             });
+-        });
++        })), Promise.resolve());
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/skills/gallery/src/index.ts b/skills/gallery/src/index.ts
+old mode 100755
+new mode 100644
+index bb94a96697e2aec250662b3982b2688d3630c40b..6894489c96aa07ffbc8d1580aa5f983fb9deedf7
+--- a/skills/gallery/src/index.ts
++++ b/skills/gallery/src/index.ts
+@@ -16,9 +16,9 @@ class Gallery extends BeSkill {
+     private flowOverrides:any = null;
+     //actual runtime variables
+     private fromMainMenu:boolean;
+-    private activeFilter:string = 'all';
+     private mainFlow:jibo.flow.FlowExecutor;
+     private analytics:Analytics;
++    private savedSilentMenus: boolean | undefined;
+ 
+     /**
+      * Gallery skill constructor
+@@ -62,10 +62,17 @@ class Gallery extends BeSkill {
+             blackboard: {
+                 media: media,
+                 userData: null,
++                galleryFilter: result && result.nlu && result.nlu.entities && result.nlu.entities.itemType,
+                 analytics: this.analytics,
+                 parentLog: this.log.createChild('Flows'),
+                 buildThumbList,
+                 buildItemList,
++                enableTouchBrowsing: () => {
++                    if (this.savedSilentMenus === undefined) {
++                        this.savedSilentMenus = jibo.mim.silentMenus;
++                    }
++                    jibo.mim.silentMenus = true;
++                },
+                 Notifier
+             }
+         },
+@@ -76,6 +83,7 @@ class Gallery extends BeSkill {
+             if (status === jibo.bt.Status.INTERRUPTED) {
+                 return;
+             }
++            this.restoreMenuListening();
+             if (this.mainFlow.blackboard.userData) {
+                 this.mainFlow.blackboard.userData.destroy();
+             }
+@@ -134,12 +142,21 @@ class Gallery extends BeSkill {
+                 })
+             ])
+             .then(() => {
++                this.restoreMenuListening();
+                 done();
+             });
+         } else {
++            this.restoreMenuListening();
+             done();
+         }
+     }
++
++    private restoreMenuListening() {
++        if (this.savedSilentMenus !== undefined) {
++            jibo.mim.silentMenus = this.savedSilentMenus;
++            this.savedSilentMenus = undefined;
++        }
++    }
+ }
+ 
+ module.exports = Gallery;
+diff --git a/skills/gallery/src/utils/BuildItemList.ts b/skills/gallery/src/utils/BuildItemList.ts
+index adf2666e47359623dc0a38ff267f0a1aa35fbf55..62f19a4fd30f41e86980ebf60e57f4205cc340c5 100644
+--- a/skills/gallery/src/utils/BuildItemList.ts
++++ b/skills/gallery/src/utils/BuildItemList.ts
+@@ -1,22 +1,38 @@
+-import jibo = require('jibo');
+ import {utils} from '@be/be-framework';
+ import * as media from './media';
+-import UserData from './UserData';
+-import MediaNode = jibo.kb.media.MediaNode;
++import UserData, {GalleryFilter} from './UserData';
+ 
+-export function buildThumbList(userData: UserData, filter:string = 'all') {
++const filterLabels: {[filter in GalleryFilter]: string} = {
++    all: 'All',
++    photo: 'Snapshots',
++    photobooth: 'Photo Booth'
++};
++
++export function buildThumbList(userData: UserData, requestedFilter?: string) {
++    const filter = requestedFilter === 'photo' || requestedFilter === 'photobooth' ? requestedFilter : 'all';
++    const data = userData.itemsFor(filter);
++    const filterButtons = (Object.keys(filterLabels) as GalleryFilter[])
++        .filter(option => option !== filter)
++        .map(option => ({
++            id: 'gallery-filter-' + option,
++            label: filterLabels[option],
++            type: 'ContentButton',
++            iconSrc: 'core://resources/actionIcons/tag.png',
++            action: {type: 'event', data: {event: 'press', filter: option}}
++        }));
+     
+     let list:any = {
+         viewConfig: {
+             type: "GalleryListView",
+             dynamic: true,
+             id: "gallery_list",
+-            title: "Gallery",
++            title: filter === 'all' ? 'Gallery' : data.length ? filterLabels[filter] : 'No ' + filterLabels[filter],
+             activeFilter:filter,
++            filterButtonCount: filterButtons.length,
+             listDefault: {
+                 type: "ContentButton"
+             },
+-            list: []
++            list: filterButtons
+         },
+         //standard open is transition from the bottom, this will be overridden if appropriate
+         open: {
+@@ -36,19 +52,16 @@ export function buildThumbList(userData: UserData, filter:string = 'all') {
+         baseMim: null
+     };
+     
+-    const data = userData.data;
+     for (let i = 0; i < data.length; ++i) {
+         let thumbnailId:string = data[i].getThumbnailId();
+         let mediaId:string = data[i].id;
+         let dateCreated:number = data[i].data.created;
+-        //TODO: filter these based on photo/photobooth - I don't know if we are able to tell
+-        //those from each other right now, because we don't have arbitrary metadata
+         let labelDate = new utils.DateTime(dateCreated, utils.Location.jiboHome.timezone);
+         list.viewConfig.list.push({
+             id: mediaId,
+             type: "ContentButton",
+             label: labelDate.toMoment(),
+-            iconSrc: media.getUrl(thumbnailId),
++            iconSrc: media.getUrl(thumbnailId || mediaId),
+             action: {
+                 type: "event",
+                 data: {
+@@ -62,7 +75,7 @@ export function buildThumbList(userData: UserData, filter:string = 'all') {
+     return list;
+ }
+ 
+-export function buildItemList(userData: UserData, startOnItem:string) {
++export function buildItemList(userData: UserData, startOnItem:string, filter?: string) {
+     
+     let list:any = {
+         viewConfig: {
+@@ -86,7 +99,8 @@ export function buildItemList(userData: UserData, startOnItem:string) {
+         timeout: 120
+     };
+     
+-    const data = userData.data;
++    const data = userData.itemsFor(filter);
++    list.viewConfig.pageIndex = 0;
+     for (let i = 0; i < data.length; ++i) {
+         let mediaId:string = data[i].id;
+         list.viewConfig.list.push({
+@@ -107,4 +121,4 @@ export function buildItemList(userData: UserData, startOnItem:string) {
+     }
+     
+     return list;
+-}
+\ No newline at end of file
++}
+diff --git a/skills/gallery/src/utils/UserData.ts b/skills/gallery/src/utils/UserData.ts
+index 838b94ddad3608002d000cfa0b1f55556768a03f..44b71514064b2f5715cbce0b61f2b41b7e91c5fc 100644
+--- a/skills/gallery/src/utils/UserData.ts
++++ b/skills/gallery/src/utils/UserData.ts
+@@ -2,111 +2,82 @@ import jibo = require('jibo');
+ import MediaNode = jibo.kb.media.MediaNode;
+ import Notifier from './Notifier';
+ 
++export type GalleryFilter = 'all' | 'photo' | 'photobooth';
++
+ export default class UserData {
+     public data: MediaNode[];
+-    private log:typeof jibo.log;
+-    
+-    public get isEmpty():boolean {
+-        return !(this.data && this.data.length > 0);
++    private log: typeof jibo.log;
++    private captureTypes: {[mediaId: string]: string} = {};
++    private refreshVersion = 0;
++
++    public get isEmpty(): boolean {
++        return this.length === 0;
+     }
+-    
+-    public get length():number {
++
++    public get length(): number {
+         return this.data ? this.data.length : 0;
+     }
+-    
+-    constructor(parentLog:typeof jibo.log, data?: MediaNode[]) {
++
++    public itemsFor(filter?: string): MediaNode[] {
++        const items = this.data || [];
++        return filter === 'photo' || filter === 'photobooth'
++            ? items.filter(item => this.captureTypes[item.id] === filter)
++            : items;
++    }
++
++    constructor(parentLog: typeof jibo.log, data?: MediaNode[]) {
+         this.data = data || null;
+         this.onMediaChanged = this.onMediaChanged.bind(this);
+         this.log = parentLog.createChild('UserData');
+     }
+-    
+-    public init():Promise<this> {
+-        let start = Date.now();
+-        return jibo.kb.media.loadMedia().then((data) => {
+-            this.log.debug(`Took ${Date.now() - start}ms to fetch Gallery content. Total items:`, data.length);
+-            start = Date.now();
+-            //filter out non-images, so we aren't tracking thumbnails too
+-            data = data.filter((item) => {
+-                //filter out images with no edges - test data from test credentials?
+-                if (!item.edges) {
+-                    return false;
+-                }
+-                return item.data.type === jibo.kb.media.MediaType.image;
+-            });
+-            
+-            //newest to oldest
+-            data.sort((a, b) => {
+-                return b.data.created - a.data.created;
+-            });
+-            this.log.debug(`Took ${Date.now() - start}ms to filter and sort Gallery content (synchronously). Total photos:`, data.length);
+-            
+-            //store the data
+-            this.data = data;
+-            //start listening for changes
++
++    public async init(): Promise<this> {
++        const version = this.refreshVersion;
++        try {
++            const root = await jibo.kb.createModel('/openjibo/gallery-capture-types').loadRoot();
++            this.captureTypes = (root.data && root.data.captureTypes) || {};
++        } catch (error) {
++            this.log.warn('Could not load gallery capture types', error);
++        }
++        const start = Date.now();
++        const photos = await this.loadPhotos();
++        if (version === this.refreshVersion) {
++            this.log.debug(`Loaded ${photos.length} gallery photos in ${Date.now() - start}ms`);
++            this.data = photos;
+             jibo.kb.media.events.mediaListChanged.on(this.onMediaChanged);
+-            
+-            return this;
+-        });
++        }
++        return this;
+     }
+-    
++
+     public destroy() {
++        ++this.refreshVersion;
+         this.data = null;
+         jibo.kb.media.events.mediaListChanged.removeListener(this.onMediaChanged);
+     }
+-    
+-    private onMediaChanged() {
+-        this.log.debug('Media changed - fetching media list to check for deletions');
+-        //start the process of comparing changed media to find out what changed and figure out
+-        //what to do about it
+-        jibo.kb.media.loadMedia().then((data) => {
+-            //filter out non-images, so we aren't tracking thumbnails too
+-            data = data.filter((item) => {
+-                //filter out images with no edges - test data from test credentials?
+-                if (!item.edges) {
+-                    return false;
+-                }
+-                return item.data.type === jibo.kb.media.MediaType.image;
+-            });
+-            
+-            //if no data, then bail
+-            if (!data.length) {
+-                this.log.debug('After fetching media list, all items deleted!');
+-                this.data = data;
+-                Notifier.allDeleted.emit();
++
++    private async loadPhotos(): Promise<MediaNode[]> {
++        const media = await jibo.kb.media.loadMedia();
++        return media.filter(item => item.data.type === jibo.kb.media.MediaType.image)
++            .sort((left, right) => right.data.created - left.data.created);
++    }
++
++    private async onMediaChanged() {
++        const version = ++this.refreshVersion;
++        try {
++            const photos = await this.loadPhotos();
++            if (version !== this.refreshVersion || !this.data) {
+                 return;
+             }
+-            
+-            //newest to oldest
+-            data.sort((a, b) => {
+-                return b.data.created - a.data.created;
+-            });
+-            //this works on the assumption that things can only be deleted from outside the robot
+-            //you can't use Create while in the Gallery, so we shouldn't see stuff get added in ever
+-            
+-            //look for what got deleted and track that
+-            const deleted:string[] = [];
+-            
+-            const currentData = this.data;
+-            //track everything that is still there
+-            const inUse:{[id:string]:boolean} = {};
+-            for (let i = 0, length = data.length; i < length; ++i) {
+-                inUse[data[i].id] = true;
+-            }
+-            //now go through the old list and see what is missing
+-            for (let i = 0, length = currentData.length; i < length; ++i) {
+-                const id = currentData[i].id;
+-                if (!inUse[id]) {
+-                    deleted.push(id);
+-                }
+-            }
+-            this.log.debug(`After fetching media list, number of deleted items: ${deleted.length}`);
+-            
+-            if (deleted.length > 0) {
+-                this.data = data;
++            const ids = new Set(photos.map(photo => photo.id));
++            const deleted = this.data.filter(photo => !ids.has(photo.id)).map(photo => photo.id);
++            this.data = photos;
++            if (!photos.length) {
++                Notifier.allDeleted.emit();
++            } else if (deleted.length) {
+                 Notifier.deleted.emit(deleted);
+             }
+-        }).catch((err) => {
+-            this.log.warn('Caught error when loading media to delete item:', err);
+-        });
++        } catch (error) {
++            this.log.warn('Could not refresh gallery photos', error);
++        }
+     }
+ }
+diff --git a/skills/greetings/src/GreetingsSkill.ts b/skills/greetings/src/GreetingsSkill.ts
+index 0a5237a1f177516317d850d29b4087b5f6dcf10f..56a38c4657703e3371bfbabb338b35d6eebbddcb 100644
+--- a/skills/greetings/src/GreetingsSkill.ts
++++ b/skills/greetings/src/GreetingsSkill.ts
+@@ -49,6 +49,16 @@ export class GreetingsSkill extends BeSkill {
+ 	readonly ALLOW_SLEEP_EMPATHY = true;
+ 	readonly EMPATHY_RESET_HOURS = 36; // After this number of hours, reset the sleep empathy interaction
+ 
++	async areSleepCheckInsEnabled(): Promise<boolean> {
++		try {
++			const settings = await jibo.kb.createModel('/openjibo/sleep-check-ins').loadRoot();
++			return !!settings.data && settings.data.enabled === true;
++		} catch (error) {
++			this.log.warn('Could not read sleep check-in preference', error);
++			return false;
++		}
++	}
++
+ 
+ 	sm = new GreetingsSM(this);
+ 	convTechLog: typeof jibo.log = null;
+diff --git a/skills/greetings/src/states/BedtimeReminderResponseState.ts b/skills/greetings/src/states/BedtimeReminderResponseState.ts
+index 6a662e7d9355f8fee031fb513b08a29145f3cc1c..823a7636c3ea28b6aa73e7285a0d43837224c31e 100644
+--- a/skills/greetings/src/states/BedtimeReminderResponseState.ts
++++ b/skills/greetings/src/states/BedtimeReminderResponseState.ts
+@@ -21,16 +21,6 @@ export class BedtimeReminderResponseState extends DoMIMState {
+             const intent = BedtimeReminderIntent[intentString] || SimpleResponseIntent.noInput; // enum of intent
+             data.intentResponse = intent;
+ 
+-            // Record that we offered a bedtime reminder
+-            const user = data.user.uuid;
+-            const now_ms = skill.dateProvider.getDate().getTime();
+-            if (data.kbRoot.data.sleepEmpathy && data.kbRoot.data.sleepEmpathy[user]) {
+-                data.kbRoot.data.sleepEmpathy[user].reminderTimestamp = now_ms;
+-                data.kbRoot.save().catch(error => this.skill.log.error('Could not save bedtime reminder interaction in kb: ', error));
+-            } else { // should never happen
+-                this.skill.log.error('Bedtime reminder offered without record of users sleep.');
+-            }
+-
+             const mim: string = (intent !== SimpleResponseIntent.noInput) ? "BedtimeReminderResponse" : null;
+             this.trackBedtimeReminderResponse(data);
+ 
+@@ -55,4 +45,4 @@ export class BedtimeReminderResponseState extends DoMIMState {
+     getMIMs() {
+         return ["BedtimeReminder", "BedtimeReminderResponse"]
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/skills/greetings/src/states/ShouldDoBedtimeReminderState.ts b/skills/greetings/src/states/ShouldDoBedtimeReminderState.ts
+index 6c3fdbc1b517bc9357d87ca05781256474cc8947..63a5bf214c248e8351abb1d1431a9f8c82a522e5 100644
+--- a/skills/greetings/src/states/ShouldDoBedtimeReminderState.ts
++++ b/skills/greetings/src/states/ShouldDoBedtimeReminderState.ts
+@@ -1,11 +1,8 @@
+-import jibo = require('jibo');
+-import { GreetingsRunVariables, Intents, EmpathyResponse, SleepEmpathy } from '../Types';
++import { GreetingsRunVariables, Intents, EmpathyResponse } from '../Types';
+ import { GreetingsSM } from '../GreetingsSM';
+ import { YesNoState } from './primitives/YesNoState';
+ import { libraries } from '@be/be-framework';
+-import sm = libraries.jibo_state_machine;
+ import cu = libraries.jibo_cai_utils;
+-import { SleepEmpathyQuestionState } from './SleepEmpathyQuestionState';
+ 
+ export class ShouldDoBedtimeReminderState extends YesNoState {
+ 
+@@ -39,46 +36,33 @@ export class ShouldDoBedtimeReminderState extends YesNoState {
+             return this.transitionToNoState(data);
+         }
+         
+-        // Did the user sleep poorly?
+-        const sleepEmpathy = this.extractSleepEmpathyForUser(data.kbRoot, uuid);
++        const kbData = data.kbRoot && data.kbRoot.data;
++        const sleepEmpathy = kbData && kbData.sleepEmpathy && kbData.sleepEmpathy[uuid];
+         const now = today.getTime();
+-        if (sleepEmpathy.sleepQuality !== EmpathyResponse.BAD || // the user didnt' sleep badly
+-        ((now - sleepEmpathy.qualityTimestamp > ShouldDoBedtimeReminderState.REMINDER_WINDOW_MS))) { // we have stale info
++        if (!sleepEmpathy || sleepEmpathy.sleepQuality !== EmpathyResponse.BAD ||
++            !Number.isFinite(sleepEmpathy.qualityTimestamp) || sleepEmpathy.qualityTimestamp > now ||
++            now - sleepEmpathy.qualityTimestamp > ShouldDoBedtimeReminderState.REMINDER_WINDOW_MS) {
+             return this.transitionToNoState(data);
+         }
+-        
+-        // Did the user get a bedtime reminder today?
+-        if (cu.TimeUtils.sameDay(sleepEmpathy.reminderTimestamp, now)) {
++
++        if (!(await skill.areSleepCheckInsEnabled())) {
+             return this.transitionToNoState(data);
+         }
+ 
+-        return this.transitionToYesState(data);
+-    }
+-
+-    /**
+-     * Extract sleep empathy info from the kb and sanitize for easy use.
+-     * @param {jibo.kb.Node} kbRoot root of kb
+-     * @param {string} uuid user id
+-     * @return {SleepEmpathy} object with sleep empathy info
+-     */
+-    private extractSleepEmpathyForUser(kbRoot: jibo.kb.Node, uuid: string): SleepEmpathy {
+-        const sleepEmpathy: SleepEmpathy = {
+-            sleepQuality: EmpathyResponse.UNKNOWN,
+-            qualityTimestamp: 0,
+-            reminderTimestamp: 0
+-        };
++        const lastReminder = sleepEmpathy.reminderTimestamp;
++        if (Number.isFinite(lastReminder) && new Date(lastReminder).toDateString() === today.toDateString()) {
++            return this.transitionToNoState(data);
++        }
+ 
+-        const kbData = kbRoot.data;
+-        // put in default values if kb knowledge is invalid
+-        try { // is this data good?
+-            sleepEmpathy.reminderTimestamp = kbData.sleepEmpathy[uuid].reminderTimestamp; 
+-            sleepEmpathy.qualityTimestamp = kbData.sleepEmpathy[uuid].qualityTimestamp;
+-            sleepEmpathy.sleepQuality = kbData.sleepEmpathy[uuid].sleepQuality;
+-        } catch {
+-            sleepEmpathy.reminderTimestamp = 0; // the dawn of time
+-            sleepEmpathy.qualityTimestamp = 0; // the dawn of time
+-            sleepEmpathy.sleepQuality = EmpathyResponse.UNKNOWN;
++        // Record the offer before speaking so an interrupted prompt still counts for today.
++        sleepEmpathy.reminderTimestamp = now;
++        try {
++            await data.kbRoot.save();
++        } catch (error) {
++            sleepEmpathy.reminderTimestamp = lastReminder;
++            skill.log.warn('Could not save bedtime check-in history', error);
++            return this.transitionToNoState(data);
+         }
+-        return sleepEmpathy;
++        return this.transitionToYesState(data);
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/skills/greetings/src/states/ShouldDoSleepEmpathy.ts b/skills/greetings/src/states/ShouldDoSleepEmpathy.ts
+index 220ba6f1b404888b6d2b81155afbb58177ea9e2d..dec219c57337c4c2ec85d274c821616116ac43ab 100644
+--- a/skills/greetings/src/states/ShouldDoSleepEmpathy.ts
++++ b/skills/greetings/src/states/ShouldDoSleepEmpathy.ts
+@@ -30,6 +30,10 @@ export class ShouldDoSleepEmpathy extends YesNoState {
+             return this.transitionToNoState(data);
+         }
+ 
++        if (!data.kbRoot || !(await skill.areSleepCheckInsEnabled())) {
++            return this.transitionToNoState(data);
++        }
++
+         let userSleepEmpathy = data.kbRoot.data.sleepEmpathy && data.kbRoot.data.sleepEmpathy[uuid];
+         let previousResponse = EmpathyResponse.UNKNOWN; // indicates the user wasn't asked previously
+         if (userSleepEmpathy && userSleepEmpathy.sleepQuality && userSleepEmpathy.qualityTimestamp) { // has this node been initialized
+@@ -66,7 +70,7 @@ export class ShouldDoSleepEmpathy extends YesNoState {
+ 
+         // Only ask sleep empathy questions some of the time when we don't know the user's sleep state
+         if ((previousResponse === EmpathyResponse.UNKNOWN) && (Math.random() > this.PROBABILITY_OF_UNKNOWN_SLEEP_EMPATHY)) {
+-            this.transitionToNoState(data);
++            return this.transitionToNoState(data);
+         }
+ 
+         return this.transitionToYesState(data);
+@@ -95,4 +99,4 @@ export class ShouldDoSleepEmpathy extends YesNoState {
+         }
+         return data.kbRoot.save().catch((error) => this.statemachine.skill.log.error("Could not initialize and save sleep empathy."));
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/skills/radio/src/Radio.ts b/skills/radio/src/Radio.ts
+old mode 100755
+new mode 100644
+index 704a25151be6c5526afdf0ed7831a182b36f20cc..5958b46f3f4b973086023a78b65186b1b18ae339
+--- a/skills/radio/src/Radio.ts
++++ b/skills/radio/src/Radio.ts
+@@ -65,6 +65,8 @@ export default class Radio extends BeSkill {
+     private _loaderAnim: PIXI.extras.MovieClip;
+     private _loadingView: boolean;
+     private _playPromises: CancelTokenSession;
++    private _restoreSkillRelaunch: () => void;
++    private _voiceStationChangePending = false;
+ 
+     private _currentStationData: StationData;
+     private _currentSongData: SongData;
+@@ -86,7 +88,7 @@ export default class Radio extends BeSkill {
+     private _analytics:Analytics;
+     private _analyticsData:AnalyticsData;
+ 
+-    private _countryCode: string;
++    private _menuCountryCode: 'us' | 'ca' = 'ca';
+     private _preferredStations: PreferredStations;
+ 
+     /**
+@@ -141,6 +143,8 @@ export default class Radio extends BeSkill {
+                 // (global as any).radio = this._radioPlayer;
+                 // @endif
+                 const home = jibo.utils.Location.jiboHome;
++                const homeCountry = (home.country || '').toLowerCase();
++                this._menuCountryCode = homeCountry === 'us' ? 'us' : 'ca';
+                 return Promise.race([
+                     this._radioPlayer.init(
+                         identity.serial_number,
+@@ -155,14 +159,15 @@ export default class Radio extends BeSkill {
+                             nonInterruptingGlobal: jibo.globalEvents.shared.nonInterruptingGlobal
+                         },
+                         jibo.volume,
+-                    ).then(() => {
+-                        return this._radioPlayer.getCountry().then((countryCode)=>{
+-                            this._countryCode = countryCode === 'us' ? 'us' : 'ca';
+-                            this.log.info(`iHeart thinks Jibo is in ${this._countryCode}`);
+-                        });
+-                    }),
+-                    promisify((cb) => setTimeout(cb, GET_COUNTRY_TIMEOUT)),
+-                ]);
++                    ).then(() => this._radioPlayer.getCountry()),
++                    new Promise<string>(resolve => setTimeout(() => resolve(null), GET_COUNTRY_TIMEOUT)),
++                ]).then(providerCountry => {
++                    if (providerCountry) {
++                        this._menuCountryCode = providerCountry.toLowerCase() === 'us' ? 'us' : 'ca';
++                    }
++                    const menu = this._menuCountryCode === 'us' ? 'U.S.' : 'international';
++                    this.log.info(`iHeart country ${providerCountry || 'unavailable'}, home country ${homeCountry || 'unknown'}, radio menu ${menu}`);
++                });
+             }).catch((err) => {
+                 this.log.warn('Error getting identity or country', err);
+             }).catch((err) => {
+@@ -194,7 +199,7 @@ export default class Radio extends BeSkill {
+             //locality = result.nlu.entities.locale;
+         }
+ 
+-        if(launchGenre === 'NPR' && this._countryCode !== 'us'){
++        if(launchGenre === 'NPR' && this._menuCountryCode !== 'us'){
+             //Don't attempt to play NPR if outside of USA
+             launchGenre = null;
+             intent = 'unsupportedGenre';
+@@ -217,6 +222,7 @@ export default class Radio extends BeSkill {
+             }
+         }
+         else{
++            this._handleStationRelaunch();
+             this._localGlobal.startListening();
+             this._localGlobal.on(this._localGlobal.DANCE, () => {
+                 if (this._danceController) {
+@@ -259,7 +265,7 @@ export default class Radio extends BeSkill {
+             skill: this,
+             log: this.log,
+             kbData: this._root.data,
+-            countryCode: this._countryCode
++            countryCode: this._menuCountryCode
+         };
+         let options = {
+             assetPack: this.assetPack,
+@@ -315,7 +321,7 @@ export default class Radio extends BeSkill {
+             );
+         }
+ 
+-        if(genreName === 'NPR' && this._countryCode !== 'us'){
++        if(genreName === 'NPR' && this._menuCountryCode !== 'us'){
+             //if a Canadian asks for "NPR" by voice from the question MIM, just play news...
+             genreName = 'NewsAndTalk';
+         }
+@@ -358,10 +364,10 @@ export default class Radio extends BeSkill {
+         });
+         // If we don't find any stations for that locality, try the other
+         if (!this._currentStations.length) {
+-            // TODO: Maybe play some TTS here?
+             locality = locality === Locality.National
+                 ? Locality.Local
+                 : Locality.National;
++            this.log.info(`No compatible stations for ${genreName}; retrying with ${locality === Locality.Local ? 'geographic' : 'national'} lookup`);
+             this._currentStations = await this._radioPlayer.getStations({
+                 genreName,
+                 locality,
+@@ -373,43 +379,81 @@ export default class Radio extends BeSkill {
+         return this.playNextStation();
+     }
+ 
+-    async playNextStation(): Promise<void> {
+-        let playing = false;
+-        while (!playing) {
++    async playNextStation(skipCurrent = false): Promise<void> {
++        const stations = this._currentStations || [];
++        const currentIndex = skipCurrent ? stations.indexOf(this._currentStationData) : -1;
++        let stationIndex = currentIndex >= 0 ? currentIndex + 1 : this._currentStationIndex;
++        const attempts = currentIndex >= 0 ? stations.length - 1 : stations.length - stationIndex;
++        for (let attempt = 0; attempt < attempts; attempt++) {
+             // Cancel any outstanding play promises before starting to play
+             if (this._playPromises) {
+                 this._playPromises.cancel();
+             }
+-            if (!this._currentStations.length ||
+-                this._currentStationIndex > this._currentStations.length - 1
+-            ) {
+-                throw new Error('There are no stations remaining to play');
+-            }
+             // Keep track of the actual current station for analytics
+-            this._currentStationData = this._currentStations[this._currentStationIndex++];
+-            this._playPromises = new CancelTokenSession();
++            this._currentStationData = stations[stationIndex++ % stations.length];
++            const playback = this._playPromises = new CancelTokenSession();
+             try {
+-                await this._playPromises.wrap(
+-                    this._radioPlayer.play(this._currentStationData.callLetters)
+-                    // Reset the station index to zero so we retry all stations
+-                    // on next stream error
+-                    .then(() => {
+-                        // Update the robot view to this station
+-                        this._updateStation();
+-                        // Reset the index back to the first station
+-                        this._currentStationIndex = 0;
+-                    }));
+-                playing = true;
+-                if (this._analytics.getNextEventName()) {
+-                    this._analyticsData.genreName = this._root.data.lastStation;
+-                    this._analyticsData.stationName = this._currentStationData ?
+-                        this._currentStationData.name : 'No station data found';
+-                    this._trackAnalytics();
+-                }
++                await playback.wrap(this._radioPlayer.play(this._currentStationData.callLetters));
+             } catch (err) {
++                if (this._playPromises !== playback || this._currentStations !== stations) {
++                    return;
++                }
+                 this.log.warn('Error playing station; trying the next one');
++                continue;
++            }
++            if (this._playPromises !== playback || this._currentStations !== stations) {
++                return;
++            }
++            this._updateStation();
++            // A later stream error starts its retry at the top of the list.
++            this._currentStationIndex = 0;
++            if (this._analytics.getNextEventName()) {
++                this._analyticsData.genreName = this._root.data.lastStation;
++                this._analyticsData.stationName = this._currentStationData.name;
++                this._trackAnalytics();
+             }
++            return;
+         }
++        throw new Error('There are no stations remaining to play');
++    }
++
++    private _handleStationRelaunch(): void {
++        const relaunch = jibo.globalEvents.skillRelaunch;
++        const emit = relaunch.emit;
++        // The legacy global service forwards unmatched turns to Nimbus before the radio can handle them.
++        const intercept: typeof relaunch.emit = (result) => {
++            if (!result || !result.match || !result.nlu || result.match.skillID !== '@be/nimbus') {
++                return emit.call(relaunch, result);
++            }
++            if (result.nlu.intent === 'stop') {
++                // The global service also sends a native idle transition for Stop.
++                this.log.info('Radio ignored duplicate cloud transition for Stop');
++                return true;
++            }
++            if (!result.asr || result.nlu.intent !== 'not_understood' ||
++                !/^next station[.!?]*$/i.test((result.asr.text || '').trim()) || !this._currentStationData) {
++                return emit.call(relaunch, result);
++            }
++
++            jibo.globalEvents.shared.nonInterruptingGlobal.emit();
++            if (this._currentStations && this._currentStations.length > 1 && !this._voiceStationChangePending) {
++                this._voiceStationChangePending = true;
++                this.log.info('Radio voice command: next station');
++                this.playNextStation(true).then(() => {
++                    this._voiceStationChangePending = false;
++                }, (error) => {
++                    this._voiceStationChangePending = false;
++                    this.log.warn('Radio voice station change failed', error);
++                });
++            }
++            return true;
++        };
++        relaunch.emit = intercept;
++        this._restoreSkillRelaunch = () => {
++            if (relaunch.emit === intercept) {
++                relaunch.emit = emit;
++            }
++        };
+     }
+ 
+     // private _playInLocale = (locality?:Locality)=>{
+@@ -559,7 +603,7 @@ export default class Radio extends BeSkill {
+         }
+         this._clearTimeout();
+         jibo.face.views.changeView(
+-            {addView:`assets/genreMenus/${this._countryCode}/playerMenu.json`, pause:OVERLAY_OPTIONS},
++            {addView:`assets/genreMenus/${this._menuCountryCode}/playerMenu.json`, pause:OVERLAY_OPTIONS},
+             null,
+             null,
+             (view)=>{
+@@ -859,6 +903,10 @@ export default class Radio extends BeSkill {
+     }
+ 
+     private async _close(): Promise<void> {
++        if (this._restoreSkillRelaunch) {
++            this._restoreSkillRelaunch();
++            this._restoreSkillRelaunch = null;
++        }
+         const genreName = this._root && this._root.data && this._root.data.lastStation;
+         const stationName = this._currentStationData ?
+             this._currentStationData.name : 'No station data found';
+diff --git a/skills/settings/assets/menu/menu.json b/skills/settings/assets/menu/menu.json
+index 21f880f7338495a9125778a9fea9346d242341f7..c736484fe93e2489c6dd61a6cfb48646527fb158 100644
+--- a/skills/settings/assets/menu/menu.json
++++ b/skills/settings/assets/menu/menu.json
+@@ -67,6 +67,18 @@
+                     }
+                 }
+             },
++            {
++                "id": "sleepCheckIns",
++                "label": "Sleep check-ins",
++                "iconSrc": "core://resources/actionIcons/tag.png",
++                "action": {
++                    "type": "event",
++                    "data": {
++                        "event": "press",
++                        "intent": "sleepCheckIns"
++                    }
++                }
++            },
+             {
+                 "id": "shutdown",
+                 "label": "Shut down",
+diff --git a/skills/settings/src/Settings.ts b/skills/settings/src/Settings.ts
+index 210455c10fdee9601df794ea31f8cbccc656b3f7..9f2c56005c48aed9e30fa78ee3cf2aeee5e90189 100644
+--- a/skills/settings/src/Settings.ts
++++ b/skills/settings/src/Settings.ts
+@@ -7,7 +7,7 @@ import WiFi from './WiFi';
+ import AboutSkill, {AboutPage} from './subskills/AboutSkill';
+ import BatterySkill from './subskills/BatterySkill';
+ import ErrorSkill from './subskills/ErrorSkill';
+-import MenuSkill from './subskills/MenuSkill';
++import MenuSkill, { SleepCheckInsSkill } from './subskills/MenuSkill';
+ import ShutdownSkill from './subskills/ShutdownSkill';
+ import ShutdownAnimationSkill from './subskills/ShutdownAnimationSkill';
+ import UpdatesSkill from './subskills/UpdatesSkill';
+@@ -28,6 +28,7 @@ type SubSkills = {
+     battery: { Class: typeof BatterySkill },
+     error: { Class: typeof ErrorSkill, uninterruptible: boolean, refreshable: boolean },
+     menu: { Class: typeof MenuSkill },
++    sleepCheckIns: { Class: typeof SleepCheckInsSkill },
+     shutDown: { Class: typeof ShutdownSkill },
+     shutdownAnimation: { Class: typeof ShutdownAnimationSkill, uninterruptible: boolean },
+     updates: { Class: typeof UpdatesSkill },
+@@ -48,6 +49,7 @@ export default class Settings extends BeSkill {
+         battery: { Class: BatterySkill },
+         error: { Class: ErrorSkill, uninterruptible: true, refreshable: true },
+         menu: { Class: MenuSkill },
++        sleepCheckIns: { Class: SleepCheckInsSkill },
+         shutDown: { Class: ShutdownSkill },
+         shutdownAnimation: { Class: ShutdownAnimationSkill, uninterruptible: true },
+         updates: { Class: UpdatesSkill },
+@@ -307,4 +309,4 @@ export default class Settings extends BeSkill {
+             done();
+         }
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/skills/settings/src/subskills/MenuSkill.ts b/skills/settings/src/subskills/MenuSkill.ts
+index 5eb667f1da7f59838adf5d05746ae81a06f9817b..c868daf38efca01161bb9ba4c53767d32e361173 100644
+--- a/skills/settings/src/subskills/MenuSkill.ts
++++ b/skills/settings/src/subskills/MenuSkill.ts
+@@ -153,3 +153,95 @@ export default class MenuSkill extends SubSkill {
+         super.destroy();
+     }
+ }
++
++export class SleepCheckInsSkill extends SubSkill {
++
++    private view: jibo.rendering.gui.views.MenuView;
++    private saving = false;
++
++    constructor(skill: Settings, intent: string, onClose: Function) {
++        super(skill, intent, onClose);
++        this.open();
++    }
++
++    private async open() {
++        let root: jibo.kb.Node;
++        try {
++            root = await jibo.kb.createModel('/openjibo/sleep-check-ins').loadRoot();
++        } catch (error) {
++            this.log.warn('Could not load sleep check-in setting', error);
++        }
++        if (!this.intent) {
++            return;
++        }
++
++        const enabled = !!(root && root.data && root.data.enabled === true);
++        const title = root ? (enabled ? 'Check-ins on' : 'Check-ins off') : 'Unavailable';
++        this.view = jibo.face.views.createView('MenuView', {
++            viewConfig: {
++                type: 'MenuView',
++                id: 'sleepCheckInsMenu',
++                title,
++                listDefault: {
++                    menuButtonType: 'SkillButton',
++                    colors: ['0xBBC6CA', '0x434D55']
++                },
++                list: root ? [{
++                    id: 'toggle',
++                    label: enabled ? 'Turn off' : 'Turn on',
++                    iconSrc: enabled ? 'core://resources/actionIcons/cancel.png' : 'core://resources/actionIcons/ok.png',
++                    action: { type: 'event', data: { event: 'toggle' } }
++                }] : [{
++                    id: 'back',
++                    label: 'Back',
++                    iconSrc: 'core://resources/actionIcons/cancel.png',
++                    action: { type: 'closeView' }
++                }]
++            }
++        }) as jibo.rendering.gui.views.MenuView;
++        this.view.swipeDownActions = [new ActionData(ActionData.CLOSE_VIEW)];
++        this.view.once(jibo.face.views.CLOSED, this.destroyThenClose);
++        if (root) {
++            this.view.on('toggle', () => this.save(root, !enabled));
++        }
++        jibo.face.views.changeView({ addView: this.view });
++    }
++
++    private async save(root: jibo.kb.Node, enabled: boolean) {
++        if (this.saving) {
++            return;
++        }
++        this.saving = true;
++        const previous = root.data;
++        root.data = Object.assign({}, previous, { enabled });
++        try {
++            await root.save();
++        } catch (error) {
++            root.data = previous;
++            this.saving = false;
++            this.log.warn('Could not save sleep check-in setting', error);
++            if (this.view) {
++                this.view.titleLabel.text = 'Save failed';
++            }
++            return;
++        }
++        if (this.view) {
++            jibo.face.views.changeView({ remove: true });
++        }
++    }
++
++    public stopAndDestroy(done: Function) {
++        this.destroy();
++        jibo.face.views.changeView({ removeAll: true, leaveEmpty: true },
++            () => done(), () => done('sleep check-in view close failed'));
++    }
++
++    protected destroy() {
++        if (this.view) {
++            this.view.removeListener(jibo.face.views.CLOSED, this.destroyThenClose);
++            this.view.removeAllListeners('toggle');
++            this.view = null;
++        }
++        super.destroy();
++    }
++}
+diff --git a/skills/surprises-date/src/SurprisesDate.ts b/skills/surprises-date/src/SurprisesDate.ts
+index 824020de3825b7fd4e99ba426ce9dabac6e759d3..8daad62922c3a9b9057dda4e30d5fe5bbf1b9c96 100644
+--- a/skills/surprises-date/src/SurprisesDate.ts
++++ b/skills/surprises-date/src/SurprisesDate.ts
+@@ -8,6 +8,7 @@
+  * @author Siggi Orn <siggi@jibo.com>
+  */
+ import jibo = require('jibo');
++import fs = require('fs');
+ import path = require('path');
+ import { SurpriseElement, LaunchContext, BeFramework } from "@be/surprises";
+ import { KBModel } from './KBModel';
+@@ -38,6 +39,7 @@ export class SurprisesDate extends SurpriseElement {
+     private identity: any;
+     private analytics: Analytics;
+     private lastSkill: string;
++    private launchSequence = 0;
+ 
+     /**
+      * Create new EosCategory
+@@ -70,19 +72,17 @@ export class SurprisesDate extends SurpriseElement {
+     async getContextualPriority(context: LaunchContext): Promise<number> {
+         this.log.info('Contextual Priority step 1');
+         const userID = await this.config.getUserID(this.identity);
+-        if (userID) {
+-            if (await this.config.getUserLastOffered(userID)) {
+-                return 0;
+-            } else {
+-                return this.getContextualPriorityStep2(context);
+-            }
+-        } else {
+-            if (await this.config.getLastOffered()) {
+-                return 0;
+-            } else {
+-                return this.getContextualPriorityStep2(context);
+-            }
++        const alreadyOffered = userID
++            ? await this.config.getUserLastOffered(userID)
++            : await this.config.getLastOffered();
++        if (alreadyOffered) {
++            return 0;
+         }
++        const priority = await this.getContextualPriorityStep2(context);
++        if (priority <= 0 || !(await this.findStory(await this.config.getDateId()))) {
++            return 0;
++        }
++        return priority;
+     }
+ 
+     async getContextualPriorityStep2(context: LaunchContext): Promise<number> {
+@@ -125,29 +125,43 @@ export class SurprisesDate extends SurpriseElement {
+             return;
+         }
+ 
+-        this._open(result)
++        const opening = this._open(result);
++        const launch = this.launchSequence;
++        opening
+           .then( (status) => {
+-              if (status === jibo.bt.Status.INTERRUPTED) {
++              if (status === jibo.bt.Status.INTERRUPTED || launch !== this.launchSequence) {
+                 return;
+               }
+               this.exit();
+           }).catch( e => {
+-            this.log.error(e);
+-            this.exit();
++              if (launch !== this.launchSequence) {
++                  return;
++              }
++              this.log.error(e);
++              this.exit();
+           });
+     }
+ 
+     async _open(result?:any): Promise<string|jibo.bt.Status> {
++        const launch = ++this.launchSequence;
+         this.log.info(`Open`);
+         result = result || { lastSkill: '@be/jot' };
+         this.log.info('Result:', result);
+         this.lastSkill = result.lastSkill;
+ 
+-        let [lastSkill, today, speakerID] = await Promise.all([
++        const date = this.dateProvider.getDate();
++        const [lastSkill, today, speakerID] = await Promise.all([
+             this.config.getLastSkill(result.lastSkill),
+             this.config.getDateId(),
+             this.config.getUserID(this.identity)
+         ]);
++        const storyMim = await this.findStory(today);
++        if (launch !== this.launchSequence) {
++            return jibo.bt.Status.INTERRUPTED;
++        }
++        if (!storyMim) {
++            return 'NO_STORY';
++        }
+ 
+         let firstName: string;
+         try {
+@@ -165,6 +179,9 @@ export class SurprisesDate extends SurpriseElement {
+ 
+         const holidayPlugin = BeFramework.BeSkill.plugins.holiday;
+         const activeHolidays = await holidayPlugin.getActiveHolidaySet();
++        if (launch !== this.launchSequence) {
++            return jibo.bt.Status.INTERRUPTED;
++        }
+         const celebratesHoliday = (holiday: string) => {
+             const userCelebrates = activeHolidays.has(holiday);
+             this.log.info(`Is ${holiday} celebrated? ${userCelebrates}`);
+@@ -173,7 +190,10 @@ export class SurprisesDate extends SurpriseElement {
+ 
+         let blackboard: any = {
+             skill: this,
+-            dateId: today,
++            storyMim,
++            currentYear: date.getFullYear(),
++            markOffered: () => this.kbModel.markOffered(today, date, speakerID),
++            markDelivered: () => this.kbModel.markDelivered(today, date, speakerID),
+             lastSkill: (lastSkill === '@be/clock') ? 'clock' : 'non-clock',
+             celebratesHoliday,
+             firstName
+@@ -184,39 +204,39 @@ export class SurprisesDate extends SurpriseElement {
+         return PromiseUtils.promisify<any>((h) => {
+             this.flow = jibo.flow.run(mainFlow, options, h);
+         }).then((status) => {
+-            if (status === jibo.bt.Status.INTERRUPTED) {
+-                return status;
++            if (status === jibo.bt.Status.INTERRUPTED || launch !== this.launchSequence) {
++                return jibo.bt.Status.INTERRUPTED;
+             }
+             this.flow = null;
+             return 'FLOW_DONE';
+         }).catch(err => {
++            if (launch !== this.launchSequence) {
++                return jibo.bt.Status.INTERRUPTED;
++            }
+             this.flow = null;
+             throw err;
+         });
+     }
+ 
+-    /**
+-     * Called from flow to mark that a user has heard the comment of the day
+-     * @return {Promise<void>}
+-     */
+-    async markDelivered(): Promise<void> {
+-        const date = this.dateProvider.getDate();
+-        const [dateID, userID] = await Promise.all([
+-          this.config.getDateId(),
+-          this.config.getUserID(this.identity) ]);
+-        return this.kbModel.markDelivered(dateID, date, userID);
+-    }
+-
+-    /**
+-     * Called from flow to mark that a user has been offered to hear the comment
+-     * @return {Promise<void>}
+-     */
+-    async markOffered(): Promise<void> {
+-        const date = this.dateProvider.getDate();
+-        const [dateID, userID] = await Promise.all([
+-            this.config.getDateId(),
+-            this.config.getUserID(this.identity) ]);
+-        return this.kbModel.markOffered(dateID, date, userID);
++    private async findStory(dateId: string): Promise<string> {
++        if (!/^\d{1,2}-\d{1,2}$/.test(dateId)) {
++            return null;
++        }
++        const mimPath = `mims/en-us/date-commentary/new/${dateId}.mim`;
++        try {
++            const filename = jibo.utils.PathUtils.getAssetUri(mimPath, this.assetPack);
++            const contents = await PromiseUtils.promisify<string>(done => fs.readFile(filename, 'utf8', done));
++            const mim = JSON.parse(contents);
++            if (mim && mim.mim_type === 'announcement' && Array.isArray(mim.prompts) &&
++                mim.prompts.some(prompt => prompt && typeof prompt.prompt === 'string' && prompt.prompt.trim())) {
++                return mimPath;
++            }
++        } catch (error) {
++            this.log.debug('Unable to read date story', dateId, error.message);
++            return null;
++        }
++        this.log.debug('Date story has no usable announcement', dateId);
++        return null;
+     }
+ 
+     /**
+@@ -229,6 +249,7 @@ export class SurprisesDate extends SurpriseElement {
+     }
+ 
+     async _close(): Promise<void> {
++        ++this.launchSequence;
+         this.log.info(`Close`);
+         this.analytics.accepted(this.lastSkill);
+         // if (SurpriseElement.plugins.analytics) {
+@@ -236,9 +257,10 @@ export class SurprisesDate extends SurpriseElement {
+         //         eos_category_type: 'date-commentary'
+         //     };
+         // }
+-        if (this.flow) {
+-            await this.flow.stop();
+-            this.flow = null;
++        const flow = this.flow;
++        this.flow = null;
++        if (flow) {
++            await flow.stop();
+         }
+     }
+ }
+diff --git a/skills/surprises-date/src/flows/main.flow b/skills/surprises-date/src/flows/main.flow
+index fd330445d4de1b77a927d8638ee1a3f6ab2c2948..a6c8abc18d54a78f734d36005f2249b799194bcf 100644
+--- a/skills/surprises-date/src/flows/main.flow
++++ b/skills/surprises-date/src/flows/main.flow
+@@ -43,14 +43,14 @@
+             "options": {
+                 "getMimPath": [
+                     "() => {",
+-                    "\tblackboard.skill.log.info(`playing MIM: ${blackboard.dateId}`);",
+-                    "\treturn 'mims/en-us/date-commentary/new/' + blackboard.dateId + '.mim';",
++                    "\tblackboard.skill.log.info(`playing MIM: ${blackboard.storyMim}`);",
++                    "\treturn blackboard.storyMim;",
+                     "}"
+                 ],
+                 "getPromptData": [
+                     "() => {",
+                     "\treturn {",
+-                    "\t\tcurrentYear: new Date().getFullYear(),",
++                    "\t\tcurrentYear: blackboard.currentYear,",
+                     "\t\ttype: blackboard.lastSkill,",
+                     "\t\tcelebratesHoliday: blackboard.celebratesHoliday",
+                     "\t};",
+@@ -176,7 +176,7 @@
+             "options": {
+                 "exec": [
+                     "(done) => {",
+-                    "  blackboard.skill.markDelivered()",
++                    "  blackboard.markDelivered()",
+                     "  .then(() => done())",
+                     "  .catch(done); ",
+                     "}"
+@@ -196,7 +196,7 @@
+             "options": {
+                 "exec": [
+                     "(done) => {",
+-                    "  blackboard.skill.markOffered()",
++                    "  blackboard.markOffered()",
+                     "  .then(() => done())",
+                     "  .catch(done); ",
+                     "}"
+@@ -297,4 +297,4 @@
+             "segmentOffset": "-1.4210854715202004e-14 4.000000000000007"
+         }
+     ]
+-}
+\ No newline at end of file
++}
+diff --git a/packages/jibo-radio/tasks/build-development.js b/packages/jibo-radio/tasks/build-development.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..8c0f7da3a566dee76eb8c8b046908fad4cb6f199
+--- /dev/null
++++ b/packages/jibo-radio/tasks/build-development.js
+@@ -0,0 +1,48 @@
++const fs = require('fs');
++const path = require('path');
++const browserify = require('browserify');
++const tsify = require('tsify');
++const sourceMap = require('convert-source-map');
++
++if (process.argv.length !== 3) {
++    console.error('Usage: node tasks/build-development.js <output-directory>');
++    process.exit(1);
++}
++
++const packageDirectory = path.resolve(__dirname, '..');
++const outputDirectory = path.resolve(process.argv[2]);
++
++browserify({
++    basedir: packageDirectory,
++    entries: ['./src/index.ts'],
++    standalone: 'jibo-radio',
++    ignoreMissing: true,
++    detectGlobals: false,
++    bundleExternal: false,
++    debug: true,
++})
++    .plugin(tsify, {
++        project: path.join(packageDirectory, 'tsconfig.json'),
++        baseUrl: path.resolve(packageDirectory, '..'),
++        paths: {
++            'jibo-cai-utils': ['jibo-cai-utils/lib/dts/main/index.d.ts'],
++            'jibo-typed-events': ['jibo-typed-events/dts/index.d.ts'],
++            'jibo-log': ['jibo-log/index.d.ts'],
++        },
++        removeComments: true,
++    })
++    .bundle((error, bundle) => {
++        if (error) {
++            console.error(error.message);
++            process.exitCode = 1;
++            return;
++        }
++
++        const contents = bundle.toString('utf8');
++        const map = sourceMap.fromSource(contents).toObject();
++        map.file = 'jibo-radio.js';
++        fs.mkdirSync(outputDirectory, { recursive: true });
++        fs.writeFileSync(path.join(outputDirectory, 'jibo-radio.js'),
++            sourceMap.removeComments(contents) + '//# sourceMappingURL=jibo-radio.js.map\n');
++        fs.writeFileSync(path.join(outputDirectory, 'jibo-radio.js.map'), JSON.stringify(map));
++    });
+diff --git a/packages/jibo-radio/tasks/check-regional-catalog.js b/packages/jibo-radio/tasks/check-regional-catalog.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..7ee5169e781333796983359f3c5b13ae3fe63359
+--- /dev/null
++++ b/packages/jibo-radio/tasks/check-regional-catalog.js
+@@ -0,0 +1,150 @@
++// This runs under the robot's Node 6 runtime with no network or audio output.
++const assert = require('assert');
++const fs = require('fs');
++const url = require('url');
++const vm = require('vm');
++
++const bundlePath = process.argv[2];
++if (!bundlePath) {
++    console.error('Usage: node check-regional-catalog.js <jibo-radio.js>');
++    process.exit(1);
++}
++const bundle = fs.readFileSync(bundlePath, 'utf8');
++
++function checkMarket(country, regional) {
++    const region = country.toLowerCase();
++    const emptyNational = region === 'au';
++    const hostname = region + '.example.invalid';
++    const baseUrl = 'https://' + hostname;
++    const catalog = baseUrl + '/api/v2/content/liveStations';
++    const localStation = country + '-FIXTURE';
++    const preset = 'AT40-PR';
++    const queries = [];
++    const logMessages = [];
++    let selectedStream;
++
++    class Log {
++        createChild() { return this; }
++        debug() {}
++        info(message) { logMessages.push(message); }
++    }
++    class CancelTokenSession {
++        wrap(promise) { return promise; }
++    }
++    class Params {
++        append() {}
++    }
++    const axios = {
++        get(uri, options) {
++            if (uri.indexOf('/api/v3/locationConfig?') !== -1) {
++                return Promise.resolve({data: {countryCode: country,
++                    config: {apiUrl: baseUrl, hostName: hostname, terminalId: 99}}});
++            }
++            assert.strictEqual(uri, catalog);
++            assert.strictEqual(options.headers['X-hostName'], hostname);
++            const query = options.params;
++            queries.push(JSON.parse(JSON.stringify(query)));
++            const callLetters = query.callLetters || localStation;
++            const hits = [{id: 10, callLetters: 'NO-STREAM'},
++                {id: 11, callLetters: 'INCOMPATIBLE', streams: {secure_pls_stream: 'unsupported'}}];
++            if (!emptyNational || query.lat || query.callLetters) {
++                hits.push({id: 12, callLetters,
++                    streams: {secure_hls_stream: baseUrl + '/' + callLetters + '.m3u8'}});
++            }
++            return Promise.resolve({data: {hits}});
++        },
++        post(uri) {
++            assert.strictEqual(uri, baseUrl + '/api/v1/account/loginOrCreateOauthUser');
++            return Promise.resolve({data: {}});
++        },
++    };
++    const dependencies = {
++        axios: {default: axios},
++        'hls.js': {isSupported: () => true},
++        icecast: {},
++        'jibo-log': {Log},
++        'jibo-cai-utils': {CancelTokenSession, PromiseUtils: {promisify() {}}},
++    };
++    const module = {exports: {}};
++    vm.runInNewContext(bundle, {
++        module,
++        exports: module.exports,
++        URLSearchParams: Params,
++        require: name => Object.prototype.hasOwnProperty.call(dependencies, name) ? dependencies[name] : require(name),
++    });
++
++    const player = module.exports.createRadio();
++    const locality = module.exports.Locality;
++    const event = {on() {}};
++    player._streamHLS = (uri) => {
++        selectedStream = url.parse(uri, true);
++        return Promise.resolve();
++    };
++    const expected = regional ? localStation : preset;
++    const nationalQuery = {genreId: 16, limit: 20};
++    if (!regional) {
++        nationalQuery.marketId = 575;
++    }
++    const localQuery = {genreId: 16, lat: 12, lng: -45, limit: 20};
++    const initialQueries = regional ? [nationalQuery] : [nationalQuery, {callLetters: preset}];
++    if (emptyNational) initialQueries.push(localQuery);
++
++    return player.init('radio-fixture', 'fixture', country, 12, -45, {
++        hjHeard: event, hjOnly: event, noGlobalMatch: event, nonInterruptingGlobal: event,
++    }, event)
++        .then(() => player.getCountry())
++        .then(actual => {
++            assert.strictEqual(actual, region);
++            return player.getStations({genreName: 'Pop', locality: locality.National, preferredStation: preset});
++        })
++        .then(stations => {
++            if (!emptyNational) return stations;
++            assert.strictEqual(stations.length, 0);
++            return player.getStations({genreName: 'Pop', locality: locality.Local});
++        })
++        .then(stations => {
++            assert.deepStrictEqual(queries, initialQueries);
++            assert.strictEqual(stations.length, regional ? 1 : 2);
++            assert.strictEqual(stations[0].callLetters, expected);
++            return player.play(expected);
++        })
++        .then(() => {
++            assert.strictEqual(selectedStream.hostname, hostname);
++            assert.strictEqual(selectedStream.pathname, '/' + expected + '.m3u8');
++            assert.strictEqual(selectedStream.query.callLetters, expected);
++            assert.strictEqual(selectedStream.query.terminalid, '99');
++            return regional && !emptyNational
++                ? player.getStations({genreName: 'Pop', locality: locality.Local})
++                : null;
++        })
++        .then(() => {
++            if (regional && !emptyNational) {
++                assert.deepStrictEqual(queries.slice(initialQueries.length), [localQuery]);
++            }
++            return player.play('UNCACHED');
++        })
++        .then(() => {
++            assert.strictEqual(selectedStream.pathname, '/UNCACHED.m3u8');
++            const fetchCount = queries.length;
++            return player.play('UNCACHED').then(() => assert.strictEqual(queries.length, fetchCount));
++        })
++        .then(() => {
++            const diagnostic = logMessages.find(message => /^iHeart country /.test(message));
++            const policy = regional ? 'regional' : 'legacy-national';
++            if (diagnostic) {
++                assert.strictEqual(diagnostic, 'iHeart country ' + region + ', station catalog ' + policy);
++            }
++            console.log('SIMULATED country=' + region + ' catalog=' + policy +
++                ' nationalMarket=' + (regional ? 'omitted' : '575') +
++                ' station=' + expected + ' HLS=handed-to-stub' +
++                (regional ? ' geographicRetry=checked' : ' presetLookup=checked'));
++        });
++}
++
++[
++    ['AU', true], ['MX', true], ['NZ', true], ['US', false], ['CA', false],
++].reduce((checks, market) => checks.then(() => checkMarket(market[0], market[1])), Promise.resolve())
++    .catch(error => {
++        console.error(error.stack);
++        process.exitCode = 1;
++    });
+diff --git a/skills/gallery/build/build-development-gallery.js b/skills/gallery/build/build-development-gallery.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..e4265b018354409dba9dd09209da5b76204633fc
+--- /dev/null
++++ b/skills/gallery/build/build-development-gallery.js
+@@ -0,0 +1,146 @@
++const fs = require('fs');
++const Module = require('module');
++const path = require('path');
++const ts = require('typescript');
++const { SourceMapConsumer, SourceMapGenerator } = require('source-map');
++
++const sdk = path.resolve(__dirname, '../../..');
++const skillModules = {
++    create: ['src/flows/subs/create-photo.flow', 'src/flows/subs/create-photo-rollup.flow'],
++    gallery: [
++        'src/flows/itemView.flow', 'src/flows/main.flow', 'src/gui/ItemView.ts',
++        'src/gui/ListView.ts', 'src/index.ts', 'src/utils/BuildItemList.ts', 'src/utils/UserData.ts',
++    ],
++};
++const compilerOptions = {
++    target: ts.ScriptTarget.ES2015,
++    module: ts.ModuleKind.CommonJS,
++    newLine: ts.NewLineKind.LineFeed,
++    removeComments: true,
++};
++
++function compileTypeScript(source, sourceMap) {
++    const result = ts.transpileModule(source, {
++        fileName: 'module.ts',
++        compilerOptions: Object.assign({}, compilerOptions, { sourceMap }),
++        reportDiagnostics: true,
++    });
++    if (result.diagnostics.length) {
++        throw new Error(ts.flattenDiagnosticMessageText(result.diagnostics[0].messageText, '\n'));
++    }
++    return result;
++}
++
++function loadFlowCompiler() {
++    // Load the flow compiler directly so the build does not initialize legacy Gulp.
++    const load = Module._load;
++    const compile = require.extensions['.ts'];
++    try {
++        require.extensions['.ts'] = (module, filename) => {
++            module._compile(compileTypeScript(fs.readFileSync(filename, 'utf8'), false).outputText, filename);
++        };
++        Module._load = function (name, parent, isMain) {
++            if (name === 'jibo-esexpressions') {
++                name = path.join(sdk, 'packages/jibo-esexpressions');
++            }
++            return load.call(this, name, parent, isMain);
++        };
++        return require(path.join(sdk, 'packages/jibo-dev/src/bt-flow/Flowify.ts')).default;
++    } finally {
++        Module._load = load;
++        if (compile) require.extensions['.ts'] = compile;
++        else delete require.extensions['.ts'];
++    }
++}
++
++function buildSkill(skill, files, stockDirectory, outputDirectory, flowCompiler) {
++    const stock = path.join(stockDirectory, skill);
++    const out = path.join(outputDirectory, skill);
++    const bundle = fs.readFileSync(path.join(stock, 'index.js'), 'utf8').replace(/\r\n/g, '\n');
++    const originalMap = JSON.parse(fs.readFileSync(path.join(stock, 'index.js.map'), 'utf8'));
++    const flowIdentity = /^ +'name': [^\n]*\n +'uri': [^\n]*/m;
++    const updates = files.map(file => {
++        const archivedSource = originalMap.sourcesContent[originalMap.sources.indexOf(file)];
++        const sourcePath = path.join(sdk, 'skills', skill, file);
++        const source = fs.readFileSync(sourcePath, 'utf8');
++        const isFlow = file.endsWith('.flow');
++        const originalCode = (isFlow ? archivedSource : compileTypeScript(archivedSource, false).outputText).trimEnd();
++        const offset = bundle.indexOf(originalCode);
++        if (offset < 0 || offset !== bundle.lastIndexOf(originalCode) || bundle[offset - 1] !== '\n' ||
++            bundle[offset + originalCode.length] !== '\n') {
++            throw new Error('Cannot locate the original stock module for ' + skill + '/' + file);
++        }
++        const compiled = isFlow ? null : compileTypeScript(source, true);
++        const updated = (isFlow
++            ? flowCompiler.transform(sourcePath, source).replace(flowIdentity, archivedSource.match(flowIdentity)[0])
++            : compiled.outputText.replace(/\n\/\/# sourceMappingURL=.*$/, '')).trimEnd();
++        return {
++            file, offset, originalCode, updated,
++            line: bundle.slice(0, offset).split('\n').length,
++            oldLines: originalCode.split('\n').length,
++            newLines: updated.split('\n').length,
++            source: isFlow ? updated : source,
++            mappings: compiled && compiled.sourceMapText,
++        };
++    }).sort((a, b) => a.offset - b.offset);
++
++    let updatedBundle = bundle;
++    for (const update of updates.slice().reverse()) {
++        updatedBundle = updatedBundle.slice(0, update.offset) + update.updated +
++            updatedBundle.slice(update.offset + update.originalCode.length);
++    }
++    const map = new SourceMapGenerator({ file: 'index.js' });
++    new SourceMapConsumer(originalMap).eachMapping(mapping => {
++        let shift = 0;
++        for (const update of updates) {
++            if (mapping.generatedLine < update.line) break;
++            if (mapping.generatedLine < update.line + update.oldLines) return;
++            shift += update.newLines - update.oldLines;
++        }
++        addMapping(mapping, mapping.generatedLine + shift, mapping.source);
++    });
++    let shift = 0;
++    for (const update of updates) {
++        if (update.mappings) {
++            new SourceMapConsumer(update.mappings).eachMapping(mapping => {
++                addMapping(mapping, update.line + shift + mapping.generatedLine - 1,
++                    mapping.source && update.file);
++            });
++        } else {
++            for (let line = 1; line <= update.newLines; line++) {
++                addMapping({ generatedColumn: 0, originalColumn: 0, originalLine: line },
++                    update.line + shift + line - 1, update.file);
++            }
++        }
++        shift += update.newLines - update.oldLines;
++    }
++    originalMap.sources.forEach((file, index) => {
++        const update = updates.find(item => item.file === file);
++        map.setSourceContent(file, update ? update.source : originalMap.sourcesContent[index]);
++    });
++    new Function(updatedBundle);
++    fs.mkdirSync(out, { recursive: true });
++    fs.writeFileSync(path.join(out, 'index.js'), updatedBundle);
++    fs.writeFileSync(path.join(out, 'index.js.map'), map.toString());
++
++    function addMapping(mapping, line, source) {
++        const generated = { line, column: mapping.generatedColumn };
++        map.addMapping(source ? {
++            generated, source, name: mapping.name || undefined,
++            original: { line: mapping.originalLine, column: mapping.originalColumn },
++        } : { generated });
++    }
++}
++
++if (require.main === module) {
++    if (process.argv.length !== 4) {
++        console.error('Usage: node build-development-gallery.js <stock-@be-directory> <output-directory>');
++        process.exit(1);
++    }
++    const flowCompiler = loadFlowCompiler();
++    for (const [skill, files] of Object.entries(skillModules)) {
++        buildSkill(skill, files, path.resolve(process.argv[2]), path.resolve(process.argv[3]), flowCompiler);
++    }
++}
++
++module.exports = { buildSkill, loadFlowCompiler };
+diff --git a/skills/radio/build/build-development-station-control.js b/skills/radio/build/build-development-station-control.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8e315ec7a7a5370a0e4719c6a1d9c38f2284c55
+--- /dev/null
++++ b/skills/radio/build/build-development-station-control.js
+@@ -0,0 +1,79 @@
++const fs = require('fs');
++const path = require('path');
++const { SourceMapConsumer, SourceMapGenerator } = require('source-map');
++const ts = require('typescript');
++
++if (process.argv.length !== 4) {
++    console.error('Usage: node build-development-station-control.js <stock-radio-directory> <output-directory>');
++    process.exit(1);
++}
++
++const stockDirectory = path.resolve(process.argv[2]);
++const outputDirectory = path.resolve(process.argv[3]);
++const radioSource = 'src/Radio.ts';
++const indexMap = JSON.parse(fs.readFileSync(path.join(stockDirectory, 'index.js.map'), 'utf8'));
++const stockBundle = fs.readFileSync(path.join(stockDirectory, 'index.js'), 'utf8').replace(/\r\n/g, '\n');
++const originalSource = indexMap.sourcesContent[indexMap.sources.indexOf(radioSource)];
++const updatedSource = fs.readFileSync(path.resolve(__dirname, '..', radioSource), 'utf8');
++
++function compile(source, sourceMap) {
++    const result = ts.transpileModule(source, {
++        fileName: 'Radio.ts',
++        compilerOptions: {
++            module: ts.ModuleKind.CommonJS,
++            target: ts.ScriptTarget.ES2015,
++            newLine: ts.NewLineKind.LineFeed,
++            removeComments: true,
++            sourceMap,
++        },
++        reportDiagnostics: true,
++    });
++    if (result.diagnostics.length) {
++        throw new Error(ts.flattenDiagnosticMessageText(result.diagnostics[0].messageText, '\n'));
++    }
++    return result;
++}
++
++const originalModule = compile(originalSource, false).outputText.trimEnd();
++const moduleOffset = stockBundle.indexOf(originalModule);
++if (moduleOffset < 0 || moduleOffset !== stockBundle.lastIndexOf(originalModule) ||
++    stockBundle[moduleOffset - 1] !== '\n' || stockBundle[moduleOffset + originalModule.length] !== '\n') {
++    throw new Error('The stock Radio module does not match its source map');
++}
++
++const updated = compile(updatedSource, true);
++const updatedModule = updated.outputText.replace(/\n\/\/# sourceMappingURL=.*$/, '').trimEnd();
++const updatedBundle = stockBundle.slice(0, moduleOffset) + updatedModule +
++    stockBundle.slice(moduleOffset + originalModule.length);
++const startLine = stockBundle.slice(0, moduleOffset).split('\n').length;
++const oldLineCount = originalModule.split('\n').length;
++const shift = updatedModule.split('\n').length - oldLineCount;
++const resultMap = new SourceMapGenerator({ file: 'index.js' });
++
++function addMapping(mapping, generatedLine, source) {
++    const generated = { line: generatedLine, column: mapping.generatedColumn };
++    if (source) {
++        resultMap.addMapping({ generated, source, name: mapping.name || undefined,
++            original: { line: mapping.originalLine, column: mapping.originalColumn } });
++    } else {
++        resultMap.addMapping({ generated });
++    }
++}
++
++new SourceMapConsumer(indexMap).eachMapping(mapping => {
++    if (mapping.generatedLine < startLine) {
++        addMapping(mapping, mapping.generatedLine, mapping.source);
++    } else if (mapping.generatedLine >= startLine + oldLineCount) {
++        addMapping(mapping, mapping.generatedLine + shift, mapping.source);
++    }
++});
++new SourceMapConsumer(updated.sourceMapText).eachMapping(mapping => {
++    addMapping(mapping, startLine + mapping.generatedLine - 1, mapping.source && radioSource);
++});
++indexMap.sources.forEach((source, index) => {
++    resultMap.setSourceContent(source, source === radioSource ? updatedSource : indexMap.sourcesContent[index]);
++});
++
++fs.mkdirSync(outputDirectory, { recursive: true });
++fs.writeFileSync(path.join(outputDirectory, 'index.js'), updatedBundle);
++fs.writeFileSync(path.join(outputDirectory, 'index.js.map'), resultMap.toString());
+diff --git a/skills/settings/build/build-development-sleep-check-ins.js b/skills/settings/build/build-development-sleep-check-ins.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..ea4f51ac72889e7a5079277331fdd24223b13118
+--- /dev/null
++++ b/skills/settings/build/build-development-sleep-check-ins.js
+@@ -0,0 +1,32 @@
++const fs = require('fs');
++const path = require('path');
++const { buildSkill } = require('../../gallery/build/build-development-gallery');
++
++if (process.argv.length !== 4) {
++    console.error('Usage: node build-development-sleep-check-ins.js <stock-@be-directory> <output-directory>');
++    process.exit(1);
++}
++
++const stock = path.resolve(process.argv[2]);
++const output = path.resolve(process.argv[3]);
++buildSkill('greetings', [
++    'src/GreetingsSkill.ts',
++    'src/states/ShouldDoSleepEmpathy.ts',
++    'src/states/ShouldDoBedtimeReminderState.ts',
++    'src/states/BedtimeReminderResponseState.ts',
++], stock, output);
++buildSkill('settings', ['src/Settings.ts', 'src/subskills/MenuSkill.ts'], stock, output);
++
++const menuAsset = path.join('assets', 'menu', 'menu.json');
++const readMenu = file => JSON.parse(fs.readFileSync(file, 'utf8'));
++const stockMenu = readMenu(path.join(stock, 'settings', menuAsset));
++const sdkMenu = readMenu(path.join(__dirname, '..', menuAsset));
++const setting = sdkMenu.viewConfig.list.find(item => item.id === 'sleepCheckIns');
++const shutdown = stockMenu.viewConfig.list.findIndex(item => item.id === 'shutdown');
++if (!setting || shutdown < 0 || stockMenu.viewConfig.list.some(item => item.id === setting.id)) {
++    throw new Error('Unexpected Settings menu layout');
++}
++stockMenu.viewConfig.list.splice(shutdown, 0, setting);
++const menuOutput = path.join(output, 'settings', menuAsset);
++fs.mkdirSync(path.dirname(menuOutput), { recursive: true });
++fs.writeFileSync(menuOutput, JSON.stringify(stockMenu, null, 4) + '\n');
+diff --git a/skills/surprises-date/build/build-development-date-stories.js b/skills/surprises-date/build/build-development-date-stories.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..c16896f6ca29d17de4937cfb478392c2f18d36d1
+--- /dev/null
++++ b/skills/surprises-date/build/build-development-date-stories.js
+@@ -0,0 +1,10 @@
++const path = require('path');
++const { buildSkill, loadFlowCompiler } = require('../../gallery/build/build-development-gallery');
++
++if (process.argv.length !== 4) {
++    console.error('Usage: node build-development-date-stories.js <stock-@be-directory> <output-directory>');
++    process.exit(1);
++}
++
++buildSkill('surprises-date', ['src/SurprisesDate.ts', 'src/flows/main.flow'],
++    path.resolve(process.argv[2]), path.resolve(process.argv[3]), loadFlowCompiler());

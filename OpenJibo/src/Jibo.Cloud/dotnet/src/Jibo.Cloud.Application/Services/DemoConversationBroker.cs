@@ -73,6 +73,7 @@ public sealed class DemoConversationBroker(JiboInteractionService interactionSer
         return intentName switch
         {
             "cloud_version" => false,
+            "voice_style_preview" => false,
             "robot_flavor" => false,
             "memory_set_name" => false,
             "memory_get_name" => false,

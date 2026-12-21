@@ -137,6 +137,10 @@ public sealed partial class JiboInteractionService
                     "I missed the end of that. Could you repeat your requests?");
         }
 
+        if (acceptsGeneralCompound && !isTimerValueTurn && !isAlarmValueTurn &&
+            TryBuildVoiceStylePreview(spokenCommand) is { } preview)
+            return preview;
+
         var personalReportDecision = await PersonalReportOrchestrator.TryBuildDecisionAsync(
             turn,
             semanticIntent,

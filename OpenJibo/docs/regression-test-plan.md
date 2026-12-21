@@ -196,8 +196,8 @@ Capture check:
 
 Stage the spoken-nickname cloud patch and both development robot bundles before running the matching checks. Run the gallery checks with disposable pictures.
 
-1. In the portal, set a spoken nickname for a paired Jibo. Ask “Hey Jibo, what's your name?” and “Hey Jibo, what are you and what's your name?” Confirm he uses the nickname in both replies.
-2. Reconnect Jibo and ask his name again. Clear the nickname in the portal and confirm he returns to the stock Jibo reply.
+1. In the account portal, open **My Robots**, set **Name** for the paired Jibo, and save it. Ask “Hey Jibo, what's your name?” and “Hey Jibo, what are you and what's your name?” Confirm he uses the nickname in both replies.
+2. Reconnect Jibo and ask his name again. Set the name back to **Jibo** and confirm he returns to the stock reply. The wake phrase stays “Hey Jibo” throughout.
 3. Save one snapshot and one Photo Booth capture. Open Gallery and tap **All**, **Snapshots**, and **Photo Booth**. All should include both captures and any older photos. Each specific category should show its own new capture.
 4. Open an image in a category and swipe. Confirm browsing stays in that category and returning to the thumbnails restores focus to the same position.
 5. Delete the only disposable image in a category. Confirm the category opens empty and you can still switch to All. After a skills runtime restart, verify that the remaining new capture still appears in its category.

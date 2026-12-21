@@ -56,11 +56,11 @@ The updated station-control bundle also keeps the radio menu usable when the pro
 
 The player filters catalog entries to the stream types it can try, including secure HLS. If none of the national results qualify, the skill can make its existing geographic retry. If both catalogs are empty, the normal Radio failure flow clears the player and exits. The regional fixture includes an unsupported-only Australian national catalog, a geographic catalog with a playable station, and a direct station lookup that exercises the cache.
 
-## Owner nickname starting point
+## Owner-set spoken name
 
-The account portal already has a robot-name editor and limits writes to devices paired with that account. It stores the entry as `FriendlyName`. The identity resolver also searches that field, so first check whether to retain it for compatibility and add a separate spoken nickname. The direct and combined-turn paths for “What's your name?” currently use the stock Jibo reply. [Portal name editor](../src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Api/wwwroot/portal/portal.js#L779), [portal endpoint](../src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Api/Hosting/PortalEndpoints.cs#L401), [identity lookup](../src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Infrastructure/Persistence/PostgreSqlCloudDeviceRepository.cs#L75), [spoken name](../src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Application/Services/JiboInteractionService.PersonalityDecisions.cs#L1233)
+The account portal's **My Robots** page saves the paired robot's friendly name without writing its device ID or robot ID. For a verified robot turn, “What's your name?” uses that friendly name when it is a usable nickname. The same logic runs in a combined request. Factory display names and a name set to **Jibo** use the stock reply. The acoustic wake phrase is still “Hey Jibo.”
 
-Save a nickname for a paired robot, reconnect it, and check that “What's your name?” speaks that nickname both alone and in a combined turn. Reset the nickname and confirm the stock Jibo reply. Check with two paired robots to confirm that each uses its own setting. Custom wake phrase work has a separate on-device acceptance check.
+Save a name, try both forms, and test again after a reconnect. Set the name to **Jibo** to restore the stock spoken reply. The [daytime test plan](regression-test-plan.md#platform-polish-daytime-pass) includes both prompts.
 
 ## Voice research lead
 

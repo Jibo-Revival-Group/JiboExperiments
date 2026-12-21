@@ -1230,8 +1230,35 @@ public sealed partial class JiboInteractionService
             $"Well if we're talking about people in my Loop, I know {count} {person}.", speaker);
     }
 
-    private JiboInteractionDecision BuildRobotNameDecision(JiboExperienceCatalog catalog) =>
-        BuildPerformanceDecision(catalog, "robot_name", "My name is Jibo.", "CCWhatsYourName");
+    private JiboInteractionDecision BuildRobotNameDecision(TurnContext turn, JiboExperienceCatalog catalog)
+    {
+        var registeredDeviceId = ReadTenantAttribute(turn, "registeredDeviceId");
+        var registeredRobotId = ReadTenantAttribute(turn, "registeredRobotId");
+        var registeredId = registeredDeviceId ?? registeredRobotId;
+        var device = string.IsNullOrWhiteSpace(registeredId)
+            ? null
+            : cloudStateStore?.FindDeviceByFriendlyId(registeredId);
+
+        if (device is { IsActive: true, IsHidden: false, ArchivedUtc: null } &&
+            (string.Equals(device.DeviceId, registeredId, StringComparison.OrdinalIgnoreCase) ||
+             registeredDeviceId is null && string.Equals(device.RobotId, registeredId, StringComparison.OrdinalIgnoreCase)))
+        {
+            var nickname = device.FriendlyName.Trim();
+            if (nickname.Length is > 0 and <= 64 &&
+                nickname.Any(char.IsLetter) &&
+                nickname.All(ch => char.IsLetterOrDigit(ch) || ch is ' ' or '-' or '\'' or '’' or '.') &&
+                !nickname.StartsWith("OpenJibo ", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(nickname, "Jibo", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(nickname, device.DeviceId, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(nickname, device.RobotId, StringComparison.OrdinalIgnoreCase))
+            {
+                return new JiboInteractionDecision("robot_name", $"My name is {nickname}.",
+                    ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+            }
+        }
+
+        return BuildPerformanceDecision(catalog, "robot_name", "My name is Jibo.", "CCWhatsYourName");
+    }
 
     private JiboInteractionDecision BuildRobotIdentityDecision(
         TurnContext turn, JiboExperienceCatalog catalog, GreetingPresenceProfile presence, bool asksWhatJiboIs)
@@ -1939,7 +1966,7 @@ public sealed partial class JiboInteractionService
             if (intent == "robot_identity")
                 return FromDecision(BuildRobotIdentityDecision(turn, catalog, greetingPresence, clause.AsksWhatJiboIs));
             if (intent == "robot_name")
-                return FromDecision(BuildRobotNameDecision(catalog));
+                return FromDecision(BuildRobotNameDecision(turn, catalog));
             if (intent == "robot_birthday")
                 return FromDecision(BuildRobotBirthdayDecision(turn, catalog, referenceLocalTime));
             if (intent == "robot_how_old_are_you")

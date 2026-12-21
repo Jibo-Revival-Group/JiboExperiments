@@ -277,7 +277,7 @@ public sealed partial class JiboInteractionService
                 asksWhatJiboIs: NormalizeCommandPhrase(lowered) == "what are you");
 
         if (semanticIntent == "robot_name")
-            return BuildRobotNameDecision(catalog);
+            return BuildRobotNameDecision(turn, catalog);
 
         if (semanticIntent == "current_location")
             return BuildCurrentLocationDecision(turn, catalog, referenceLocalTime,
@@ -543,12 +543,7 @@ public sealed partial class JiboInteractionService
                 catalog,
                 referenceLocalTime,
                 "robot_how_old_are_you"),
-            "robot_name" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_name",
-                "rhymes with bleebo",
-                "just jibo, no last name",
-                "its on the back of my head"),
+            "robot_name" => BuildRobotNameDecision(turn, catalog),
             "robot_favorite_name" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_name",

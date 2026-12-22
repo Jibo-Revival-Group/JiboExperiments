@@ -74,6 +74,8 @@ The archived TTS service selects `voices/en_us_world/` as its acoustic resource 
 
 Run `python OpenJibo/scripts/bootstrap/probe-jibo-voice-timing.py` against the development robot’s TTS service through a local tunnel to port 8089. Use `--port` if the tunnel uses a different local port. The probe sends the stock sample to `/tts_token_times`, with and without each style, and repeats the Griffin control. Optional `--selector` arguments compare candidate voice names. Identical timing is consistent with a fallback or an ignored selector, and different timing still needs an audible comparison before treating a selector as a different voice.
 
+The saved Griffin style prototype adds **Voice style for search answers** under **My Jibos**. The paired account can save Default, Enthusiastic, or Sheepish for each robot. Save a style and ask a question that goes to knowledge search. Reload the portal, confirm the selection is still there, and repeat the question after Jibo reconnects. Save Default to restore the stock delivery. Run an authored quip and one of the explicit previews to verify their own styles still apply. Audible verification on a development robot is pending.
+
 ## Gallery filter development build
 
 The snapshot and Photo Booth flows save the same media type. The Create skill now records the capture mode against the media ID returned after a successful save, using Jibo's local knowledge base. The Gallery skill offers All, Snapshots, and Photo Booth filters. The full-size viewer follows the chosen filter. Older images and images without local capture metadata remain available under All.

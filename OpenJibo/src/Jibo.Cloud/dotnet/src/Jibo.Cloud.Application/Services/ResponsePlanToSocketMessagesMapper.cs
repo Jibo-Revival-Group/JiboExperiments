@@ -1001,13 +1001,19 @@ public sealed class ResponsePlanToSocketMessagesMapper
         var skillId = string.IsNullOrWhiteSpace(payloadSkill)
             ? isJoke ? "@be/joke" : skill?.SkillName ?? "chitchat-skill"
             : payloadSkill;
+        var plainSpeech = EscapeXmlText(speak.Text);
+        if (plan.IntentName == "knowledge_search" &&
+            RobotSpeechStylePreference.Normalize(ReadPayloadString(skillPayload, "speechStyle")) is { } style &&
+            style != RobotSpeechStylePreference.Default)
+            plainSpeech = $"<style set='{style}'>{plainSpeech}</style>";
+
         // Knowledge search thinking is owned by Nimbus after the robot remaps skillID "answer".
         // Do not embed Thinking_Eye in the speak ESML.
         var esml = ReadPayloadString(skillPayload, "esml") ?? (isDance
             ? "<speak>Okay.<break size='0.2'/> Watch this.<anim cat='dance' filter='music, rom-upbeat' /></speak>"
             : isJoke
                 ? $"<speak><es cat='happy' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXmlText(speak.Text)}</es></speak>"
-                : $"<speak><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXmlText(speak.Text)}</es></speak>");
+                : $"<speak><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{plainSpeech}</es></speak>");
         // The native joke skill expects the runtime IDs, including for an authored joke.
         var nativeJoke = string.Equals(skillId, "@be/joke", StringComparison.OrdinalIgnoreCase);
         var mimId = nativeJoke ? "runtime-joke" :

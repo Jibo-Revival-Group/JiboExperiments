@@ -707,6 +707,17 @@ async function renderAccountHome(message = "", isError = false) {
                   <button class="button secondary robot-select-button" data-device-id="${escapeHtml(robot.deviceId)}" type="button">Open</button>
                   <button class="button secondary robot-name-save-button" data-device-id="${escapeHtml(robot.deviceId)}" type="button">Save name</button>
                 </div>
+                <label>
+                  Voice style for search answers
+                  <select class="robot-speech-style">
+                    <option value="default">Default</option>
+                    <option value="enthusiastic" ${robot.speechStyle === "enthusiastic" ? "selected" : ""}>Enthusiastic</option>
+                    <option value="sheepish" ${robot.speechStyle === "sheepish" ? "selected" : ""}>Sheepish</option>
+                  </select>
+                </label>
+                <div class="robot-name-actions">
+                  <button class="button secondary robot-style-save-button" data-device-id="${escapeHtml(robot.deviceId)}" type="button">Save voice style</button>
+                </div>
               </div>
             `).join("")}
           </div>
@@ -734,6 +745,12 @@ async function renderAccountHome(message = "", isError = false) {
       const row = button.closest(".robot-name-row");
       const input = row.querySelector(".robot-name-input");
       saveRobotName(button.dataset.deviceId, input.value.trim());
+    });
+  });
+  document.querySelectorAll(".robot-style-save-button").forEach(button => {
+    button.addEventListener("click", () => {
+      const row = button.closest(".robot-name-row");
+      saveRobotSpeechStyle(button.dataset.deviceId, row.querySelector(".robot-speech-style").value);
     });
   });
   const pairCode = document.getElementById("pairCode");
@@ -792,6 +809,18 @@ async function saveRobotName(deviceId, name) {
   }
 }
 
+
+async function saveRobotSpeechStyle(deviceId, style) {
+  try {
+    await apiFetch(`/api/portal/robots/${encodeURIComponent(deviceId)}/speech-style`, {
+      method: "PUT",
+      body: JSON.stringify({ style }),
+    });
+    await renderAccountHome("Voice style saved.");
+  } catch (error) {
+    await renderAccountHome(error.message, true);
+  }
+}
 
 async function renderIdentityGraphPanel() {
   try {

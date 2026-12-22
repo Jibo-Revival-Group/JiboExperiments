@@ -459,7 +459,7 @@ public sealed partial class JiboInteractionService(
     public async Task<JiboInteractionDecision> BuildDecisionAsync(TurnContext turn,
         CancellationToken cancellationToken = default)
     {
-        var decision = await BuildDecisionCoreAsync(turn, cancellationToken);
+        var decision = ApplySavedSpeechStyle(turn, await BuildDecisionCoreAsync(turn, cancellationToken));
         RecordRepeatableCommand(turn, decision);
         return decision;
     }

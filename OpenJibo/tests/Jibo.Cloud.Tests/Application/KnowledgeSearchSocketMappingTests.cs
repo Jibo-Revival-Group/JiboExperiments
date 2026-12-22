@@ -409,6 +409,70 @@ public sealed class SearchThinkingOrderingTests
         Assert.Equal("answer", decision.SkillPayload?["cloudSkill"]?.ToString());
     }
 
+    [Fact]
+    public async Task SavedSpeechStyle_WrapsGeneratedAnswersButNeverAuthoredSpeech()
+    {
+        var store = new InMemoryCloudStateStore();
+        var memory = new InMemoryPersonalMemoryStore();
+        store.UpsertDevice(new DeviceRegistration { DeviceId = "device-voice", RobotId = "robot-voice" });
+        var owner = store.CreateUser("voice-owner@example.invalid", "test-password", null, null)!;
+        var link = store.LinkUserToDevice(owner.Id, "device-voice", "test");
+        RobotSpeechStylePreference.Save(memory, link, "enthusiastic");
+        var wiki = new OrderingWikipediaSummaryProvider(
+            WikipediaSummaryResult.Found("James Garfield's work included teaching."), () => 0);
+        var service = new JiboInteractionService(
+            new JiboExperienceContentCache(new InMemoryJiboExperienceContentRepository()),
+            new FirstItemRandomizer(), memory, cloudStateStore: store, wikipediaSummaryProvider: wiki);
+        var turn = new TurnContext
+        {
+            RawTranscript = "Who is James Garfield",
+            NormalizedTranscript = "Who is James Garfield",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["transID"] = "trans-voice",
+                ["messageType"] = "LISTEN",
+                ["listenRules"] = new[] { "launch" },
+                ["registeredDeviceId"] = "device-voice"
+            }
+        };
+
+        var decision = await service.BuildDecisionAsync(turn);
+        Assert.Equal("knowledge_search", decision.IntentName);
+        Assert.Equal("enthusiastic", decision.SkillPayload!["speechStyle"]);
+        var plan = new ResponsePlan
+        {
+            IntentName = decision.IntentName,
+            Actions =
+            {
+                new SpeakAction { Sequence = 0, Text = decision.ReplyText, Voice = "griffin" },
+                new InvokeNativeSkillAction
+                {
+                    Sequence = 1, SkillName = decision.SkillName!, Payload = decision.SkillPayload
+                }
+            }
+        };
+
+        var replies = ResponsePlanToSocketMessagesMapper.Map(plan, turn, new CloudSession(), emitSkillActions: true);
+        using var playback = JsonDocument.Parse(replies.Last(reply => reply.Text!.Contains("SKILL_ACTION")).Text!);
+        var esml = playback.RootElement.GetProperty("data").GetProperty("action").GetProperty("config")
+            .GetProperty("jcp").GetProperty("config").GetProperty("play").GetProperty("esml").GetString();
+        Assert.Contains("<style set='enthusiastic'>", esml);
+        Assert.Contains("Garfield's", esml);
+
+        var preview = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "preview your sheepish voice",
+            NormalizedTranscript = "preview your sheepish voice",
+            Attributes = turn.Attributes
+        });
+        Assert.Contains("set='sheepish'", Assert.IsType<string>(preview.SkillPayload!["esml"]));
+        Assert.False(preview.SkillPayload.ContainsKey("speechStyle"));
+
+        RobotSpeechStylePreference.Save(memory, link, RobotSpeechStylePreference.Default);
+        var defaultReply = await service.BuildDecisionAsync(turn);
+        Assert.False(defaultReply.SkillPayload!.ContainsKey("speechStyle"));
+    }
+
     private static JiboInteractionService CreateService(
         IWikipediaSummaryProvider? wikipediaSummaryProvider = null,
         IKnowledgeSearchService? knowledgeSearchService = null,

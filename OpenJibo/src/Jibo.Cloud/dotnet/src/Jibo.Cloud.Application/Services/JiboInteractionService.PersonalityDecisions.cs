@@ -1232,16 +1232,7 @@ public sealed partial class JiboInteractionService
 
     private JiboInteractionDecision BuildRobotNameDecision(TurnContext turn, JiboExperienceCatalog catalog)
     {
-        var registeredDeviceId = ReadTenantAttribute(turn, "registeredDeviceId");
-        var registeredRobotId = ReadTenantAttribute(turn, "registeredRobotId");
-        var registeredId = registeredDeviceId ?? registeredRobotId;
-        var device = string.IsNullOrWhiteSpace(registeredId)
-            ? null
-            : cloudStateStore?.FindDeviceByFriendlyId(registeredId);
-
-        if (device is { IsActive: true, IsHidden: false, ArchivedUtc: null } &&
-            (string.Equals(device.DeviceId, registeredId, StringComparison.OrdinalIgnoreCase) ||
-             registeredDeviceId is null && string.Equals(device.RobotId, registeredId, StringComparison.OrdinalIgnoreCase)))
+        if (FindRegisteredTurnDevice(turn) is { } device)
         {
             var nickname = device.FriendlyName.Trim();
             if (nickname.Length is > 0 and <= 64 &&

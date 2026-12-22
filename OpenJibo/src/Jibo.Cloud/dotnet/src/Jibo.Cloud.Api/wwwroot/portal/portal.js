@@ -696,7 +696,7 @@ async function renderAccountHome(message = "", isError = false) {
           <div>
             ${robots.map(robot => `
               <div class="robot-name-row">
-                <div>
+                <div class="robot-name-identity">
                   <strong>${escapeHtml(robot.friendlyName || robot.robotId)}</strong>
                   <div class="muted">${escapeHtml(robot.robotId)}</div>
                 </div>

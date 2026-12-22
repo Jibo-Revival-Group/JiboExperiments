@@ -206,7 +206,7 @@ h2 {
 
 .robot-name-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.6rem;
   align-items: center;
   margin-top: 0.65rem;
@@ -214,6 +214,10 @@ h2 {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--bg-soft);
+}
+
+.robot-name-identity {
+  overflow-wrap: anywhere;
 }
 
 .robot-name-row input {
@@ -224,7 +228,7 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .badge {

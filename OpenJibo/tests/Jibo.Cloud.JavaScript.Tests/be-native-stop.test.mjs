@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import patchBeBundle from '../../scripts/bootstrap/patch-be-native-stop.js';
+import updateBundle from '../../scripts/bootstrap/install-be-native-stop.js';
 
 const stockHandler = `
         jibo.globalEvents.skillRelaunch.on(data => {
@@ -46,4 +50,27 @@ test('patch is repeatable and rejects an unrecognized relaunch handler', () => {
     const patched = patchBeBundle(stockHandler);
     assert.equal(patchBeBundle(patched), patched);
     assert.throws(() => patchBeBundle(stockHandler.replace('this.redirect', 'this.launch')));
+});
+
+test('installer applies and restores the original without overwriting later edits', async t => {
+    const dir = await mkdtemp(join(tmpdir(), 'openjibo-native-stop-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const filename = join(dir, 'index.js');
+    await writeFile(filename, stockHandler);
+
+    assert.equal(updateBundle('status', filename), 'compatible-unpatched');
+    assert.equal(updateBundle('apply', filename), 'applied');
+    const patched = await readFile(filename, 'utf8');
+    assert.equal(patched, patchBeBundle(stockHandler));
+    assert.equal(updateBundle('status', filename), 'installed');
+    assert.equal(updateBundle('apply', filename), 'already-installed');
+    assert.equal(await readFile(filename + '.openjibo-stop-original', 'utf8'), stockHandler);
+
+    await writeFile(filename, patched + '// later edit\n');
+    assert.throws(() => updateBundle('rollback', filename), /do not match/);
+    assert.equal(await readFile(filename, 'utf8'), patched + '// later edit\n');
+    await writeFile(filename, patched);
+    assert.equal(updateBundle('rollback', filename), 'restored');
+    assert.equal(await readFile(filename, 'utf8'), stockHandler);
+    assert.equal(updateBundle('rollback', filename), 'already-restored');
 });

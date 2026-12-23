@@ -11,6 +11,53 @@ namespace Jibo.Cloud.Tests.Application;
 public sealed class KnowledgeSearchSocketMappingTests
 {
     [Fact]
+    public void Map_AutoFinalizedStop_LeavesTheGlobalCommandWithTheRobot()
+    {
+        var plan = new ResponsePlan
+        {
+            IntentName = "stop",
+            Actions =
+            {
+                new SpeakAction { Sequence = 0, Text = "Stopping.", Voice = "griffin" },
+                new InvokeNativeSkillAction
+                {
+                    Sequence = 1,
+                    SkillName = "@be/idle",
+                    Payload = new Dictionary<string, object?>
+                    {
+                        ["skillId"] = "@be/idle",
+                        ["globalIntent"] = "stop",
+                        ["nluDomain"] = "global_commands"
+                    }
+                }
+            }
+        };
+        var turn = new TurnContext
+        {
+            NormalizedTranscript = "stop",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["transID"] = "trans-stop",
+                ["messageType"] = "AUTO_FINALIZE",
+                ["listenRules"] = new[] { "launch", "globals/global_commands_launch" }
+            }
+        };
+
+        var replies = ResponsePlanToSocketMessagesMapper.Map(plan, turn, new CloudSession(), emitSkillActions: true);
+        Assert.Equal(2, replies.Count);
+        using var listen = JsonDocument.Parse(replies[0].Text!);
+        using var eos = JsonDocument.Parse(replies[1].Text!);
+        Assert.Equal("LISTEN", listen.RootElement.GetProperty("type").GetString());
+        Assert.Equal("EOS", eos.RootElement.GetProperty("type").GetString());
+        var data = listen.RootElement.GetProperty("data");
+        Assert.Equal("stop", data.GetProperty("nlu").GetProperty("intent").GetString());
+        Assert.Equal("global_commands", data.GetProperty("nlu").GetProperty("domain").GetString());
+        var match = data.GetProperty("match");
+        Assert.Equal(JsonValueKind.Null, match.GetProperty("skillID").ValueKind);
+        Assert.Equal(JsonValueKind.Null, match.GetProperty("cloudSkill").ValueKind);
+    }
+
+    [Fact]
     public void Map_KnowledgeSearch_UsesPegasusAnswerMatchWithoutCloudSkillOnWire()
     {
         var plan = new ResponsePlan

@@ -234,7 +234,9 @@ public sealed class ResponsePlanToSocketMessagesMapper
             isIntroductionsLaunch ? "@be/introductions" :
             isCircuitSaverLaunch ? "@be/circuit-saver" :
             null;
+        // Stop is handled by the robot's global command. The stop path never emits a SKILL_ACTION.
         var shouldEmitCloudSpeak = emitSkillActions &&
+                                   !isStopCommand &&
                                    speak is not null &&
                                    !isSkillListenIntent &&
                                    !isPromptEchoIntent &&

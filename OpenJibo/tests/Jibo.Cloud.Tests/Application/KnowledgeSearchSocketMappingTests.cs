@@ -409,36 +409,42 @@ public sealed class SearchThinkingOrderingTests
         Assert.Equal("answer", decision.SkillPayload?["cloudSkill"]?.ToString());
     }
 
-    [Fact]
-    public async Task SavedSpeechStyle_WrapsGeneratedAnswersButNeverAuthoredSpeech()
+    [Theory]
+    [InlineData("enthusiastic", "0.88", "1.12")]
+    [InlineData("sheepish", "1.12", "0.92")]
+    public async Task SavedSpeechStyle_WrapsGeneratedAnswersButNeverAuthoredSpeech(
+        string style, string duration, string pitch)
     {
         var store = new InMemoryCloudStateStore();
         var memory = new InMemoryPersonalMemoryStore();
         store.UpsertDevice(new DeviceRegistration { DeviceId = "device-voice", RobotId = "robot-voice" });
         var owner = store.CreateUser("voice-owner@example.invalid", "test-password", null, null)!;
         var link = store.LinkUserToDevice(owner.Id, "device-voice", "test");
-        RobotSpeechStylePreference.Save(memory, link, "enthusiastic");
+        RobotSpeechStylePreference.Save(memory, link, style);
         var wiki = new OrderingWikipediaSummaryProvider(
             WikipediaSummaryResult.Found("James Garfield's work included teaching."), () => 0);
         var service = new JiboInteractionService(
             new JiboExperienceContentCache(new InMemoryJiboExperienceContentRepository()),
             new FirstItemRandomizer(), memory, cloudStateStore: store, wikipediaSummaryProvider: wiki);
-        var turn = new TurnContext
+        var session = new CloudSession
         {
-            RawTranscript = "Who is James Garfield",
-            NormalizedTranscript = "Who is James Garfield",
-            Attributes = new Dictionary<string, object?>
+            DeviceId = "runtime-voice",
+            Metadata = new Dictionary<string, object?>
             {
-                ["transID"] = "trans-voice",
-                ["messageType"] = "LISTEN",
-                ["listenRules"] = new[] { "launch" },
-                ["registeredDeviceId"] = "device-voice"
+                ["registeredDeviceId"] = "device-voice",
+                ["registeredRobotId"] = "robot-voice"
             }
         };
+        session.TurnState.TransId = "trans-voice";
+        session.TurnState.ListenRules = ["launch"];
+        var turn = ProtocolToTurnContextMapper.MapListenMessage(new WebSocketMessageEnvelope
+        {
+            Text = """{"data":{"text":"Who is James Garfield"}}"""
+        }, session, "LISTEN");
 
         var decision = await service.BuildDecisionAsync(turn);
         Assert.Equal("knowledge_search", decision.IntentName);
-        Assert.Equal("enthusiastic", decision.SkillPayload!["speechStyle"]);
+        Assert.Equal(style, decision.SkillPayload!["speechStyle"]);
         var plan = new ResponsePlan
         {
             IntentName = decision.IntentName,
@@ -456,7 +462,7 @@ public sealed class SearchThinkingOrderingTests
         using var playback = JsonDocument.Parse(replies.Last(reply => reply.Text!.Contains("SKILL_ACTION")).Text!);
         var esml = playback.RootElement.GetProperty("data").GetProperty("action").GetProperty("config")
             .GetProperty("jcp").GetProperty("config").GetProperty("play").GetProperty("esml").GetString();
-        Assert.Contains("<style set='enthusiastic'>", esml);
+        Assert.Contains($"<style set='{style}'><duration stretch='{duration}'><pitch mult='{pitch}'>", esml);
         Assert.Contains("Garfield's", esml);
 
         var preview = await service.BuildDecisionAsync(new TurnContext

@@ -2114,6 +2114,16 @@ public sealed class WebSocketTurnFinalizationService(
                 StringComparison.OrdinalIgnoreCase));
             _metrics.TurnRepliesEmitted(replies.Length, hasEndOfStream);
 
+            if (emitSkillActions && plan.IntentName == "knowledge_search")
+            {
+                var payload = plan.Actions.OfType<InvokeNativeSkillAction>().FirstOrDefault()?.Payload;
+                var style = payload is not null && payload.TryGetValue("speechStyle", out var savedStyle)
+                    ? RobotSpeechStylePreference.Normalize(savedStyle as string)
+                    : null;
+                logger.LogInformation("Knowledge search speech style={SpeechStyle} session={SessionId}",
+                    style ?? RobotSpeechStylePreference.Default, session.SessionId);
+            }
+
             await sink.RecordTurnDiagnosticAsync(
                 "turn_reply_emitted",
                 BuildTurnDiagnosticSnapshot(session, envelope, new Dictionary<string, object?>

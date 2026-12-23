@@ -1002,10 +1002,16 @@ public sealed class ResponsePlanToSocketMessagesMapper
             ? isJoke ? "@be/joke" : skill?.SkillName ?? "chitchat-skill"
             : payloadSkill;
         var plainSpeech = EscapeXmlText(speak.Text);
-        if (plan.IntentName == "knowledge_search" &&
-            RobotSpeechStylePreference.Normalize(ReadPayloadString(skillPayload, "speechStyle")) is { } style &&
-            style != RobotSpeechStylePreference.Default)
-            plainSpeech = $"<style set='{style}'>{plainSpeech}</style>";
+        if (plan.IntentName == "knowledge_search")
+        {
+            var style = RobotSpeechStylePreference.Normalize(ReadPayloadString(skillPayload, "speechStyle"));
+            plainSpeech = style switch
+            {
+                "enthusiastic" => $"<style set='enthusiastic'><duration stretch='0.88'><pitch mult='1.12'>{plainSpeech}</pitch></duration></style>",
+                "sheepish" => $"<style set='sheepish'><duration stretch='1.12'><pitch mult='0.92'>{plainSpeech}</pitch></duration></style>",
+                _ => plainSpeech
+            };
+        }
 
         // Knowledge search thinking is owned by Nimbus after the robot remaps skillID "answer".
         // Do not embed Thinking_Eye in the speak ESML.

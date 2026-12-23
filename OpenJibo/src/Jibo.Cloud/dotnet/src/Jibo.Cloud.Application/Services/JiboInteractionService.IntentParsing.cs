@@ -2069,6 +2069,7 @@ public sealed partial class JiboInteractionService
             "ClassicRock" => "classic rock",
             "CollegeRadio" => "college radio",
             "HipHop" => "hip hop",
+            "Holiday" => "Christmas music",
             "NewsAndTalk" => "news and talk",
             "ReggaeAndIsland" => "reggae and island music",
             "SoftRock" => "soft rock",

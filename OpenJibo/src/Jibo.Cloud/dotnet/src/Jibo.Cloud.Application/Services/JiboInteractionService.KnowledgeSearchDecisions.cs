@@ -5,6 +5,9 @@ namespace Jibo.Cloud.Application.Services;
 
 public sealed partial class JiboInteractionService
 {
+    // Nimbus waits eight seconds for the cloud action after the thinking prelude.
+    private static readonly TimeSpan NimbusSearchBudget = TimeSpan.FromSeconds(5);
+
     private async Task<JiboInteractionDecision> BuildChatFallbackDecisionAsync(
         TurnContext turn,
         JiboExperienceCatalog catalog,
@@ -37,6 +40,34 @@ public sealed partial class JiboInteractionService
         if (willSearch)
             await EnsureSearchThinkingPreludeAsync(cancellationToken);
 
+        using var searchDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (willSearch) searchDeadline.CancelAfter(NimbusSearchBudget);
+
+        try
+        {
+            return await ResolveChatSearchAsync(turn, catalog, transcript, lowered, greetingPresence,
+                searchFallback, isWhoWhatLookup, skipKnowledgeSearch, searchDeadline.Token);
+        }
+        catch (OperationCanceledException) when (searchDeadline.IsCancellationRequested &&
+                                                 !cancellationToken.IsCancellationRequested)
+        {
+            return searchFallback is not null && PegasusQuipRoutes.GetMimId(searchFallback) is { } fallbackMim
+                ? BuildSearchFallbackPerformance(turn, catalog, greetingPresence, searchFallback, fallbackMim)
+                : ChitchatStateMachine.BuildKnowledgeSearchUnavailableDecision();
+        }
+    }
+
+    private async Task<JiboInteractionDecision> ResolveChatSearchAsync(
+        TurnContext turn,
+        JiboExperienceCatalog catalog,
+        string transcript,
+        string lowered,
+        GreetingPresenceProfile greetingPresence,
+        string? searchFallback,
+        bool isWhoWhatLookup,
+        bool skipKnowledgeSearch,
+        CancellationToken cancellationToken)
+    {
         var wikipediaLookup = skipKnowledgeSearch
             ? null
             : await TryLookupWikipediaAsync(transcript, cancellationToken);
@@ -50,11 +81,7 @@ public sealed partial class JiboInteractionService
             return searchDecision!;
 
         if (searchFallback is not null && PegasusQuipRoutes.GetMimId(searchFallback) is { } fallbackMim)
-        {
-            var (speakerName, speakerIsLoopOwner) = ResolvePegasusReplySpeaker(turn, fallbackMim, greetingPresence);
-            return BuildPerformanceDecision(catalog, searchFallback, "I couldn't find that information.",
-                fallbackMim, speakerName: speakerName, speakerIsLoopOwner: speakerIsLoopOwner);
-        }
+            return BuildSearchFallbackPerformance(turn, catalog, greetingPresence, searchFallback, fallbackMim);
 
         if (isWhoWhatLookup)
         {
@@ -88,6 +115,14 @@ public sealed partial class JiboInteractionService
             transcript);
     }
 
+    private JiboInteractionDecision BuildSearchFallbackPerformance(TurnContext turn, JiboExperienceCatalog catalog,
+        GreetingPresenceProfile greetingPresence, string searchFallback, string fallbackMim)
+    {
+        var (speakerName, speakerIsLoopOwner) = ResolvePegasusReplySpeaker(turn, fallbackMim, greetingPresence);
+        return BuildPerformanceDecision(catalog, searchFallback, "I couldn't find that information.",
+            fallbackMim, speakerName: speakerName, speakerIsLoopOwner: speakerIsLoopOwner);
+    }
+
     private async Task EnsureSearchThinkingPreludeAsync(CancellationToken cancellationToken)
     {
         if (turnProgressPublisher is null) return;
@@ -109,7 +144,9 @@ public sealed partial class JiboInteractionService
 
         try
         {
-            return await wikipediaSummaryProvider.GetSummaryAsync(subject, cancellationToken, bypassCache);
+            cancellationToken.ThrowIfCancellationRequested();
+            return await wikipediaSummaryProvider.GetSummaryAsync(subject, cancellationToken, bypassCache)
+                .WaitAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -160,7 +197,8 @@ public sealed partial class JiboInteractionService
         KnowledgeSearchResult? result;
         try
         {
-            result = await knowledgeSearchService.SearchAsync(query, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            result = await knowledgeSearchService.SearchAsync(query, cancellationToken).WaitAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

@@ -410,10 +410,10 @@ public sealed class SearchThinkingOrderingTests
     }
 
     [Theory]
-    [InlineData("enthusiastic", "0.88", "1.12")]
-    [InlineData("sheepish", "1.12", "0.92")]
+    [InlineData("enthusiastic", "0.88", "1.12", "registeredDeviceId", "device-voice")]
+    [InlineData("sheepish", "1.12", "0.92", "registeredRobotId", "robot-voice")]
     public async Task SavedSpeechStyle_WrapsGeneratedAnswersButNeverAuthoredSpeech(
-        string style, string duration, string pitch)
+        string style, string duration, string pitch, string registrationKey, string registrationId)
     {
         var store = new InMemoryCloudStateStore();
         var memory = new InMemoryPersonalMemoryStore();
@@ -431,8 +431,7 @@ public sealed class SearchThinkingOrderingTests
             DeviceId = "runtime-voice",
             Metadata = new Dictionary<string, object?>
             {
-                ["registeredDeviceId"] = "device-voice",
-                ["registeredRobotId"] = "robot-voice"
+                [registrationKey] = registrationId
             }
         };
         session.TurnState.TransId = "trans-voice";
@@ -477,6 +476,23 @@ public sealed class SearchThinkingOrderingTests
         RobotSpeechStylePreference.Save(memory, link, RobotSpeechStylePreference.Default);
         var defaultReply = await service.BuildDecisionAsync(turn);
         Assert.False(defaultReply.SkillPayload!.ContainsKey("speechStyle"));
+    }
+
+    [Fact]
+    public async Task StalledSearch_ReturnsTerminalAnswerBeforeNimbusTimeout()
+    {
+        var progress = new CapturingTurnProgressPublisher();
+        var service = CreateService(new StalledWikipediaSummaryProvider(), turnProgressPublisher: progress);
+
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Who is Andrew Garfield?",
+            NormalizedTranscript = "Who is Andrew Garfield?"
+        }).WaitAsync(TimeSpan.FromSeconds(8));
+
+        Assert.Equal(1, progress.PublishCount);
+        Assert.Equal("knowledge_search_unavailable", decision.IntentName);
+        Assert.Equal("answer", decision.SkillPayload?["cloudSkill"]);
     }
 
     private static JiboInteractionService CreateService(
@@ -524,6 +540,13 @@ public sealed class SearchThinkingOrderingTests
             PublishCountSeenAtLookup = onLookup();
             return Task.FromResult(result);
         }
+    }
+
+    private sealed class StalledWikipediaSummaryProvider : IWikipediaSummaryProvider
+    {
+        public Task<WikipediaSummaryResult> GetSummaryAsync(
+            string subject, CancellationToken cancellationToken = default, bool bypassCache = false) =>
+            new TaskCompletionSource<WikipediaSummaryResult>(TaskCreationOptions.RunContinuationsAsynchronously).Task;
     }
 
     private sealed class FirstItemRandomizer : IJiboRandomizer

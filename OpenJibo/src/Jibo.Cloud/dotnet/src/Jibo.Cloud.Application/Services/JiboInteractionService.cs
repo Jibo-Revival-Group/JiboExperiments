@@ -429,6 +429,8 @@ public sealed partial class JiboInteractionService(
         ("country music", "Country"),
         ("country radio", "Country"),
         ("country", "Country"),
+        ("christmas", "Holiday"),
+        ("holiday", "Holiday"),
         ("football", "Sports"),
         ("sports", "Sports"),
         ("classic rock", "ClassicRock"),

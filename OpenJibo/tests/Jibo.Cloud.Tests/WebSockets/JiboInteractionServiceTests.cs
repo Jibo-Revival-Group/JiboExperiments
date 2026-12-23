@@ -23561,6 +23561,9 @@ public sealed class JiboInteractionServiceTests
 
     [Theory]
     [InlineData("play country music", "Country")]
+    [InlineData("play Christmas music", "Holiday")]
+    [InlineData("play some Christmas radio", "Holiday")]
+    [InlineData("play holiday music", "Holiday")]
     [InlineData("Hey Jibo, play hip-hop on the radio, please", "HipHop")]
     [InlineData("Could you put on jazz?", "Jazz")]
     [InlineData("tune to NPR", "NPR")]

@@ -31,20 +31,22 @@ function replaceBundle(filename, text, metadata) {
     }
 }
 
-function updateBundle(action, filename) {
+function updateBundle(action, filename, patchBundle, suffix) {
+    patchBundle = patchBundle || patchBeBundle;
+    suffix = suffix || 'stop';
     if (['status', 'apply', 'rollback'].indexOf(action) < 0) {
         throw new Error('Expected status, apply, or rollback.');
     }
-    var lock = filename + '.openjibo-stop-lock';
+    var lock = filename + '.openjibo-' + suffix + '-lock';
     if (action !== 'status') fs.mkdirSync(lock, 0o700);
     try {
-        var backupPath = filename + '.openjibo-stop-original';
+        var backupPath = filename + '.openjibo-' + suffix + '-original';
         var current = readBundle(filename);
-        var patched = patchBeBundle(current.text);
+        var patched = patchBundle(current.text);
         var hasBackup = fs.existsSync(backupPath);
         var backup = hasBackup ? readBundle(backupPath) : null;
-        if (backup && (patchBeBundle(backup.text) === backup.text ||
-            (current.text !== backup.text && current.text !== patchBeBundle(backup.text)))) {
+        if (backup && (patchBundle(backup.text) === backup.text ||
+            (current.text !== backup.text && current.text !== patchBundle(backup.text)))) {
             throw new Error('The installed bundle and saved original do not match. Review both before proceeding.');
         }
         if (action === 'status') {

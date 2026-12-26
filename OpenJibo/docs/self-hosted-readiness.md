@@ -69,6 +69,24 @@ Exit 2 can mean either a complete attention report or an input/export refusal;
 stdout's `reportExported` and a terminal `readiness.json` distinguish them. Without
 a completed report and matching file hashes, partial output is incomplete.
 
+## Verify a copied conversion target
+
+Save `reportSha256` from the original successful export separately from the
+files you transfer. On the receiving computer, put `readiness.json` and
+`target.json` together in one folder. From `OpenJibo` in the trusted checkout,
+verify the pair against the original hash:
+
+```bash
+python3 -B scripts/cloud/prepare-self-hosted-readiness.py --verify-target /path/to/copied-packet YOUR_REPORT_SHA256
+```
+
+On Windows, use `py -3 -B` in place of `python3 -B` and quote the packet path
+if it contains spaces. A successful result prints `targetVerified: true` and
+the target hash. You can then pass that exact `target.json` to the offline
+AutoMod planner. Verification checks transfer integrity against the hash you
+retained. Robot compatibility, installation and apply readiness are still
+separate checks.
+
 ## What is observed
 
 The host checker makes its existing read-only Docker/Compose queries on the
@@ -114,8 +132,10 @@ and later separately scoped reset/recovery tests. A fresh OOBE robot may have no
 credential region; the current credentialed conversion review must not infer one.
 
 CI exports synthetic packets on all three OSes and checks the actual disposable
-runtime route before and after stack restart. That verifies the wire contract
-and process availability. It does not certify real robot deployment, data survival,
+runtime route before and after stack restart. When a target is exported, CI
+copies and verifies the two handoff files and passes the verified copy to
+AutoMod in the published starter rehearsal. That verifies the wire and
+transfer contracts. It does not certify real robot deployment, data survival,
 host installation, recovery or a newly published runtime image.
 
 The [signed portable rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46829987207)

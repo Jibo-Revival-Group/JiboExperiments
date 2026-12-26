@@ -4,17 +4,19 @@
 const http = require('node:http');
 const { timingSafeEqual } = require('node:crypto');
 const { once } = require('node:events');
-const { testVoices } = require('./royal-voice-config.json');
+const { defaultVoice, testVoices } = require('./royal-voice-config.json');
 
 const maxPcmBytes = 28 * 24000 * 2;
 const testDurationMs = 10 * 60 * 1000;
 
-function createRelay(key, token, synthesize = fetch, voice = 'coral') {
+function createRelay(key, token, synthesize = fetch, initialVoice = 'coral') {
     if (!key || !/^[a-f0-9]{64}$/.test(token)) {
         throw new Error('Set OPENAI_API_KEY and a random 32-byte hex ROYAL_CORAL_TOKEN.');
     }
-    if (!Object.hasOwn(testVoices, voice)) throw new Error('Choose a configured streaming test voice.');
-    const { speed, instructions } = testVoices[voice];
+    if (initialVoice !== defaultVoice && !Object.hasOwn(testVoices, initialVoice)) {
+        throw new Error('Choose a configured voice.');
+    }
+    let activeVoice = initialVoice;
     const authorization = Buffer.from('Bearer ' + token);
     const expiresAt = Date.now() + testDurationMs;
     let requestsLeft = 8;
@@ -22,19 +24,26 @@ function createRelay(key, token, synthesize = fetch, voice = 'coral') {
 
     const server = http.createServer(async (request, response) => {
         const received = Buffer.from(request.headers.authorization || '');
-        if (request.method !== 'POST' || request.url !== '/speech' ||
+        const changeVoice = request.url === '/voice';
+        if (request.method !== 'POST' || (!changeVoice && request.url !== '/speech') ||
             received.length !== authorization.length || !timingSafeEqual(received, authorization)) {
             response.writeHead(404).end();
             return;
         }
-        if (Date.now() >= expiresAt || requestsLeft === 0 || busy) {
+        if (Date.now() >= expiresAt || (!changeVoice && activeVoice !== defaultVoice && (requestsLeft === 0 || busy))) {
             response.writeHead(503).end();
+            return;
+        }
+        if (!changeVoice && activeVoice === defaultVoice) {
+            request.resume();
+            response.writeHead(204).end();
             return;
         }
         const abort = new AbortController();
         response.on('close', () => abort.abort());
         let timeout = setTimeout(() => abort.abort(), 8000);
-        busy = true;
+        const voice = activeVoice;
+        if (!changeVoice) busy = true;
         try {
             const chunks = [];
             let size = 0;
@@ -46,12 +55,25 @@ function createRelay(key, token, synthesize = fetch, voice = 'coral') {
                 }
                 chunks.push(chunk);
             }
-            const input = JSON.parse(Buffer.concat(chunks).toString('utf8'))?.text;
+            const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            if (changeVoice) {
+                const requested = payload?.voice;
+                if (typeof requested !== 'string' || (requested !== defaultVoice && !Object.hasOwn(testVoices, requested))) {
+                    response.writeHead(400).end();
+                    return;
+                }
+                activeVoice = requested;
+                response.writeHead(204).end();
+                console.log('Royal voice switched to ' + activeVoice + '.');
+                return;
+            }
+            const input = payload?.text;
             if (typeof input !== 'string' || !input.trim() || input.length > 480) {
                 response.writeHead(400).end();
                 return;
             }
             requestsLeft--;
+            const { speed, instructions } = testVoices[voice];
             const start = Date.now();
             const audio = await synthesize('https://api.openai.com/v1/audio/speech', {
                 method: 'POST',
@@ -90,7 +112,7 @@ function createRelay(key, token, synthesize = fetch, voice = 'coral') {
             else if (!response.destroyed) response.destroy();
         } finally {
             clearTimeout(timeout);
-            busy = false;
+            if (!changeVoice) busy = false;
         }
     });
     // Royal's old HTTP client can still be draining TCP data while ALSA catches up.

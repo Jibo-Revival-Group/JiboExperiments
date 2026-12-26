@@ -8,14 +8,15 @@ const { createInterface } = require('node:readline');
 const createRelay = require('./royal-coral-relay');
 const { defaultVoice, testVoices } = require('./royal-voice-config.json');
 
-const [target, voice = defaultVoice] = process.argv.slice(2);
+const [target, selectedVoice] = process.argv.slice(2);
+const voice = selectedVoice || defaultVoice;
 if (!target || !/^(?:[a-z0-9_][a-z0-9_-]*@)?[a-z0-9][a-z0-9.-]*$/i.test(target) ||
     (voice !== defaultVoice && !Object.hasOwn(testVoices, voice))) {
     console.error('Usage: node start-royal-voice-test.js <SSH alias or user@host> ['
         + [defaultVoice, ...Object.keys(testVoices)].join('|') + ']');
     process.exit(1);
 }
-if (voice === defaultVoice) {
+if (!selectedVoice) {
     console.log('Griffin is the default. End any active alternate-voice session to return to Griffin.');
     process.exit(0);
 }
@@ -85,10 +86,10 @@ relay.listen(18785, '127.0.0.1', () => {
     tunnel.stdin.end(token + '\n' + helper);
     createInterface({ input: tunnel.stdout }).on('line', line => {
         if (line === 'OPENJIBO_VOICE_READY') {
-            console.log(voice + ' is enabled temporarily. Its speech is AI-generated.');
+            console.log('Temporary voice controls enabled. Initial voice: ' + voice + '. Alternate speech is AI-generated.');
         }
         const event = line.match(/Royal Coral test: (playback started|played|wake-interrupted|stopped|fallback|unavailable|playback-error|playback-timeout|ineligible [a-z-]+)/);
-        if (event) console.log(voice + ': ' + event[1]);
+        if (event) console.log('Royal: ' + event[1]);
     });
     tunnel.on('error', error => { console.error('SSH failed: ' + error.code); process.exitCode = 1; });
     tunnel.on('close', code => {

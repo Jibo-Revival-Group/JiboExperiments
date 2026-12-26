@@ -12,6 +12,12 @@ termination request. A changed registration or a waiting display that stays
 hidden leaves rollback pending. The native trial still needs its own receipt
 from the 1.9.2 recovery path.
 
+The stock ARM runtime probe also passed with Node 5.10.0 embedded in Electron
+1.0.1. It used a disposable child process, synthetic SSM responses and a fixture
+window. The receipt field `stoppedRendererBaselineRestored` confirms that this
+older runtime executed the opt-in path. Record the native SSM 14.2.9 result
+separately.
+
 1. Use a fresh signed sequence. Start recording the display with stock SSM’s
    waiting screen visible. Save stdout from a single attended run to a new
    private JSONL file. Keep SSH prompts and diagnostics on stderr.

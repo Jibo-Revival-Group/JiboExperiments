@@ -6,9 +6,11 @@ Apply the shared supervisor receipt change to the lab branch if its 1.9.2 runner
 does not yet return those fields.
 
 Use the reviewed 1.9.2 lab configuration with `terminateStoppedStartup` enabled.
-In the shared dispatch fixture, a renderer that has already exited leaves
-rollback pending when the waiting display stays hidden. The native trial must
-exercise the 1.9.2 recovery path for that stopped registration.
+The shared dispatch fixture now exercises this opt-in. It verifies the original
+renderer exit and rechecks the stopped registration before sending one
+termination request. A changed registration or a waiting display that stays
+hidden leaves rollback pending. The native trial still needs its own receipt
+from the 1.9.2 recovery path.
 
 1. Use a fresh signed sequence. Start recording the display with stock SSM’s
    waiting screen visible. Save stdout from a single attended run to a new

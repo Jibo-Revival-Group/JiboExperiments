@@ -53,6 +53,9 @@ paths, query or fragment delimiters, or unsupported host syntax are refused.
 Choose a robot-facing address for both origins. Loopback addresses and names
 under `.localhost` are accepted only for `--probe-origin`. Wildcard bind
 addresses, such as `0.0.0.0` and `::`, cannot be used as origins.
+Use standard dotted-decimal IPv4 or bracketed IPv6 for IP literals. DNS names
+with a decimal or hexadecimal final label are rejected because some clients
+can interpret them as IPv4 addresses.
 
 For local setup inspection before exposing the API to the selected LAN, add
 `--probe-origin http://127.0.0.1:8080`. This observes local configuration but

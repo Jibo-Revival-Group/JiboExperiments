@@ -48,9 +48,13 @@ def origin(value,allow_http,loopback=False):
         address=ipaddress.ip_address(hostname)
     except ValueError:
         require(not parsed.netloc.startswith('[') and not re.fullmatch(r'[0-9.]+',hostname) and ':' not in hostname)
+        labels=hostname.split('.')
         is_loopback=hostname=='localhost' or hostname.endswith('.localhost')
         require(not is_loopback or loopback)
-        require(hostname=='localhost' or ('.' in hostname and len(hostname)<=253 and all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',part) for part in hostname.split('.'))))
+        require(hostname=='localhost' or (len(labels)>1 and len(hostname)<=253 and
+                all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',label) for label in labels)))
+        # Match AutoMod's conversion-target rule for IPv4-like DNS names.
+        require(not re.fullmatch(r'[0-9]+|0x[0-9a-f]*',labels[-1]))
         local=is_loopback or hostname.endswith('.local')
     else:
         mapped=getattr(address,'ipv4_mapped',None)

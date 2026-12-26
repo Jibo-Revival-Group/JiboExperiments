@@ -1,0 +1,32 @@
+# Capture a fresh receipt for the signed 1.9.2 crash trial
+
+Use the detached 1.9.2 lab and its reviewed signed supervisor trial configuration.
+The attended runner must return `rollbackEvidence` in its final JSONL result.
+Apply the shared supervisor receipt change to the lab branch if its 1.9.2 runner
+does not yet return those fields.
+
+1. Use a fresh signed sequence. Start recording the display with stock SSM’s
+   waiting screen visible. Save stdout from a single attended run to a new
+   private JSONL file. Keep SSH prompts and diagnostics on stderr.
+2. During the confirmed hold, observe Startup replacing the waiting screen.
+   Record the pre-crash boot ID and confirmed launch ID independently of the
+   final receipt. The controller journal’s confirmed `launch.bootId` and
+   `launch.launchId` provide those values. Read only those fields and keep the
+   full journal private. Use the sequence from the reviewed signed offer.
+3. Exercise the controlled Startup renderer crash in the lab before the hold
+   ends. Let the waiting supervisor finish rollback in the same boot. Preserve
+   evidence that the crash occurred before recovery and that the stock waiting
+   screen returned after it. A normal attended termination can produce the same
+   JSONL outcome, so the crash trace and visual record are required separately.
+4. From the repository root, check the private receipt against the IDs from step 2.
+
+   ```sh
+   python3 -B OpenJibo/scripts/bootstrap/verify-startup-crash-receipt.py "$receipt" \
+     --sequence "$signed_sequence" --boot-id "$boot_id" --launch-id "$launch_id"
+   ```
+
+   A passing verifier returns a small JSON record without boot or launch IDs.
+   Retain the original JSONL, crash trace and visual record together in the
+   private lab evidence. After teardown, record the separate stock files and
+   registration restoration checks. Keep failed or incomplete attempts with
+   their own evidence and sequence.

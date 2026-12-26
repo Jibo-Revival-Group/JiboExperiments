@@ -198,6 +198,21 @@ are separate choices described in the [single-robot guide](single-robot-http-sel
 
 ## Conversion and device preparation
 
+### Find the next step for your robot
+
+| What you see | Where to start |
+| --- | --- |
+| Your Jibo already works with a provider | Keep that setup while you evaluate a new server. For a planned move, confirm the new provider supports your installed build, then [choose the right backup](#choose-the-backup-that-matches-your-task). |
+| Your Jibo is new or factory-reset and shows first-time setup | Ask [Jibo Revival](https://www.jiborevival.com/) for the supported path for your build. Keep verified recovery material for this robot before installing anything. The OpenJibo factory onboarding path is still in testing. |
+| Your Jibo is stuck after a setup or software change | Use the [recovery guide](#recover-after-setup-fails) to identify the last change and the matching recovery material. |
+| You want to practice without connecting a robot | Use the [offline conversion-review demo](offline-conversion-review-preview-20261104.md) on Windows, Linux or macOS. |
+
+When comparing a [community server](https://servers.jiborevival.com/),
+[OpenJibo Cloud](https://cloud.openjibo.com/) or your own server, confirm that
+it supports your robot’s build and can enroll it. OpenJibo Cloud signup is closed
+to the public. For your own server, start with the
+[self-hosted setup guides](#self-hosted-setup-by-platform).
+
 To try the current interface without a robot, use the
 [released offline conversion-review demo](offline-conversion-review-preview-20261104.md).
 It includes the v3 backup-GPT/MBR review and separate blank-credential intake.

@@ -114,6 +114,14 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     const running = new Promise(resolve => { active = resolve; });
     const hold = new Promise(resolve => { release = resolve; });
     const calls = [];
+    const rollbackEvidence = {
+        sequence: metadata.sequence,
+        launchId: 'fixture-launch',
+        launchBootId: 'fixture-boot',
+        recoveryBootId: 'fixture-boot',
+        rendererExitVerified: true,
+        waitingScreenRecheckedAfterExitProof: true,
+    };
     runner.run = async (options, packet, observationMs, report) => {
         assert.equal(options, config);
         assert.deepEqual(packet, source);
@@ -123,7 +131,7 @@ test('the local operator entry verifies the packet, serializes commands, and inv
         await hold;
         report({ candidateConfirmed: true });
         change({ floor: metadata.sequence });
-        return { state: 'baseline-restored' };
+        return { state: 'baseline-restored', rollbackEvidence, directory: '/private/fixture' };
     };
     runner.rollback = async (options) => {
         assert.equal(options, config);
@@ -156,7 +164,11 @@ test('the local operator entry verifies the packet, serializes commands, and inv
         assert.deepEqual(await liveCue, { watchScreen: true, observationMs: 8 });
         await assert.rejects(command('run'), error => /already running/.test(error.stdout));
     } finally { release(); }
-    assert.match((await live).stdout, /"state":"baseline-restored"/);
+    const output = (await live).stdout.trim().split('\n');
+    const completed = JSON.parse(output[output.length - 1]).result;
+    assert.equal(completed.state, 'baseline-restored');
+    assert.deepEqual(completed.rollbackEvidence, rollbackEvidence);
+    assert.equal(completed.directory, undefined);
     await assert.rejects(command('run'), error => /sequence floor/.test(error.stdout));
     change({ phase: 'rollback', floor: metadata.sequence, launch: { fixture: true } });
     assert.match(await command('rollback'), /"state":"baseline-restored"/);

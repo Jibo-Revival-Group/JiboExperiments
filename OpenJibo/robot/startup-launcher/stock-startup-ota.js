@@ -368,17 +368,28 @@ function open(options) {
             exit.exitObserved === true && waiting.waitingScreenVisible === true &&
             typeof waiting.isCurrent === 'function');
         verifyBaseline();
-        return Promise.resolve(waiting.isCurrent()).then(function (current) { requireMatch(current === true); });
+        return Promise.resolve(waiting.isCurrent()).then(function (current) {
+            requireMatch(current === true);
+            return {
+                sequence: state.floor,
+                launchId: launch.launchId,
+                launchBootId: launch.bootId,
+                recoveryBootId: systemBootId,
+                rendererExitVerified: true,
+                waitingScreenRecheckedAfterExitProof: true
+            };
+        });
     }
-    function finishRollback(launch) {
+    function finishRollback(launch, evidence) {
         var state = readState();
-        requireMatch(state.phase === 'rollback' && matches(state.launch, launch));
+        requireMatch(state.phase === 'rollback' && matches(state.launch, launch) &&
+            evidence && evidence.sequence === state.floor);
         verifyBaseline();
         state.phase = 'baseline';
         state.launch = null;
         state.renderer = null;
         save(state);
-        return { state: 'baseline-restored', directory: baseline };
+        return { state: 'baseline-restored', directory: baseline, rollbackEvidence: evidence };
     }
     function recover(systemBootId, adapter, timeoutMs, rollbackConfirmedLaunch) {
         requireMatch(typeof adapter === 'function' && Number.isSafeInteger(timeoutMs) &&
@@ -393,8 +404,8 @@ function open(options) {
                     return checkRollback(pending.invalidatedLaunch, systemBootId, reports.exit, reports.waiting);
                 }
             });
-        }, cancellation, timeoutMs).then(function () {
-            try { return finishRollback(pending.invalidatedLaunch); }
+        }, cancellation, timeoutMs).then(function (evidence) {
+            try { return finishRollback(pending.invalidatedLaunch, evidence); }
             finally { cancellation.cancel(); }
         }, function () { return pending; });
     }

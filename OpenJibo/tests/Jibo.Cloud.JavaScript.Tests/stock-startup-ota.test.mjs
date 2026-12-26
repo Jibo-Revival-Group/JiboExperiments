@@ -565,6 +565,7 @@ if (process.argv[2] === '--fixture-only') {
             waiting: rollback(pending).waiting,
         }), 75);
         assert.equal(stillRunning.state, 'rollback-pending');
+        assert.equal(stillRunning.rollbackEvidence, undefined);
 
         const waitingDocumentUrl = 'file:///fixture/stock-waiting/index.html';
         const waiting = Object.assign(new EventEmitter(), {
@@ -588,6 +589,14 @@ if (process.argv[2] === '--fixture-only') {
             return { exit: await exitReceipt, waiting: await waitingReceipt };
         }, 2500);
         assert.equal(result.state, 'baseline-restored');
+        assert.deepEqual(result.rollbackEvidence, {
+            sequence: JSON.parse(packets[0].metadata).sequence,
+            launchId: launch.launchId,
+            launchBootId: currentBoot,
+            recoveryBootId: currentBoot,
+            rendererExitVerified: true,
+            waitingScreenRecheckedAfterExitProof: true,
+        });
         assert.equal(robot.open(options).selection().state, 'baseline');
     });
 

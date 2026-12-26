@@ -9,7 +9,7 @@ if [[ ${1:-} == --inspect-ssm ]]; then
   shift
 fi
 if [[ $# != 4 || ! $2 =~ ^[0-9a-f]{64}$ || ! $4 =~ ^[0-9a-f]{64}$ ]]; then
-  echo "Usage: bash $0 [--inspect-ssm] IMAGE IMAGE_SHA256 V3_ZIP ZIP_SHA256" >&2
+  echo "Usage: bash $0 [--inspect-ssm] IMAGE IMAGE_SHA256 PROVISIONING_ZIP ZIP_SHA256" >&2
   exit 2
 fi
 image=$(realpath -e -- "$1")

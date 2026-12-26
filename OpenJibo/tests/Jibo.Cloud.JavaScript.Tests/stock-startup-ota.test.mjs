@@ -374,7 +374,7 @@ if (process.argv[2] === '--fixture-only') {
         abort.abort();
     });
 
-    test('same-boot rollback stops only its pinned trial and verifies cleanup after a lost terminate reply', linux, async (t) => {
+    async function exerciseStockRollback(t, alreadyStopped) {
         const { root, service, options, packets } = state(t);
         const developerSkillRoot = scratch();
         t.after(() => rmSync(developerSkillRoot, { recursive: true, force: true }));
@@ -440,13 +440,33 @@ if (process.argv[2] === '--fixture-only') {
         assert.equal(JSON.parse(readFileSync(join(alias, 'package.json'))).name, 'openjibo-startup');
         wrongPath = false;
         calls.length = 0;
+        if (alreadyStopped) {
+            child.kill('SIGKILL');
+            const [code, signal] = await exited;
+            assert.equal(code, null);
+            assert.equal(signal, 'SIGKILL');
+            running = false;
+            assert.equal(visible, false);
+            const pending = await controller.recover();
+            assert.equal(pending.state, 'rollback-pending');
+            assert.equal(pending.rollbackEvidence, undefined);
+            assert.equal(visible, false);
+            assert.deepEqual(calls, ['GET /skill/list', 'GET /skill/list', 'POST /skill/refresh', 'GET /skill/list']);
+            return;
+        }
         assert.equal((await controller.recover()).state, 'baseline-restored');
         assert.deepEqual(calls, ['GET /skill/list', 'POST /terminate', '{"command":"openjibo-startup"}',
             'GET /skill/list', 'GET /skill/list', 'POST /skill/refresh', 'GET /skill/list']);
         assert.equal(visible, true);
         assert.equal(service.selection().state, 'baseline');
         assert.throws(() => service.begin(packets[0], stockProcess.currentBootId()), /already used/);
-    });
+    }
+
+    test('same-boot rollback stops only its pinned trial and verifies cleanup after a lost terminate reply',
+        linux, t => exerciseStockRollback(t, false));
+
+    test('an already-stopped renderer with a hidden waiting screen leaves rollback pending',
+        linux, t => exerciseStockRollback(t, true));
 
     test('refuses tampering, wrong device, stale offer and replaced key without selecting a trial', linux, (t) => {
         const { service, options, packets } = state(t);

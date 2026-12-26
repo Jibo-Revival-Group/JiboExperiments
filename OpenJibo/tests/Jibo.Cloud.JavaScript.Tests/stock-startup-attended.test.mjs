@@ -13,6 +13,8 @@ import attended from '../../robot/startup-launcher/stock-startup-attended.js';
 import ota from '../../robot/startup-launcher/stock-startup-ota.js';
 import runner from '../../robot/startup-launcher/stock-startup-study-runner.js';
 import supervisor from '../../robot/startup-launcher/stock-startup-supervisor.js';
+import waitingHook from '../../robot/startup-launcher/stock-startup-waiting-hook.js';
+import waitingRecovery from '../../robot/startup-launcher/stock-startup-waiting-recovery.js';
 
 const stockFixture = `
 function ready() {
@@ -106,9 +108,14 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     const disabled = supervisor.open({ ...config.ota, authorizeTrial() { throw new Error('disabled'); } }, {}, 20);
     await assert.rejects(disabled.run(source), /disabled/);
     assert.deepEqual(readFileSync(journal), baselineJournal);
-    const oldRun = runner.run;
     const oldRollback = runner.rollback;
-    t.after(() => { runner.run = oldRun; runner.rollback = oldRollback; });
+    const oldOpen = waitingRecovery.open;
+    const oldAwaitWaiting = waitingHook.awaitInitialWaiting;
+    t.after(() => {
+        runner.rollback = oldRollback;
+        waitingRecovery.open = oldOpen;
+        waitingHook.awaitInitialWaiting = oldAwaitWaiting;
+    });
 
     let release, active;
     const running = new Promise(resolve => { active = resolve; });
@@ -116,22 +123,25 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     const calls = [];
     const rollbackEvidence = {
         sequence: metadata.sequence,
-        launchId: 'fixture-launch',
-        launchBootId: 'fixture-boot',
-        recoveryBootId: 'fixture-boot',
+        launchId: '3'.repeat(32),
+        launchBootId: 'ccdc806e-1b41-4b5c-9000-5da77e39e751',
+        recoveryBootId: 'ccdc806e-1b41-4b5c-9000-5da77e39e751',
         rendererExitVerified: true,
         waitingScreenRecheckedAfterExitProof: true,
     };
-    runner.run = async (options, packet, observationMs, report) => {
+    waitingHook.awaitInitialWaiting = async () => () => true;
+    waitingRecovery.open = options => {
         assert.equal(options, config);
-        assert.deepEqual(packet, source);
-        assert.equal(observationMs, 8);
-        calls.push('run');
-        active();
-        await hold;
-        report({ candidateConfirmed: true });
-        change({ floor: metadata.sequence });
-        return { state: 'baseline-restored', rollbackEvidence, directory: '/private/fixture' };
+        return { async run(packet, onTrial) {
+            assert.deepEqual(packet, source);
+            calls.push('run');
+            active();
+            await hold;
+            return onTrial({ state: 'confirmed' }, () => {
+                change({ floor: metadata.sequence });
+                return { state: 'baseline-restored', rollbackEvidence, directory: '/private/fixture' };
+            });
+        } };
     };
     runner.rollback = async (options) => {
         assert.equal(options, config);
@@ -164,11 +174,25 @@ test('the local operator entry verifies the packet, serializes commands, and inv
         assert.deepEqual(await liveCue, { watchScreen: true, observationMs: 8 });
         await assert.rejects(command('run'), error => /already running/.test(error.stdout));
     } finally { release(); }
-    const output = (await live).stdout.trim().split('\n');
+    const transcript = (await live).stdout;
+    const output = transcript.trim().split('\n');
     const completed = JSON.parse(output[output.length - 1]).result;
     assert.equal(completed.state, 'baseline-restored');
     assert.deepEqual(completed.rollbackEvidence, rollbackEvidence);
     assert.equal(completed.directory, undefined);
+    const receipt = join(dir, 'receipt.jsonl');
+    write(receipt, transcript);
+    const verifier = fileURLToPath(new URL('../../scripts/bootstrap/verify-startup-crash-receipt.py', import.meta.url));
+    const verify = launchId => execFileSync(process.env.PYTHON || 'python3', [
+        '-I', '-B', verifier, receipt, '--sequence', String(metadata.sequence),
+        '--boot-id', rollbackEvidence.launchBootId, '--launch-id', launchId,
+    ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.deepEqual(JSON.parse(verify(rollbackEvidence.launchId)), {
+        sameBootRollbackVerified: true, sequence: metadata.sequence,
+        rendererExitVerified: true, waitingScreenRecheckedAfterExitProof: true,
+    });
+    assert.throws(() => verify('4'.repeat(32)), error => error.status === 1 &&
+        /does not match the observed same-boot launch/.test(error.stderr));
     await assert.rejects(command('run'), error => /sequence floor/.test(error.stdout));
     change({ phase: 'rollback', floor: metadata.sequence, launch: { fixture: true } });
     assert.match(await command('rollback'), /"state":"baseline-restored"/);

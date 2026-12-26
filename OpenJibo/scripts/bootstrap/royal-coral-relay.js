@@ -4,15 +4,17 @@
 const http = require('node:http');
 const { timingSafeEqual } = require('node:crypto');
 const { once } = require('node:events');
+const { testVoices } = require('./royal-voice-config.json');
 
-const maxPcmBytes = 20 * 24000 * 2;
+const maxPcmBytes = 28 * 24000 * 2;
 const testDurationMs = 10 * 60 * 1000;
 
 function createRelay(key, token, synthesize = fetch, voice = 'coral') {
     if (!key || !/^[a-f0-9]{64}$/.test(token)) {
         throw new Error('Set OPENAI_API_KEY and a random 32-byte hex ROYAL_CORAL_TOKEN.');
     }
-    if (!['coral', 'onyx'].includes(voice)) throw new Error('Choose coral or onyx.');
+    if (!Object.hasOwn(testVoices, voice)) throw new Error('Choose a configured streaming test voice.');
+    const { speed, instructions } = testVoices[voice];
     const authorization = Buffer.from('Bearer ' + token);
     const expiresAt = Date.now() + testDurationMs;
     let requestsLeft = 8;
@@ -45,7 +47,7 @@ function createRelay(key, token, synthesize = fetch, voice = 'coral') {
                 chunks.push(chunk);
             }
             const input = JSON.parse(Buffer.concat(chunks).toString('utf8'))?.text;
-            if (typeof input !== 'string' || !input.trim() || input.length > 320) {
+            if (typeof input !== 'string' || !input.trim() || input.length > 480) {
                 response.writeHead(400).end();
                 return;
             }
@@ -56,8 +58,7 @@ function createRelay(key, token, synthesize = fetch, voice = 'coral') {
                 headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     model: 'gpt-4o-mini-tts', voice, input, response_format: 'pcm',
-                    stream_format: 'audio', speed: 1.1,
-                    instructions: 'Speak warmly and clearly with a slightly brisk conversational delivery.'
+                    stream_format: 'audio', speed, instructions
                 }),
                 signal: abort.signal,
                 redirect: 'error'
@@ -74,7 +75,7 @@ function createRelay(key, token, synthesize = fetch, voice = 'coral') {
                 if (bytes > maxPcmBytes) throw new Error('PCM exceeds test limit.');
                 if (!response.headersSent) {
                     clearTimeout(timeout);
-                    timeout = setTimeout(() => abort.abort(), 22000);
+                    timeout = setTimeout(() => abort.abort(), 30000);
                     response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
                     console.log('Royal ' + voice + ' first PCM in ' + (Date.now() - start) + ' ms.');
                 }

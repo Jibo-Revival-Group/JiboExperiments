@@ -6,12 +6,18 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { createInterface } = require('node:readline');
 const createRelay = require('./royal-coral-relay');
+const { defaultVoice, testVoices } = require('./royal-voice-config.json');
 
-const [target, voice = 'coral'] = process.argv.slice(2);
+const [target, voice = defaultVoice] = process.argv.slice(2);
 if (!target || !/^(?:[a-z0-9_][a-z0-9_-]*@)?[a-z0-9][a-z0-9.-]*$/i.test(target) ||
-    !['coral', 'onyx'].includes(voice)) {
-    console.error('Usage: node start-royal-voice-test.js <SSH alias or user@host> [coral|onyx]');
+    (voice !== defaultVoice && !Object.hasOwn(testVoices, voice))) {
+    console.error('Usage: node start-royal-voice-test.js <SSH alias or user@host> ['
+        + [defaultVoice, ...Object.keys(testVoices)].join('|') + ']');
     process.exit(1);
+}
+if (voice === defaultVoice) {
+    console.log('Griffin is the default. End any active alternate-voice session to return to Griffin.');
+    process.exit(0);
 }
 
 const token = randomBytes(32).toString('hex');
@@ -35,10 +41,12 @@ next_token=token.$$
 next_helper=playback.$$.js
 enabled=0
 watch=
+expiry=
 cleanup() {
+    if [ "$enabled" = 1 ] && [ "$next_token" -ef token ]; then rm -f token; fi
     rm -f "$next_token" "$next_helper"
-    if [ "$enabled" = 1 ]; then rm -f token; fi
     if [ -n "$watch" ]; then kill "$watch" 2>/dev/null || true; fi
+    if [ -n "$expiry" ]; then kill "$expiry" 2>/dev/null || true; fi
 }
 trap cleanup EXIT
 trap 'exit 0' HUP INT TERM
@@ -58,7 +66,8 @@ ln "$next_token" token
 enabled=1
 printf 'OPENJIBO_VOICE_READY\\n'
 sleep 595 &
-wait "$!"
+expiry=$!
+wait "$expiry"
 `;
 
 relay.requestTimeout = 6000;
@@ -78,7 +87,7 @@ relay.listen(18785, '127.0.0.1', () => {
         if (line === 'OPENJIBO_VOICE_READY') {
             console.log(voice + ' is enabled temporarily. Its speech is AI-generated.');
         }
-        const event = line.match(/Royal Coral test: (playback started|played|wake-interrupted|stopped|fallback|unavailable|playback-error|playback-timeout)/);
+        const event = line.match(/Royal Coral test: (playback started|played|wake-interrupted|stopped|fallback|unavailable|playback-error|playback-timeout|ineligible [a-z-]+)/);
         if (event) console.log(voice + ': ' + event[1]);
     });
     tunnel.on('error', error => { console.error('SSH failed: ' + error.code); process.exitCode = 1; });

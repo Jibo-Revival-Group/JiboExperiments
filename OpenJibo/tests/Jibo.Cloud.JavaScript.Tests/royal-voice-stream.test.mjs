@@ -39,12 +39,12 @@ test('the selected voice sends its first PCM before upstream synthesis completes
     assert.equal(relay.keepAliveTimeout, 30000);
 });
 
-test('Royal buffers startup PCM and cancels the stream and player on wake', async () => {
+test('Royal carries the heard-question display and native speaking mode through a streamed reply', async () => {
     const source = readFileSync(new URL('../../scripts/bootstrap/royal-coral-playback.js', import.meta.url), 'utf8');
     const writes = [];
-    let respond, aborted, killed, enabled;
+    let respond, aborted, killed, enabled, released = 0;
     const request = Object.assign(new EventEmitter(), { abort() { aborted = true; }, end() {} });
-    const player = Object.assign(new EventEmitter(), { kill() { killed = true; } });
+    const player = Object.assign(new EventEmitter(), { kill(signal) { killed = signal; } });
     player.stdin = Object.assign(new EventEmitter(), {
         write(chunk) { writes.push(chunk.length); return true; }
     });
@@ -63,22 +63,48 @@ test('Royal buffers startup PCM and cancels the stream and player on wake', asyn
     vm.runInNewContext(source, { module, require: name => dependencies[name], Buffer, setTimeout, clearTimeout });
     const mim = { mim_id: 'runtime-chat', mim_type: 'announcement', prompts: [{
         media: 'TTS', prompt: "<speak><es cat='neutral' filter='test' endNeutral='true'>Fixture.</es></speak>"
-    }] };
+    }], gui: { type: 'Javascript', pause: false, data: JSON.stringify({
+        viewConfig: { type: 'View', id: 'global_not_matched_text' },
+        componentConfigs: [{ type: 'Label', text: '"What color is red?"' }]
+    }) } };
+    const views = {
+        createView(_type, config) { return config; },
+        changeView(options, done) { this.currentView = options.addView; done(); },
+        forceEyeView() { this.currentView = null; }
+    };
+    const runtime = {
+        expression: {
+            async getAttentionMode() { return 'RELAXED'; },
+            async pushAttentionMode(mode) {
+                assert.equal(mode, 'SPEAKING');
+                return { release() { released++; } };
+            }
+        },
+        face: { views }
+    };
     const log = { info() {} };
-    assert.equal(module.exports.start(mim, log), null);
+    assert.equal(module.exports.start(mim, log, runtime), null);
     enabled = true;
-    const playback = module.exports.start(mim, log);
+    assert.equal(module.exports.getPlainSpeech({ ...mim, gui: { ...mim.gui, pause: true } }), null);
+    assert.equal(module.exports.getPlainSpeech(mim), 'Fixture.');
+    const playback = module.exports.start(mim, log, runtime);
     const response = Object.assign(new EventEmitter(), {
-        statusCode: 200, headers: { 'content-type': 'application/octet-stream' }
+        statusCode: 200, headers: { 'content-type': 'application/octet-stream' },
+        pause() {}, resume() {}
     });
     respond(response);
     response.emit('data', Buffer.alloc(8192));
     assert.deepEqual(writes, []);
     response.emit('data', Buffer.alloc(8192));
+    await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(writes, [16384]);
+    assert.equal(views.currentView.viewConfig.id, 'global_not_matched_text');
     playback.stop(true);
     response.emit('data', Buffer.alloc(8192));
     assert.equal(await playback.result, 'wake-interrupted');
     assert.deepEqual(writes, [16384]);
-    assert.ok(aborted && killed);
+    assert.equal(killed, 'SIGKILL');
+    assert.ok(aborted);
+    assert.equal(released, 1);
+    assert.equal(views.currentView, null);
 });

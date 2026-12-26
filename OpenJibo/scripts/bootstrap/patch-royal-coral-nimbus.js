@@ -25,7 +25,7 @@ function patch(source) {
         "                require('fs').existsSync('/run/openjibo-coral/token')) {",
         '                let alternate;',
         '                try {',
-        "                    alternate = require('/run/openjibo-coral/royal-coral-playback').start(mim, this.nimbus.log);",
+        "                    alternate = require('/run/openjibo-coral/royal-coral-playback').start(mim, this.nimbus.log, this.nimbus.jibo);",
         '                } catch (e) {',
         "                    this.nimbus.log.warn('Royal Coral test: unavailable');",
         '                }',

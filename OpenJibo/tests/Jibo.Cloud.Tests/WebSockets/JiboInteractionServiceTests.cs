@@ -215,7 +215,14 @@ public sealed class JiboInteractionServiceTests
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
             RawTranscript = "tell me a fun fact",
-            NormalizedTranscript = "tell me a fun fact"
+            NormalizedTranscript = "tell me a fun fact",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = JsonSerializer.Serialize(new
+                {
+                    runtime = new { location = new { iso = "2026-12-25T12:00:00-06:00" } }
+                })
+            }
         });
 
         Assert.Equal("fun_fact", decision.IntentName);

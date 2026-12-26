@@ -104,6 +104,17 @@ class Readiness(unittest.TestCase):
                     Q.build(api,'https://hub.example.test',self.output)
                 self.assertFalse(self.output.exists())
 
+    def test_ambiguous_ipv4_names_are_refused_before_any_observation(self):
+        for ambiguous in ('https://0x7f.0x1', 'https://gateway.123', 'https://gateway.0xAB'):
+            for position in ('api', 'hub', 'probe'):
+                origins = dict.fromkeys(('api', 'hub', 'probe'), 'https://api.example.test')
+                origins[position] = ambiguous
+                with self.subTest(origin=ambiguous, position=position), self.assertRaises(ValueError):
+                    Q.build(origins['api'], origins['hub'], self.output, probe_origin=origins['probe'],
+                            host=lambda **_: self.fail('Unexpected host check'),
+                            request=lambda *_: self.fail('Unexpected HTTP probe'))
+                self.assertFalse(self.output.exists())
+
     def test_loopback_probe_accepts_local_endpoints_but_requires_a_concrete_address(self):
         for probe in ('http://api.localhost','http://[::ffff:127.0.0.1]'):
             with self.subTest(probe=probe):

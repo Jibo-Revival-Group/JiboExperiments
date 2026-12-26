@@ -38,6 +38,9 @@ layouts/features stop that profile's admission; do not guess GPT labels or mount
 | HOST-ARM64-01 | Physical Raspberry Pi running 64-bit Linux | Record board, RAM, OS, native Docker engine and exact source revision. Run HOST-01 through HOST-03 and the synthetic socket and local speech probes on the same board. |
 | OOBE-01 | A initial baseline | Observed installed release, mode, partition/filesystem mapping and device-specific recovery checks; no invented credential region |
 | WELCOME-01 | A local welcome and Wi-Fi | Welcome once per boot across two boots; input at the actual touchscreen size; Cancel after address assignment and before the DHCP handoff; verify return to the Wi-Fi and boot baselines |
+| WELCOME-01E | A physical Wi-Fi picker | Swipe without selecting, then select a long SSID with one tap and confirm it stays selected |
+| WELCOME-01F | A physical QR editor and keyboard | Keep QR controls visible, verify one character per tap, and verify that selecting another network clears the previous QR draft and passphrase |
+| WELCOME-01O | A factory-to-Welcome boot and rollback | Confirm the exact factory baseline and independent recovery first. Verify Welcome on two boots, missing-endpoint recovery, and restoration of the original factory files and mode. |
 | OOBE-02 | A first provisioning | Owner/loop/robot association, issued credentials/tokens, selected API/Hub/DNS/TLS route, normal-mode transition and speech; exact logs/readback hashes |
 | OOBE-02A | Offline loop, target and recovery binding | Attempts to replace a selected loop, an explicit prepared target or a recovery reference return 409 before the device or loop changes. A completed token preserves the effective registration host across later request hosts. The original setup or retry still works. |
 | OOBE-02B | Offline interrupted setup and reconnect | Interrupt registration after loop creation. Restart the protocol service against the retained fixture store, prepare again, and finish with the same device, loop, target and recovery reference. The old token is refused. A fresh synthetic connection observation is required for the proof check. |
@@ -45,6 +48,7 @@ layouts/features stop that profile's admission; do not guess GPT labels or mount
 | REPEAT-01 | A same-target deployment repeat | Identity/ownership and calibration preserved, no unintended key rotation or duplicate enrollment; already-matching configuration treated explicitly |
 | OTA-01 | A separate attended Startup OTA trial | Match the SSM profile and signed offer to A's recorded baseline. Require both display observations within one launch before confirming. |
 | OTA-02 | A separate attended OTA recovery trial | Verify the old renderer exited, the original waiting screen returned, and the pinned baseline is selected. Record low-storage recovery and a newer-offer retry as separate results. |
+| OTA-03 | Detached firmware 1.9.2, SSM 14.2.9 | A fresh signed trial through the rollback supervisor restores the waiting screen after a controlled Startup crash and produces a receipt bound to that launch |
 | REGRESSION-01 | Existing robot | Current voice/socket/game behavior compared with its original baseline; track Word of the Day final blue-ring/no-input sound separately |
 | OOBE-04 | B independent first deployment | Repeat the admitted first-deployment procedure from B's own baseline; verify the result without importing A's identity/recovery material |
 | MULTI-01 | A/B/existing across selected instances | Issued-token client isolation, concurrent sockets, ownership boundaries and credential separation; tokenless one-client mode cannot qualify this case |
@@ -64,22 +68,58 @@ under OOBE-02.
 
 ### WELCOME-01E · Wi-Fi dropdown
 
-The dropdown was skipped in the Welcome 0.2.6 study run. Carry this case into
-the next Welcome trial and record the archive SHA-256 with the result.
+The dropdown was skipped in the Welcome 0.2.6 study run. The later Welcome
+builds use a larger custom picker. Record the archive SHA-256 and use the
+actual touchscreen in the next study.
 
 1. On the study unit, open Wi-Fi setup. Look at the text in the closed
-   selector, then open the native menu and look at the option text and row
+   selector, then open the list and look at the option text and row
    spacing.
-2. Scroll if several networks are visible. Select a long network name if
-   available and confirm the field shows the selected network. Leave Connect
-   untouched. Record whether the rows can be tapped reliably.
+2. Swipe down and back if several networks are visible. Confirm the swipe
+   scrolls the list without changing the selection. Tap a long network name
+   once and confirm the selection is readable and remains for 20 seconds.
+   Leave Connect untouched and verify no join starts.
 3. Follow the trial rollback and record whether the stock waiting screen
    returned and cleanup reported `registryAndFilesRestored: true`.
 
 The offline 0.2.6 preview showed 24-pixel computed option and control text
 and a 60-pixel closed control at 640 × 288 and 800 × 480. Selecting a long
 name cleared and masked the previous passphrase without starting a join.
-The native Jibo popup row height and fingertip accuracy remain open.
+The later 0.2.7 and 0.2.8 VM previews passed with mouse and emulated touch.
+Fingertip accuracy and scrolling remain open on the physical display.
+
+### WELCOME-01F · QR and keyboard on the touchscreen
+
+1. Open QR import with the keyboard visible. Type or edit decoded sample WPA QR
+   text with the on-screen keys and import it. Verify the focused field receives
+   one character per tap, the passphrase is masked, and no join starts.
+2. Open QR import again, enter an unsubmitted draft, and switch to another network.
+   Verify the QR draft, passphrase and import notice clear. Tap Connect with
+   the passphrase empty and verify the inline validation message. Tap Shift
+   and type two letters to verify only the first is capitalized.
+3. Record missed or duplicate taps, controls clipped by the keyboard, and the
+   final cleanup result.
+
+### WELCOME-01O · Factory boot and interrupted recovery
+
+Welcome 0.2.10 RC1 passed two detached stock SSM 3.8.3 and Electron 1.0.1
+userspace starts with simulated boot identities. The packaged helper verified
+both starts, missing-endpoint recovery, factory restore, and repeated rollback.
+A synthetic provisioning endpoint and lease observer verified explicit
+enrollment confirmation, a fresh lease recheck, reconnect status, and server
+rollback before Wi-Fi profile removal. Missing or unsafe socket permissions and
+unverified recovery kept Wi-Fi setup blocked. A simulated mode-file write
+failure interrupted apply and, in a separate run, rollback. Retrying rollback
+restored the factory files, permissions and ownership in both cases.
+
+The physical trial remains open. Verify the retained image with the kit's
+detached rehearsal and verify recovery independent of SSH before staging.
+Use the factory trial only if preflight admits the exact factory baseline.
+On the first boot, run WELCOME-01E and WELCOME-01F. Arm the reviewed
+missing-endpoint probe for the second boot. Verify Retry recovery keeps
+Connect disabled until the baseline is verified. After rollback, verify the
+original factory mode and files. If apply or rollback fails, retain the
+status receipt and complete recovery before rebooting.
 
 ### HOST-ARM64-01 · Physical hardware
 
@@ -94,6 +134,18 @@ speech commands from the [native workflow](../../.github/workflows/openjibo-spee
 with the test server's loopback port. Verify that the transcript came from
 local Whisper and record the FFmpeg profile. Keep the test server isolated
 from both robots. Hosted ARM64 runner results are a separate record.
+
+### OTA-03 · Firmware 1.9.2 signed crash recovery
+
+This case is open. Follow the [signed crash-trial checklist](https://github.com/transcendentsoftware-jd/JiboExperiments/pull/356)
+on the detached SSM 14.2.9 image with a fresh lab-only signed offer. Verify the
+installer and the SSM-to-skill-user permission boundary first. Record the
+confirmed launch and boot before forcing the candidate renderer to exit. Let
+the rollback supervisor restore the stock waiting screen in that same boot.
+Verify the fresh receipt against the pre-crash identifiers, keep desktop
+evidence of the screen returning after the crash, and confirm cleanup restored
+the original SSM files and registration. Manual screen recovery leaves the case
+open.
 
 ### OTA-01 and OTA-02 · Startup confirmation and rollback
 

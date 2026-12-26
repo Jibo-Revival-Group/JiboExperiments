@@ -203,6 +203,9 @@ class PublicSiteTests(unittest.TestCase):
         page = (ROOT / 'downloads.html').read_text(encoding='utf-8')
         for anchor in ('check', 'prepare', 'launch', 'verify', 'help'):
             self.assertIn(f'id="{anchor}"', page)
+        verify = page.split('id="verify"', 1)[1].split('</section>', 1)[0]
+        self.assertIn('integration-transfer-runtime-preview-20261103.md#recorded-acceptance', verify)
+        self.assertNotIn('published-starter-provenance-20261006.md', verify)
         for phrase in ('Keep this terminal open', 'health_passed',
                        'The <code>--plan</code> output alone does not verify',
                        'Keep it—especially its private settings and data'):

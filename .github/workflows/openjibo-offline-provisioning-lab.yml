@@ -3,10 +3,13 @@ name: Open Jibo offline provisioning lab
 on:
   push:
     branches: [main]
-    paths:
+    paths: &kit-paths
       - '.github/workflows/openjibo-offline-provisioning-lab.yml'
       - 'LICENSE'
       - 'OpenJibo/robot/startup-launcher/**'
+  pull_request:
+    branches: [main]
+    paths: *kit-paths
   workflow_dispatch:
 
 permissions:
@@ -38,15 +41,16 @@ jobs:
           work=$(mktemp -d "$RUNNER_TEMP/openjibo-offline-provisioning.XXXXXX")
           kit="$RUNNER_TEMP/openjibo-provisioning-rehearsal-kit"
           mkdir "$kit"
-          bundle="$kit/openjibo-provisioning-offline-v3.zip"
+          bundle_name=openjibo-provisioning-offline-v4.zip
+          bundle="$kit/$bundle_name"
           image="$work/synthetic-emmc.img"
-          bundle_sha=e8cc6b0d20e55d78f43cc8197610230028f2678d462a38eab4b5d025cb2de76b
+          bundle_sha=b38bc289193bc4aae5f8bde5725f266064d40643b4b28e19cbd8d101bdc80082
           python3 -B "$lab/build-offline-provisioning-lab.py" "$bundle"
           printf '%s  %s\n' "$bundle_sha" "$bundle" | sha256sum --strict -c -
           cp "$lab/run-provisioning-rehearsal.sh" "$lab/rehearse-study-backup.sh" \
             "$lab/verify-provisioning-receipt.py" "$kit/"
           (cd "$kit" && sha256sum run-provisioning-rehearsal.sh rehearse-study-backup.sh \
-            verify-provisioning-receipt.py openjibo-provisioning-offline-v3.zip > SHA256SUMS)
+            verify-provisioning-receipt.py "$bundle_name" > SHA256SUMS)
 
           mkdir -p "$work/services/etc" "$work/services/bin/jibo-ssm/lib" "$work/var/jibo"
           printf '%s\n' '{"NotificationSubsystem":{"serverURLSuffix":"-stock.example.test"}}' \
@@ -94,6 +98,7 @@ jobs:
           final = read('final-status.json')
           assert final['baselineRestored'] is True and final['unexpectedChanges'] is False
           assert final['rollbackStarted'] is True and final['pendingStagedFiles'] == 0
+          assert final['foreignStagedFiles'] == 0
           assert read('source-backup-status.json') == {'sourceBackupHashVerified': True}
           ssm = read('ssm-baseline.json')
           assert set(ssm) == {'source', 'backupSha256', 'ssmVersion', 'files'}
@@ -134,6 +139,27 @@ jobs:
               'ssmInventoryVerified': True, 'ssmInventoryComplete': True,
           }
           PY
+
+          # The v4 wrapper can review an explicitly pinned historical v3 receipt.
+          legacy_fixture="$work/synthetic-v3-receipt.json"
+          python3 - "$copy/rehearsal-receipt.json" "$legacy_fixture" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          value = json.loads(Path(sys.argv[1]).read_bytes())
+          value['bundleSha256'] = 'e8cc6b0d20e55d78f43cc8197610230028f2678d462a38eab4b5d025cb2de76b'
+          Path(sys.argv[2]).write_text(json.dumps(value), encoding='utf-8')
+          PY
+          legacy_sha=$(sha256sum < "$legacy_fixture")
+          legacy_sha=${legacy_sha%% *}
+          bash "$kit/run-provisioning-rehearsal.sh" --verify-v3-receipt "$legacy_fixture" "$legacy_sha" "$image_sha" |
+            grep -F '"receiptVerified": true'
+          if bash "$kit/run-provisioning-rehearsal.sh" --verify-receipt "$legacy_fixture" "$legacy_sha" "$image_sha" \
+            > "$work/legacy-wrong-pin.stdout" 2> "$work/legacy-wrong-pin.stderr"; then
+            echo 'The default v4 verification must refuse a v3 receipt.' >&2
+            exit 1
+          fi
+          test ! -s "$work/legacy-wrong-pin.stdout"
           # A copied kit must refuse verification if its verifier changed on transfer.
           cp -r "$kit" "$work/altered-kit"
           printf '\n# changed\n' >> "$work/altered-kit/verify-provisioning-receipt.py"

@@ -286,16 +286,14 @@ read-only whole-image loop with 512-byte logical sectors. It verifies that a
 loop it opened is no longer associated with the backup before writing a
 receipt. An existing compatible loop is left attached and rechecked.
 
-Use Ubuntu with Bash, Python 3, GitHub CLI and the `sudo`, `losetup`,
+Use Ubuntu with Bash, Python 3 and the `sudo`, `losetup`,
 `lsblk`, `udevadm` and `debugfs` tools. If you previously mounted the backup,
 leave the mount directory in all terminals and unmount it normally before
 proceeding. For a busy mount, inspect the exact mountpoint with
 `findmnt --mountpoint` and `sudo fuser -vmM`. Both robots can stay disconnected.
 
-Sign in to GitHub CLI to download the kit from the
-[verified Ubuntu run](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/47291529418).
-When prompted, enter the actual backup path on Ubuntu and the SHA-256 from
-its verification receipt.
+From `OpenJibo` in a trusted checkout, build the v4 kit. When prompted, enter
+the actual backup path on Ubuntu and the SHA-256 from its verification receipt.
 
 ```bash
 (
@@ -307,24 +305,27 @@ its verification receipt.
   [[ "$image_sha" =~ ^[0-9a-f]{64}$ ]]
 
   kit=$(mktemp -d "$HOME/openjibo-rehearsal-kit.XXXXXX")
-  gh run download 47291529418 \
-    --repo transcendentsoftware-jd/JiboExperiments \
-    --name openjibo-provisioning-rehearsal-kit --dir "$kit"
+  lab=robot/startup-launcher
+  bundle=openjibo-provisioning-offline-v4.zip
+  python3 -B "$lab/build-offline-provisioning-lab.py" "$kit/$bundle"
+  cp -- "$lab/run-provisioning-rehearsal.sh" "$lab/rehearse-study-backup.sh" \
+    "$lab/verify-provisioning-receipt.py" "$kit/"
   (
     cd "$kit"
     printf '%s  %s\n' \
-      '42ba7610c0017a82e2874fcd0b8f9fae4f880148de7490b9068498035d4d4dfa' \
-      SHA256SUMS | sha256sum --strict -c -
-    sha256sum --strict -c SHA256SUMS
+      'b38bc289193bc4aae5f8bde5725f266064d40643b4b28e19cbd8d101bdc80082' \
+      "$bundle" | sha256sum --strict -c -
+    sha256sum run-provisioning-rehearsal.sh rehearse-study-backup.sh \
+      verify-provisioning-receipt.py "$bundle" > SHA256SUMS
   )
   printf 'Verified kit directory: %s\n' "$kit"
   bash "$kit/run-provisioning-rehearsal.sh" "$image" "$image_sha"
 )
 ```
 
-If the artifact has expired, use the ZIP builder and backup rehearsal
-runner linked above from the workflow run's source revision. The wrapper
-enables SSM inventory by default.
+The wrapper enables SSM inventory by default. The
+[provisioning lab workflow](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/workflows/openjibo-offline-provisioning-lab.yml)
+also builds and rehearses the kit on Ubuntu.
 
 The [Ubuntu GPT rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46832780812)
 used a synthetic image with real read-only loop devices and the exact v3 ZIP.
@@ -340,6 +341,8 @@ and source-backup receipts instead.
 To review a transferred receipt, use the verified kit directory printed by
 the setup command. This step uses the saved receipt and independently retained
 digests. It works offline and needs neither the backup image nor sudo.
+For a receipt produced by the earlier v3 kit, use `--verify-v3-receipt` in
+the v4 wrapper in place of `--verify-receipt`.
 
 ```bash
 (

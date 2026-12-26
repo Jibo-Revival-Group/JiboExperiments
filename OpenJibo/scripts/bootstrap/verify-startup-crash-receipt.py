@@ -16,16 +16,27 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
+def unique_object(pairs):
+    obj = {}
+    for key, value in pairs:
+        require(key not in obj, "Receipt contains a duplicate JSON field")
+        obj[key] = value
+    return obj
+
+
 def verify(lines, sequence, boot_id, launch_id):
     require(type(sequence) is int and sequence > 0, "Invalid signed sequence")
     require(BOOT_ID.fullmatch(boot_id), "Invalid pre-crash boot ID")
     require(LAUNCH_ID.fullmatch(launch_id), "Invalid pre-crash launch ID")
-    records = [json.loads(line) for line in lines if line.strip()]
+    records = [json.loads(line, object_pairs_hook=unique_object) for line in lines if line.strip()]
     require(all(isinstance(record, dict) and "error" not in record for record in records),
             "Operator returned an error or an invalid record")
     require(len(records) == 4, "Expected one complete attended run")
     watch, confirmed, restored, final = records
     require(watch.get("watchScreen") is True, "Missing observation window")
+    observation_ms = watch.get("observationMs")
+    require(type(observation_ms) is int and 1 <= observation_ms <= 30000,
+            "Invalid observation window duration")
     require(confirmed.get("trial") == "confirmed" and confirmed.get("candidateConfirmed") is True,
             "Candidate was not confirmed before the crash")
     require(restored.get("rollback") == "baseline-restored" and restored.get("baselineRestored") is True,

@@ -193,6 +193,13 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     });
     assert.throws(() => verify('4'.repeat(32)), error => error.status === 1 &&
         /does not match the observed same-boot launch/.test(error.stderr));
+    write(receipt, transcript.replace('"rendererExitVerified":true',
+        '"rendererExitVerified":false,"rendererExitVerified":true'));
+    assert.throws(() => verify(rollbackEvidence.launchId), error => error.status === 1 &&
+        /duplicate JSON field/.test(error.stderr));
+    write(receipt, transcript.replace('"observationMs":8', '"observationMs":0'));
+    assert.throws(() => verify(rollbackEvidence.launchId), error => error.status === 1 &&
+        /Invalid observation window duration/.test(error.stderr));
     await assert.rejects(command('run'), error => /sequence floor/.test(error.stdout));
     change({ phase: 'rollback', floor: metadata.sequence, launch: { fixture: true } });
     assert.match(await command('rollback'), /"state":"baseline-restored"/);

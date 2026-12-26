@@ -45,7 +45,58 @@ function getPlainSpeech(mim) {
     return speechFrom(mim).text || null;
 }
 
-function start(mim, log, jibo) {
+function voiceSwitchTarget(listenResult) {
+    var transcript = listenResult && listenResult.asr && listenResult.asr.text;
+    if (typeof transcript !== 'string') return null;
+    var command = /^(?:switch|change)(?: (?:your |the )?voice)? to ([a-z]{1,16})[.!?]?$/.exec(
+        transcript.trim().toLowerCase().replace(/\s+/g, ' '));
+    return command ? command[1] : null;
+}
+
+function switchVoice(voice, token, mim, log) {
+    var resolve;
+    var finished = false;
+    var result = new Promise(function (settle) { resolve = settle; });
+    var body = JSON.stringify({ voice: voice });
+    var request = http.request({
+        hostname: '127.0.0.1', port: 18785, path: '/voice', method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(body) }
+    }, function (response) {
+        response.resume();
+        if (finished) return;
+        if (response.statusCode === 204) {
+            mim.gui = null;
+            mim.prompts[0].prompt = '<speak><es cat="neutral">Voice set to ' +
+                voice.charAt(0).toUpperCase() + voice.slice(1) + '.</es></speak>';
+            log.info('Royal voice command selected ' + voice);
+        }
+        finish('fallback');
+    });
+    var timeout = setTimeout(function () {
+        finish('fallback');
+        request.abort();
+    }, 2000);
+
+    function finish(status) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timeout);
+        resolve(status);
+    }
+
+    request.on('error', function () { finish('fallback'); });
+    request.end(body);
+    return {
+        result: result,
+        stop: function (wakeWord) {
+            finish(wakeWord ? 'wake-interrupted' : 'stopped');
+            request.abort();
+        }
+    };
+}
+
+function start(mim, log, jibo, listenResult) {
     var token;
     try {
         if (Date.now() - fs.statSync(tokenFile).mtime.getTime() >= testDurationMs) return null;
@@ -54,6 +105,10 @@ function start(mim, log, jibo) {
         return null;
     }
     if (!/^[a-f0-9]{64}$/.test(token)) return null;
+    var target = voiceSwitchTarget(listenResult);
+    if (target && mim && mim.mim_type === 'announcement' && !mim.rule_name &&
+        Array.isArray(mim.prompts) && mim.prompts.length === 1 && mim.prompts[0] &&
+        mim.prompts[0].media === 'TTS') return switchVoice(target, token, mim, log);
     var speech = speechFrom(mim);
     if (speech.reason) {
         log.info('Royal Coral test: ineligible ' + speech.reason);
@@ -98,7 +153,7 @@ function start(mim, log, jibo) {
         if (player) player.kill('SIGKILL');
     }
 
-    if (jibo) {
+    function requestSpeakingAttention() {
         Promise.resolve().then(function () {
             return jibo.expression.getAttentionMode();
         }).then(function (mode) {
@@ -120,6 +175,7 @@ function start(mim, log, jibo) {
         if (finished) return;
         if (response.statusCode !== 200 ||
             response.headers['content-type'] !== 'application/octet-stream') return fail();
+        if (jibo) requestSpeakingAttention();
         var bytes = 0;
         var complete = false;
         var startup = [];
@@ -205,4 +261,4 @@ function start(mim, log, jibo) {
     };
 }
 
-module.exports = { start: start, getPlainSpeech: getPlainSpeech };
+module.exports = { start: start, getPlainSpeech: getPlainSpeech, voiceSwitchTarget: voiceSwitchTarget };

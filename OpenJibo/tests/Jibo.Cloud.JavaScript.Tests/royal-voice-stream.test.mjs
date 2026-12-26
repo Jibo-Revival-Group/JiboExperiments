@@ -4,8 +4,45 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import createRelay from '../../scripts/bootstrap/royal-coral-relay.js';
+import playbackModule from '../../scripts/bootstrap/royal-coral-playback.js';
 
 const token = 'b'.repeat(64);
+
+test('voice commands select only a configured voice during an authenticated session', async t => {
+    const voices = [];
+    const relay = createRelay('fixture', token, async (_url, options) => {
+        voices.push(JSON.parse(options.body).voice);
+        return new Response(Uint8Array.of(1, 2));
+    }, 'griffin');
+    t.after(() => { relay.closeAllConnections(); relay.close(); });
+    relay.listen(0, '127.0.0.1');
+    await once(relay, 'listening');
+    const post = (path, payload, key = token) => fetch(
+        'http://127.0.0.1:' + relay.address().port + path, {
+            method: 'POST', headers: { Authorization: 'Bearer ' + key },
+            body: JSON.stringify(payload)
+        });
+    assert.equal((await post('/speech', { text: 'Fixture.' })).status, 204);
+    assert.equal((await post('/voice', { voice: 'onyx' }, 'wrong')).status, 404);
+    assert.equal((await post('/voice', { voice: 'unknown' })).status, 400);
+    for (const voice of ['coral', 'onyx', 'sage']) {
+        assert.equal((await post('/voice', { voice })).status, 204);
+        const response = await post('/speech', { text: 'Fixture.' });
+        assert.deepEqual(new Uint8Array(await response.arrayBuffer()), Uint8Array.of(1, 2));
+    }
+    assert.equal((await post('/voice', { voice: 'griffin' })).status, 204);
+    assert.equal((await post('/speech', { text: 'Fixture.' })).status, 204);
+    assert.deepEqual(voices, ['coral', 'onyx', 'sage']);
+});
+
+test('the robot accepts focused switch phrases and ignores incidental mentions', () => {
+    const target = text => playbackModule.voiceSwitchTarget({ asr: { text } });
+    assert.equal(target('Switch voice to Onyx.'), 'onyx');
+    assert.equal(target('Switch to Sage'), 'sage');
+    assert.equal(target('Change your voice to Griffin'), 'griffin');
+    assert.equal(target('Do you know how to switch to Onyx?'), null);
+    assert.equal(target('Switch voice to Onyx and play music'), null);
+});
 
 test('the selected voice sends its first PCM before upstream synthesis completes', async t => {
     let upstream;

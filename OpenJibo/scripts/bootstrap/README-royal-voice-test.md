@@ -22,9 +22,14 @@ On a workstation with Node 22 or newer, configure an SSH alias such as `royal` t
 node start-royal-voice-test.js royal coral
 node start-royal-voice-test.js royal onyx
 node start-royal-voice-test.js royal sage
+node start-royal-voice-test.js royal griffin
 ```
 
 Run one session at a time. The runner forwards a loopback port over SSH, installs the temporary player and session token under `/run`, and watches the relevant playback events. The API key stays on the workstation. During the session, eligible reply text is sent to the OpenAI Speech API. Limit testing to public questions and tell listeners that the alternate voice is AI-generated.
+
+During the session, say “Hey Jibo, switch voice to Onyx.” The shorter “switch to Onyx” also works when Royal recognizes those exact words. Use Coral, Onyx, Sage, or Griffin as the target. Griffin speaks the confirmation. Subsequent eligible answers use the selected voice. Switching to Griffin keeps the temporary voice controls available and routes replies through the native speech service. Passing `griffin` explicitly starts that session with ordinary Griffin speech. Running the launcher without a voice leaves the current session alone.
+
+The live test on Royal started in Griffin and switched by voice to Onyx, Sage, Coral, and back to Griffin. Each selection played the full Missouri answer in the requested voice. The command requires a standalone utterance. Extra words picked up during some Coral and Griffin attempts left the current voice selected until the command was repeated cleanly.
 
 Once the runner reports that the voice is enabled, ask “What is the capital of Missouri?” Then ask again and say “Hey Jibo, stop” while the answer is playing. The log should show playback followed by `wake-interrupted`. Royal should recognize Stop and return to idle. Close the session with Ctrl+C or let it expire after ten minutes. To disable the opt-in immediately, remove `/run/openjibo-coral/token` on Royal. To remove the Nimbus hook, run `node install-royal-coral-nimbus.js rollback` and reload the skills runtime.
 

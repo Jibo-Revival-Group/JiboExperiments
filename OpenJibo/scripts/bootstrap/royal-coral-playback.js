@@ -48,7 +48,9 @@ function getPlainSpeech(mim) {
 function voiceSwitchTarget(listenResult) {
     var transcript = listenResult && listenResult.asr && listenResult.asr.text;
     if (typeof transcript !== 'string') return null;
-    var command = /^(?:switch|change)(?: (?:your |the )?voice)? to ([a-z]{1,16})[.!?]?$/.exec(
+    // Allow one observed stray word or hesitation at the end of an otherwise complete command.
+    // A clause boundary, question mark after the stray word, or any further words stay with Nimbus.
+    var command = /^(?:switch|change)(?: (?:your |the )?voice)? to ([a-z]{1,16})(?:[.!?]?| (?:why|uh|um)[.!]?)$/.exec(
         transcript.trim().toLowerCase().replace(/\s+/g, ' '));
     return command ? command[1] : null;
 }

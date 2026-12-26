@@ -44,6 +44,20 @@ test('the robot accepts focused switch phrases and ignores incidental mentions',
     assert.equal(target('Switch voice to Onyx and play music'), null);
 });
 
+test('voice selection tolerates a single stray word and preserves a following command', () => {
+    const target = text => playbackModule.voiceSwitchTarget({ asr: { text } });
+    assert.equal(target('switch voice to coral why'), 'coral');
+    assert.equal(target(' Switch  voice to Griffin why. '), 'griffin');
+    assert.equal(target('switch voice to sage um'), 'sage');
+    assert.equal(target('switch voice to Coral. Why?'), null);
+    assert.equal(target('switch voice to Coral why?'), null);
+    assert.equal(target('switch voice to Coral and why'), null);
+    assert.equal(target('switch voice to Coral why is the sky blue'), null);
+    assert.equal(target('switch voice to Coral why am I too'), null);
+    assert.equal(target('switch voice to Coral um then stop'), null);
+    assert.equal(target('switch voice to Coral and tell me a riddle'), null);
+});
+
 test('the selected voice sends its first PCM before upstream synthesis completes', async t => {
     let upstream;
     const relay = createRelay('fixture', token, async (_url, options) => {

@@ -77,6 +77,8 @@ sets up the private environment, pins the image, and disables Azure Speech for
 this loopback test. The folder inherits Windows access controls. Keep the
 installation and backups private.
 
+When you're ready to use a Jibo, [choose your next setup step](platform-setup-guide.md#after-the-local-server-preview).
+
 ## Stop and resume
 
 Run status, stop, and resume separately as needed. If you closed PowerShell,

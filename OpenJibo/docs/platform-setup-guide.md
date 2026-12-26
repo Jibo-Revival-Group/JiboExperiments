@@ -196,6 +196,24 @@ Keep a known-working image and matching recovery
 material before upgrading. HTTP isolated operation and tokenless compatibility
 are separate choices described in the [single-robot guide](single-robot-http-self-hosting.md).
 
+## After the local server preview
+
+The Ubuntu and Windows signed previews listen on your computer's loopback
+address. Keep that installation for local checks and practice.
+
+- **Use your own server with a Jibo.** Set up a separate installation for the
+  intended network using the [self-hosted runbook](self-hosted-runbook.md).
+  Rehearse a restore and check the server at the API address you intend the
+  robot to use. Follow the [target export guide](self-hosted-readiness.md)
+  to prepare the AutoMod review for that address. Confirm the Hub path and your
+  robot's build compatibility before changing the robot.
+- **Use a hosted provider.** Check current enrollment and firmware support with
+  [OpenJibo Cloud](https://cloud.openjibo.com/) or a
+  [community provider](https://servers.jiborevival.com/).
+- **Practice first.** Run the [offline conversion demo](offline-conversion-review-preview-20261104.md)
+  on Windows, macOS or Linux. For a real conversion or provider switch, start
+  by [choosing the right recovery backup](#choose-the-backup-that-matches-your-task).
+
 ## Conversion and device preparation
 
 ### Find the next step for your robot

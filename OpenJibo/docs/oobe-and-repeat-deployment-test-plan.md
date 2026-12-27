@@ -134,8 +134,24 @@ python3 -I -B OpenJibo/tests/welcome-preview-browser.py \
   --browser google-chrome --preview welcome-0210-rc2-vm
 ```
 
-This covers the packaged UI with synthetic input. Keep the stock Electron
-and physical touchscreen checks in WELCOME-01E and WELCOME-01F.
+This covers the packaged UI with synthetic input. Keep the separate firmware
+1.9.2 stock Electron and physical touchscreen checks in WELCOME-01E and
+WELCOME-01F.
+
+The RC2 VM ZIP also passed a detached run using the study image's stock ARM
+Electron 1.0.1 (Chromium 49.0.2623.75, Node 5.10.0). The actual viewport was
+1280 × 721 on Xvfb. After verifying the ZIP and its member checksums, the lab
+added a DOM-event driver to a disposable extraction and opened it with
+networking isolated. Both restart recovery failures kept the join controls
+disabled. Retry restored the baseline and opened the picker. The same run
+selected a long SSID, imported the synthetic QR, enrolled, reconnected, and
+completed the server and Wi-Fi rollback sequence.
+The SHA-256 of the retained receipt and DOM-driver ZIP is
+`1a41f308bc6cf3389e7aef06de4bd5efb4454ada9d268630078339cc11e82c5a`.
+
+This run covers the RC2 UI on the older stock renderer. The 1.9.2 renderer
+retest, physical touch input, real Wi-Fi and enrollment, factory boot, and
+recovery independent of SSH retain their own acceptance cases.
 
 The earlier RC1 VM ZIP SHA-256 is
 `8444a22a8e8d8470a4512c8f14831ecc5825fc4b8842f63bb88fba706ca2f536`.

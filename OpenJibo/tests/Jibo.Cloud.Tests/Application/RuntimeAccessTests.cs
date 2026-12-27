@@ -88,6 +88,44 @@ public sealed class RuntimeAccessTests
   Assert.NotEqual(Verify(1), Verify(2));
  }
 
+ [Theory]
+ [InlineData("accepted")]
+ [InlineData("disabled")]
+ [InlineData("wrong-origin")]
+ [InlineData("cache")]
+ [InlineData("rejected")]
+ public async Task Listen_presence_posts_signed_observations_only_to_the_opted_in_endpoint(string scenario)
+ {
+  using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+  var options = new RuntimeAccessClientOptions { Enabled = true, ListenPresenceEnabled = scenario != "disabled",
+   ManagedOrigin = "https://access.example.test", Issuer = "runtime.test", Audience = "managed.test", KeyId = "key-1",
+   PrivateKeyPem = key.ExportPkcs8PrivateKeyPem(), Identities = new() { [Evidence.Binding] = new Client().Identity } };
+  var calls = 0;
+  var handler = new Handler(async request =>
+  {
+   calls++;
+   Assert.Equal("https://access.example.test/v1/runtime/listen-presence", request.RequestUri!.AbsoluteUri);
+   Assert.True(request.Headers.CacheControl!.NoStore);
+   using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+   Assert.Equal("assertion", Assert.Single(body.RootElement.EnumerateObject()).Name);
+   var parts = body.RootElement.GetProperty("assertion").GetString()!.Split('.');
+   Assert.True(key.VerifyData(Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]), Decode(parts[2]),
+    HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+   using var payload = JsonDocument.Parse(Decode(parts[1]));
+   Assert.Equal(2L, payload.RootElement.GetProperty("observation_ordinal").GetInt64());
+   var response = new HttpResponseMessage(scenario == "rejected" ? HttpStatusCode.Unauthorized : HttpStatusCode.NoContent)
+   {
+    RequestMessage = scenario == "wrong-origin" ? new HttpRequestMessage(HttpMethod.Post, "https://elsewhere.test/") : request
+   };
+   response.Headers.CacheControl = new CacheControlHeaderValue { NoStore = scenario != "cache" };
+   response.Headers.Add("Referrer-Policy", "no-referrer");
+   return response;
+  });
+  using var client = Assert.IsType<RuntimeAccessClient>(RuntimeAccessClient.Create(options, new Clock(), handler));
+  Assert.Equal(scenario == "accepted", await client.RecordListenPresenceAsync(Evidence, new byte[32], 2, default));
+  Assert.Equal(scenario == "disabled" ? 0 : 1, calls);
+ }
+
  [Theory][InlineData("valid")][InlineData("robot")][InlineData("device")][InlineData("session")][InlineData("request")][InlineData("expiry")][InlineData("operation")][InlineData("extra")][InlineData("cache")][InlineData("redirect")]
  public async Task Real_signed_client_requires_exact_correspondence_and_bounded_response(string change)
  {

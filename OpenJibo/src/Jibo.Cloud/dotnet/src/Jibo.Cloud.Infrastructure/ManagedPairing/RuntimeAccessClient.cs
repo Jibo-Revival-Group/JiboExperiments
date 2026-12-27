@@ -7,12 +7,14 @@ using Jibo.Cloud.Application.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 namespace Jibo.Cloud.Infrastructure.ManagedPairing;
-public sealed class RuntimeAccessClient:IRuntimeAccessClient,IDisposable
+public sealed class RuntimeAccessClient:IRuntimeAccessClient,IListenPresenceClient,IDisposable
 {
  private readonly RuntimeAccessIssuer signer;private readonly HttpClient http;private readonly Uri endpoint;private readonly TimeProvider clock;
  private readonly IReadOnlyDictionary<string,RuntimeAccessIdentity> identities;
+ private readonly Uri? presenceEndpoint;
+ public bool ListenPresenceEnabled => presenceEndpoint is not null && IsReady;
  private int disposed;public bool Enabled=>true;public bool IsReady=>Volatile.Read(ref disposed)==0;
- private RuntimeAccessClient(RuntimeAccessIssuer signer,HttpMessageHandler handler,Uri endpoint,TimeProvider clock,IReadOnlyDictionary<string,RuntimeAccessIdentity> identities){this.signer=signer;http=new(handler){Timeout=Timeout.InfiniteTimeSpan};this.endpoint=endpoint;this.clock=clock;this.identities=identities;}
+ private RuntimeAccessClient(RuntimeAccessIssuer signer,HttpMessageHandler handler,Uri origin,TimeProvider clock,IReadOnlyDictionary<string,RuntimeAccessIdentity> identities,bool listenPresenceEnabled){this.signer=signer;http=new(handler){Timeout=Timeout.InfiniteTimeSpan};endpoint=new Uri(origin,"/v1/runtime/access-check");presenceEndpoint=listenPresenceEnabled?new Uri(origin,"/v1/runtime/listen-presence"):null;this.clock=clock;this.identities=identities;}
  public static IRuntimeAccessClient Create(RuntimeAccessClientOptions options,TimeProvider clock)=>Create(options,clock,null);
  internal static IRuntimeAccessClient Create(RuntimeAccessClientOptions options,TimeProvider clock,HttpMessageHandler? handler)
  {
@@ -20,9 +22,34 @@ public sealed class RuntimeAccessClient:IRuntimeAccessClient,IDisposable
   if(!options.Enabled)return new UnavailableRuntimeAccessClient(false);
   if(!RuntimePairingInitiationClient.TryOrigin(options.ManagedOrigin,out var origin)||!RuntimeAccessIssuer.TryCreate(options,clock,out var signer))return new UnavailableRuntimeAccessClient(true);
   handler??=new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseDefaultCredentials=false,CheckCertificateRevocationList=true,AutomaticDecompression=DecompressionMethods.None};
-  return new RuntimeAccessClient(signer!,handler,new Uri(origin!,"/v1/runtime/access-check"),clock,new Dictionary<string,RuntimeAccessIdentity>(options.Identities,StringComparer.Ordinal));
+  return new RuntimeAccessClient(signer!,handler,origin!,clock,new Dictionary<string,RuntimeAccessIdentity>(options.Identities,StringComparer.Ordinal),options.ListenPresenceEnabled);
  }
  public RuntimeAccessIdentity? ResolveIdentity(RuntimePairingCredentialEvidence credential)=>identities.GetValueOrDefault(credential.Binding);
+
+ public async Task<bool> RecordListenPresenceAsync(RuntimePairingCredentialEvidence credential, byte[] session,
+     long observationOrdinal, CancellationToken cancellation)
+ {
+  cancellation.ThrowIfCancellationRequested();
+  if (!ListenPresenceEnabled || presenceEndpoint is null || ResolveIdentity(credential) is null ||
+      signer.IssueListenPresence(credential, session, observationOrdinal) is not { } proof) return false;
+  using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+  deadline.CancelAfter(TimeSpan.FromSeconds(2));
+  try { return await SendAsync().WaitAsync(deadline.Token); }
+  catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
+  catch (Exception error) when (error is HttpRequestException or OperationCanceledException or ObjectDisposedException) { return false; }
+
+  async Task<bool> SendAsync()
+  {
+   using var request = new HttpRequestMessage(HttpMethod.Post, presenceEndpoint);
+   request.Headers.CacheControl = new CacheControlHeaderValue { NoStore = true };
+   request.Content = new StringContent(JsonSerializer.Serialize(new { assertion = proof.Assertion }), Encoding.UTF8, "application/json");
+   using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+   deadline.Token.ThrowIfCancellationRequested();
+   return response.StatusCode == HttpStatusCode.NoContent && response.RequestMessage?.RequestUri == presenceEndpoint &&
+          response.Headers.CacheControl?.NoStore == true && response.Headers.TryGetValues("Referrer-Policy", out var policy) &&
+          policy.SequenceEqual(["no-referrer"]);
+  }
+ }
  public async Task<DateTimeOffset?> AuthorizeAsync(RuntimePairingCredentialEvidence credential,byte[] session,string operation,CancellationToken cancellation)
  {
   cancellation.ThrowIfCancellationRequested();if(!IsReady||ResolveIdentity(credential) is not {} identity)return null;var proof=signer.Issue(credential,session,operation);if(proof is null)return null;

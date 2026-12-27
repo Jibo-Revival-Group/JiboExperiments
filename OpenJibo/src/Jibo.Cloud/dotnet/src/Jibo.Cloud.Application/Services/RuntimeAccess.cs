@@ -9,6 +9,13 @@ public interface IRuntimeAccessClient
  RuntimeAccessIdentity? ResolveIdentity(RuntimePairingCredentialEvidence credential);
  Task<DateTimeOffset?> AuthorizeAsync(RuntimePairingCredentialEvidence credential,byte[] session,string operation,CancellationToken cancellation);
 }
+
+public interface IListenPresenceClient
+{
+    bool ListenPresenceEnabled { get; }
+    Task<bool> RecordListenPresenceAsync(RuntimePairingCredentialEvidence credential, byte[] session,
+        long observationOrdinal, CancellationToken cancellation);
+}
 public sealed class UnavailableRuntimeAccessClient(bool enabled):IRuntimeAccessClient
 {
  public bool Enabled=>enabled;public bool IsReady=>false;
@@ -21,6 +28,7 @@ public sealed class RuntimeAccessClientOptions
     public const string SectionName = "OpenJibo:RuntimeAccess";
     public Dictionary<string,RuntimeAccessIdentity> Identities {get;set;}=new(StringComparer.Ordinal);
     public bool Enabled { get; set; }
+    public bool ListenPresenceEnabled { get; set; }
     
     public string ManagedOrigin { get; set; } = "";
     public string Issuer { get; set; } = "";

@@ -259,6 +259,7 @@ internal sealed class WebSocketRequestCoordinator(
             return;
         }
         RuntimeAccessSession? accessSession=null;
+        byte[]? listenPresenceBinding = null;
         if(AccessClient.Enabled)
         {
             if(!AccessClient.IsReady||PairingCredentialKey?.IsReady!=true){context.Response.StatusCode=503;return;}
@@ -272,6 +273,7 @@ internal sealed class WebSocketRequestCoordinator(
                 return channelLease is null||await channelLease.CheckAsync(c);
             });
             if(!await accessSession.CheckAsync(context.RequestAborted)){context.Response.StatusCode=403;return;}
+            if (kind == "neo-hub-listen") listenPresenceBinding = accessBinding;
         }
         var ownershipKey = channelLease is null ? ActiveConnectionIdMetadataKey : ActiveConnectionIdMetadataKey + "." + kind;
 
@@ -326,6 +328,11 @@ internal sealed class WebSocketRequestCoordinator(
         string? credentialFailure = null;
         var leaseMonitor = channelLease is not null
             ? new HubChannelLeaseMonitor(LeaseRenewalInterval).RunAsync(socket, channelLease, connectionLifetime)
+            : Task.CompletedTask;
+        var listenPresenceMonitor = listenPresenceBinding is not null && pairingEvidence is not null && channelLease is not null &&
+            AccessClient is IListenPresenceClient { ListenPresenceEnabled: true } recorder
+            ? new ListenPresenceMonitor().RunAsync(socket, recorder, pairingEvidence, listenPresenceBinding,
+                channelLease.CheckAsync, connectionCancellation)
             : Task.CompletedTask;
 
         async Task MonitorAccessAsync()
@@ -549,6 +556,7 @@ internal sealed class WebSocketRequestCoordinator(
             credentialFailure = await continuity;
             await leaseMonitor;
             await accessMonitor;
+            await listenPresenceMonitor;
             if (registeredApiSocket)
                 robotNotificationRegistry.Remove(socket);
             if (presenceConnectionId != Guid.Empty) robotPresenceRegistry.Remove(presenceConnectionId);

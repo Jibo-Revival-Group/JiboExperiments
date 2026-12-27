@@ -135,8 +135,33 @@ class Readiness(unittest.TestCase):
 
     def test_verify_target_refuses_a_report_that_withheld_export(self):
         report = self.build(probe_origin='http://127.0.0.1:8080')
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, 'exporter withheld the target'):
             Q.verify_target(self.output, Q.sha(Q.canonical(report)))
+
+    def test_verify_target_reports_which_copy_step_failed_without_printing_origins(self):
+        report = self.build()
+        report_hash = Q.sha(Q.canonical(report))
+        target = self.output / 'target.json'
+        original_target = target.read_bytes()
+
+        def check(pin, expected):
+            result = subprocess.run([sys.executable, '-I', '-B', str(Path(Q.__file__)),
+                                     '--verify-target', str(self.output), pin],
+                                    capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, '')
+            self.assertIn(expected, result.stderr)
+            self.assertNotIn(report['apiOrigin'], result.stderr)
+            self.assertNotIn(str(self.output), result.stderr)
+
+        check('invalid', '64-character reportSha256')
+        check('0' * 64, 'readiness.json does not match')
+        target.unlink()
+        check(report_hash, 'Copy target.json from the same export')
+        target.write_bytes(original_target + b'\n')
+        check(report_hash, 'target.json does not match')
+        (self.output / 'readiness.json').unlink()
+        check(report_hash, 'Copy the original readiness.json')
 
     def test_http_requires_explicit_acknowledgement_and_private_origin(self):
         for url,allow in [('http://192.168.0.2',False),('http://example.test',True),('http://8.8.8.8',True)]:

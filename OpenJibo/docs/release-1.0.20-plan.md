@@ -1,16 +1,16 @@
-# Release `1.0.20` Plan
+# Published `1.0.20` Source Milestone Plan
 
 ## Purpose
 
-This release carries `1.0.19` forward into a cleaner delivery phase.
+This plan records the scope and evidence for the `v1.0.20` source milestone, which followed `1.0.19`. See the [current development snapshot](development-plan.md#current-development-snapshot) for the version on `main`.
 
-The job for `1.0.20` is to tighten the update and backup story, prove the remaining regression gaps from the latest live runs, and keep the personality/presence ladder moving without letting the backlog blur together.
+The milestone focused on update and backup compatibility, regression evidence from robot runs, and personality and presence improvements.
 
 ## Snapshot
 
 - Kickoff date: `2026-06-10`
-- Cloud version source of truth: [OpenJiboCloudBuildInfo.cs](../src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Application/Services/OpenJiboCloudBuildInfo.cs)
-- Active release constant: `1.0.20`
+- Published source: [`v1.0.20`](https://github.com/transcendentsoftware-jd/JiboExperiments/tree/v1.0.20)
+- Cloud version at the tag: [`1.0.20` in OpenJiboCloudBuildInfo.cs](https://github.com/transcendentsoftware-jd/JiboExperiments/blob/v1.0.20/OpenJibo/src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Application/Services/OpenJiboCloudBuildInfo.cs)
 - Managed-service public surface: [cloud.openjibo.com](https://cloud.openjibo.com)
 - Repository boundary (`2026-08-18`): this release owns the neutral runtime, self-hosting, provider contracts, and shared reliability work; commercial billing, membership, support, and managed-service policy live in the separate OpenJiboCloud repository
 
@@ -484,9 +484,9 @@ Storage trust planning starts in [storage-trust-consensus-plan.md](storage-trust
 - expanded dialog parsing guardrails for modal `can/could/would you happen to know ...` owner-preference recall prompts, including embedded `what my favorite/favourite/fave ... is` forms, so polite hesitant memory checks keep routing to memory lookup instead of generic chat.
 - expanded owner-memory recall wording for `what did I tell you my favorite ...` and `did I tell you my favorite ...` variants, including favourite/fave spellings and trailing `... is` forms, so conversational memory checks route to owner-memory lookup instead of incomplete preference-setting handling.
 
-## Working Order
+## Working Order at the 1.0.20 Milestone
 
-The current neutral `1.0.20` order is:
+The neutral runtime work was sequenced as follows:
 
 1. replace snapshot-backed in-memory durable state with normalized PostgreSQL/Blob persistence and bounded ephemeral state
 2. freeze the runtime to reliability work and supported-cohort regressions
@@ -501,8 +501,8 @@ Commercial membership, billing, entitlement, managed backup policy, funds transp
 
 ## Deferred Full Regression Milestone
 
-After the current `1.0.20` build reaches the next stability checkpoint, run the named full regression bundle in [regression-test-plan.md](regression-test-plan.md) before expanding into the next platform slice.
+The milestone plan deferred the full regression bundle in [regression-test-plan.md](regression-test-plan.md) until the next stability checkpoint. Use that test plan to review regression coverage for a later candidate.
 
 ## Closeout Note
 
-`1.0.19` is now treated as closed history. This plan is the active queue for the next pass, and the backlog should point here for current work ordering.
+This page records the work planned for the `1.0.20` milestone after `1.0.19` closed. See the [feature backlog](feature-backlog.md) and [development plan](development-plan.md) for current work.

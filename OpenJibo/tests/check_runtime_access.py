@@ -27,7 +27,9 @@ def main():
     if not re.fullmatch('[0-9a-f]{40}',a.source_revision):raise SystemExit('Exact source required.')
     if subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD']).decode().strip()!=a.source_revision:raise SystemExit('Checked-out source differs.')
     raw=a.trx.read_bytes();ns={'t':'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'};test=ET.fromstring(raw);units=test.findall('t:Results/t:UnitTestResult',ns)
-    required={'.RuntimeAccessTests.':19,'.RuntimeProtocolAccessTests.':7,
+    required={'.RuntimeAccessTests.':25,'.RuntimeProtocolAccessTests.':7,
+      '.ListenPresenceMonitorTests.':9,
+      '.Presence_uses_the_current_authorized_listen_binding':6,
       '.Paid_profile_requires_current_full_evidence_and_explicit_identity_before_accept':7,
       '.Previously_paid_token_cannot_reconnect_after_access_is_suspended':3,
       '.Every_idle_robot_channel_closes_on_lost_authority_and_requires_fresh_reconnect':9,

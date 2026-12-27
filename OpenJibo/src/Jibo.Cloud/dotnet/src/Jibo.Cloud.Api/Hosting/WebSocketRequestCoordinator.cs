@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -259,6 +260,7 @@ internal sealed class WebSocketRequestCoordinator(
             return;
         }
         RuntimeAccessSession? accessSession=null;
+        byte[]? listenPresenceBinding = null;
         if(AccessClient.Enabled)
         {
             if(!AccessClient.IsReady||PairingCredentialKey?.IsReady!=true){context.Response.StatusCode=503;return;}
@@ -272,6 +274,7 @@ internal sealed class WebSocketRequestCoordinator(
                 return channelLease is null||await channelLease.CheckAsync(c);
             });
             if(!await accessSession.CheckAsync(context.RequestAborted)){context.Response.StatusCode=403;return;}
+            if (kind == "neo-hub-listen") listenPresenceBinding = accessBinding;
         }
         var ownershipKey = channelLease is null ? ActiveConnectionIdMetadataKey : ActiveConnectionIdMetadataKey + "." + kind;
 
@@ -326,6 +329,23 @@ internal sealed class WebSocketRequestCoordinator(
         string? credentialFailure = null;
         var leaseMonitor = channelLease is not null
             ? new HubChannelLeaseMonitor(LeaseRenewalInterval).RunAsync(socket, channelLease, connectionLifetime)
+            : Task.CompletedTask;
+        // A lease does not prove that the legacy peer is reachable. Use received frames
+        // instead of control-frame keepalives, which disconnect the stock Hub client.
+        long lastPeerFrame = 0;
+        bool HasRecentPeerFrame()
+        {
+            var timestamp = Volatile.Read(ref lastPeerFrame);
+            return timestamp != 0 && Stopwatch.GetElapsedTime(timestamp) <= TimeSpan.FromSeconds(10);
+        }
+
+        var listenPresenceMonitor = listenPresenceBinding is not null && pairingEvidence is not null &&
+            accessSession is not null && channelLease is not null &&
+            AccessClient is IListenPresenceClient { ListenPresenceEnabled: true } recorder
+            ? new ListenPresenceMonitor(logger: logger).RunAsync(socket, recorder, pairingEvidence, listenPresenceBinding,
+                HasRecentPeerFrame, async cancellation =>
+                    await accessSession.CheckAsync(cancellation) && await channelLease.CheckAsync(cancellation),
+                () => accessSession.HasCurrentGrant, connectionCancellation)
             : Task.CompletedTask;
 
         async Task MonitorAccessAsync()
@@ -497,6 +517,8 @@ internal sealed class WebSocketRequestCoordinator(
                 }
 
                 await GuardLeaseAsync(connectionLifetime.Token);
+                if (listenPresenceBinding is not null)
+                    Volatile.Write(ref lastPeerFrame, received.ReceivedTimestamp);
                 var envelope = CreateEnvelope(
                     context,
                     kind,
@@ -549,6 +571,7 @@ internal sealed class WebSocketRequestCoordinator(
             credentialFailure = await continuity;
             await leaseMonitor;
             await accessMonitor;
+            await listenPresenceMonitor;
             if (registeredApiSocket)
                 robotNotificationRegistry.Remove(socket);
             if (presenceConnectionId != Guid.Empty) robotPresenceRegistry.Remove(presenceConnectionId);
@@ -781,13 +804,15 @@ internal sealed class WebSocketRequestCoordinator(
         using var ms = new MemoryStream();
 
         WebSocketReceiveResult result;
+        long receivedTimestamp;
         do
         {
             result = await socket.ReceiveAsync(buffer, cancellationToken);
+            receivedTimestamp = Stopwatch.GetTimestamp();
             ms.Write(buffer, 0, result.Count);
         } while (!result.EndOfMessage);
 
-        return new ReceivedSocketMessage(result.MessageType, ms.ToArray());
+        return new ReceivedSocketMessage(result.MessageType, receivedTimestamp, ms.ToArray());
     }
 
     internal static async Task SendRepliesAsync(
@@ -880,5 +905,5 @@ internal sealed class WebSocketRequestCoordinator(
         }
     }
 
-    private sealed record ReceivedSocketMessage(WebSocketMessageType MessageType, byte[] Buffer);
+    private sealed record ReceivedSocketMessage(WebSocketMessageType MessageType, long ReceivedTimestamp, byte[] Buffer);
 }

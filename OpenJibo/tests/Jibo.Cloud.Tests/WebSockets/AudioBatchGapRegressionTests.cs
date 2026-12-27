@@ -11,11 +11,13 @@ namespace Jibo.Cloud.Tests.WebSockets;
 public sealed class AudioBatchGapRegressionTests
 {
     [Theory]
-    [InlineData(420, false)]
-    [InlineData(500, false)]
-    [InlineData(1000, false)]
-    [InlineData(1300, true)]
-    public async Task NetworkBatchGapRespectsArrivalAllowance(int gapMs, bool shouldFinalize)
+    [InlineData(420, false, 4300)]
+    [InlineData(500, false, 4300)]
+    [InlineData(1000, false, 4300)]
+    [InlineData(1300, true, 4300)]
+    [InlineData(420, false, 800)]
+    [InlineData(1300, false, 800)]
+    public async Task NetworkBatchGapRespectsArrivalAllowance(int gapMs, bool shouldFinalize, int frameSize)
     {
         var store = new InMemoryCloudStateStore();
         var stt = new Mock<ISttStrategy>();
@@ -56,12 +58,12 @@ public sealed class AudioBatchGapRegressionTests
         var session = Assert.IsType<CloudSession>(store.FindSessionByToken(listen.Token!));
         // Include context so arrival-based early probes cannot bypass the gap guard.
         session.TurnState.SawContext = true;
-        await service.HandleMessageAsync(Audio(BuildOggFrame(0x02, "OpusHead")));
-        await service.HandleMessageAsync(Audio(BuildOggFrame(0x00, "OpusTags")));
-        await service.HandleMessageAsync(Audio(BuildOggFrame(0x00)));
-        await service.HandleMessageAsync(Audio(BuildOggFrame(0x00)));
+        await service.HandleMessageAsync(Audio(BuildOggFrame(0x02, frameSize, "OpusHead")));
+        await service.HandleMessageAsync(Audio(BuildOggFrame(0x00, frameSize, "OpusTags")));
+        await service.HandleMessageAsync(Audio(BuildOggFrame(0x00, frameSize)));
+        await service.HandleMessageAsync(Audio(BuildOggFrame(0x00, frameSize)));
         if (shouldFinalize)
-            await service.HandleMessageAsync(Audio(BuildOggFrame(0x00)));
+            await service.HandleMessageAsync(Audio(BuildOggFrame(0x00, frameSize)));
         session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(1500);
         session.TurnState.LastAudioReceivedUtc = DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(gapMs);
 
@@ -77,7 +79,7 @@ public sealed class AudioBatchGapRegressionTests
         }
 
         // Another batch is arriving: the preceding network gap is not acoustic silence.
-        Assert.Empty(await service.HandleMessageAsync(Audio(BuildOggFrame(0x00))));
+        Assert.Empty(await service.HandleMessageAsync(Audio(BuildOggFrame(0x00, frameSize))));
         Assert.True(session.TurnState.AwaitingTurnCompletion);
         Assert.Null(session.LastTranscript);
 
@@ -87,17 +89,17 @@ public sealed class AudioBatchGapRegressionTests
             Times.Never);
 
         // Explicit end-of-stream must still complete promptly.
-        Assert.NotEmpty(await service.HandleMessageAsync(Audio(BuildOggFrame(0x04))));
+        Assert.NotEmpty(await service.HandleMessageAsync(Audio(BuildOggFrame(0x04, frameSize))));
         stt.Verify(strategy => strategy.TranscribeAsync(It.IsAny<TurnContext>(), It.IsAny<CancellationToken>()),
             Times.Once);
         Assert.False(session.TurnState.AwaitingTurnCompletion);
         Assert.Equal(0, session.TurnState.BufferedAudioBytes);
     }
 
-    private static byte[] BuildOggFrame(byte headerType, string marker = "audio")
+    private static byte[] BuildOggFrame(byte headerType, int size, string marker = "audio")
     {
         // Same framing fixture as JiboWebSocketServiceTests; no content-silence signal.
-        var frame = Enumerable.Range(0, 4300).Select(index => (byte)(index % 251)).ToArray();
+        var frame = Enumerable.Range(0, size).Select(index => (byte)(index % 251)).ToArray();
         "OggS"u8.CopyTo(frame);
         frame[4] = 0;
         frame[5] = headerType;

@@ -2299,10 +2299,13 @@ public sealed class WebSocketTurnFinalizationService(
         return turnState is
                {
                    AwaitingTurnCompletion: true, SawListen: true,
-                   BufferedAudioChunkCount: >= 1,
-                   BufferedAudioBytes: >= AutoFinalizeMinBufferedAudioBytes
+                   BufferedAudioChunkCount: >= 1
                } &&
                pageCounts.AudioBearingPageCount >= AutoFinalizeMinBufferedAudioPages &&
+               // A stock hotphrase Ogg EOS marks a complete capture even at a low bitrate.
+               // Keep the byte floor for inferred endpoints and run the usual transcript checks.
+               (turnState.BufferedAudioBytes >= AutoFinalizeMinBufferedAudioBytes ||
+                receivedEndOfStream && IsHotphraseOggProbeCandidate(turnState)) &&
                turnState.LastAudioReceivedUtc.HasValue &&
                (receivedEndOfStream || reachedHardTimeout ||
                 transcriptHintEarlyFinalize ||

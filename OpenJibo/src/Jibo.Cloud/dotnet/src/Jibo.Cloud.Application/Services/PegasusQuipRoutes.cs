@@ -486,7 +486,8 @@ public static class PegasusQuipRoutes
             ["riddle", "give me a riddle", "give us a riddle", "tell a riddle", "tell me a riddle", "tell us a riddle",
              "can you tell me a riddle", "could you tell me a riddle", "give me another riddle",
              "tell me another riddle", "tell us another riddle", "tell another riddle", "tell us some riddles",
-             "tell me some riddles", "give me some riddles", "give us some riddles", "can you say a riddle"],
+             "tell me some riddles", "give me some riddles", "give us some riddles", "can you say a riddle",
+             "show me a riddle"],
             "requestTellJiboContent", "JiboContent", "Riddle"),
         new("robot_talks_about_dirt", "RA_JBO_TalkDirty",
             ["talk dirty to me"], "requestTalkDirty"),
@@ -2740,7 +2741,8 @@ public static class PegasusQuipRoutes
             ["what are your plans for baseball opening day", "do you have any plans for opening day of major league baseball"],
             "doesJiboHavePlansForEvent", "Event", "MLBOpeningDay", PreserveAnimation: true),
         new("robot_plans_for_nascar", "RI_JBO_PlansForNASCAR",
-            ["what are your plans for nascar", "what are your plans for the nascar season"],
+            ["what are your plans for nascar", "what are your plans for the nascar season",
+             "what are you doing for nascar"],
             "doesJiboHavePlansForEvent", "Event", "NASCAR", PreserveAnimation: true),
         new("robot_plans_for_nba_playoffs", "RI_JBO_PlansForNBAPlayoffs",
             ["what are your plans for the nba playoffs"],
@@ -15731,7 +15733,11 @@ public static class PegasusQuipRoutes
                 if (trailingWords > 0)
                 {
                     var tail = phrase[(boundary + 1)..];
-                    if (!IsTrailingConversation(tail) && !IsTrailingRecognitionNoise(tail)) return null;
+                    var pingPongInterruption = (tail is "attention" or "pay attention") &&
+                        intents.Contains("robot_play_ping_pong", StringComparer.Ordinal) &&
+                        HasUnseparatedAttentionSuffix(sourceTranscript, tail);
+                    if (!pingPongInterruption && !IsTrailingConversation(tail) && !IsTrailingRecognitionNoise(tail))
+                        return null;
                 }
 
                 var distinctIntents = intents.Distinct(StringComparer.Ordinal).Take(2).ToArray();
@@ -15748,6 +15754,17 @@ public static class PegasusQuipRoutes
             var intents = SpokenIntents[request];
             return !intents.Any() && ResolveSpokenPerformance(request) is { } performance ? [performance] : intents;
         }
+    }
+
+    private static bool HasUnseparatedAttentionSuffix(string transcript, string tail)
+    {
+        var suffix = Regex.Match(transcript,
+            tail == "pay attention" ? @"\bpay\s+attention[\s.!?]*\z" : @"\battention[\s.!?]*\z",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!suffix.Success) return false;
+
+        var beforeSuffix = transcript.AsSpan(0, suffix.Index).TrimEnd();
+        return !beforeSuffix.IsEmpty && beforeSuffix[^1] is not (',' or ';' or ':' or '.' or '!' or '?' or '-' or '–' or '—');
     }
 
     internal readonly record struct UnfinishedClause(

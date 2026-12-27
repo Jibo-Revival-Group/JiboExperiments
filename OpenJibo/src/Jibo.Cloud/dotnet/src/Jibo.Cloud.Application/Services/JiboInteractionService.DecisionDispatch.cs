@@ -235,6 +235,9 @@ public sealed partial class JiboInteractionService
 
         if (PegasusQuipRoutes.GetMimId(semanticIntent) is { } quipMimId)
         {
+            if (semanticIntent == RiddleIntent)
+                return BuildRiddleDecision(turn, catalog, referenceLocalTime);
+
             if (quipMimId == "RA_JBO_MeetNonLM")
                 return BuildGuestGreetingDecision(turn, catalog, semanticIntent);
 

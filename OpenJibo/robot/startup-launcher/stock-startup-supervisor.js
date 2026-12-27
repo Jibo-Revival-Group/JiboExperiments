@@ -41,7 +41,14 @@ function open(options, ssm, timeoutMs) {
             var waiting = owner.observeStartupWaitingOwner(channel)(expected, cancellation.signal);
             var exit = proc.observeExit(pending, cancellation, systemBootId);
             return Promise.all([exit, waiting, ssm.restore(pending, cancellation, exit)]);
-        }).then(function (reports) { return { exit: reports[0], waiting: reports[1] }; });
+        }).then(function (reports) {
+            return {
+                exit: reports[0],
+                waiting: reports[1],
+                rendererExitVerifiedBeforeCleanupTerminate:
+                    !!reports[2] && reports[2].rendererExitVerifiedBeforeCleanupTerminate === true
+            };
+        });
     }
 
     return {

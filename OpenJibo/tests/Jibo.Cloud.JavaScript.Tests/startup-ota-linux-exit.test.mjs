@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
@@ -16,6 +16,35 @@ import skillLaunch from '../../robot/startup-launcher/stock-startup-skill-launch
 const { observeStartupWaitingOwner } = waitingIpc;
 import { observeStartupRollback } from '../../scripts/bootstrap/startup-ota-lab-installer.mjs';
 import { pinLinuxStartupProcess } from '../../scripts/bootstrap/startup-ota-lab-linux-exit.mjs';
+
+test('owner preflight requires a private directory where the owner can bind a socket',
+    { skip: process.platform !== 'linux' }, async (t) => {
+        const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-preflight-'));
+        t.after(() => rm(root, { recursive: true, force: true }));
+        const skill = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { stdio: ['pipe', 'ignore', 'inherit'] });
+        const exit = once(skill, 'exit');
+        t.after(async () => {
+            skill.stdin.end();
+            await exit;
+        });
+        const helper = fileURLToPath(new URL('../../scripts/bootstrap/check-owner-channel-preflight.cjs', import.meta.url));
+        for (const [mode, isPrivate, canBind, approved] of [
+            [0o700, true, true, true],
+            [0o500, true, false, false],
+            [0o600, true, false, false],
+            [0o755, false, true, false],
+        ]) {
+            await chmod(root, mode);
+            const result = spawnSync(process.execPath, [helper, String(process.pid), String(skill.pid), root],
+                { encoding: 'utf8', timeout: 5000 });
+            assert.ifError(result.error);
+            assert.equal(result.status, approved ? 0 : 2, result.stderr);
+            const report = JSON.parse(result.stdout);
+            assert.equal(report.directoryIsPrivate, isPrivate);
+            assert.equal(report.directoryOwnerCanBind, canBind);
+            assert.equal(report.directoryAndProcessOwnersCompatible, approved);
+        }
+    });
 
 test('private Unix socket carries stock waiting reports between separate processes',
     { skip: process.platform !== 'linux' }, async (t) => {

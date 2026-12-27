@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Security.Cryptography;
 using Jibo.Cloud.Api.Hosting;
 using Jibo.Cloud.Application.Services;
 using Jibo.Cloud.Tests.Application;
@@ -13,6 +14,7 @@ public sealed class ListenPresenceMonitorTests
     [InlineData("lease-ended")]
     [InlineData("closed-during-lease-check")]
     [InlineData("recorder-refused")]
+    [InlineData("recorder-faulted")]
     public async Task Stops_observing_when_the_socket_lease_or_recorder_stops(string scenario)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -32,6 +34,8 @@ public sealed class ListenPresenceMonitorTests
             It.IsAny<long>(), timeout.Token)).Returns((RuntimePairingCredentialEvidence _, byte[] _, long ordinal, CancellationToken _) =>
         {
             seen.Add(ordinal);
+            if (scenario == "recorder-faulted")
+                return Task.FromException<bool>(new CryptographicException("Synthetic signing failure"));
             return Task.FromResult(scenario != "recorder-refused");
         });
         Task<bool> CheckLease(CancellationToken _)
@@ -45,7 +49,7 @@ public sealed class ListenPresenceMonitorTests
         Assert.Equal(scenario switch
         {
             "lease-ended" => new long[] { 1, 2 },
-            "recorder-refused" => new long[] { 1 },
+            "recorder-refused" or "recorder-faulted" => new long[] { 1 },
             _ => Array.Empty<long>()
         }, seen);
         Assert.False(timeout.IsCancellationRequested);

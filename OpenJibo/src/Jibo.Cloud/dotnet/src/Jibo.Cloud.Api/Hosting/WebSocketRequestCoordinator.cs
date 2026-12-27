@@ -331,7 +331,7 @@ internal sealed class WebSocketRequestCoordinator(
             : Task.CompletedTask;
         var listenPresenceMonitor = listenPresenceBinding is not null && pairingEvidence is not null && channelLease is not null &&
             AccessClient is IListenPresenceClient { ListenPresenceEnabled: true } recorder
-            ? new ListenPresenceMonitor().RunAsync(socket, recorder, pairingEvidence, listenPresenceBinding,
+            ? new ListenPresenceMonitor(logger: logger).RunAsync(socket, recorder, pairingEvidence, listenPresenceBinding,
                 channelLease.CheckAsync, connectionCancellation)
             : Task.CompletedTask;
 

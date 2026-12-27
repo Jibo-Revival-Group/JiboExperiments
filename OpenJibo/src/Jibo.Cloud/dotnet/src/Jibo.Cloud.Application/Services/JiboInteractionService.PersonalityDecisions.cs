@@ -2066,6 +2066,9 @@ public sealed partial class JiboInteractionService
                 return (weather.ReplyText, esml, weather.SkillPayload);
             }
 
+            if (intent == RiddleIntent)
+                return FromDecision(BuildRiddleDecision(turn, catalog, referenceLocalTime));
+
             var mimId = PegasusQuipRoutes.GetMimId(intent);
             if (intent == "robot_what_color_are_you" || mimId is "RI_JBO_IsBlack" or "RI_JBO_IsWhite" or "RI_JBO_IsWhiteOrBlack")
                 return FromDecision(BuildWhatColorAreYouDecision(turn, catalog, referenceLocalTime, intent, mimId));

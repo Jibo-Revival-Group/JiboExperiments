@@ -10,7 +10,7 @@
 	"parse_all_asr": false,
 	"thanks_handling": "ignore",
 	"parse_launch": false,
-	"notes": "",
+	"notes": "OpenJibo added prompts 03 through 12 to expand the riddle rotation.",
 	"prompts": [
 		{
 			"prompt_category": "Entry-Core",
@@ -30,6 +30,106 @@
 			"prompt": "What gets wetter as it dries? <break size='1.0'/> A towel.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_TellRiddle_AN_02",
+			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "When I am full, I am shortest. I grow taller each time you empty me. <break size='1.0'/> A stack of nesting cups.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_TellRiddle_AN_03",
+			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "I have a lid and a handle, but my voice comes out of my nose when the water gets hot. <break size='1.0'/> A tea kettle.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_TellRiddle_AN_04",
+			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "I trail behind you in the snow. You can count my steps, but I never take one myself. <break size='1.0'/> Your footprints.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_TellRiddle_AN_05",
+			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "I can make a shadow cross the room without touching it. All I have to do is turn on. <break size='1.0'/> A lamp.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_TellRiddle_AN_06",
+			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "I have a tiny room for every day, but you can't spend the night in any of them. <break size='1.0'/> A calendar.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_TellRiddle_AN_07",
+			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "I run in circles and hold on to my hands. Twice a day, both hands point straight up. <break size='1.0'/> A clock.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_TellRiddle_AN_08",
+			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "Put me on the table and I show you the ceiling. Put me on the floor and I still show you the ceiling. <break size='1.0'/> A mirror lying face up.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_TellRiddle_AN_09",
+			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "When you press my tail, my teeth grab a bite of paper and leave a little metal smile. <break size='1.0'/> A stapler.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_TellRiddle_AN_10",
+			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "I stand in the corner with a long neck. When I'm hungry, I eat dust through my nose. <break size='1.0'/> A vacuum cleaner.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_TellRiddle_AN_11",
+			"weight": 1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "I bring the outside in without opening a door. On a rainy day I bring the view and leave the rain behind. <break size='1.0'/> A window.",
+			"media": "TTS",
+			"prompt_id": "RA_JBO_TellRiddle_AN_12",
 			"weight": 1
 		}
 	],

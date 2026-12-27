@@ -3587,6 +3587,50 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
+    public async Task BuildDecisionAsync_RiddlesRotateAcrossStandaloneAndCombinedTurns()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var heard = new List<string>();
+        for (var index = 0; index < 12; index++)
+        {
+            var standalone = index % 2 == 0;
+            var decision = await service.BuildDecisionAsync(new TurnContext
+            {
+                DeviceId = "riddle-robot",
+                SessionId = $"session-{index}",
+                RawTranscript = standalone ? "Tell me another riddle" : "Play ping pong and tell me a riddle"
+            });
+            if (standalone)
+            {
+                Assert.Equal("robot_tell_riddle", decision.IntentName);
+                heard.Add(decision.ReplyText);
+                continue;
+            }
+
+            Assert.Equal("compound_pegasus_quips", decision.IntentName);
+            var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+            Assert.Equal("robot_play_ping_pong", sections[0]["kind"]);
+            Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
+            Assert.Contains("<break", Assert.IsType<string>(sections[1]["esml"]));
+            heard.Add(Assert.IsType<string>(sections[1]["text"]));
+        }
+
+        Assert.Equal(12, heard.Distinct().Count());
+        var next = await service.BuildDecisionAsync(new TurnContext
+        {
+            DeviceId = "riddle-robot", RawTranscript = "Tell me a riddle"
+        });
+        Assert.Contains(next.ReplyText, heard);
+        Assert.NotEqual(heard[^1], next.ReplyText);
+
+        var otherRobot = await service.BuildDecisionAsync(new TurnContext
+        {
+            DeviceId = "another-robot", RawTranscript = "Tell me a riddle"
+        });
+        Assert.Equal(heard[0], otherRobot.ReplyText);
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_PegasusStoryAndJoke_KeepTheStoryReplyAndJokeAnimationInOrder()
     {
         var service = CreateService(randomizer: new JokeByTextRandomizer("floorboards"));

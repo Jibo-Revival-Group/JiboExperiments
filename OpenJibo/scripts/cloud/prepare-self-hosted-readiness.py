@@ -188,27 +188,48 @@ def read_packet_file(path, limit):
     return contents
 
 
+class TargetVerificationError(ValueError):
+    """A fixed diagnostic suitable for an owner's terminal or support log."""
+
+
 def verify_target(packet, expected_report_sha):
-    require(re.fullmatch(r'[0-9a-f]{64}', expected_report_sha))
-    raw = read_packet_file(packet / 'readiness.json', 65536)
+    if not re.fullmatch(r'[0-9a-f]{64}', expected_report_sha):
+        raise TargetVerificationError('Use the 64-character reportSha256 from the original export.')
+    try:
+        raw = read_packet_file(packet / 'readiness.json', 65536)
+    except (OSError, ValueError):
+        raise TargetVerificationError('Copy the original readiness.json as a regular file into the packet folder.') from None
     # Report hashes printed by the exporter exclude its one trailing LF.
-    require(raw.endswith(b'\n') and sha(raw[:-1]) == expected_report_sha)
-    report = json.loads(raw)
-    require(raw == canonical(report) + b'\n')
-    require(report['schema'] == 'openjibo.self-hosted-readiness.v1' and
-            report['reportComplete'] is True and report['targetExported'] is True and
-            report['observationsPassed'] is True and report['readyForApply'] is False and
-            report['apiOriginMatchesProbe'] is True and report['apiOrigin'] == report['probeOrigin'] and
-            type(report['allowIsolatedHttp']) is bool)
-    api = origin(report['apiOrigin'], report['allowIsolatedHttp'])
-    expected = canonical(dict(schema='openjibo.conversion-target.v1', mode='isolated',
-                              providerId='self-hosted', apiOrigin=api))
-    target = read_packet_file(packet / 'target.json', LIMIT)
-    target_hash = sha(target)
-    require(target == expected + b'\n' and report['targetSha256'] == target_hash and
-            report['targetCanonicalSha256'] == sha(expected))
-    entries = [item for item in report['files'] if item['file'] == 'target.json']
-    require(entries == [dict(file='target.json', sizeBytes=len(target), sha256=target_hash)])
+    if not raw.endswith(b'\n') or sha(raw[:-1]) != expected_report_sha:
+        raise TargetVerificationError('readiness.json does not match the saved reportSha256. Recopy the original bytes.')
+    try:
+        report = json.loads(raw)
+        require(raw == canonical(report) + b'\n' and
+                report['schema'] == 'openjibo.self-hosted-readiness.v1' and report['reportComplete'] is True)
+    except (ValueError, KeyError, TypeError, RecursionError):
+        raise TargetVerificationError('The pinned report is not a complete readiness export.') from None
+    if report.get('targetExported') is False:
+        raise TargetVerificationError('The exporter withheld the target. Review the readiness report and rerun the checks.')
+    try:
+        require(report['targetExported'] is True and report['observationsPassed'] is True and
+                report['readyForApply'] is False and report['apiOriginMatchesProbe'] is True and
+                report['apiOrigin'] == report['probeOrigin'] and type(report['allowIsolatedHttp']) is bool)
+        api = origin(report['apiOrigin'], report['allowIsolatedHttp'])
+        expected = canonical(dict(schema='openjibo.conversion-target.v1', mode='isolated',
+                                  providerId='self-hosted', apiOrigin=api))
+        entries = [item for item in report['files'] if item['file'] == 'target.json']
+        require(len(entries) == 1)
+        require(report['targetCanonicalSha256'] == sha(expected))
+        target_hash = report['targetSha256']
+    except (ValueError, KeyError, TypeError, RecursionError):
+        raise TargetVerificationError('The pinned report does not describe a valid conversion target.') from None
+    try:
+        target = read_packet_file(packet / 'target.json', LIMIT)
+    except (OSError, ValueError):
+        raise TargetVerificationError('Copy target.json from the same export as a regular file into the packet folder.') from None
+    if (target != expected + b'\n' or sha(target) != target_hash or
+            entries != [dict(file='target.json', sizeBytes=len(target), sha256=target_hash)]):
+        raise TargetVerificationError('target.json does not match the pinned report. Recopy both files from the same export.')
     return dict(targetVerified=True, targetSha256=target_hash,
                 reportSha256=expected_report_sha, readyForApply=False)
 
@@ -286,8 +307,8 @@ def main():
             return 2
         try:
             receipt = verify_target(Path(sys.argv[2]), sys.argv[3])
-        except (ValueError, OSError, UnicodeError, KeyError, TypeError, RecursionError):
-            print('Target verification failed. Use the original report hash and matching exported files.', file=sys.stderr)
+        except TargetVerificationError as error:
+            print(f'Target verification failed. {error}', file=sys.stderr)
             return 2
         print(json.dumps(receipt, sort_keys=True))
         return 0

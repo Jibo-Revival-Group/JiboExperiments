@@ -104,6 +104,11 @@ AutoMod planner. Verification checks transfer integrity against the hash you
 retained. Robot compatibility, installation and apply readiness are still
 separate checks.
 
+If verification reports a missing file or a mismatch, copy both files again
+from the same export without opening and saving them in an editor. Use the
+original `reportSha256` printed by the exporter. If the report says the target
+was withheld, resolve the listed checks and export a fresh packet first.
+
 ## What is observed
 
 The host checker makes its existing read-only Docker/Compose queries on the

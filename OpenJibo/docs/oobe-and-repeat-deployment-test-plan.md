@@ -166,6 +166,28 @@ unverified recovery kept Wi-Fi setup blocked. A simulated mode-file write
 failure interrupted apply and, in a separate run, rollback. Retrying rollback
 restored the factory files, permissions and ownership in both cases.
 
+The RC2 factory kit is a separate artifact from the RC2 VM ZIP above. Its
+SHA-256 is `c24e2de35654415247daa5cb63006688977bc60ee0c8a4a198799eb96cbc3502`.
+Use these evidence scopes when preparing the attended trial.
+
+| RC2 check | Evidence and remaining acceptance |
+| --- | --- |
+| Factory boot and rollback | Stock SSM 3.8.3 registered and launched Welcome on two detached starts with distinct simulated boot IDs. Retry kept Wi-Fi blocked with the provisioning endpoint absent. Repeated rollback restored the stock bytes and metadata. Retain the physical boot, touch input, and rollback observations separately. |
+| Read-only image rehearsal | The exact image reader refused a wrong checksum, extracted the stock files from a generated GPT image through a read-only loop, and verified unchanged image bytes, restored file metadata, and loop detach. The retained full study image still needs its own receipt from Ubuntu. |
+| Reconnect and recovery ordering | A separate detached ARM run reconnected the stock route client over TLS and closed all route channels. It verified that Welcome withheld join until server recovery passed, then removed the fixture Wi-Fi profile before returning to the picker. Keep live enrollment and real Wi-Fi acceptance open. |
+
+The package check can run on Ubuntu before connecting to Mango. With the
+reviewed wrapper and archive in Downloads, run:
+
+```sh
+bash "$HOME/Downloads/verify-rc2-factory-image.sh" \
+  "$HOME/Downloads/openjibo-welcome-0210-rc2-factory-candidate.zip" --check
+```
+
+When the retained image is present, pass its local file path in place of
+`--check` to obtain the private detached rehearsal receipt. Keep the backup,
+receipt, and extracted files private.
+
 The physical trial remains open. Verify the retained image with the kit's
 detached rehearsal and verify recovery independent of SSH before staging.
 Use the factory trial only if preflight admits the exact factory baseline.

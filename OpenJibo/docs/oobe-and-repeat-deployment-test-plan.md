@@ -262,11 +262,12 @@ WELCOME-01E in the next Welcome trial.
 
 On Ubuntu, use the [offline provisioning lab](../robot/startup-launcher/OFFLINE-PROVISIONING.md).
 The [ZIP builder](../robot/startup-launcher/build-offline-provisioning-lab.py)
-builds the v4 archive, which checks for staging files left by a different
-provisioning journal. Its SHA-256 is
-`b38bc289193bc4aae5f8bde5725f266064d40643b4b28e19cbd8d101bdc80082`.
+builds the v5 archive. It reserves the detached copy for the active journal
+before the first write, including when an interruption leaves no staging
+files. Its SHA-256 is
+`c28cc7e2d3bb6b81f4f87ff7d6dec9f3cb3d5f36138c7035a9d99ba9daf5fdb4`.
 The [backup rehearsal runner](../robot/startup-launcher/rehearse-study-backup.sh)
-takes the backup path, its verified SHA-256, the v4 ZIP path, and its SHA-256
+takes the backup path, its verified SHA-256, the v5 ZIP path, and its SHA-256
 in that order. Add `--inspect-ssm` before the image path to record the SSM
 version and file hashes from the retained services partition in
 `ssm-baseline.json`. That receipt identifies the saved software before any
@@ -292,7 +293,7 @@ leave the mount directory in all terminals and unmount it normally before
 proceeding. For a busy mount, inspect the exact mountpoint with
 `findmnt --mountpoint` and `sudo fuser -vmM`. Both robots can stay disconnected.
 
-From `OpenJibo` in a trusted checkout, build the v4 kit. When prompted, enter
+From `OpenJibo` in a trusted checkout, build the v5 kit. When prompted, enter
 the actual backup path on Ubuntu and the SHA-256 from its verification receipt.
 
 ```bash
@@ -306,14 +307,14 @@ the actual backup path on Ubuntu and the SHA-256 from its verification receipt.
 
   kit=$(mktemp -d "$HOME/openjibo-rehearsal-kit.XXXXXX")
   lab=robot/startup-launcher
-  bundle=openjibo-provisioning-offline-v4.zip
+  bundle=openjibo-provisioning-offline-v5.zip
   python3 -B "$lab/build-offline-provisioning-lab.py" "$kit/$bundle"
   cp -- "$lab/run-provisioning-rehearsal.sh" "$lab/rehearse-study-backup.sh" \
     "$lab/verify-provisioning-receipt.py" "$kit/"
   (
     cd "$kit"
     printf '%s  %s\n' \
-      'b38bc289193bc4aae5f8bde5725f266064d40643b4b28e19cbd8d101bdc80082' \
+      'c28cc7e2d3bb6b81f4f87ff7d6dec9f3cb3d5f36138c7035a9d99ba9daf5fdb4' \
       "$bundle" | sha256sum --strict -c -
     sha256sum run-provisioning-rehearsal.sh rehearse-study-backup.sh \
       verify-provisioning-receipt.py "$bundle" > SHA256SUMS
@@ -342,6 +343,12 @@ wrapper withheld a success receipt when the loop stayed attached after a
 simulated successful detach. It rejected a modified verifier and required
 explicit v3 selection to review a historical v3 receipt.
 
+The v5 lab also terminated an apply immediately after publishing credentials,
+with no temporary file left behind. The active journal blocked other journals
+and restored the original bytes and metadata. The v5 rehearsal passed on a
+generated GPT image and verified historical v3 and v4 receipts only when the
+matching kit version was selected explicitly.
+
 Keep `rehearsal-receipt.json` from the private directory and record its printed
 `Rehearsal receipt SHA-256` separately. If you requested SSM inventory, keep
 `ssm-baseline.json` alongside it. Older kits may have individual apply, status
@@ -353,8 +360,8 @@ digests. Save the kit manifest SHA-256 from the trusted build separately from
 the transferred kit, along with the receipt and backup pins. Use the manifest
 digest for the specific kit you are reviewing. It works offline and needs
 neither the backup image nor sudo.
-For a receipt produced by the earlier v3 kit, use `--verify-v3-receipt` in
-the v4 wrapper in place of `--verify-receipt`.
+For a receipt produced by an earlier kit, use `--verify-v3-receipt` or
+`--verify-v4-receipt` in place of `--verify-receipt`.
 
 ```bash
 (

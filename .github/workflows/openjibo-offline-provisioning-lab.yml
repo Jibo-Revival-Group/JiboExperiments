@@ -41,10 +41,10 @@ jobs:
           work=$(mktemp -d "$RUNNER_TEMP/openjibo-offline-provisioning.XXXXXX")
           kit="$RUNNER_TEMP/openjibo-provisioning-rehearsal-kit"
           mkdir "$kit"
-          bundle_name=openjibo-provisioning-offline-v4.zip
+          bundle_name=openjibo-provisioning-offline-v5.zip
           bundle="$kit/$bundle_name"
           image="$work/synthetic-emmc.img"
-          bundle_sha=b38bc289193bc4aae5f8bde5725f266064d40643b4b28e19cbd8d101bdc80082
+          bundle_sha=c28cc7e2d3bb6b81f4f87ff7d6dec9f3cb3d5f36138c7035a9d99ba9daf5fdb4
           python3 -B "$lab/build-offline-provisioning-lab.py" "$bundle"
           printf '%s  %s\n' "$bundle_sha" "$bundle" | sha256sum --strict -c -
           cp "$lab/run-provisioning-rehearsal.sh" "$lab/rehearse-study-backup.sh" \
@@ -140,26 +140,31 @@ jobs:
           }
           PY
 
-          # The v4 wrapper can review an explicitly pinned historical v3 receipt.
-          legacy_fixture="$work/synthetic-v3-receipt.json"
-          python3 - "$copy/rehearsal-receipt.json" "$legacy_fixture" <<'PY'
+          # Historical receipts require the exact original bundle identity.
+          for version in v3 v4; do
+            legacy_fixture="$work/synthetic-$version-receipt.json"
+            python3 - "$copy/rehearsal-receipt.json" "$legacy_fixture" "$version" <<'PY'
           import json
           from pathlib import Path
           import sys
           value = json.loads(Path(sys.argv[1]).read_bytes())
-          value['bundleSha256'] = 'e8cc6b0d20e55d78f43cc8197610230028f2678d462a38eab4b5d025cb2de76b'
+          value['bundleSha256'] = {
+              'v3': 'e8cc6b0d20e55d78f43cc8197610230028f2678d462a38eab4b5d025cb2de76b',
+              'v4': 'b38bc289193bc4aae5f8bde5725f266064d40643b4b28e19cbd8d101bdc80082',
+          }[sys.argv[3]]
           Path(sys.argv[2]).write_text(json.dumps(value), encoding='utf-8')
           PY
-          legacy_sha=$(sha256sum < "$legacy_fixture")
-          legacy_sha=${legacy_sha%% *}
-          bash "$kit/run-provisioning-rehearsal.sh" --verify-v3-receipt "$legacy_fixture" "$legacy_sha" "$image_sha" |
-            grep -F '"receiptVerified": true'
-          if bash "$kit/run-provisioning-rehearsal.sh" --verify-receipt "$legacy_fixture" "$legacy_sha" "$image_sha" \
-            > "$work/legacy-wrong-pin.stdout" 2> "$work/legacy-wrong-pin.stderr"; then
-            echo 'The default v4 verification must refuse a v3 receipt.' >&2
-            exit 1
-          fi
-          test ! -s "$work/legacy-wrong-pin.stdout"
+            legacy_sha=$(sha256sum < "$legacy_fixture")
+            legacy_sha=${legacy_sha%% *}
+            bash "$kit/run-provisioning-rehearsal.sh" "--verify-$version-receipt" "$legacy_fixture" "$legacy_sha" "$image_sha" |
+              grep -F '"receiptVerified": true'
+            if bash "$kit/run-provisioning-rehearsal.sh" --verify-receipt "$legacy_fixture" "$legacy_sha" "$image_sha" \
+              > "$work/legacy-wrong-pin.stdout" 2> "$work/legacy-wrong-pin.stderr"; then
+              echo 'The default verification must refuse historical bundle receipts.' >&2
+              exit 1
+            fi
+            test ! -s "$work/legacy-wrong-pin.stdout"
+          done
           # A copied kit must refuse verification if its verifier changed on transfer.
           cp -r "$kit" "$work/altered-kit"
           printf '\n# changed\n' >> "$work/altered-kit/verify-provisioning-receipt.py"

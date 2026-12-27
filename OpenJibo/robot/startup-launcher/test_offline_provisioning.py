@@ -191,6 +191,48 @@ provision.transact("apply", root, state)
                 self.run_trial(action)
             self.assertEqual(provision.observe(self.root), changed)
 
+    def test_process_exit_after_publish_blocks_a_second_journal_without_staging_files(self):
+        baseline = provision.observe(self.root)
+        self.run_trial("prepare")
+        other = self.parent / "other-private"
+        other.mkdir(mode=0o700)
+        provision.transact("prepare", self.root, other, self.plan)
+        child = """
+import os
+from pathlib import Path
+import sys
+import offline_provisioning as provision
+
+root, state = map(Path, sys.argv[1:])
+replace = provision.replace
+def terminate_after_publish(path, record, stage):
+    replace(path, record, stage)
+    if path == root / provision.CREDENTIALS:
+        os._exit(79)
+provision.replace = terminate_after_publish
+provision.transact("apply", root, state)
+"""
+        result = subprocess.run([sys.executable, "-B", "-c", child, str(self.root), str(self.state)],
+                                cwd=Path(provision.__file__).parent)
+        self.assertEqual(result.returncode, 79)
+        self.assertEqual(self.run_trial("status")["pendingStagedFiles"], 0)
+        self.assertEqual(self.read_json(provision.CREDENTIALS), self.issued["credentials"])
+        interrupted = provision.observe(self.root)
+        fresh = self.parent / "fresh-private"
+        fresh.mkdir(mode=0o700)
+        with self.assertRaisesRegex(ValueError, "different journal"):
+            provision.transact("prepare", self.root, fresh, self.plan)
+        for action in ("apply", "rollback"):
+            with self.assertRaisesRegex(ValueError, "different journal"):
+                provision.transact(action, self.root, other)
+        self.assertTrue(provision.transact("status", self.root, other)["unexpectedChanges"])
+        self.assertFalse((fresh / "journal.json").exists())
+        self.assertEqual(provision.observe(self.root), interrupted)
+        self.assertTrue(self.run_trial("rollback")["baselineRestored"])
+        self.assertEqual(provision.observe(self.root), baseline)
+        self.assertFalse((self.root / provision.ACTIVE_TRIAL).exists())
+        self.assertTrue(provision.transact("prepare", self.root, fresh, self.plan)["prepared"])
+
     def test_rejects_symlinks_and_hardlinks(self):
         candidate = self.root / provision.CREDENTIALS
         candidate.symlink_to(self.plan)

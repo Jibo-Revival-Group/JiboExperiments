@@ -20,6 +20,7 @@ FILES = (JETSTREAM, SERVER, CREDENTIALS, MODE)
 BOOTS = ("normal", "oobe", "int-developer")
 LIMIT = 1024 * 1024
 MISSING_JETSTREAM = "allowMissingJetstreamForOfflineRehearsal"
+ACTIVE_TRIAL = ".openjibo-provisioning-active"
 
 
 class ForeignStagingError(ValueError):
@@ -240,12 +241,21 @@ def transact(action, root, state, plan=None):
         trial_id = hashlib.sha256(render([str(state), state_info.st_dev, state_info.st_ino])).hexdigest()[:24]
         staged = {name: staging_path(root / name, trial_id) for name in FILES}
         journal_stage = staging_path(journal, trial_id)
+        active_path = root / ACTIVE_TRIAL
+        active_stage = active_path.with_suffix(".tmp")
+        active = read_file(active_path, confidential=True, limit=24)
+        if active is not None:
+            require(re.fullmatch(rb"[0-9a-f]{24}", content(active)), "Invalid active trial marker")
+        foreign_owner = active is not None and content(active) != trial_id.encode("ascii")
         pending_files = sum(has_staging(path) for path in staged.values())
         pending_journal = has_staging(journal_stage)
+        pending_active = has_staging(active_stage)
         current = observe(root)
         foreign_staging = count_foreign_staging(staged)
         if action != "status" and foreign_staging:
             raise ForeignStagingError("Staged files belong to a different journal")
+        if action != "status" and foreign_owner:
+            raise ForeignStagingError("The copied tree is held by a different journal")
         saved = read_file(journal, confidential=True, limit=16 * LIMIT)
         if action == "prepare":
             require(saved is None, "Use a fresh journal directory")
@@ -270,20 +280,25 @@ def transact(action, root, state, plan=None):
         require(set(before) == set(after) == set(FILES), "Unexpected journal write set")
         clean = all(current[name] in (before[name], after[name]) for name in FILES)
         if action == "status":
-            pending = pending_files + pending_journal
-            settled = pending == 0 and foreign_staging == 0
+            pending = pending_files + pending_journal + pending_active
+            settled = pending == 0 and foreign_staging == 0 and not foreign_owner
             return {"baselineRestored": current == before and settled,
                     "candidateInstalled": current == after and settled,
                     "pendingStagedFiles": pending, "foreignStagedFiles": foreign_staging,
-                    "rollbackStarted": trial["rollbackStarted"], "unexpectedChanges": not clean or foreign_staging > 0}
+                    "rollbackStarted": trial["rollbackStarted"],
+                    "unexpectedChanges": not clean or foreign_staging > 0 or foreign_owner}
         require(clean, "Unexpected change in write set; no changes made")
+        if action == "apply":
+            require(not trial["rollbackStarted"], "Rollback began; use a fresh journal to apply again")
+        # Claim the copied tree before any published file can differ from baseline.
+        if active is None:
+            replace(active_path, record(trial_id.encode("ascii")), active_stage)
         if action == "rollback":
             if not trial["rollbackStarted"]:
                 trial["rollbackStarted"] = True
                 save(journal, trial, journal_stage)
             desired, ordered = before, reversed(FILES)
         else:
-            require(not trial["rollbackStarted"], "Rollback began; use a fresh journal to apply again")
             desired, ordered = after, FILES
         for name in ordered:
             path = root / name
@@ -294,7 +309,9 @@ def transact(action, root, state, plan=None):
                 discard_staging(staged[name])
         discard_staging(journal_stage)
         require(observe(root) == desired and not any(has_staging(path) for path in staged.values())
-                and not has_staging(journal_stage), "Transaction readback failed")
+                and not has_staging(journal_stage) and not has_staging(active_stage), "Transaction readback failed")
+        if action == "rollback":
+            discard_staging(active_path)
         return {"baselineRestored": True} if action == "rollback" else {"candidateInstalled": True}
 
 
@@ -310,7 +327,7 @@ def main():
     try:
         print(json.dumps(transact(args.action, args.root, args.state, args.input), sort_keys=True))
     except ForeignStagingError:
-        parser.exit(1, "Offline transaction stopped. Resume recovery with the journal that owns the staged files.\n")
+        parser.exit(1, "Offline transaction stopped. Resume recovery with the journal that owns the staged files or copied tree.\n")
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         parser.exit(1, "Offline transaction stopped. Preserve the journal and inspect the copied tree.\n")
 

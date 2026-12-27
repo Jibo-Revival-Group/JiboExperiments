@@ -3587,6 +3587,132 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
+    public void RiddleRotation_EvictsTheLeastRecentlyUsedRobotAtCapacity()
+    {
+        var rotation = new RiddleRotation(capacity: 2);
+        var randomizer = new FirstItemRandomizer();
+        JiboConditionedReply[] riddles = [new() { Reply = "first" }, new() { Reply = "second" }, new() { Reply = "third" }];
+
+        Assert.Same(riddles[0], rotation.Pick((true, "robot-a"), riddles, randomizer));
+        Assert.Same(riddles[0], rotation.Pick((true, "robot-b"), riddles, randomizer));
+        Assert.Same(riddles[1], rotation.Pick((true, "robot-a"), riddles, randomizer));
+        Assert.Same(riddles[0], rotation.Pick((true, "robot-c"), riddles, randomizer));
+
+        Assert.Same(riddles[2], rotation.Pick((true, "robot-a"), riddles, randomizer));
+        Assert.Same(riddles[0], rotation.Pick((true, "robot-b"), riddles, randomizer));
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_RiddlesRotateAcrossStandaloneAndCombinedTurns()
+    {
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var heard = new List<string>();
+        for (var index = 0; index < 12; index++)
+        {
+            var standalone = index % 2 == 0;
+            var decision = await service.BuildDecisionAsync(new TurnContext
+            {
+                DeviceId = "riddle-robot",
+                SessionId = $"session-{index}",
+                RawTranscript = standalone ? "Tell me another riddle" : "Play ping pong and tell me a riddle"
+            });
+            if (standalone)
+            {
+                Assert.Equal("robot_tell_riddle", decision.IntentName);
+                heard.Add(decision.ReplyText);
+                continue;
+            }
+
+            Assert.Equal("compound_pegasus_quips", decision.IntentName);
+            var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
+            Assert.Equal("robot_play_ping_pong", sections[0]["kind"]);
+            Assert.Equal("robot_tell_riddle", sections[1]["kind"]);
+            Assert.Contains("<break", Assert.IsType<string>(sections[1]["esml"]));
+            heard.Add(Assert.IsType<string>(sections[1]["text"]));
+        }
+
+        Assert.Equal(12, heard.Distinct().Count());
+        var next = await service.BuildDecisionAsync(new TurnContext
+        {
+            DeviceId = "riddle-robot", RawTranscript = "Tell me a riddle"
+        });
+        Assert.Contains(next.ReplyText, heard);
+        Assert.NotEqual(heard[^1], next.ReplyText);
+
+        var otherRobot = await service.BuildDecisionAsync(new TurnContext
+        {
+            DeviceId = "another-robot", RawTranscript = "Tell me a riddle"
+        });
+        Assert.Equal(heard[0], otherRobot.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_RejectedCompoundDoesNotAdvanceRiddleRotation()
+    {
+        const string transcript = "tell me a riddle and how old is morgan";
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var baseline = await service.BuildDecisionAsync(new TurnContext
+        {
+            DeviceId = "untested-robot", RawTranscript = "Tell me a riddle"
+        });
+        Assert.Equal("robot_tell_riddle", PegasusQuipRoutes.FindCompoundRequest(transcript, transcript)?[0].Intent);
+
+        var rejected = await service.BuildDecisionAsync(new TurnContext
+        {
+            DeviceId = "compound-robot", RawTranscript = transcript
+        });
+        Assert.NotEqual("compound_pegasus_quips", rejected.IntentName);
+        Assert.NotEqual("compound_conversation", rejected.IntentName);
+        Assert.NotEqual("robot_tell_riddle", rejected.IntentName);
+
+        var standalone = await service.BuildDecisionAsync(new TurnContext
+        {
+            DeviceId = "compound-robot", RawTranscript = "Tell me a riddle"
+        });
+        Assert.Equal(baseline.ReplyText, standalone.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_RiddleRotationUsesCanonicalRobotIdentity()
+    {
+        var store = new InMemoryCloudStateStore();
+        store.UpsertDevice(new DeviceRegistration
+        {
+            DeviceId = "canonical-a", RobotId = "robot-a", VerifiedSerialNumber = "test-serial-a"
+        });
+        store.UpsertDevice(new DeviceRegistration
+        {
+            DeviceId = "canonical-b", RobotId = "robot-b"
+        });
+        var service = CreateService(randomizer: new FirstItemRandomizer(), cloudStateStore: store);
+
+        var first = await AskAsync("Canonical-A", "first");
+        var second = await AskAsync("test-serial-a", "second");
+        var third = await AskAsync("shared-device", "third", """{"general":{"robotID":"robot-a"}}""");
+        Assert.Equal(3, new[] { first, second, third }.Distinct().Count());
+
+        Assert.Equal(first, await AskAsync("shared-device", "third", """{"general":{"robotID":"robot-b"}}"""));
+        Assert.Equal(first, await AskAsync(null, "anonymous-a"));
+        Assert.NotEqual(first, await AskAsync(null, "anonymous-a"));
+        Assert.Equal(first, await AskAsync(null, "anonymous-b"));
+
+        async Task<string> AskAsync(string? deviceId, string sessionId, string? context = null)
+        {
+            var decision = await service.BuildDecisionAsync(new TurnContext
+            {
+                DeviceId = deviceId,
+                SessionId = sessionId,
+                RawTranscript = "Tell me a riddle",
+                Attributes = context is null
+                    ? new Dictionary<string, object?>()
+                    : new Dictionary<string, object?> { ["context"] = context }
+            });
+            Assert.Equal("robot_tell_riddle", decision.IntentName);
+            return decision.ReplyText;
+        }
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_PegasusStoryAndJoke_KeepTheStoryReplyAndJokeAnimationInOrder()
     {
         var service = CreateService(randomizer: new JokeByTextRandomizer("floorboards"));

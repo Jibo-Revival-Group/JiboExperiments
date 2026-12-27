@@ -38,6 +38,23 @@ public static class JiboIdentityResolver
         return (deviceId, friendlyId);
     }
 
+    internal static string? ResolveExplicitDeviceId(TurnContext turn, ICloudStateStore? cloudStateStore)
+    {
+        var candidate = ReadRobotKeyFromTurn(turn);
+        if (string.IsNullOrWhiteSpace(candidate)) return null;
+        if (cloudStateStore is null) return candidate;
+        if (IsStockOwnerPlaceholder(candidate))
+            return FindRobotForStockOwnerPlaceholder(candidate, cloudStateStore)?.DeviceId;
+
+        var matches = cloudStateStore.FindVisibleIdentityCandidates(candidate);
+        return matches.Count switch
+        {
+            0 => candidate,
+            1 => matches[0].DeviceId,
+            _ => null
+        };
+    }
+
     internal static bool IsStockOwnerPlaceholder(string? candidate) =>
         candidate?.StartsWith(JiboCloudProtocolService.StockOwnerPlaceholderPrefix,
             StringComparison.OrdinalIgnoreCase) is true;

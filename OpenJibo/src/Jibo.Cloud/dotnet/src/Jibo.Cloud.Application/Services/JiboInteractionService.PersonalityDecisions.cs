@@ -1690,11 +1690,22 @@ public sealed partial class JiboInteractionService
         var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
         JiboInteractionDecision? greeting = null;
         JiboInteractionDecision? socialReply = null;
+        var selections = new (string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload)[intents.Length];
+        for (var index = 0; index < intents.Length; index++)
+        {
+            // Selecting a riddle advances its rotation. Validate every other clause first.
+            if (intents[index] == RiddleIntent) continue;
+            if (await SelectAsync(index) is not { } selection) return null;
+            selections[index] = selection;
+        }
+
         var hasAnimatedVisual = false;
         var segments = new List<(string Text, XElement Playback, IDictionary<string, object?>? Weather)>(intents.Length);
         for (var index = 0; index < intents.Length; index++)
         {
-            if (await SelectAsync(index) is not { } selection) return null;
+            var selection = intents[index] == RiddleIntent
+                ? FromDecision(BuildRiddleDecision(turn, catalog, referenceLocalTime))
+                : selections[index];
             var playback = new XElement("speak", PlaybackNodes(selection));
             var animations = playback.Descendants("anim");
             var hasAnimation = animations.Any();

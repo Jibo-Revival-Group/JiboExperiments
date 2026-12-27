@@ -22,7 +22,7 @@ internal sealed class ListenPresenceMonitor(TimeSpan? interval = null, ILogger? 
                 if (!peerIsCurrent()) continue;
                 if (!await authorityIsCurrent(cancellation) || socket.State != WebSocketState.Open) return;
                 if (!peerIsCurrent()) continue;
-                if (!grantIsCurrent()) return;
+                if (!grantIsCurrent()) continue;
                 if (!await client.RecordListenPresenceAsync(credential, binding, ++ordinal, cancellation)) return;
             } while (await timer.WaitForNextTickAsync(cancellation));
         }

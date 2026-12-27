@@ -19,7 +19,6 @@ public sealed class ListenPresenceMonitorTests
     [InlineData("no-peer-activity")]
     [InlineData("peer-stale-after-authority-check")]
     [InlineData("grant-ended")]
-    [InlineData("grant-ended-during-lease-check")]
     public async Task Stops_observing_when_the_socket_lease_or_recorder_stops(string scenario)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -60,7 +59,7 @@ public sealed class ListenPresenceMonitorTests
         var logger = new Mock<ILogger>();
         await new ListenPresenceMonitor(TimeSpan.FromMilliseconds(10), logger.Object).RunAsync(socket.Object, client.Object,
             RuntimeAccessTests.Evidence, session, PeerIsCurrent, CheckAuthority,
-            () => scenario != "grant-ended-during-lease-check" || leaseChecks == 0, timeout.Token);
+            () => true, timeout.Token);
         Assert.Equal(scenario switch
         {
             "lease-ended" => new long[] { 1, 2 },
@@ -78,5 +77,34 @@ public sealed class ListenPresenceMonitorTests
             Assert.Null(warning.Arguments[3]);
         }
         else Assert.Empty(logs);
+    }
+
+    [Fact]
+    public async Task Skips_an_expired_grant_and_resumes_after_renewal_on_the_same_socket()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        var socket = new Mock<WebSocket>();
+        socket.SetupGet(s => s.State).Returns(WebSocketState.Open);
+        var client = new Mock<IListenPresenceClient>();
+        client.SetupGet(c => c.ListenPresenceEnabled).Returns(true);
+        var binding = new byte[32];
+        var evidence = RuntimeAccessTests.Evidence;
+        var leaseChecks = 0;
+        var seen = new List<(int LeaseCheck, long Ordinal)>();
+        client.Setup(c => c.RecordListenPresenceAsync(evidence, binding,
+            It.IsAny<long>(), timeout.Token)).Returns((RuntimePairingCredentialEvidence _, byte[] _, long ordinal, CancellationToken _) =>
+        {
+            seen.Add((leaseChecks, ordinal));
+            return Task.FromResult(true);
+        });
+
+        await new ListenPresenceMonitor(TimeSpan.FromMilliseconds(10)).RunAsync(socket.Object, client.Object,
+            evidence, binding, () => true, _ => Task.FromResult(++leaseChecks < 3),
+            () => leaseChecks == 2, timeout.Token);
+
+        Assert.Equal((2, 1L), Assert.Single(seen));
+        Assert.Equal(3, leaseChecks);
+        Assert.False(timeout.IsCancellationRequested);
+        socket.Verify(s => s.Abort(), Times.Never);
     }
 }

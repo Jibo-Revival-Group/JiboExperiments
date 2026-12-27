@@ -335,6 +335,13 @@ It restored the original routing and mode files byte-for-byte, removed the
 temporary credentials and Jetstream config, reverified the source image hash,
 and detached the loop device it opened.
 
+The v4 workflow's rehearsal step also passed in a detached Ubuntu lab with
+networking disabled. On a generated GPT image it verified the original files,
+unchanged image bytes, the SSM inventory, and both loop dispositions. The
+wrapper withheld a success receipt when the loop stayed attached after a
+simulated successful detach. It rejected a modified verifier and required
+explicit v3 selection to review a historical v3 receipt.
+
 Keep `rehearsal-receipt.json` from the private directory and record its printed
 `Rehearsal receipt SHA-256` separately. If you requested SSM inventory, keep
 `ssm-baseline.json` alongside it. Older kits may have individual apply, status

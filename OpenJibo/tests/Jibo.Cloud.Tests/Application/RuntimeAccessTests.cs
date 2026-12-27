@@ -54,6 +54,40 @@ public sealed class RuntimeAccessTests
  private sealed class Handler(Func<HttpRequestMessage,Task<HttpResponseMessage>> send):HttpMessageHandler
  {protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r,CancellationToken c)=>send(r);}
  private static byte[] Decode(string s)=>Convert.FromBase64String(s.Replace('-','+').Replace('_','/').PadRight(s.Length+(4-s.Length%4)%4,'='));
+
+ [Fact]
+ public void Listen_presence_signs_the_server_session_and_each_ordinal_with_a_distinct_purpose()
+ {
+  using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+  var options = new RuntimeAccessClientOptions { Enabled = true, Issuer = "runtime.test", Audience = "managed.test",
+   KeyId = "key-1", PrivateKeyPem = key.ExportPkcs8PrivateKeyPem() };
+  Assert.True(RuntimeAccessIssuer.TryCreate(options, new Clock(), out var created));
+  using var issuer = Assert.IsType<RuntimeAccessIssuer>(created);
+  var session = RandomNumberGenerator.GetBytes(32);
+  Assert.Null(issuer.IssueListenPresence(Evidence, session, 0));
+  Assert.Null(issuer.IssueListenPresence(Evidence, new byte[31], 1));
+
+  string Verify(long ordinal)
+  {
+   var observation = Assert.IsType<RuntimeAccessAssertion>(issuer.IssueListenPresence(Evidence, session, ordinal));
+   var parts = observation.Assertion.Split('.');
+   Assert.True(key.VerifyData(Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]), Decode(parts[2]),
+    HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+   using var header = JsonDocument.Parse(Decode(parts[0]));
+   using var payload = JsonDocument.Parse(Decode(parts[1]));
+   var fields = payload.RootElement;
+   Assert.Equal("openjibo-listen-presence+jwt", header.RootElement.GetProperty("typ").GetString());
+   Assert.Equal("openjibo-managed-listen-presence", fields.GetProperty("purpose").GetString());
+   Assert.Equal("hub-listen", fields.GetProperty("operation").GetString());
+   Assert.Equal(ordinal, fields.GetProperty("observation_ordinal").GetInt64());
+   Assert.Equal(RuntimeAccessIssuer.Encode(session), fields.GetProperty("session_binding").GetString());
+   Assert.Equal(11, fields.EnumerateObject().Count());
+   return observation.RequestDigest;
+  }
+
+  Assert.NotEqual(Verify(1), Verify(2));
+ }
+
  [Theory][InlineData("valid")][InlineData("robot")][InlineData("device")][InlineData("session")][InlineData("request")][InlineData("expiry")][InlineData("operation")][InlineData("extra")][InlineData("cache")][InlineData("redirect")]
  public async Task Real_signed_client_requires_exact_correspondence_and_bounded_response(string change)
  {

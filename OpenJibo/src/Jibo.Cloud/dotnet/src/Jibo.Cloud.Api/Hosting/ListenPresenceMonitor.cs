@@ -7,7 +7,8 @@ namespace Jibo.Cloud.Api.Hosting;
 internal sealed class ListenPresenceMonitor(TimeSpan? interval = null, ILogger? logger = null)
 {
     internal async Task RunAsync(WebSocket socket, IListenPresenceClient client, RuntimePairingCredentialEvidence credential,
-        byte[] binding, Func<CancellationToken, Task<bool>> leaseIsCurrent, CancellationToken cancellation)
+        byte[] binding, Func<bool> peerIsCurrent, Func<CancellationToken, Task<bool>> authorityIsCurrent,
+        CancellationToken cancellation)
     {
         try
         {
@@ -17,8 +18,10 @@ internal sealed class ListenPresenceMonitor(TimeSpan? interval = null, ILogger? 
             do
             {
                 cancellation.ThrowIfCancellationRequested();
-                if (socket.State != WebSocketState.Open || !await leaseIsCurrent(cancellation) ||
-                    socket.State != WebSocketState.Open) return;
+                if (socket.State != WebSocketState.Open) return;
+                if (!peerIsCurrent()) continue;
+                if (!await authorityIsCurrent(cancellation) || socket.State != WebSocketState.Open) return;
+                if (!peerIsCurrent()) continue;
                 if (!await client.RecordListenPresenceAsync(credential, binding, ++ordinal, cancellation)) return;
             } while (await timer.WaitForNextTickAsync(cancellation));
         }

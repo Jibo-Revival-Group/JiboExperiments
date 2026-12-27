@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -329,10 +330,22 @@ internal sealed class WebSocketRequestCoordinator(
         var leaseMonitor = channelLease is not null
             ? new HubChannelLeaseMonitor(LeaseRenewalInterval).RunAsync(socket, channelLease, connectionLifetime)
             : Task.CompletedTask;
-        var listenPresenceMonitor = listenPresenceBinding is not null && pairingEvidence is not null && channelLease is not null &&
+        // A lease does not prove that the legacy peer is reachable. Use received frames
+        // instead of control-frame keepalives, which disconnect the stock Hub client.
+        long lastPeerFrame = 0;
+        bool HasRecentPeerFrame()
+        {
+            var timestamp = Volatile.Read(ref lastPeerFrame);
+            return timestamp != 0 && Stopwatch.GetElapsedTime(timestamp) <= TimeSpan.FromSeconds(10);
+        }
+
+        var listenPresenceMonitor = listenPresenceBinding is not null && pairingEvidence is not null &&
+            accessSession is not null && channelLease is not null &&
             AccessClient is IListenPresenceClient { ListenPresenceEnabled: true } recorder
             ? new ListenPresenceMonitor(logger: logger).RunAsync(socket, recorder, pairingEvidence, listenPresenceBinding,
-                channelLease.CheckAsync, connectionCancellation)
+                HasRecentPeerFrame, async cancellation =>
+                    await accessSession.CheckAsync(cancellation) && await channelLease.CheckAsync(cancellation),
+                connectionCancellation)
             : Task.CompletedTask;
 
         async Task MonitorAccessAsync()
@@ -504,6 +517,8 @@ internal sealed class WebSocketRequestCoordinator(
                 }
 
                 await GuardLeaseAsync(connectionLifetime.Token);
+                if (listenPresenceBinding is not null)
+                    Volatile.Write(ref lastPeerFrame, Stopwatch.GetTimestamp());
                 var envelope = CreateEnvelope(
                     context,
                     kind,

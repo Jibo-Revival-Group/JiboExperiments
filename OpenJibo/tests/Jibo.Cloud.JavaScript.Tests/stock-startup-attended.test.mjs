@@ -121,11 +121,12 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     const running = new Promise(resolve => { active = resolve; });
     const hold = new Promise(resolve => { release = resolve; });
     const calls = [];
+    const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
     const rollbackEvidence = {
         sequence: metadata.sequence,
         launchId: '3'.repeat(32),
-        launchBootId: 'ccdc806e-1b41-4b5c-9000-5da77e39e751',
-        recoveryBootId: 'ccdc806e-1b41-4b5c-9000-5da77e39e751',
+        launchBootId: boot,
+        recoveryBootId: boot,
         rendererExitVerified: true,
         rendererExitVerifiedBeforeCleanupTerminate: true,
         waitingScreenRecheckedAfterExitProof: true,
@@ -157,6 +158,7 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     const cli = fileURLToPath(new URL('../../robot/startup-launcher/stock-startup-attended.js', import.meta.url));
     const command = async name => (await promisify(execFile)(process.execPath, [cli, config.attended.controlDirectory, name])).stdout;
     assert.match(await command('status'), /"phase":"baseline","sequenceFloor":0/);
+    await assert.rejects(command('launch-proof'), error => /No confirmed Startup launch/.test(error.stdout));
     write(approval, Buffer.concat([source.metadata, Buffer.from(' ')]));
     await assert.rejects(command('run'), error => /approval pin does not match/.test(error.stdout));
     assert.deepEqual(calls, ['rollback']);
@@ -170,10 +172,18 @@ test('the local operator entry verifies the packet, serializes commands, and inv
         });
         live.then(() => reject(new Error('The trial ended before a cue was read.')), reject);
     });
+    let launchProof;
     try {
         await running;
         assert.deepEqual(await liveCue, { watchScreen: true, observationMs: 8 });
         await assert.rejects(command('run'), error => /already running/.test(error.stdout));
+        change({ phase: 'confirmed', floor: metadata.sequence,
+            launch: { bootId: 'stale-boot', launchId: rollbackEvidence.launchId } });
+        await assert.rejects(command('launch-proof'), error => /No confirmed Startup launch/.test(error.stdout));
+        change({ phase: 'confirmed', floor: metadata.sequence,
+            launch: { bootId: boot, launchId: rollbackEvidence.launchId, loadedDirectory: '/private/fixture' } });
+        launchProof = JSON.parse(await command('launch-proof')).result;
+        assert.deepEqual(launchProof, { sequence: metadata.sequence, bootId: boot, launchId: rollbackEvidence.launchId });
     } finally { release(); }
     const transcript = (await live).stdout;
     const output = transcript.trim().split('\n');
@@ -186,9 +196,9 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     const verifier = fileURLToPath(new URL('../../scripts/bootstrap/verify-startup-crash-receipt.py', import.meta.url));
     const verify = launchId => execFileSync(process.env.PYTHON || 'python3', [
         '-I', '-B', verifier, receipt, '--sequence', String(metadata.sequence),
-        '--boot-id', rollbackEvidence.launchBootId, '--launch-id', launchId,
+        '--boot-id', launchProof.bootId, '--launch-id', launchId,
     ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    assert.deepEqual(JSON.parse(verify(rollbackEvidence.launchId)), {
+    assert.deepEqual(JSON.parse(verify(launchProof.launchId)), {
         sameBootRollbackVerified: true, sequence: metadata.sequence,
         rendererExitVerified: true, rendererExitVerifiedBeforeCleanupTerminate: true,
         waitingScreenRecheckedAfterExitProof: true,
@@ -208,6 +218,7 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     assert.throws(() => verify(rollbackEvidence.launchId), error => error.status === 1 &&
         /Invalid observation window duration/.test(error.stderr));
     await assert.rejects(command('run'), error => /sequence floor/.test(error.stdout));
+    await assert.rejects(command('launch-proof'), error => /No confirmed Startup launch/.test(error.stdout));
     change({ phase: 'rollback', floor: metadata.sequence, launch: { fixture: true } });
     assert.match(await command('rollback'), /"state":"baseline-restored"/);
     assert.deepEqual(calls, ['rollback', 'run', 'rollback']);

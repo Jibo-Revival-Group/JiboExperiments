@@ -23,9 +23,22 @@ separately.
    private JSONL file. Keep SSH prompts and diagnostics on stderr.
 2. During the confirmed hold, observe Startup replacing the waiting screen.
    Record the pre-crash boot ID and confirmed launch ID independently of the
-   final receipt. The controller journal’s confirmed `launch.bootId` and
-   `launch.launchId` provide those values. Read only those fields and keep the
-   full journal private. Use the sequence from the reviewed signed offer.
+   final receipt. In a second lab terminal under the same owner, prepare this
+   command with the reviewed stock Electron binary, installed attended module
+   and private control directory. Run it once Startup is visible, before
+   triggering the crash.
+
+   ```sh
+   (umask 077; set -o noclobber
+    ELECTRON_RUN_AS_NODE=1 "$electron" "$attended_module" "$control_directory" launch-proof \
+      > "$pre_crash_receipt")
+   ```
+
+   The response contains only `sequence`, `bootId` and `launchId`. Check the
+   sequence against the reviewed signed offer. A baseline, unconfirmed or stale
+   boot returns an error. Keep the pre-crash receipt and journal private. On an
+   earlier runner, read the confirmed journal's `launch.bootId` and
+   `launch.launchId` directly before the crash.
 3. Exercise the controlled Startup renderer crash in the lab before the hold
    ends. Let the waiting supervisor finish rollback in the same boot. Preserve
    evidence that the crash occurred before recovery and that the stock waiting

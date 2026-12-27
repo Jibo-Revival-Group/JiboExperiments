@@ -192,7 +192,7 @@ class TargetVerificationError(ValueError):
     """A fixed diagnostic suitable for an owner's terminal or support log."""
 
 
-def verify_target(packet, expected_report_sha):
+def verified_target(packet, expected_report_sha):
     if not re.fullmatch(r'[0-9a-f]{64}', expected_report_sha):
         raise TargetVerificationError('Use the 64-character reportSha256 from the original export.')
     try:
@@ -230,8 +230,47 @@ def verify_target(packet, expected_report_sha):
     if (target != expected + b'\n' or sha(target) != target_hash or
             entries != [dict(file='target.json', sizeBytes=len(target), sha256=target_hash)]):
         raise TargetVerificationError('target.json does not match the pinned report. Recopy both files from the same export.')
-    return dict(targetVerified=True, targetSha256=target_hash,
-                reportSha256=expected_report_sha, readyForApply=False)
+    return (dict(targetVerified=True, targetSha256=target_hash,
+                 reportSha256=expected_report_sha, readyForApply=False), target)
+
+
+def verify_target(packet, expected_report_sha):
+    return verified_target(packet, expected_report_sha)[0]
+
+
+def plan_verified_target(packet, report_sha, planner, inventory, output):
+    receipt, target = verified_target(packet, report_sha)
+    # Pass the verified bytes over stdin. The planner never reopens the packet.
+    command = [sys.executable, '-I', '-B', str(Path(__file__).resolve()), '--_export-verified-plan',
+               str(planner.resolve(strict=True)), str(inventory.absolute()), str(output.absolute())]
+    result = subprocess.run(command, input=target, capture_output=True, timeout=15, check=False)
+    require(result.returncode == 0 and len(result.stdout) <= 4096)
+    plan = json.loads(result.stdout)
+    require(plan['planExported'] is True and plan['readyForApply'] is False and
+            plan['deviceWritesPerformed'] is False and plan['networkRequestsPerformed'] is False and
+            re.fullmatch(r'[0-9a-f]{64}', plan['planSha256']))
+    return dict(receipt, planExported=True, planSha256=plan['planSha256'])
+
+
+def export_verified_plan(planner_path, inventory, output):
+    target_bytes = sys.stdin.buffer.read(LIMIT + 1)
+    require(0 < len(target_bytes) <= LIMIT)
+    target = json.loads(target_bytes)
+    require(canonical(target) + b'\n' == target_bytes)
+    spec = importlib.util.spec_from_file_location('automod_offline_plan', planner_path)
+    require(spec is not None and spec.loader is not None)
+    planner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(planner)
+    plan = planner.plan(planner.read_input(inventory), target)
+    require(plan['schema'] == 'openjibo.conversion-preparation-plan.v1' and
+            canonical(plan['target']) + b'\n' == target_bytes and
+            plan['executionSupported'] is False and plan['readyForApply'] is False and
+            plan['deviceWritesPerformed'] is False and plan['networkRequestsPerformed'] is False)
+    plan_sha = planner.digest(plan)
+    require(re.fullmatch(r'[0-9a-f]{64}', plan_sha))
+    planner.export(plan, output)
+    return dict(planExported=True, planSha256=plan_sha, readyForApply=False,
+                deviceWritesPerformed=False, networkRequestsPerformed=False)
 
 
 def build(api_origin,hub_origin,output,allow_http=False,probe_origin=None,timeout=5,host=None,request=None,
@@ -282,7 +321,7 @@ def build(api_origin,hub_origin,output,allow_http=False,probe_origin=None,timeou
     page=('<!doctype html><html lang="en"><meta charset="utf-8"><title>Self-hosted setup observations</title>'
           '<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
           '<style>body{font:16px system-ui;max-width:850px;margin:40px auto;padding:20px}td{padding:8px;border-bottom:1px solid #ddd}li{margin:10px 0}</style>'
-          '<h1>Self-hosted setup observations</h1><p>'+('Observations passed' if passed else 'Needs attention')+' · Installation and robot acceptance unverified</p>'
+          '<h1>Self-hosted setup observations</h1><p>'+('Observations passed' if passed else 'Needs attention')+' Â· Installation and robot acceptance unverified</p>'
           '<h2>Host prerequisites</h2><table>'+rows+'</table><h2>Runtime configuration</h2><p>API: '+escape(api)+'<br>Hub: '+escape(hub)+'<br>Probe: '+escape(probe)+
           '<br>Profile response: '+escape(observation['status'])+'<br>Hub transport: '+escape(hub_status)+
           '</p><p>Database connectivity and robot protocols require separate checks.</p>'+
@@ -300,6 +339,35 @@ def main():
         print(json.dumps(fetch(sys.argv[2],min(30,max(1,int(sys.argv[3])))),sort_keys=True)); return 0
     if len(sys.argv) == 4 and sys.argv[1] == '--_probe-hub':
         print(json.dumps(dict(status=probe_hub(sys.argv[2], min(30, max(1, int(sys.argv[3])))))))
+        return 0
+    if len(sys.argv) == 5 and sys.argv[1] == '--_export-verified-plan':
+        try:
+            receipt = export_verified_plan(*map(Path, sys.argv[2:]))
+        except (AttributeError, ImportError, KeyError, OSError, ValueError, TypeError, RecursionError):
+            return 2
+        print(json.dumps(receipt, sort_keys=True))
+        return 0
+    if sys.argv[1:2] == ['--plan-target']:
+        parser = argparse.ArgumentParser(usage='%(prog)s --plan-target PACKET REPORT_SHA256 '
+            '--automod-planner PATH --inventory PATH --output PATH',
+            description='Verify a copied readiness packet and run a trusted local offline AutoMod planner.')
+        parser.add_argument('packet', type=Path)
+        parser.add_argument('report_sha256')
+        parser.add_argument('--automod-planner', type=Path, required=True)
+        parser.add_argument('--inventory', type=Path, required=True)
+        parser.add_argument('--output', type=Path, required=True)
+        args = parser.parse_args(sys.argv[2:])
+        try:
+            receipt = plan_verified_target(args.packet, args.report_sha256, args.automod_planner,
+                                           args.inventory, args.output)
+        except TargetVerificationError as error:
+            print(f'Plan handoff stopped. {error}', file=sys.stderr)
+            return 2
+        except (ValueError, OSError, UnicodeError, KeyError, TypeError, RecursionError, subprocess.TimeoutExpired):
+            print('Plan handoff stopped. Check the original report hash, target, trusted planner, inventory and new output path.',
+                  file=sys.stderr)
+            return 2
+        print(json.dumps(receipt, sort_keys=True))
         return 0
     if sys.argv[1:2] == ['--verify-target']:
         if len(sys.argv) != 4:
@@ -323,6 +391,7 @@ def main():
     parser.add_argument('--native-arm64-source',action='store_true',
                         help='Check Linux ARM64 source-build host prerequisites.')
     parser.add_argument('--timeout',type=int,choices=range(1,31),default=5)
+    parser.epilog = 'For an offline plan from a verified packet, run --plan-target --help.'
     args=parser.parse_args()
     try: report=build(args.api_origin,args.hub_origin,args.output,args.allow_isolated_http,args.probe_origin,args.timeout,
                      native_arm64_source=args.native_arm64_source,check_hub_transport=args.check_hub_transport)

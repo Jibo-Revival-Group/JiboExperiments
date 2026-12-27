@@ -109,6 +109,20 @@ from the same export without opening and saving them in an editor. Use the
 original `reportSha256` printed by the exporter. If the report says the target
 was withheld, resolve the listed checks and export a fresh packet first.
 
+### Verify and export an offline plan in one step
+
+Use the combined handoff from the extracted Open Jibo tools folder. Supply the
+original report hash, a trusted local `conversion_plan.py` from AutoMod Dev,
+your existing inventory, and a new output path.
+
+```bash
+python3 -I -B scripts/cloud/prepare-self-hosted-readiness.py --plan-target /path/to/copied-packet YOUR_REPORT_SHA256 --automod-planner /path/to/conversion_plan.py --inventory /path/to/inventory.json --output plan.json
+```
+
+The handoff verifies the copied packet and sends the verified target directly to
+AutoMod's offline planner in memory. Review `preparationBlockers` in the resulting
+plan. The combined command performs no device discovery, server probes or apply.
+
 ## What is observed
 
 The host checker makes its existing read-only Docker/Compose queries on the

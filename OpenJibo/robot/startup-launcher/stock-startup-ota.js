@@ -359,7 +359,9 @@ function open(options) {
         save(state);
         return { state: 'confirmed', directory: state.launch.loadedDirectory };
     }
-    function checkRollback(launch, systemBootId, exit, waiting) {
+    function checkRollback(launch, systemBootId, reports) {
+        var exit = reports.exit;
+        var waiting = reports.waiting;
         var state = readState();
         requireMatch(state.phase === 'rollback' && state.renderer && matches(state.launch, launch) &&
             matches(state.launch, exit) && matches(state.launch, waiting) &&
@@ -376,6 +378,8 @@ function open(options) {
                 launchBootId: launch.bootId,
                 recoveryBootId: systemBootId,
                 rendererExitVerified: true,
+                rendererExitVerifiedBeforeCleanupTerminate: launch.bootId === systemBootId &&
+                    reports.rendererExitVerifiedBeforeCleanupTerminate === true,
                 waitingScreenRecheckedAfterExitProof: true
             };
         });
@@ -401,7 +405,7 @@ function open(options) {
         return bounded(function () {
             return Promise.resolve(adapter(pending, cancellation, systemBootId)).then(function (reports) {
                 if (!cancellation.cancelled) {
-                    return checkRollback(pending.invalidatedLaunch, systemBootId, reports.exit, reports.waiting);
+                    return checkRollback(pending.invalidatedLaunch, systemBootId, reports);
                 }
             });
         }, cancellation, timeoutMs).then(function (evidence) {

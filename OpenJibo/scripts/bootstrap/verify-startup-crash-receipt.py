@@ -58,8 +58,11 @@ def verify(lines, sequence, boot_id, launch_id):
     require(evidence.get("rendererExitVerified") is True and
             evidence.get("waitingScreenRecheckedAfterExitProof") is True,
             "Missing renderer-exit or waiting-screen proof")
+    require(evidence.get("rendererExitVerifiedBeforeCleanupTerminate") is True,
+            "The supervisor did not prove the renderer had already exited before its cleanup request")
     return {"sameBootRollbackVerified": True, "sequence": sequence,
-            "rendererExitVerified": True, "waitingScreenRecheckedAfterExitProof": True}
+            "rendererExitVerified": True, "rendererExitVerifiedBeforeCleanupTerminate": True,
+            "waitingScreenRecheckedAfterExitProof": True}
 
 
 def main():

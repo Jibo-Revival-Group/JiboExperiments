@@ -475,6 +475,8 @@ if (process.argv[2] === '--fixture-only') {
         }
         assert.equal(outcome.state, 'baseline-restored');
         assert.equal(outcome.rollbackEvidence.rendererExitVerified, true);
+        assert.equal(outcome.rollbackEvidence.rendererExitVerifiedBeforeCleanupTerminate,
+            alreadyStopped && terminateStoppedStartup);
         assert.equal(outcome.rollbackEvidence.waitingScreenRecheckedAfterExitProof, true);
         assert.equal(visible, true);
         assert.equal(service.selection().state, 'baseline');
@@ -647,6 +649,7 @@ if (process.argv[2] === '--fixture-only') {
             launchBootId: currentBoot,
             recoveryBootId: currentBoot,
             rendererExitVerified: true,
+            rendererExitVerifiedBeforeCleanupTerminate: false,
             waitingScreenRecheckedAfterExitProof: true,
         });
         assert.equal(robot.open(options).selection().state, 'baseline');

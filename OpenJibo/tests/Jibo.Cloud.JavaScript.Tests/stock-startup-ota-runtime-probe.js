@@ -288,6 +288,7 @@ function checkStoppedRendererRecovery() {
         server.close();
         assert.strictEqual(result.state, 'baseline-restored');
         assert.strictEqual(result.rollbackEvidence.rendererExitVerified, true);
+        assert.strictEqual(result.rollbackEvidence.rendererExitVerifiedBeforeCleanupTerminate, true);
         assert.strictEqual(result.rollbackEvidence.waitingScreenRecheckedAfterExitProof, true);
         assert.strictEqual(visible, true);
         assert.strictEqual(fs.existsSync(alias), false);

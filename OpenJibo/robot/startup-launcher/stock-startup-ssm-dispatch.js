@@ -155,6 +155,7 @@ function restoreTrial(config, pending, cancellation, exit) {
     var directory = launch.loadedDirectory;
     var alias = registration.location(config.developerSkillRoot);
     var boot = stockProcess.currentBootId();
+    var rendererExitVerifiedBeforeCleanupTerminate = false;
 
     function requireActive() {
         if (cancellation.cancelled || stockProcess.currentBootId() !== boot) {
@@ -234,6 +235,7 @@ function restoreTrial(config, pending, cancellation, exit) {
             if (!stopped) return;
             if (stopped.running) throw new Error('Stock Startup restarted during rollback.');
             requireOwnedTrial();
+            rendererExitVerifiedBeforeCleanupTerminate = true;
             return terminateTrial();
         });
     }).then(function () { return exit; }).then(function (observed) {
@@ -249,6 +251,7 @@ function restoreTrial(config, pending, cancellation, exit) {
     }).then(function (record) {
         requireActive();
         if (startupRecords(record).length) throw new Error('Stock SSM still reports the rolled-back Startup registration.');
+        return { rendererExitVerifiedBeforeCleanupTerminate: rendererExitVerifiedBeforeCleanupTerminate };
     });
 }
 

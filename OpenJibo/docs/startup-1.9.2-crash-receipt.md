@@ -29,8 +29,11 @@ separately.
 3. Exercise the controlled Startup renderer crash in the lab before the hold
    ends. Let the waiting supervisor finish rollback in the same boot. Preserve
    evidence that the crash occurred before recovery and that the stock waiting
-   screen returned after it. A normal attended termination can produce the same
-   JSONL outcome, so the crash trace and visual record are required separately.
+   screen returned after it. The verifier requires
+   `rendererExitVerifiedBeforeCleanupTerminate: true`, which the supervisor
+   records after it observes the pinned renderer exit and rechecks the stopped
+   registration before requesting cleanup. The crash trace establishes the
+   cause of that exit. Keep the visual record with it.
 4. From the repository root, check the private receipt against the IDs from step 2.
 
    ```sh

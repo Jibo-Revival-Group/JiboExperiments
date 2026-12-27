@@ -127,6 +127,7 @@ test('the local operator entry verifies the packet, serializes commands, and inv
         launchBootId: 'ccdc806e-1b41-4b5c-9000-5da77e39e751',
         recoveryBootId: 'ccdc806e-1b41-4b5c-9000-5da77e39e751',
         rendererExitVerified: true,
+        rendererExitVerifiedBeforeCleanupTerminate: true,
         waitingScreenRecheckedAfterExitProof: true,
     };
     waitingHook.awaitInitialWaiting = async () => () => true;
@@ -189,10 +190,16 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     assert.deepEqual(JSON.parse(verify(rollbackEvidence.launchId)), {
         sameBootRollbackVerified: true, sequence: metadata.sequence,
-        rendererExitVerified: true, waitingScreenRecheckedAfterExitProof: true,
+        rendererExitVerified: true, rendererExitVerifiedBeforeCleanupTerminate: true,
+        waitingScreenRecheckedAfterExitProof: true,
     });
     assert.throws(() => verify('4'.repeat(32)), error => error.status === 1 &&
         /does not match the observed same-boot launch/.test(error.stderr));
+    for (const replacement of ['"rendererExitVerifiedBeforeCleanupTerminate":false,', '']) {
+        write(receipt, transcript.replace('"rendererExitVerifiedBeforeCleanupTerminate":true,', replacement));
+        assert.throws(() => verify(rollbackEvidence.launchId), error => error.status === 1 &&
+            /had already exited before its cleanup request/.test(error.stderr));
+    }
     write(receipt, transcript.replace('"rendererExitVerified":true',
         '"rendererExitVerified":false,"rendererExitVerified":true'));
     assert.throws(() => verify(rollbackEvidence.launchId), error => error.status === 1 &&

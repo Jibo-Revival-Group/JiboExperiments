@@ -7,9 +7,9 @@ used to regenerate keys over retained data.
 
 This procedure targets the standard isolated PostgreSQL/File-media Compose
 profile. Custom mounts, external databases, custom integration paths and live
-robot traffic require their own recovery plan. The commands below use native
-Linux paths. Windows fresh installation has separate acceptance; these commands
-do not establish Windows upgrade acceptance.
+robot traffic require their own recovery plan. The examples below use Linux
+paths and shell syntax. The [Windows acceptance record](#windows-portable-signed-upgrade-and-recovery)
+covers one exact pair of signed portable releases.
 
 ## Retain the old installation first
 
@@ -46,6 +46,74 @@ with explicit version and CPU profile, into a new private directory. Do not run
 the fresh-key initializer or `Start` entrypoint there. Review the new package's
 Compose settings against the retained old settings before starting services.
 
+### Stage the rehearsed portable pair
+
+For `runtime-preview-41757874916` to `runtime-preview-41768412801` on Windows
+Docker Desktop or native Linux x86-64, the staging command checks the verified
+backup against the original stopped installation, the original loopback
+override, and the two cached image digests. Keep PostgreSQL running and leave
+application and external writers stopped as for backup capture. If the legacy
+integration file exists or the storage path is custom, follow the
+[credential preservation procedure](self-hosted-recovery.md#preserve-existing-integration-credentials-before-changing-their-path)
+before staging.
+
+From `OpenJibo` on Windows, set `$originalDir` and `$candidateDir` to the original
+installation and freshly prepared signed candidate directories. Set `$backupDir`
+and `$manifestSha256` from the verified backup, `$project` and `$port` from the
+original installation, and `$stageDir` to a new path under your private
+installation folder.
+
+```powershell
+py -3 -I -B scripts/cloud/stage-published-portable-upgrade.py `
+  --source "$originalDir" --candidate "$candidateDir" --backup "$backupDir" `
+  --expected-manifest-sha256 "$manifestSha256" --project "$project" `
+  --port "$port" --output "$stageDir"
+```
+
+Linux uses `python3 -I -B` with the same arguments. A complete stage has
+`upgrade-plan.json` alongside the checked Compose files and private `.env`,
+and reports `staged: true`. The command validates the staged Compose config
+while the source API and migrator are quiesced. Review the plan's Compose
+arguments and image and volume identities before the separate manual upgrade.
+Keep the source, stage and backup private, and keep the verified backup for recovery.
+
+The Windows rehearsal ran the upgrade from the staged files and recovered on
+separate volumes. The local `windows-portable-upgrade-stage-recovery.zip`
+contains the redacted result and fixture verifier. Its SHA-256 is
+`5c71f4711e098de3b3c84371897d143d9fc40fac29a2790f6ea7c202fc96b029`.
+
+### Apply the reviewed portable stage
+
+Keep the original project quiesced after staging. Use the same paths, project,
+port and backup checksum from the staging command. Recreate the stage with the
+current tool if it was prepared before the apply command was available.
+
+```powershell
+py -3 -I -B scripts/cloud/stage-published-portable-upgrade.py `
+  --source "$originalDir" --backup "$backupDir" `
+  --expected-manifest-sha256 "$manifestSha256" --project "$project" `
+  --port "$port" --output "$stageDir" --apply
+```
+
+On Linux, use `python3 -I -B` and the same Docker access options used for
+staging. The command rechecks the source containers, backup, staged files and
+cached image identities before replacing services in the original Compose
+project. Successful apply writes `upgrade-result.json` after verifying the
+migrator exit, loopback health, image identities and original volume mounts.
+Use the checks below to verify retained data and speech before switching traffic.
+
+The apply attempt marker prevents a repeat from the same stage. If a failure
+occurs after it is written, keep the stage and backup, inspect the project,
+and use the [separate-installation recovery procedure](#recover-under-the-old-version-in-a-separate-project)
+when restore is needed.
+
+The Windows rehearsal verified explicit apply, replay refusal and recovery
+from the original backup. The local `windows-portable-upgrade-apply-recovery.zip`
+has the redacted result and fixture driver. Its SHA-256 is
+`81e96df03a80899eef6e8d5a6e91d4c9db65a9639a15b541615383793651b49f`.
+
+### Prepare other reviewed configurations manually
+
 Copy the retained private environment into the new directory, preserving every
 original secret. Published preview Compose files pin the API and migrator image
 directly; editing an `OPENJIBO_RUNTIME_IMAGE` variable does not select a different
@@ -73,6 +141,19 @@ Then exercise issued-token sockets and recorded local speech. Repeat the
 persistence checks after a real down/up with the selected profile and retained
 volumes. A health response alone does not prove data continuity.
 
+PostgreSQL migration files use LF in both the repository and Docker publish
+output. The migration runner checks the applied script's text against its
+recorded checksum. If an older locally built image recorded different script
+bytes, preserve its backup and image identity and investigate the mismatch
+before attempting the upgrade.
+
+Before pushing a Linux x64 preview, the publication workflow compares its
+migrations with the matching portable or AVX2 image from
+`runtime-preview-41768412801`. It checks stopped image contents and records
+the candidate image ID and script hashes. The comparison catches changed or
+removed historical files and CRLF in the candidate. The two-image recovery
+rehearsal below remains the check for actual data restoration.
+
 ## Recover under the old version in a separate project
 
 Stop the upgraded rehearsal's services. Use the **pre-upgrade** backup and old
@@ -81,6 +162,42 @@ and a different loopback port. Preserve the old configuration and encryption
 keys. Restore both database dumps with exit-on-error into empty databases, then
 restore the API volume before starting the old API. Use the same PostgreSQL
 major version and reviewed image as the backup.
+
+### Recover the reviewed portable preview with one command
+
+For the two reviewed portable versions, prepare the original signed starter into
+a fresh directory and keep the original image and PostgreSQL image cached. This
+command uses a verified backup with the standard integration path under `/data`.
+For a backup that requires separate integration retention, follow the full
+recovery procedure with those private files.
+
+From `OpenJibo` on Windows, set `$oldStarterDir` to the freshly prepared original
+starter. Use the original project, port and independently retained backup
+checksum. Choose a new private `$recoveryDir`, a new `$recoveryProject`, and an
+unused `$recoveryPort` distinct from the original port.
+
+```powershell
+py -3 -I -B scripts/cloud/restore-published-portable-preview.py `
+  --starter "$oldStarterDir" --backup "$backupDir" `
+  --expected-manifest-sha256 "$manifestSha256" `
+  --original-project "$project" --original-port "$port" `
+  --project "$recoveryProject" --port "$recoveryPort" --output "$recoveryDir"
+```
+
+On Linux x86-64, use `python3 -I -B` and, if required for the local engine,
+`--sudo-docker`. Before creating resources, recovery compares Docker Compose's
+effective settings with the captured environment of the original containers.
+If the saved configuration would change those settings, use the retained
+runtime record privately to investigate the drift before attempting recovery.
+Recovery checks the separate volume identities before writing either database.
+It restores both dumps into empty databases, restores the
+API data in a network-disabled container, and verifies health on the specified
+loopback port. A successful run writes `restore-result.json` in the recovery
+directory. Verify restored data and sockets in that project before switching
+traffic. Retain an incomplete recovery directory and inspect its receipt and
+project state before trying a new destination.
+
+### Verify restored state and integrations
 
 Follow the [separate-installation recovery steps](self-hosted-recovery.md#rehearse-recovery-into-a-separate-installation).
 Verify original identity timestamps, loop associations, memory and binary file
@@ -95,6 +212,90 @@ the source project's volumes for a recovery rehearsal. Stop test services when
 finished and retain keys, volumes, exports and verified recovery material.
 
 ## Acceptance record
+
+### Windows portable signed upgrade and recovery
+
+The tested pair was `runtime-preview-41757874916` to
+`runtime-preview-41768412801`, both portable, on Windows x86-64 with a local
+Docker Desktop Linux engine. The signed starter for each release verified before
+use. The Windows launcher initialized the original fixture. The upgrade reused
+its Compose project, named volumes, private environment and loopback binding.
+
+| Role | Runtime digest |
+| --- | --- |
+| Original and restored | `sha256:7a6b86f60204c18e97fe870c68f26cb94c52a9c143738b840b937d0fc5956758` |
+| Upgraded | `sha256:e624e4b665c671270ce9ce1f7368799c61c6111e2156fd9049fa9845c6a81d5a` |
+
+The stopped-image check matched all 18 historical SQL files. The upgraded
+migrator applied only `019_portal_ownership_epochs.state.sql`. The state ledger
+advanced from 17 to 18 entries and the memory ledger stayed at 3. The historical
+ledger checksums, synthetic ownership row and its timestamps,
+and the database and API-volume markers survived upgrade and API replacement.
+The two newly added ownership columns were null on the retained fixture row.
+
+The verified backup recovered the prior schema and ownership row under the
+original signed image on distinct volumes. A post-backup table added in the
+upgraded installation was absent in recovery. Recovery writes survived restart
+and left the upgraded installation's markers unchanged. An authenticated
+synthetic speech turn passed through local Whisper in each of the original,
+upgraded and recovered installations. The disposable projects were removed.
+
+This Windows result covers the exact portable image pair and standard Compose
+profile. It used no external integration credentials. AVX2 cross-version
+recovery, external integrations and physical robot acceptance remain separate.
+
+To repeat the migration check from `OpenJibo` on Windows, select the local Docker
+Desktop Linux context and cache both exact digests first:
+
+```powershell
+py -3 -I -B scripts/cloud/verify-runtime-migration-upgrade.py `
+  --baseline-release runtime-preview-41757874916 --cpu-profile portable `
+  --candidate ghcr.io/transcendent-software-llc/openjibo-runtime@sha256:e624e4b665c671270ce9ce1f7368799c61c6111e2156fd9049fa9845c6a81d5a
+```
+
+The check compares files in stopped inspections. Keep the verified backup
+and follow the separate-volume restore procedure if recovery is needed.
+
+The local `windows-portable-signed-upgrade-recovery.zip` contains the two
+redacted results and fixture source. Its SHA-256 is
+`66afa0b23e41f9218badc2a2a04db8bdef0fde0fcb92de8a25568738f752cc02`.
+
+### Linux x64 audio candidate upgrade and recovery
+
+Both `runtime-preview-41768412801` profiles were upgraded in disposable Linux
+x64 Compose projects to local `linux-x64` application builds using the audio
+FFmpeg profile. The candidate build source was
+`f4f7db570fbf191f0672deb1a65a8ed9459969ee`. The identifiers below refer to
+local image IDs, which cannot be used to pull an image from the registry.
+
+| CPU profile | Published predecessor digest | Local candidate image ID |
+| --- | --- | --- |
+| Portable | `sha256:e624e4b665c671270ce9ce1f7368799c61c6111e2156fd9049fa9845c6a81d5a` | `sha256:a0c3c71af13843eb7832694d0cc6596fe7d2f9de5af95c800af0a426b47c5348` |
+| AVX2 | `sha256:0751de785ba77dd15725ba76ec5cee6c83624b1946c03eab6c212f64205abe92` | `sha256:c6f5f5a8e5aa8f9f1339974fe0de35bfa1f6ae2a2df3c16ad9d7348f3d2b3564` |
+
+For each profile, the backup helper captured and verified both PostgreSQL
+dumps, the API data archive and the synthetic configuration. All 19 historical
+SQL files matched the predecessor byte for byte. The state migration ledger
+advanced from 18 to 19 entries, while the memory ledger stayed at 3. The
+upgraded API accepted the original synthetic account and preserved the
+database and volume markers. Recorded speech returned the expected phrase
+through local Whisper over the robot Listen socket.
+
+Recovery restored the verified backup into separate API and database volumes,
+then brought up the original signed image. The original state ledger, account
+and volume marker returned, the account created after backup was absent, and
+the recorded speech probe passed again. Writes in recovery left the upgraded
+installation unchanged. The earlier CRLF candidate failed migration validation
+and was excluded from this result. The disposable projects were removed after
+the trial.
+
+The private run evidence archive `linux-x64-preview-upgrade-recovery.zip` has
+SHA-256 `e6220b63c3d328c8d661eb4d77238dad063b8b9fe5934dc098aed75ada9e8422`.
+These results qualify the exact image pairs under synthetic traffic. External
+integrations, physical robots and any future published digest require separate
+acceptance.
+
+### Earlier signed preview rehearsal
 
 Both exact profiles passed on native Ubuntu 24.04.5 x86_64 with an i5-8250U/8GB,
 Docker 29.8.2 and Compose 5.6.0. The source installation used

@@ -35,6 +35,8 @@ layouts/features stop that profile's admission; do not guess GPT labels or mount
 | HOST-01 | Fresh isolated server | Source/image/config pins, explicit Linux engine/CPU, secrets initialized once, database migration/health and selected endpoint observations |
 | HOST-02 | Same server, repeat startup | Same encryption keys, data volumes and selected image; migration ledger and existing ownership/state survive; no duplicate records |
 | HOST-03 | Separate restore rehearsal | Verified backup, distinct database and API volumes, both databases and media restored, matching keys, recovered writes survive restart, and original state stays unchanged |
+| HOST-04 | Supported version-pair upgrade and recovery | Pin both image identities and CPU profile. Preserve historical SQL bytes, verify the backup before upgrading, exercise the original state and synthetic speech on the candidate, and recover the prior state and speech in a separate project on the original image. |
+| HOST-WIN-AVX2 | Windows x86-64 and local Docker Desktop Linux engine | Verify AVX2 in the actual daemon, signed starter preparation, launcher startup, repeat startup and separate-volume restore with synthetic speech on the retained installation. |
 | HOST-ARM64-01 | Physical Raspberry Pi running 64-bit Linux | Record board, RAM, OS, native Docker engine and exact source revision. Run HOST-01 through HOST-03 and the synthetic socket and local speech probes on the same board. |
 | OOBE-01 | A initial baseline | Observed installed release, mode, partition/filesystem mapping and device-specific recovery checks; no invented credential region |
 | WELCOME-01 | A local welcome and Wi-Fi | Welcome once per boot across two boots; input at the actual touchscreen size; Cancel after address assignment and before the DHCP handoff; verify return to the Wi-Fi and boot baselines |
@@ -102,7 +104,59 @@ Fingertip accuracy and scrolling remain open on the physical display.
 
 ### WELCOME-01O · Factory boot and interrupted recovery
 
-Welcome 0.2.10 RC1 passed two detached stock SSM 3.8.3 and Electron 1.0.1
+Build the [offline Welcome VM preview](../robot/skills/openjibo-welcome-preview/README.md)
+from the repository root before practicing the UI checks, or download the
+ZIP and checksum from a successful [Welcome VM preview workflow](../../.github/workflows/openjibo-welcome-vm-preview.yml)
+for the revision you are testing:
+
+```sh
+python3 -B OpenJibo/robot/skills/openjibo-welcome-preview/build-vm-preview.py openjibo-welcome-0210-rc2-vm-preview.zip
+```
+
+Use `py -3 -B` on Windows. The builder prints the ZIP checksum and includes
+a manifest for the extracted files. The RC2 archive SHA-256 is
+`5d465823e1702cb2f4bc4f5224300f7866101a1ea66d8c47b108bb607432f5a0`.
+The RC2 archive runs in a browser with synthetic Wi-Fi and enrollment. Choose
+**Rehearse interrupted setup** to test server recovery, Wi-Fi recovery, and
+joining only after both have finished. The RC2 form distinguishes the two
+failure messages and disables Cancel while startup recovery is pending. The
+factory trial still uses its separately pinned package.
+
+The preview workflow also exercises the extracted package in headless Chrome.
+Its DOM checks cover the network picker, QR and keyboard interaction, explicit
+enrollment, reconnect, interrupted startup recovery, and server rollback
+followed by Wi-Fi rollback. Run
+the same check on a verified extraction with `--preview` set to the extracted
+directory and `--browser` set to a local Chromium executable:
+
+```sh
+python3 -I -B OpenJibo/tests/welcome-preview-browser.py \
+  --browser google-chrome --preview welcome-0210-rc2-vm
+```
+
+This covers the packaged UI with synthetic input. Keep the separate firmware
+1.9.2 stock Electron and physical touchscreen checks in WELCOME-01E and
+WELCOME-01F.
+
+The RC2 VM ZIP also passed a detached run using the study image's stock ARM
+Electron 1.0.1 (Chromium 49.0.2623.75, Node 5.10.0). The actual viewport was
+1280 × 721 on Xvfb. After verifying the ZIP and its member checksums, the lab
+added a DOM-event driver to a disposable extraction and opened it with
+networking isolated. Both restart recovery failures kept the join controls
+disabled. Retry restored the baseline and opened the picker. The same run
+selected a long SSID, imported the synthetic QR, enrolled, reconnected, and
+completed the server and Wi-Fi rollback sequence.
+The SHA-256 of the retained receipt and DOM-driver ZIP is
+`1a41f308bc6cf3389e7aef06de4bd5efb4454ada9d268630078339cc11e82c5a`.
+
+This run covers the RC2 UI on the older stock renderer. The 1.9.2 renderer
+retest, physical touch input, real Wi-Fi and enrollment, factory boot, and
+recovery independent of SSH retain their own acceptance cases.
+
+The earlier RC1 VM ZIP SHA-256 is
+`8444a22a8e8d8470a4512c8f14831ecc5825fc4b8842f63bb88fba706ca2f536`.
+The separate Welcome 0.2.10 RC1 factory package passed two detached stock
+SSM 3.8.3 and Electron 1.0.1
 userspace starts with simulated boot identities. The packaged helper verified
 both starts, missing-endpoint recovery, factory restore, and repeated rollback.
 A synthetic provisioning endpoint and lease observer verified explicit
@@ -120,6 +174,35 @@ missing-endpoint probe for the second boot. Verify Retry recovery keeps
 Connect disabled until the baseline is verified. After rollback, verify the
 original factory mode and files. If apply or rollback fails, retain the
 status receipt and complete recovery before rebooting.
+
+### HOST-04 · Version-pair upgrade and recovery
+
+Use the [preview upgrade and recovery guide](preview-upgrade-recovery-20261103.md).
+Retain the old and candidate image identities, backup manifest checksum, both
+migration ledger results, and the socket and recorded-speech results before
+declaring a version pair supported. Record the upgrade and the separate restore
+as distinct outcomes. Repeat for each supported CPU profile and candidate
+digest. The [Windows portable rehearsal](preview-upgrade-recovery-20261103.md#windows-portable-signed-upgrade-and-recovery)
+qualifies one pair of published portable digests on Docker Desktop. The Linux
+x64 audio results cover the portable and AVX2 local candidate images. Future
+published digests require their own checks.
+
+For the reviewed portable pair, verify the [explicit apply command](preview-upgrade-recovery-20261103.md#apply-the-reviewed-portable-stage)
+retains the original volume mounts, exits successfully after the migration and
+health checks, and refuses to replay an attempted stage.
+
+### HOST-WIN-AVX2 · Windows Docker Desktop
+
+The [runtime compatibility rehearsal](windows-portable-runtime-preview-20261103.md#avx2-runtime-compatibility-rehearsal)
+confirmed the CPU flags inside the local daemon, the signed AVX2 starter and
+authenticated local speech for the pinned runtime. From `OpenJibo`, use
+`py -3 -B scripts/cloud/preflight-whisper-avx2.py --docker-desktop` to repeat
+the CPU check with the portable preview already cached. The
+[signed launcher rehearsal](windows-portable-runtime-preview-20261103.md#avx2-launch-and-recovery-rehearsal)
+passed HOST-01 through HOST-03 for the AVX2 preview on the same Windows host,
+including speech after resume and in the recovered installation. Retest with
+the exact signed candidate digest and Docker engine when either changes.
+Windows portable remains the default installation path.
 
 ### HOST-ARM64-01 · Physical hardware
 
@@ -246,14 +329,18 @@ WELCOME-01E in the next Welcome trial.
 
 On Ubuntu, use the [offline provisioning lab](../robot/startup-launcher/OFFLINE-PROVISIONING.md).
 The [ZIP builder](../robot/startup-launcher/build-offline-provisioning-lab.py)
-reproduces the v3 archive with SHA-256
-`e8cc6b0d20e55d78f43cc8197610230028f2678d462a38eab4b5d025cb2de76b`.
+builds the v4 archive, which checks for staging files left by a different
+provisioning journal. Its SHA-256 is
+`b38bc289193bc4aae5f8bde5725f266064d40643b4b28e19cbd8d101bdc80082`.
 The [backup rehearsal runner](../robot/startup-launcher/rehearse-study-backup.sh)
-takes the backup path, its verified SHA-256, the v3 ZIP path, and its SHA-256
+takes the backup path, its verified SHA-256, the v4 ZIP path, and its SHA-256
 in that order. Add `--inspect-ssm` before the image path to record the SSM
 version and file hashes from the retained services partition in
 `ssm-baseline.json`. That receipt identifies the saved software before any
 live trial. Keep the image, credential journal and receipts private.
+
+For earlier v3 receipts, retain the original v3 archive and its recorded
+SHA-256 `e8cc6b0d20e55d78f43cc8197610230028f2678d462a38eab4b5d025cb2de76b`.
 
 This fresh OOBE profile expects `/etc/jibo-server-service.json` on the
 `services` partition and `/jibo/mode.json` on `var`, with Jetstream config
@@ -266,16 +353,14 @@ read-only whole-image loop with 512-byte logical sectors. It verifies that a
 loop it opened is no longer associated with the backup before writing a
 receipt. An existing compatible loop is left attached and rechecked.
 
-Use Ubuntu with Bash, Python 3, GitHub CLI and the `sudo`, `losetup`,
+Use Ubuntu with Bash, Python 3 and the `sudo`, `losetup`,
 `lsblk`, `udevadm` and `debugfs` tools. If you previously mounted the backup,
 leave the mount directory in all terminals and unmount it normally before
 proceeding. For a busy mount, inspect the exact mountpoint with
 `findmnt --mountpoint` and `sudo fuser -vmM`. Both robots can stay disconnected.
 
-Sign in to GitHub CLI to download the kit from the
-[verified Ubuntu run](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/47291529418).
-When prompted, enter the actual backup path on Ubuntu and the SHA-256 from
-its verification receipt.
+From `OpenJibo` in a trusted checkout, build the v4 kit. When prompted, enter
+the actual backup path on Ubuntu and the SHA-256 from its verification receipt.
 
 ```bash
 (
@@ -287,24 +372,27 @@ its verification receipt.
   [[ "$image_sha" =~ ^[0-9a-f]{64}$ ]]
 
   kit=$(mktemp -d "$HOME/openjibo-rehearsal-kit.XXXXXX")
-  gh run download 47291529418 \
-    --repo transcendentsoftware-jd/JiboExperiments \
-    --name openjibo-provisioning-rehearsal-kit --dir "$kit"
+  lab=robot/startup-launcher
+  bundle=openjibo-provisioning-offline-v4.zip
+  python3 -B "$lab/build-offline-provisioning-lab.py" "$kit/$bundle"
+  cp -- "$lab/run-provisioning-rehearsal.sh" "$lab/rehearse-study-backup.sh" \
+    "$lab/verify-provisioning-receipt.py" "$kit/"
   (
     cd "$kit"
     printf '%s  %s\n' \
-      '42ba7610c0017a82e2874fcd0b8f9fae4f880148de7490b9068498035d4d4dfa' \
-      SHA256SUMS | sha256sum --strict -c -
-    sha256sum --strict -c SHA256SUMS
+      'b38bc289193bc4aae5f8bde5725f266064d40643b4b28e19cbd8d101bdc80082' \
+      "$bundle" | sha256sum --strict -c -
+    sha256sum run-provisioning-rehearsal.sh rehearse-study-backup.sh \
+      verify-provisioning-receipt.py "$bundle" > SHA256SUMS
   )
   printf 'Verified kit directory: %s\n' "$kit"
   bash "$kit/run-provisioning-rehearsal.sh" "$image" "$image_sha"
 )
 ```
 
-If the artifact has expired, use the ZIP builder and backup rehearsal
-runner linked above from the workflow run's source revision. The wrapper
-enables SSM inventory by default.
+The wrapper enables SSM inventory by default. The
+[provisioning lab workflow](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/workflows/openjibo-offline-provisioning-lab.yml)
+also builds and rehearses the kit on Ubuntu.
 
 The [Ubuntu GPT rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46832780812)
 used a synthetic image with real read-only loop devices and the exact v3 ZIP.
@@ -320,6 +408,8 @@ and source-backup receipts instead.
 To review a transferred receipt, use the verified kit directory printed by
 the setup command. This step uses the saved receipt and independently retained
 digests. It works offline and needs neither the backup image nor sudo.
+For a receipt produced by the earlier v3 kit, use `--verify-v3-receipt` in
+the v4 wrapper in place of `--verify-receipt`.
 
 ```bash
 (

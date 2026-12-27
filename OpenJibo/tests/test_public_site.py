@@ -178,7 +178,7 @@ class PublicSiteTests(unittest.TestCase):
     def test_promotion_keeps_experimental_limits_and_prior_releases(self):
         page = (ROOT / 'downloads.html').read_text(encoding='utf-8')
         for phrase in ('not clearance or stable readiness', 'License/notice review',
-                       'physical-robot acceptance remain open', 'Windows AVX2',
+                       'physical-robot acceptance remain open', '#opt-in-avx2-on-windows',
                        'self-hosted-recovery.md', 'self-hosted-readiness.md',
                        'integration-transfer-runtime-preview-20261103.md#source-and-inventory-downloads',
                        'No latest/stable selector', 'operator-reviewed'):
@@ -223,7 +223,7 @@ class PublicSiteTests(unittest.TestCase):
         page = (ROOT / 'downloads.html').read_text(encoding='utf-8')
         self.assertNotIn('://jiborevived.com/', page)
         options = page.split('id="setup-options"', 1)[1].split('</section>', 1)[0]
-        for link in ('href="#check"', 'windows-portable-runtime-preview-20261103.md',
+        for link in ('href="#check"', 'href="#windows-preview"', 'href="#preview-recovery"',
                      'platform-setup-guide.md#linux-arm64-setup',
                      'platform-setup-guide.md#macos-setup',
                      'platform-setup-guide.md#choose-the-backup-that-matches-your-task',
@@ -290,18 +290,23 @@ class PublicSiteTests(unittest.TestCase):
 const vm = require('node:vm');
 const script = JSON.parse(process.argv[1]);
 (async () => {
-  for (const scenario of ['success','denied','insecure']) {
+  for (const scenario of ['success','windows','denied','insecure']) {
     let copied = null, callback = null;
     const button = {hidden:true,dataset:{copy:'command'},addEventListener:(_,fn)=>callback=fn};
     const status = {textContent:''};
+    const windowsStatus = {textContent:''};
+    if(scenario==='windows')Object.assign(button.dataset,{shell:'PowerShell',status:'windows-copy-status'});
     const context = {window:{isSecureContext:scenario!=='insecure',setTimeout:()=>{}},
       navigator:{clipboard:{writeText:async text=>{if(scenario==='denied')throw Error('denied');copied=text;}}},
-      document:{querySelectorAll:()=>[button],getElementById:id=>id==='command'?{textContent:'safe test command'}:status}};
+      document:{querySelectorAll:()=>[button],getElementById:id=>id==='command'?{textContent:'safe test command'}
+        :id==='windows-copy-status'?windowsStatus:status}};
     vm.runInNewContext(script,context);
     if(scenario==='insecure'){if(!button.hidden||callback)throw Error('insecure copy exposed');continue;}
     if(button.hidden||!callback)throw Error('copy unavailable');
     await callback();
     if(scenario==='success'&&(copied!=='safe test command'||!status.textContent.includes('copied')))throw Error('copy failed');
+    if(scenario==='windows'&&(copied!=='safe test command'||!windowsStatus.textContent.includes('PowerShell')
+      ||status.textContent))throw Error('wrong Windows copy announcement');
     if(scenario==='denied'&&!status.textContent.includes('manually'))throw Error('missing fallback');
   }
 })().catch(error=>{console.error(error.message);process.exitCode=1});
@@ -318,12 +323,14 @@ const script = JSON.parse(process.argv[1]);
         parsed = Page()
         parsed.feed((ROOT / 'downloads.html').read_text(encoding='utf-8'))
         for name, command in parsed.commands.items():
+            if name.startswith('windows-'):
+                continue
             with self.subTest(command=name):
                 result = subprocess.run([bash, '-n'], input=command, text=True,
                                         capture_output=True, timeout=15)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_copied_linux_check_refuses_remote_context_before_daemon_access(self):
+    def test_copied_linux_check_gates_platform_tools_and_daemon_access(self):
         git_bash = Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Git/bin/bash.exe'
         bash = str(git_bash) if git_bash.is_file() else shutil.which('bash')
         if not bash:
@@ -331,33 +338,61 @@ const script = JSON.parse(process.argv[1]);
         page = Page()
         page.feed((ROOT / 'downloads.html').read_text(encoding='utf-8'))
         scenario = """
-uname() { echo x86_64; }
+uname() {
+  case $1 in
+    -s) printf '%s\\n' "$TEST_SYSTEM" ;;
+    -m) printf '%s\\n' "$TEST_MACHINE" ;;
+    *) return 19 ;;
+  esac
+}
 git() { :; }
 python3() { :; }
 openssl() { :; }
-gh() { :; }
+gh() { [[ $TEST_ATTESTATION == yes ]]; }
 sudo() {
-  if [[ $1 == -v ]]; then return 0; fi
+  if [[ $1 == -v ]]; then echo 'sudo-validated'; return 0; fi
   if [[ $* == *'docker context inspect'* ]]; then
     printf '%s\\n' "$TEST_ENDPOINT"
     return 0
   fi
-  if [[ $* == *'--host unix:///var/run/docker.sock info'* ]]; then return 0; fi
-  if [[ $* == *'--host unix:///var/run/docker.sock compose version'* ]]; then return 0; fi
+  if [[ $* == *'--host unix:///var/run/docker.sock info'* ]]; then
+    echo 'daemon-contacted' >&2
+    return 0
+  fi
+  if [[ $* == *'--host unix:///var/run/docker.sock compose version --short'* ]]; then
+    printf '%s\\n' "$TEST_COMPOSE"
+    return 0
+  fi
   echo 'Unexpected Docker invocation' >&2
   return 19
 }
 """
-        for endpoint in ('ssh://another-machine', 'unix:///var/run/docker.sock'):
-            with self.subTest(endpoint=endpoint):
+        local = 'unix:///var/run/docker.sock'
+        cases = (
+            ('Linux', 'x86_64', 'yes', local, '2.24.4', None, True, True),
+            ('Linux', 'amd64', 'yes', local, 'v2.25.0-desktop.1', None, True, True),
+            ('Linux', 'aarch64', 'yes', local, '2.24.4', 'Linux x86-64', False, False),
+            ('Darwin', 'x86_64', 'yes', local, '2.24.4', 'Linux x86-64', False, False),
+            ('Linux', 'x86_64', 'no', local, '2.24.4', 'gh attestation verify', False, False),
+            ('Linux', 'x86_64', 'yes', 'ssh://another-machine', '2.24.4', 'Select a local Docker context', True, False),
+            ('Linux', 'x86_64', 'yes', local, '2.24.3', 'Docker Compose 2.24.4 or newer', True, False),
+            ('Linux', 'x86_64', 'yes', local, 'unrecognized', 'Docker Compose 2.24.4 or newer', True, False),
+        )
+        for system, machine, attestation, endpoint, compose, error, sudo, daemon in cases:
+            with self.subTest(system=system, machine=machine, endpoint=endpoint, compose=compose, error=error):
                 result = subprocess.run([bash], input=scenario + page.commands['check-command'],
-                                        env={**os.environ, 'TEST_ENDPOINT': endpoint}, text=True,
+                                        env={**os.environ, 'TEST_SYSTEM': system, 'TEST_MACHINE': machine,
+                                             'TEST_ATTESTATION': attestation, 'TEST_ENDPOINT': endpoint,
+                                             'TEST_COMPOSE': compose}, text=True,
                                         capture_output=True, timeout=15)
                 self.assertNotIn('Unexpected Docker invocation', result.stderr)
-                if endpoint.startswith('ssh:'):
+                self.assertNotIn(endpoint, result.stderr)
+                self.assertEqual('sudo-validated' in result.stdout, sudo)
+                self.assertEqual('daemon-contacted' in result.stderr, daemon)
+                if error:
                     self.assertEqual(result.returncode, 1)
-                    self.assertIn('Select a local Docker context', result.stderr)
-                    self.assertNotIn(endpoint, result.stderr)
+                    self.assertIn(error, result.stderr)
+                    self.assertNotIn('Tool checks completed.', result.stdout)
                 else:
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn('Tool checks completed.', result.stdout)
@@ -371,6 +406,12 @@ sudo() {
                                    r'\x60{3}powershell\n(.*?)\n\x60{3}',
                                    guide.read_text(encoding='utf-8'), re.S))
         self.assertEqual(set(commands), {'Prepare and check', 'Start and verify'})
+        page = Page()
+        page.feed((ROOT / 'downloads.html').read_text(encoding='utf-8'))
+        prepare_command = page.commands['windows-prepare-command']
+        start_command = page.commands['windows-start-command']
+        self.assertEqual(prepare_command, commands['Prepare and check'])
+        self.assertEqual(start_command, commands['Start and verify'])
         harness = r'''
 param($Prepare, $Start, $Scenario)
 $ErrorActionPreference = 'Stop'
@@ -431,9 +472,9 @@ $script:calls -join ','
             fixture = root / 'fixture.ps1'
             fixture.write_text(harness, encoding='utf-8')
             prepare = root / 'prepare.ps1'
-            prepare.write_text(commands['Prepare and check'], encoding='utf-8')
+            prepare.write_text(prepare_command, encoding='utf-8')
             start = root / 'start.ps1'
-            start.write_text(commands['Start and verify'], encoding='utf-8')
+            start.write_text(start_command, encoding='utf-8')
             for scenario, expected in (
                 ('download-failed', 'prepare'),
                 ('unverified', 'prepare'),

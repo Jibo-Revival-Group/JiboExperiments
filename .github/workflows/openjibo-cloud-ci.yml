@@ -176,6 +176,8 @@ jobs:
         run: |
           python -B -m unittest discover -s tests -p 'test_*published_starter.py'
           if ($LASTEXITCODE -ne 0) { throw 'Published Windows starter fixture failed.' }
+          python -B -m unittest discover -s tests -p test_build_standalone_preview_tools.py
+          if ($LASTEXITCODE -ne 0) { throw 'Standalone Windows preview tools fixture failed.' }
       - name: Retain synthetic self-hosted setup evidence
         uses: actions/upload-artifact@v4
         with:
@@ -237,8 +239,14 @@ jobs:
       - name: Validate offline robot OTA envelope inspector
         run: python3 -B -m unittest discover -s scripts/bootstrap -p test_inspect_robot_ota_package.py
 
+      - name: Validate detached provisioning recovery and receipts
+        run: python3 -B -m unittest discover -s robot/startup-launcher -p 'test_*provisioning*.py'
+
       - name: Validate offline standalone starter packaging
         run: python3 -B -m unittest discover -s tests -p test_prepare_openjibo_starter_bundle.py
+
+      - name: Validate standalone preview tools from committed source
+        run: python3 -B -m unittest discover -s tests -p test_build_standalone_preview_tools.py
 
       - name: Validate neutral public site contract
         run: python3 -B -m unittest discover -s tests -p test_public_site.py
@@ -269,7 +277,7 @@ jobs:
         run: python3 -B -m unittest discover -s tests -p test_runtime_nuget_metadata.py
       - name: Validate bounded NuGet archive notices
         run: |
-          dotnet build scripts/cloud/nuget-content-verifier/NugetContentVerifier.csproj --nologo
+          (cd scripts/cloud/nuget-content-verifier && dotnet build --nologo)
           python3 -B -m unittest discover -s tests -p test_runtime_nuget_notices.py
       - name: Validate bounded FFmpeg source evidence
         run: python3 -B -m unittest discover -s tests -p test_runtime_ffmpeg_source.py
@@ -277,6 +285,12 @@ jobs:
         run: python3 -B -m unittest discover -s tests -p test_runtime_ffmpeg_build.py
       - name: Validate nonexecuting speech model evidence
         run: python3 -B -m unittest discover -s tests -p test_runtime_model_evidence.py
+      - name: Validate preview migration upgrade guard
+        run: python3 -B -m unittest discover -s tests -p test_runtime_migration_upgrade.py
+      - name: Validate staging from a verified preview backup
+        run: python3 -B -m unittest discover -s tests -p test_stage_published_starter.py
+      - name: Validate separate preview recovery
+        run: python3 -B -m unittest discover -s tests -p test_restore_published_starter.py
       - name: Validate nonexecuting framework file comparison
         run: python3 -B -m unittest discover -s tests -p test_runtime_framework_files.py
       - name: Validate opt-in audio FFmpeg candidate

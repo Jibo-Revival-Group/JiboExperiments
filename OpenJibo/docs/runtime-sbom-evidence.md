@@ -288,6 +288,147 @@ this first run predates SBOM signing and makes no signature claim.
 
 ## Signed inventory acceptance
 
+### Published signed preview for Ubuntu and Windows
+
+The [release's](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-41768412801)
+portable and AVX2 SPDX inventories passed independent verification against the
+publisher workflow, source commit `cb33f0c46aacfa062e3fb351196f6e3be2641d8a`, and
+each profile's exact image digest. Both Syft inventories matched the published
+checksums and the source, platform, CPU profile, and audio build labels.
+
+| Profile | Published SPDX SHA-256 | Syft records | Records with incomplete SPDX expressions |
+| --- | --- | ---: | ---: |
+| Portable | `9fb2353c896511d22b5985287cec8a61e4e8c2f6d2a40932dbf078852b48eebf` | 210 | 179 |
+| AVX2 | `45805c32c12ea761678e56be2c042d72f9d2eb8f18978c52e7072657875494a6` | 210 | 179 |
+
+The scanner flags incomplete license expressions for owner review. Stable
+release still requires reviewed third-party notices and source evidence.
+
+To repeat the signed check, use Bash from a trusted repository checkout with
+GitHub CLI authenticated. Set `profile=avx2` to check that image.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  repo=transcendentsoftware-jd/JiboExperiments
+  release=runtime-preview-41768412801
+  profile=portable
+  case "$profile" in
+    portable) digest=e624e4b665c671270ce9ce1f7368799c61c6111e2156fd9049fa9845c6a81d5a ;;
+    avx2) digest=0751de785ba77dd15725ba76ec5cee6c83624b1946c03eab6c212f64205abe92 ;;
+  esac
+  checkout=$(git rev-parse --show-toplevel)
+  work=$(mktemp -d)
+  cd "$work"
+  gh release download "$release" --repo "$repo" --pattern "runtime-$profile.spdx.json"
+  gh attestation download \
+    "oci://ghcr.io/transcendent-software-llc/openjibo-runtime@sha256:$digest" \
+    --repo "$repo" --predicate-type https://spdx.dev/Document/v2.3
+  python3 -B "$checkout/OpenJibo/scripts/cloud/verify-runtime-sbom.py" \
+    --spdx "runtime-$profile.spdx.json" --attestation "sha256-$digest.jsonl" \
+    --cpu-profile "$profile" --release-version "$release" \
+    --evidence-commit cb33f0c46aacfa062e3fb351196f6e3be2641d8a
+)
+```
+
+### NuGet notices for the recommended preview
+
+The portable and AVX2 inventories selected the same 53 exact NuGet packages
+and scanner hash declarations. The review preserved 80 files from each
+profile, including the package manifests and available notices. Their file
+hashes match across profiles. The SDK verified 51 package content hashes
+against the scanner's declarations. The two `10.0.14` runtime packs,
+`Microsoft.AspNetCore.App.Runtime.linux-x64` and
+`Microsoft.NETCore.App.Runtime.linux-x64`, supplied notices and manifests
+but have no scanner content hash. The stopped-image comparison below covers
+their runtime payloads. The scanner also reported six .NET records outside
+the NuGet package selection.
+
+| Profile | Supplemental NuGet notice archive SHA-256 |
+| --- | --- |
+| Portable | `de7a7f2e6d1f782a5e9b858aa94efb6a2b9cf3ad657f4861a41d01d7062aa953` |
+| AVX2 | `9ec1b904696a6cf10af045b06454fdbf50d3fa10330f62855fe21b0a0c4c569c` |
+
+Build the verifier from its directory so the .NET SDK resolver uses the
+tool's `global.json`. For the commands below, start in `OpenJibo` and set
+`inventory` to the retained Syft JSON for the selected `profile`. Set
+`output` to a new ZIP path.
+
+```bash
+(
+  set -euo pipefail
+  (cd scripts/cloud/nuget-content-verifier && dotnet build --nologo)
+  python3 -B scripts/cloud/collect-runtime-nuget-notices.py \
+    --inventory "$inventory" --cpu-profile "$profile" \
+    --release-version runtime-preview-41768412801 \
+    --content-verifier scripts/cloud/nuget-content-verifier/bin/Debug/net10.0/NugetContentVerifier.dll \
+    --fetch --output "$output"
+)
+```
+
+### Native SQLite source identity
+
+In both `runtime-preview-41768412801` images, 60 native SQLite file paths
+matched the corresponding files in the exact
+[SourceGear.sqlite3 3.50.4.5 archive](https://www.nuget.org/packages/SourceGear.sqlite3/3.50.4.5).
+The API and migrator each contain the same 30 package paths, with 27 unique
+binary hashes across those paths. The package came from the installed
+application dependency manifests. Its declared
+license-file text and NuGet content hash were retained by the app asset review.
+
+Each of the 30 package assets contains the source identifier published for
+[SQLite 3.50.4](https://sqlite.org/releaselog/3_50_4.html). The official
+amalgamation archive's `sqlite3.c` matched the source ID and published SHA3-256
+`9145255e83da6529e70121ee4d7a4c88fe83ca4511da0c9ed13d10842df36782`.
+The upstream copyright statement covers the original SQLite deliverable code and
+documentation. The vendor package includes its own short SQLite notice.
+[SQLite copyright statement](https://sqlite.org/copyright.html)
+
+In the two local [Linux x64 recovery candidates](preview-upgrade-recovery-20261103.md#linux-x64-audio-candidate-upgrade-and-recovery),
+the API and migrator each retained the package's exact Linux x64 binary.
+The four inspected copies had SHA-256
+`a5e8aed525023e6c209d37d3e762e2e76ed3a830464569a419abfc3cf12d7a6c`.
+The inspection read files from stopped containers. These static observations
+identify the package assets and their embedded source ID. The vendor's build
+recipe, complete third-party notices and owner approval remain open.
+
+The local `runtime-sqlite-source-review.zip` evidence packet records the image
+identities, all checked paths and the verifier. Its SHA-256 is
+`6dc657f1d1481889ab58932e6fae694d8de9688cf77ac6576488fc05d2734e52`.
+
+### .NET framework files in the recommended preview
+
+The portable and AVX2 images for `runtime-preview-41768412801` each matched
+all 332 selected payload files from the two public NuGet `10.0.14` archives.
+The ASP.NET Core pack matched 143 files. The .NET Core pack matched 189,
+including `libhostfxr.so` at its installed path. Each image also contained
+a `.version` file in each framework directory, outside the NuGet payload.
+No selected payload files were missing or differed.
+
+The comparison copied `/usr/share/dotnet/shared` and
+`/usr/share/dotnet/host/fxr/10.0.14/libhostfxr.so` from stopped containers
+created from the published image digests. Neither container was started.
+Both downloaded archives matched the SHA-256 values recorded in the notice
+review. These results establish file equality for the selected payloads.
+
+| Profile | Framework comparison receipt SHA-256 |
+| --- | --- |
+| Portable | `39ed1ad71c6773703c2e2df309dfb632a1b667943f29afe413f316a1fcce4e8d` |
+| AVX2 | `66b00786716ddadb112cf92897422042423ab6eb8940407bf33ecd302599cc9a` |
+
+Use the retained Syft JSON for the selected profile and set `framework_tar`
+and `hostfxr_tar` to the respective `docker cp` TAR outputs. From `OpenJibo`,
+pass a new report path as `output`.
+
+```bash
+python3 -B scripts/cloud/compare-runtime-framework-files.py \
+  --inventory "$inventory" --cpu-profile "$profile" \
+  --release-version runtime-preview-41768412801 \
+  --framework-tar "$framework_tar" --hostfxr-tar "$hostfxr_tar" \
+  --output "$output"
+```
+
 ### Nonexecuting FFmpeg configuration collection
 
 `collect-ffmpeg-build-evidence.py` reads the concrete `libavutil.so.58.29.100`

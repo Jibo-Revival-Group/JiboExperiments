@@ -79,6 +79,12 @@ class AudioCandidateTests(unittest.TestCase):
         self.assertIn("provider=whisper-server-buffered-audio", workflow)
         self.assertIn("-page_duration 100000", workflow)
         self.assertIn("compose --profile self-hosted down --volumes", workflow)
+        self.assertIn("options: [portable, linux-x64]\n        default: portable", workflow)
+        self.assertIn("portable:amd64|portable:arm64|linux-x64:amd64", workflow)
+        self.assertIn('--build-arg OPENJIBO_APP_RUNTIME="$app_runtime"', workflow)
+        self.assertIn('org.openjibo.application-publish=$APP_PUBLISH', workflow)
+        self.assertLess(workflow.index('verify-runtime-app-publish.sh "openjibo-speech-preview:$CPU_PROFILE"'),
+                        workflow.index("Exercise full local runtime with synthetic acoustic turns"))
         self.assertNotIn("docker push", workflow)
         overlay = (ROOT / "OpenJibo/scripts/cloud/compose-speech-audio-candidate.yml").read_text()
         self.assertIn('OpenJibo__Stt__EnableAzureSpeech: "false"', overlay)
@@ -111,6 +117,19 @@ class AudioCandidateTests(unittest.TestCase):
         self.assertIn('test "$platform" = "linux/$TARGET_ARCH"', workflow)
         self.assertIn('platform_args=(--runtime-platform linux/arm64)', workflow)
         self.assertIn('.declared_runtime_platform == "linux/arm64"', workflow)
+
+    def test_optional_linux_x64_publish_is_verified_before_push_and_after_pull(self):
+        publisher = (ROOT / ".github/workflows/openjibo-runtime-preview-publish.yml").read_text()
+        verifier = (ROOT / ".github/workflows/openjibo-runtime-preview-verify.yml").read_text()
+        self.assertIn("options: [portable, linux-x64]\n        default: portable", publisher)
+        self.assertIn("portable:amd64|portable:arm64|linux-x64:amd64", publisher)
+        self.assertIn('--build-arg OPENJIBO_APP_RUNTIME="$app_runtime"', publisher)
+        self.assertIn('org.openjibo.application-publish=$APP_PUBLISH', publisher)
+        self.assertLess(publisher.index('verify-runtime-app-publish.sh "$tag"'), publisher.index('docker push "$tag"'))
+        self.assertIn("options: [legacy, portable, linux-x64]\n        default: legacy", verifier)
+        self.assertIn('verify-runtime-app-publish.sh "$IMAGE@$digest" "$APP_PUBLISH"', verifier)
+        self.assertIn('cmp "$directory/application-publish.json" "verification/$profile-application-publish.json"',
+                      verifier)
 
     def test_comparison_detects_duration_or_content_regressions(self):
         pcm = [1000, -1000] * 8000

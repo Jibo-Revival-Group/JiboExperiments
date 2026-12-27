@@ -8,7 +8,7 @@ internal sealed class ListenPresenceMonitor(TimeSpan? interval = null, ILogger? 
 {
     internal async Task RunAsync(WebSocket socket, IListenPresenceClient client, RuntimePairingCredentialEvidence credential,
         byte[] binding, Func<bool> peerIsCurrent, Func<CancellationToken, Task<bool>> authorityIsCurrent,
-        CancellationToken cancellation)
+        Func<bool> grantIsCurrent, CancellationToken cancellation)
     {
         try
         {
@@ -22,6 +22,7 @@ internal sealed class ListenPresenceMonitor(TimeSpan? interval = null, ILogger? 
                 if (!peerIsCurrent()) continue;
                 if (!await authorityIsCurrent(cancellation) || socket.State != WebSocketState.Open) return;
                 if (!peerIsCurrent()) continue;
+                if (!grantIsCurrent()) return;
                 if (!await client.RecordListenPresenceAsync(credential, binding, ++ordinal, cancellation)) return;
             } while (await timer.WaitForNextTickAsync(cancellation));
         }

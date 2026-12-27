@@ -19,6 +19,7 @@ public sealed class ListenPresenceMonitorTests
     [InlineData("no-peer-activity")]
     [InlineData("peer-stale-after-authority-check")]
     [InlineData("grant-ended")]
+    [InlineData("grant-ended-during-lease-check")]
     public async Task Stops_observing_when_the_socket_lease_or_recorder_stops(string scenario)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -58,7 +59,8 @@ public sealed class ListenPresenceMonitorTests
 
         var logger = new Mock<ILogger>();
         await new ListenPresenceMonitor(TimeSpan.FromMilliseconds(10), logger.Object).RunAsync(socket.Object, client.Object,
-            RuntimeAccessTests.Evidence, session, PeerIsCurrent, CheckAuthority, timeout.Token);
+            RuntimeAccessTests.Evidence, session, PeerIsCurrent, CheckAuthority,
+            () => scenario != "grant-ended-during-lease-check" || leaseChecks == 0, timeout.Token);
         Assert.Equal(scenario switch
         {
             "lease-ended" => new long[] { 1, 2 },

@@ -345,7 +345,7 @@ internal sealed class WebSocketRequestCoordinator(
             ? new ListenPresenceMonitor(logger: logger).RunAsync(socket, recorder, pairingEvidence, listenPresenceBinding,
                 HasRecentPeerFrame, async cancellation =>
                     await accessSession.CheckAsync(cancellation) && await channelLease.CheckAsync(cancellation),
-                connectionCancellation)
+                () => accessSession.HasCurrentGrant, connectionCancellation)
             : Task.CompletedTask;
 
         async Task MonitorAccessAsync()
@@ -518,7 +518,7 @@ internal sealed class WebSocketRequestCoordinator(
 
                 await GuardLeaseAsync(connectionLifetime.Token);
                 if (listenPresenceBinding is not null)
-                    Volatile.Write(ref lastPeerFrame, Stopwatch.GetTimestamp());
+                    Volatile.Write(ref lastPeerFrame, received.ReceivedTimestamp);
                 var envelope = CreateEnvelope(
                     context,
                     kind,
@@ -804,13 +804,15 @@ internal sealed class WebSocketRequestCoordinator(
         using var ms = new MemoryStream();
 
         WebSocketReceiveResult result;
+        long receivedTimestamp;
         do
         {
             result = await socket.ReceiveAsync(buffer, cancellationToken);
+            receivedTimestamp = Stopwatch.GetTimestamp();
             ms.Write(buffer, 0, result.Count);
         } while (!result.EndOfMessage);
 
-        return new ReceivedSocketMessage(result.MessageType, ms.ToArray());
+        return new ReceivedSocketMessage(result.MessageType, receivedTimestamp, ms.ToArray());
     }
 
     internal static async Task SendRepliesAsync(
@@ -903,5 +905,5 @@ internal sealed class WebSocketRequestCoordinator(
         }
     }
 
-    private sealed record ReceivedSocketMessage(WebSocketMessageType MessageType, byte[] Buffer);
+    private sealed record ReceivedSocketMessage(WebSocketMessageType MessageType, long ReceivedTimestamp, byte[] Buffer);
 }

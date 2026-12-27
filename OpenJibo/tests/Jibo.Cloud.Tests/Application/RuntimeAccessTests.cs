@@ -42,8 +42,9 @@ public sealed class RuntimeAccessTests
   if(change=="late-response"){client.Response=()=>{clock.Advance(6);return clock.Now.AddSeconds(4);};Assert.False(await session.CheckAsync(default));return;}
   if(change=="outage"){client.Response=()=>throw new IOException("synthetic provider failure");Assert.False(await session.CheckAsync(default));return;}
   if(change=="authority-after"){Assert.False(await session.CheckAsync(default));return;}
-  Assert.True(await session.CheckAsync(default));client.Allowed=false;
+  Assert.True(await session.CheckAsync(default));Assert.True(session.HasCurrentGrant);client.Allowed=false;
   if(change=="clock-forward")clock.Now=clock.Now.AddMinutes(1);else clock.Ticks+=TimeSpan.FromSeconds(5).Ticks;
+  Assert.False(session.HasCurrentGrant);Assert.Equal(1,client.Calls);
   Assert.False(await session.CheckAsync(default));
  }
  [Fact] public async Task Cancellation_before_dispatch_performs_no_authorization()

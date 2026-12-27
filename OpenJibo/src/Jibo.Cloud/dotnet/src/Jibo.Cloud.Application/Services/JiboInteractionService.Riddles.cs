@@ -35,8 +35,9 @@ public sealed partial class JiboInteractionService
 
     private JiboConditionedReply PickRiddle(TurnContext turn, JiboConditionedReply[] replies)
     {
-        var hasDevice = !string.IsNullOrWhiteSpace(turn.DeviceId);
-        var id = hasDevice ? turn.DeviceId! : turn.SessionId;
+        var deviceId = JiboIdentityResolver.ResolveExplicitDeviceId(turn, cloudStateStore);
+        var hasDevice = !string.IsNullOrWhiteSpace(deviceId);
+        var id = hasDevice ? deviceId!.Trim().ToUpperInvariant() : turn.SessionId;
         if (string.IsNullOrWhiteSpace(id) || replies.Length == 1) return randomizer.Choose(replies);
 
         lock (riddleHistories)

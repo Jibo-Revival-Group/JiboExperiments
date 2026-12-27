@@ -15735,7 +15735,7 @@ public static class PegasusQuipRoutes
                     var tail = phrase[(boundary + 1)..];
                     var pingPongInterruption = (tail is "attention" or "pay attention") &&
                         intents.Contains("robot_play_ping_pong", StringComparer.Ordinal) &&
-                        sourceTranscript.TrimEnd(' ', '.', '!', '?').IndexOfAny([',', ';', ':', '.', '!', '?']) < 0;
+                        HasUnseparatedAttentionSuffix(sourceTranscript, tail);
                     if (!pingPongInterruption && !IsTrailingConversation(tail) && !IsTrailingRecognitionNoise(tail))
                         return null;
                 }
@@ -15754,6 +15754,17 @@ public static class PegasusQuipRoutes
             var intents = SpokenIntents[request];
             return !intents.Any() && ResolveSpokenPerformance(request) is { } performance ? [performance] : intents;
         }
+    }
+
+    private static bool HasUnseparatedAttentionSuffix(string transcript, string tail)
+    {
+        var suffix = Regex.Match(transcript,
+            tail == "pay attention" ? @"\bpay\s+attention[\s.!?]*\z" : @"\battention[\s.!?]*\z",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!suffix.Success) return false;
+
+        var beforeSuffix = transcript.AsSpan(0, suffix.Index).TrimEnd();
+        return !beforeSuffix.IsEmpty && beforeSuffix[^1] is not (',' or ';' or ':' or '.' or '!' or '?' or '-' or '–' or '—');
     }
 
     internal readonly record struct UnfinishedClause(

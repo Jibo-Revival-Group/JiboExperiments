@@ -3631,6 +3631,72 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
+    public async Task BuildDecisionAsync_RejectedCompoundDoesNotAdvanceRiddleRotation()
+    {
+        const string transcript = "tell me a riddle and how old is morgan";
+        var service = CreateService(randomizer: new FirstItemRandomizer());
+        var baseline = await service.BuildDecisionAsync(new TurnContext
+        {
+            DeviceId = "untested-robot", RawTranscript = "Tell me a riddle"
+        });
+        Assert.Equal("robot_tell_riddle", PegasusQuipRoutes.FindCompoundRequest(transcript, transcript)?[0].Intent);
+
+        var rejected = await service.BuildDecisionAsync(new TurnContext
+        {
+            DeviceId = "compound-robot", RawTranscript = transcript
+        });
+        Assert.NotEqual("compound_pegasus_quips", rejected.IntentName);
+        Assert.NotEqual("compound_conversation", rejected.IntentName);
+        Assert.NotEqual("robot_tell_riddle", rejected.IntentName);
+
+        var standalone = await service.BuildDecisionAsync(new TurnContext
+        {
+            DeviceId = "compound-robot", RawTranscript = "Tell me a riddle"
+        });
+        Assert.Equal(baseline.ReplyText, standalone.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_RiddleRotationUsesCanonicalRobotIdentity()
+    {
+        var store = new InMemoryCloudStateStore();
+        store.UpsertDevice(new DeviceRegistration
+        {
+            DeviceId = "canonical-a", RobotId = "robot-a", VerifiedSerialNumber = "test-serial-a"
+        });
+        store.UpsertDevice(new DeviceRegistration
+        {
+            DeviceId = "canonical-b", RobotId = "robot-b"
+        });
+        var service = CreateService(randomizer: new FirstItemRandomizer(), cloudStateStore: store);
+
+        var first = await AskAsync("Canonical-A", "first");
+        var second = await AskAsync("test-serial-a", "second");
+        var third = await AskAsync("shared-device", "third", """{"general":{"robotID":"robot-a"}}""");
+        Assert.Equal(3, new[] { first, second, third }.Distinct().Count());
+
+        Assert.Equal(first, await AskAsync("shared-device", "third", """{"general":{"robotID":"robot-b"}}"""));
+        Assert.Equal(first, await AskAsync(null, "anonymous-a"));
+        Assert.NotEqual(first, await AskAsync(null, "anonymous-a"));
+        Assert.Equal(first, await AskAsync(null, "anonymous-b"));
+
+        async Task<string> AskAsync(string? deviceId, string sessionId, string? context = null)
+        {
+            var decision = await service.BuildDecisionAsync(new TurnContext
+            {
+                DeviceId = deviceId,
+                SessionId = sessionId,
+                RawTranscript = "Tell me a riddle",
+                Attributes = context is null
+                    ? new Dictionary<string, object?>()
+                    : new Dictionary<string, object?> { ["context"] = context }
+            });
+            Assert.Equal("robot_tell_riddle", decision.IntentName);
+            return decision.ReplyText;
+        }
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_PegasusStoryAndJoke_KeepTheStoryReplyAndJokeAnimationInOrder()
     {
         var service = CreateService(randomizer: new JokeByTextRandomizer("floorboards"));

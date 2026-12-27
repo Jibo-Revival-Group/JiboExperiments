@@ -1690,11 +1690,22 @@ public sealed partial class JiboInteractionService
         var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
         JiboInteractionDecision? greeting = null;
         JiboInteractionDecision? socialReply = null;
+        var selections = new (string ReplyText, string? Esml, IDictionary<string, object?>? WeatherPayload)[intents.Length];
+        for (var index = 0; index < intents.Length; index++)
+        {
+            // Selecting a riddle advances its rotation. Validate every other clause first.
+            if (intents[index] == RiddleIntent) continue;
+            if (await SelectAsync(index) is not { } selection) return null;
+            selections[index] = selection;
+        }
+
         var hasAnimatedVisual = false;
         var segments = new List<(string Text, XElement Playback, IDictionary<string, object?>? Weather)>(intents.Length);
         for (var index = 0; index < intents.Length; index++)
         {
-            if (await SelectAsync(index) is not { } selection) return null;
+            var selection = intents[index] == RiddleIntent
+                ? FromDecision(BuildRiddleDecision(turn, catalog, referenceLocalTime))
+                : selections[index];
             var playback = new XElement("speak", PlaybackNodes(selection));
             var animations = playback.Descendants("anim");
             var hasAnimation = animations.Any();
@@ -2065,9 +2076,6 @@ public sealed partial class JiboInteractionService
                 var esml = weather.SkillPayload?.TryGetValue("esml", out var value) == true ? value as string : null;
                 return (weather.ReplyText, esml, weather.SkillPayload);
             }
-
-            if (intent == RiddleIntent)
-                return FromDecision(BuildRiddleDecision(turn, catalog, referenceLocalTime));
 
             var mimId = PegasusQuipRoutes.GetMimId(intent);
             if (intent == "robot_what_color_are_you" || mimId is "RI_JBO_IsBlack" or "RI_JBO_IsWhite" or "RI_JBO_IsWhiteOrBlack")

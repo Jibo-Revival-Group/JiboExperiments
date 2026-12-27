@@ -9160,9 +9160,22 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("play ping pong, pay attention")]
     [InlineData("play ping pong and attention")]
     [InlineData("play ping pong, attention")]
+    [InlineData("Hey Jibo, play ping pong, pay attention")]
+    [InlineData("Hey Jibo, play ping pong; attention")]
+    [InlineData("Hey Jibo, play ping pong — pay attention")]
     public void PingPongRecovery_LeavesExplicitAttentionRequestsIntact(string transcript)
     {
-        Assert.Null(PegasusQuipRoutes.TryRecoverFromDisfluentSpeech(transcript.Replace(",", ""), transcript));
+        var command = TranscriptTextNormalizer.ExtractWakePhraseCommand(transcript);
+        Assert.Null(PegasusQuipRoutes.TryRecoverFromDisfluentSpeech(command, transcript));
+    }
+
+    [Theory]
+    [InlineData("Hey Jibo, play ping pong pay attention")]
+    [InlineData("Hey Jibo, play ping-pong attention.")]
+    public void PingPongRecovery_IgnoresPunctuationOutsideTheSuffixBoundary(string transcript)
+    {
+        var command = TranscriptTextNormalizer.ExtractWakePhraseCommand(transcript);
+        Assert.Equal("robot_play_ping_pong", PegasusQuipRoutes.TryRecoverFromDisfluentSpeech(command, transcript));
     }
 
     [Theory]

@@ -17,7 +17,8 @@ node OpenJibo/scripts/bootstrap/check-owner-channel-preflight.cjs \
 
 Exit `0` and `directoryAndProcessOwnersCompatible: true` mean the two process
 credential snapshots agree with the owner and mode checks in the shared Unix
-socket module. Exit `2` means preserve the redacted result and resolve the
+socket module and the directory grants the owner write and search permissions.
+Exit `2` means preserve the redacted result and resolve the
 permissions check before using a fresh signed offer. If the processes use
 different accounts, keep the existing private directory mode while reviewing
 the lab transport. The helper only reads process and directory metadata. It

@@ -53,7 +53,9 @@ function inspect(ownerPid, skillPid, directory) {
         sameEffectiveUid: owner.effective === skill.effective,
         processCredentialsAligned: aligned(owner) && aligned(skill),
         directoryOwnedByBoth: info.uid === owner.real && info.uid === skill.real,
-        directoryIsPrivate: info.isDirectory() && (info.mode & 63) === 0
+        directoryIsPrivate: info.isDirectory() && (info.mode & 63) === 0,
+        // Creating a Unix socket needs write and search permission on its directory.
+        directoryOwnerCanBind: info.isDirectory() && (info.mode & 0o300) === 0o300
     };
     report.directoryAndProcessOwnersCompatible = Object.keys(report).every(function (key) { return report[key]; });
     return report;

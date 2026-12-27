@@ -3587,6 +3587,22 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Fact]
+    public void RiddleRotation_EvictsTheLeastRecentlyUsedRobotAtCapacity()
+    {
+        var rotation = new RiddleRotation(capacity: 2);
+        var randomizer = new FirstItemRandomizer();
+        JiboConditionedReply[] riddles = [new() { Reply = "first" }, new() { Reply = "second" }, new() { Reply = "third" }];
+
+        Assert.Same(riddles[0], rotation.Pick((true, "robot-a"), riddles, randomizer));
+        Assert.Same(riddles[0], rotation.Pick((true, "robot-b"), riddles, randomizer));
+        Assert.Same(riddles[1], rotation.Pick((true, "robot-a"), riddles, randomizer));
+        Assert.Same(riddles[0], rotation.Pick((true, "robot-c"), riddles, randomizer));
+
+        Assert.Same(riddles[2], rotation.Pick((true, "robot-a"), riddles, randomizer));
+        Assert.Same(riddles[0], rotation.Pick((true, "robot-b"), riddles, randomizer));
+    }
+
+    [Fact]
     public async Task BuildDecisionAsync_RiddlesRotateAcrossStandaloneAndCombinedTurns()
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());

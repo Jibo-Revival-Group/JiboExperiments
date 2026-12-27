@@ -26,8 +26,8 @@ def unique_object(pairs):
 
 def verify(lines, sequence, boot_id, launch_id):
     require(type(sequence) is int and sequence > 0, "Invalid signed sequence")
-    require(BOOT_ID.fullmatch(boot_id), "Invalid pre-crash boot ID")
-    require(LAUNCH_ID.fullmatch(launch_id), "Invalid pre-crash launch ID")
+    require(type(boot_id) is str and BOOT_ID.fullmatch(boot_id), "Invalid pre-crash boot ID")
+    require(type(launch_id) is str and LAUNCH_ID.fullmatch(launch_id), "Invalid pre-crash launch ID")
     records = [json.loads(line, object_pairs_hook=unique_object) for line in lines if line.strip()]
     require(all(isinstance(record, dict) and "error" not in record for record in records),
             "Operator returned an error or an invalid record")
@@ -65,20 +65,46 @@ def verify(lines, sequence, boot_id, launch_id):
             "waitingScreenRecheckedAfterExitProof": True}
 
 
+def read_receipt(path, limit, description):
+    with path.open(encoding="utf-8") as stream:
+        text = stream.read(limit + 1)
+    require(len(text) <= limit, f"{description} exceeds the response limit")
+    return text
+
+
+def read_pre_crash(path, sequence):
+    record = json.loads(read_receipt(path, 1024, "Pre-crash receipt"), object_pairs_hook=unique_object)
+    require(type(record) is dict and set(record) == {"result"}, "Expected a pre-crash launch-proof response")
+    launch = record["result"]
+    require(type(launch) is dict and set(launch) == {"sequence", "bootId", "launchId"},
+            "Expected a pre-crash launch-proof response")
+    require(type(launch["sequence"]) is int and launch["sequence"] == sequence,
+            "Pre-crash sequence does not match the signed offer")
+    return launch["bootId"], launch["launchId"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("receipt", type=Path)
     parser.add_argument("--sequence", type=int, required=True)
-    parser.add_argument("--boot-id", required=True)
-    parser.add_argument("--launch-id", required=True)
+    parser.add_argument("--pre-crash-receipt", type=Path)
+    parser.add_argument("--boot-id")
+    parser.add_argument("--launch-id")
     args = parser.parse_args()
+    if args.pre_crash_receipt:
+        if args.boot_id is not None or args.launch_id is not None:
+            parser.error("Supply the pre-crash receipt or both manual identifiers.")
+    elif args.boot_id is None or args.launch_id is None:
+        parser.error("Supply the pre-crash receipt or both manual identifiers.")
     try:
-        with args.receipt.open(encoding="utf-8") as receipt:
-            text = receipt.read(8193)
-        require(len(text) <= 8192, "Attended receipt exceeds the response limit")
-        result = verify(text.splitlines(), args.sequence, args.boot_id, args.launch_id)
-    except (json.JSONDecodeError, UnicodeError):
-        parser.exit(1, "Receipt refused. Invalid JSONL.\n")
+        if args.pre_crash_receipt:
+            boot_id, launch_id = read_pre_crash(args.pre_crash_receipt, args.sequence)
+        else:
+            boot_id, launch_id = args.boot_id, args.launch_id
+        text = read_receipt(args.receipt, 8192, "Attended receipt")
+        result = verify(text.splitlines(), args.sequence, boot_id, launch_id)
+    except (json.JSONDecodeError, UnicodeError, RecursionError):
+        parser.exit(1, "Receipt refused. Invalid receipt JSON.\n")
     except OSError:
         parser.exit(1, "Receipt refused. Unable to read the private receipt.\n")
     except ValueError as error:

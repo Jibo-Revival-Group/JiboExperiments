@@ -172,7 +172,7 @@ test('the local operator entry verifies the packet, serializes commands, and inv
         });
         live.then(() => reject(new Error('The trial ended before a cue was read.')), reject);
     });
-    let launchProof;
+    let launchProof, launchProofResponse;
     try {
         await running;
         assert.deepEqual(await liveCue, { watchScreen: true, observationMs: 8 });
@@ -182,7 +182,8 @@ test('the local operator entry verifies the packet, serializes commands, and inv
         await assert.rejects(command('launch-proof'), error => /No confirmed Startup launch/.test(error.stdout));
         change({ phase: 'confirmed', floor: metadata.sequence,
             launch: { bootId: boot, launchId: rollbackEvidence.launchId, loadedDirectory: '/private/fixture' } });
-        launchProof = JSON.parse(await command('launch-proof')).result;
+        launchProofResponse = await command('launch-proof');
+        launchProof = JSON.parse(launchProofResponse).result;
         assert.deepEqual(launchProof, { sequence: metadata.sequence, bootId: boot, launchId: rollbackEvidence.launchId });
     } finally { release(); }
     const transcript = (await live).stdout;
@@ -193,11 +194,25 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     assert.equal(completed.directory, undefined);
     const receipt = join(dir, 'receipt.jsonl');
     write(receipt, transcript);
+    const preCrashReceipt = join(dir, 'pre-crash.json');
+    write(preCrashReceipt, launchProofResponse);
     const verifier = fileURLToPath(new URL('../../scripts/bootstrap/verify-startup-crash-receipt.py', import.meta.url));
-    const verify = launchId => execFileSync(process.env.PYTHON || 'python3', [
+    const verifyWith = (...args) => execFileSync(process.env.PYTHON || 'python3', [
         '-I', '-B', verifier, receipt, '--sequence', String(metadata.sequence),
-        '--boot-id', launchProof.bootId, '--launch-id', launchId,
+        ...args,
     ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const verify = launchId => verifyWith('--boot-id', launchProof.bootId, '--launch-id', launchId);
+    const verifyReceipt = () => verifyWith('--pre-crash-receipt', preCrashReceipt);
+    assert.equal(verifyReceipt(), verify(launchProof.launchId));
+    write(preCrashReceipt, JSON.stringify({ result: { ...launchProof, sequence: metadata.sequence + 1 } }));
+    assert.throws(verifyReceipt, error => error.status === 1 && /does not match the signed offer/.test(error.stderr));
+    write(preCrashReceipt, JSON.stringify({ result: { ...launchProof, bootId: null } }));
+    assert.throws(verifyReceipt, error => error.status === 1 && /Invalid pre-crash boot ID/.test(error.stderr));
+    write(preCrashReceipt, JSON.stringify({ result: { ...launchProof, launchId: '4'.repeat(32) } }));
+    assert.throws(verifyReceipt, error => error.status === 1 && /same-boot launch/.test(error.stderr));
+    write(preCrashReceipt, launchProofResponse);
+    assert.throws(() => verifyWith('--pre-crash-receipt', preCrashReceipt, '--boot-id', launchProof.bootId),
+        error => error.status === 2 && /receipt or both manual identifiers/.test(error.stderr));
     assert.deepEqual(JSON.parse(verify(launchProof.launchId)), {
         sameBootRollbackVerified: true, sequence: metadata.sequence,
         rendererExitVerified: true, rendererExitVerifiedBeforeCleanupTerminate: true,

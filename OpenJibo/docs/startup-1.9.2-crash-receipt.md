@@ -36,8 +36,9 @@ separately.
 
    The response contains only `sequence`, `bootId` and `launchId`. Check the
    sequence against the reviewed signed offer. A baseline, unconfirmed or stale
-   boot returns an error. Keep the pre-crash receipt and journal private. On an
-   earlier runner, read the confirmed journal's `launch.bootId` and
+   boot returns an error. Use a new output path if retrying the observation.
+   Keep the pre-crash receipt and journal private. On an earlier runner,
+   read the confirmed journal's `launch.bootId` and
    `launch.launchId` directly before the crash.
 3. Exercise the controlled Startup renderer crash in the lab before the hold
    ends. Let the waiting supervisor finish rollback in the same boot. Preserve
@@ -51,11 +52,15 @@ separately.
 
    ```sh
    python3 -B OpenJibo/scripts/bootstrap/verify-startup-crash-receipt.py "$receipt" \
-     --sequence "$signed_sequence" --boot-id "$boot_id" --launch-id "$launch_id"
+     --sequence "$signed_sequence" --pre-crash-receipt "$pre_crash_receipt"
    ```
 
+   For an earlier runner, replace `--pre-crash-receipt "$pre_crash_receipt"`
+   with `--boot-id "$boot_id" --launch-id "$launch_id"` using the values
+   recorded before the crash. The sequence must come from the signed offer.
+
    A passing verifier returns a small JSON record without boot or launch IDs.
-   Retain the original JSONL, crash trace and visual record together in the
-   private lab evidence. After teardown, record the separate stock files and
-   registration restoration checks. Keep failed or incomplete attempts with
+   Retain the pre-crash receipt, original JSONL, crash trace and visual record
+   together in the private lab evidence. After teardown, record the separate
+   stock files and registration restoration checks. Keep incomplete attempts with
    their own evidence and sequence.

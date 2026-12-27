@@ -58,6 +58,83 @@ test('voice selection tolerates a single stray word and preserves a following co
     assert.equal(target('switch voice to Coral and tell me a riddle'), null);
 });
 
+test('the authored Christmas reply streams its words and can stop the silent Santa animation', async () => {
+    const mim = { mim_id: 'NotHoliday', mim_type: 'announcement', prompts: [{
+        prompt_id: 'NotHoliday_AN_44', media: 'TTS',
+        prompt: "<speak><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>Thank you, <anim cat='emoji' filter='santa, !hf' layers='!audio'>Merry Christmas to you too.<break size='3.0'/>.</anim></es></speak>"
+    }] };
+    assert.equal(playbackModule.getPlainSpeech(mim), 'Thank you, Merry Christmas to you too.');
+    assert.equal(playbackModule.getPlainSpeech({ ...mim, prompts: [{
+        ...mim.prompts[0], prompt_id: 'OtherRoutine'
+    }] }), null);
+    const runtimeMim = { ...mim, mim_id: undefined, prompts: [{
+        ...mim.prompts[0], prompt_id: 'RUNTIME_PROMPT'
+    }] };
+    const greeting = { asr: { text: 'merry christmas' }, nlu: { intent: 'seasonal_holiday_greeting' } };
+    assert.equal(playbackModule.getPlainSpeech(runtimeMim, greeting), 'Merry Christmas to you too!');
+    assert.equal(playbackModule.getPlainSpeech(runtimeMim, {
+        ...greeting, asr: { text: 'Merry Christmas and tell me a riddle' }
+    }), null);
+    assert.equal(playbackModule.getPlainSpeech(runtimeMim, {
+        ...greeting, nlu: { intent: 'knowledge_search' }
+    }), null);
+    assert.equal(playbackModule.getPlainSpeech({ ...runtimeMim, mim_type: 'question' }, greeting), null);
+
+    let respond, animationStopped, killed, speechRequest, completeAnimation;
+    const request = Object.assign(new EventEmitter(), { abort() {}, end(body) { speechRequest = JSON.parse(body); } });
+    const player = Object.assign(new EventEmitter(), { kill(signal) { killed = signal; } });
+    player.stdin = Object.assign(new EventEmitter(), { write() { return true; } });
+    const dependencies = {
+        fs: { statSync() { return { mtime: new Date() }; }, readFileSync() { return token; } },
+        http: {
+            Agent: class { destroy() {} },
+            request(_options, callback) { respond = callback; return request; }
+        },
+        child_process: { spawn() { return player; } }
+    };
+    const source = readFileSync(new URL('../../scripts/bootstrap/royal-coral-playback.js', import.meta.url), 'utf8');
+    const module = {};
+    vm.runInNewContext(source, { module, require: name => dependencies[name], Buffer, setTimeout, clearTimeout });
+    const events = new EventEmitter();
+    const jibo = {
+        expression: { getAttentionMode: () => 'OFF' },
+        face: { eye: { CACHE_ID: 'eye-cache' } },
+        animDB: { getAnimByName(name) {
+            assert.equal(name, 'Emoji_Santa');
+            return {
+                meta: { hasAudio: false, layers: { Pixi: true } },
+                async createFromConfig(config) {
+                    assert.equal(config.cache, 'eye-cache');
+                    assert.equal(config.mutes.AUDIO, false);
+                    let started;
+                    return {
+                        instance: { events: { started: { on(callback) { started = callback; } } } },
+                        play() {
+                            return new Promise(resolve => { completeAnimation = resolve; started(); });
+                        },
+                        stop() { animationStopped = true; completeAnimation('CANCELLED'); }
+                    };
+                }
+            };
+        } }
+    };
+    const playback = module.exports.start(runtimeMim, { info: message => events.emit(message) }, jibo, greeting);
+    assert.deepEqual(speechRequest, { text: 'Merry Christmas to you too!' });
+    const response = Object.assign(new EventEmitter(), {
+        statusCode: 200, headers: { 'content-type': 'application/octet-stream' }, resume() {}, pause() {}
+    });
+    const started = once(events, 'Royal Coral test: Santa animation started');
+    respond(response);
+    response.emit('data', Buffer.alloc(16384));
+    await started;
+    const stopped = once(events, 'Royal Coral test: Santa animation stopped');
+    playback.stop(true);
+    assert.equal(await playback.result, 'wake-interrupted');
+    await stopped;
+    assert.equal(killed, 'SIGKILL');
+    assert.equal(animationStopped, true);
+});
+
 test('the selected voice sends its first PCM before upstream synthesis completes', async t => {
     let upstream;
     const relay = createRelay('fixture', token, async (_url, options) => {

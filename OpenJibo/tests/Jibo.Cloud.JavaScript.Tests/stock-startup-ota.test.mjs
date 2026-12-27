@@ -374,7 +374,8 @@ if (process.argv[2] === '--fixture-only') {
         abort.abort();
     });
 
-    test('same-boot rollback stops only its pinned trial and verifies cleanup after a lost terminate reply', linux, async (t) => {
+    async function exerciseStockRollback(t, { alreadyStopped = false, terminateStoppedStartup = false,
+        showOnTerminate = true, registrationChanges = false } = {}) {
         const { root, service, options, packets } = state(t);
         const developerSkillRoot = scratch();
         t.after(() => rmSync(developerSkillRoot, { recursive: true, force: true }));
@@ -406,8 +407,9 @@ if (process.argv[2] === '--fixture-only') {
         const server = createServer(async (request, response) => {
             calls.push(request.method + ' ' + request.url);
             if (request.url === '/skill/list') {
+                const replaced = registrationChanges && !running && calls.length === 2;
                 response.end(JSON.stringify({ skills: listed ? [
-                    { name: 'openjibo-startup', path: wrongPath ? '/fixture/other' : alias + '/',
+                    { name: 'openjibo-startup', path: wrongPath || replaced ? '/fixture/other' : alias + '/',
                         version: '0.3.1', running: running || staleAfterExit },
                 ] : [] }));
                 staleAfterExit = false;
@@ -415,12 +417,14 @@ if (process.argv[2] === '--fixture-only') {
                 const chunks = [];
                 for await (const chunk of request) chunks.push(chunk);
                 calls.push(Buffer.concat(chunks).toString());
-                child.kill();
+                if (running) child.kill();
                 await exited;
                 running = false;
                 staleAfterExit = true;
-                visible = true;
-                window.emit('show');
+                if (showOnTerminate) {
+                    visible = true;
+                    window.emit('show');
+                }
                 response.destroy();
             } else if (request.url === '/skill/refresh') {
                 assert.throws(() => readFileSync(join(alias, 'package.json')), { code: 'ENOENT' });
@@ -433,20 +437,70 @@ if (process.argv[2] === '--fixture-only') {
         t.after(() => new Promise((resolve) => server.close(resolve)));
         const port = server.address().port;
         const controller = waitingRecovery.open({ ota: options, developerSkillRoot, socketDirectory: root,
-            timeoutMs: 1500, skillsServicePort: port, systemManagerPort: port });
+            timeoutMs: 1500, skillsServicePort: port, systemManagerPort: port, terminateStoppedStartup });
         assert.equal((await controller.recover()).state, 'rollback-pending');
         assert.deepEqual(calls, ['GET /skill/list']);
         assert.equal(child.exitCode, null);
         assert.equal(JSON.parse(readFileSync(join(alias, 'package.json'))).name, 'openjibo-startup');
         wrongPath = false;
         calls.length = 0;
-        assert.equal((await controller.recover()).state, 'baseline-restored');
-        assert.deepEqual(calls, ['GET /skill/list', 'POST /terminate', '{"command":"openjibo-startup"}',
-            'GET /skill/list', 'GET /skill/list', 'POST /skill/refresh', 'GET /skill/list']);
+        if (alreadyStopped) {
+            child.kill('SIGKILL');
+            const [code, signal] = await exited;
+            assert.equal(code, null);
+            assert.equal(signal, 'SIGKILL');
+            running = false;
+            assert.equal(visible, false);
+        }
+        const outcome = await controller.recover();
+        if (registrationChanges) {
+            assert.equal(outcome.state, 'rollback-pending');
+            assert.equal(outcome.rollbackEvidence, undefined);
+            assert.deepEqual(calls, ['GET /skill/list', 'GET /skill/list']);
+            assert.equal(JSON.parse(readFileSync(join(alias, 'package.json'))).name, 'openjibo-startup');
+            return;
+        }
+        const expectedCalls = ['GET /skill/list'];
+        if (alreadyStopped && terminateStoppedStartup) expectedCalls.push('GET /skill/list');
+        if (!alreadyStopped || terminateStoppedStartup) {
+            expectedCalls.push('POST /terminate', '{"command":"openjibo-startup"}', 'GET /skill/list');
+        }
+        expectedCalls.push('GET /skill/list', 'POST /skill/refresh', 'GET /skill/list');
+        assert.deepEqual(calls, expectedCalls);
+        if (!showOnTerminate || alreadyStopped && !terminateStoppedStartup) {
+            assert.equal(outcome.state, 'rollback-pending');
+            assert.equal(outcome.rollbackEvidence, undefined);
+            assert.equal(visible, false);
+            return;
+        }
+        assert.equal(outcome.state, 'baseline-restored');
+        assert.equal(outcome.rollbackEvidence.rendererExitVerified, true);
+        assert.equal(outcome.rollbackEvidence.rendererExitVerifiedBeforeCleanupTerminate,
+            alreadyStopped && terminateStoppedStartup);
+        assert.equal(outcome.rollbackEvidence.waitingScreenRecheckedAfterExitProof, true);
         assert.equal(visible, true);
         assert.equal(service.selection().state, 'baseline');
         assert.throws(() => service.begin(packets[0], stockProcess.currentBootId()), /already used/);
-    });
+    }
+
+    test('same-boot rollback stops only its pinned trial and verifies cleanup after a lost terminate reply',
+        linux, t => exerciseStockRollback(t));
+
+    test('an already-stopped renderer with a hidden waiting screen leaves rollback pending',
+        linux, t => exerciseStockRollback(t, { alreadyStopped: true }));
+
+    test('an opted-in stopped renderer restores the waiting screen through one terminate dispatch',
+        linux, t => exerciseStockRollback(t, { alreadyStopped: true, terminateStoppedStartup: true }));
+
+    test('an opted-in stopped renderer still needs a fresh waiting screen before issuing a rollback receipt',
+        linux, t => exerciseStockRollback(t, {
+            alreadyStopped: true, terminateStoppedStartup: true, showOnTerminate: false
+        }));
+
+    test('a changed stopped registration is left alone after the exit proof',
+        linux, t => exerciseStockRollback(t, {
+            alreadyStopped: true, terminateStoppedStartup: true, registrationChanges: true
+        }));
 
     test('refuses tampering, wrong device, stale offer and replaced key without selecting a trial', linux, (t) => {
         const { service, options, packets } = state(t);
@@ -565,6 +619,7 @@ if (process.argv[2] === '--fixture-only') {
             waiting: rollback(pending).waiting,
         }), 75);
         assert.equal(stillRunning.state, 'rollback-pending');
+        assert.equal(stillRunning.rollbackEvidence, undefined);
 
         const waitingDocumentUrl = 'file:///fixture/stock-waiting/index.html';
         const waiting = Object.assign(new EventEmitter(), {
@@ -588,6 +643,15 @@ if (process.argv[2] === '--fixture-only') {
             return { exit: await exitReceipt, waiting: await waitingReceipt };
         }, 2500);
         assert.equal(result.state, 'baseline-restored');
+        assert.deepEqual(result.rollbackEvidence, {
+            sequence: JSON.parse(packets[0].metadata).sequence,
+            launchId: launch.launchId,
+            launchBootId: currentBoot,
+            recoveryBootId: currentBoot,
+            rendererExitVerified: true,
+            rendererExitVerifiedBeforeCleanupTerminate: false,
+            waitingScreenRecheckedAfterExitProof: true,
+        });
         assert.equal(robot.open(options).selection().state, 'baseline');
     });
 

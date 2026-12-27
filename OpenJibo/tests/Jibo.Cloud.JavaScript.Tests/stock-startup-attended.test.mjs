@@ -13,6 +13,8 @@ import attended from '../../robot/startup-launcher/stock-startup-attended.js';
 import ota from '../../robot/startup-launcher/stock-startup-ota.js';
 import runner from '../../robot/startup-launcher/stock-startup-study-runner.js';
 import supervisor from '../../robot/startup-launcher/stock-startup-supervisor.js';
+import waitingHook from '../../robot/startup-launcher/stock-startup-waiting-hook.js';
+import waitingRecovery from '../../robot/startup-launcher/stock-startup-waiting-recovery.js';
 
 const stockFixture = `
 function ready() {
@@ -106,24 +108,42 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     const disabled = supervisor.open({ ...config.ota, authorizeTrial() { throw new Error('disabled'); } }, {}, 20);
     await assert.rejects(disabled.run(source), /disabled/);
     assert.deepEqual(readFileSync(journal), baselineJournal);
-    const oldRun = runner.run;
     const oldRollback = runner.rollback;
-    t.after(() => { runner.run = oldRun; runner.rollback = oldRollback; });
+    const oldOpen = waitingRecovery.open;
+    const oldAwaitWaiting = waitingHook.awaitInitialWaiting;
+    t.after(() => {
+        runner.rollback = oldRollback;
+        waitingRecovery.open = oldOpen;
+        waitingHook.awaitInitialWaiting = oldAwaitWaiting;
+    });
 
     let release, active;
     const running = new Promise(resolve => { active = resolve; });
     const hold = new Promise(resolve => { release = resolve; });
     const calls = [];
-    runner.run = async (options, packet, observationMs, report) => {
+    const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+    const rollbackEvidence = {
+        sequence: metadata.sequence,
+        launchId: '3'.repeat(32),
+        launchBootId: boot,
+        recoveryBootId: boot,
+        rendererExitVerified: true,
+        rendererExitVerifiedBeforeCleanupTerminate: true,
+        waitingScreenRecheckedAfterExitProof: true,
+    };
+    waitingHook.awaitInitialWaiting = async () => () => true;
+    waitingRecovery.open = options => {
         assert.equal(options, config);
-        assert.deepEqual(packet, source);
-        assert.equal(observationMs, 8);
-        calls.push('run');
-        active();
-        await hold;
-        report({ candidateConfirmed: true });
-        change({ floor: metadata.sequence });
-        return { state: 'baseline-restored' };
+        return { async run(packet, onTrial) {
+            assert.deepEqual(packet, source);
+            calls.push('run');
+            active();
+            await hold;
+            return onTrial({ state: 'confirmed' }, () => {
+                change({ floor: metadata.sequence });
+                return { state: 'baseline-restored', rollbackEvidence, directory: '/private/fixture' };
+            });
+        } };
     };
     runner.rollback = async (options) => {
         assert.equal(options, config);
@@ -138,6 +158,7 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     const cli = fileURLToPath(new URL('../../robot/startup-launcher/stock-startup-attended.js', import.meta.url));
     const command = async name => (await promisify(execFile)(process.execPath, [cli, config.attended.controlDirectory, name])).stdout;
     assert.match(await command('status'), /"phase":"baseline","sequenceFloor":0/);
+    await assert.rejects(command('launch-proof'), error => /No confirmed Startup launch/.test(error.stdout));
     write(approval, Buffer.concat([source.metadata, Buffer.from(' ')]));
     await assert.rejects(command('run'), error => /approval pin does not match/.test(error.stdout));
     assert.deepEqual(calls, ['rollback']);
@@ -151,13 +172,68 @@ test('the local operator entry verifies the packet, serializes commands, and inv
         });
         live.then(() => reject(new Error('The trial ended before a cue was read.')), reject);
     });
+    let launchProof, launchProofResponse;
     try {
         await running;
         assert.deepEqual(await liveCue, { watchScreen: true, observationMs: 8 });
         await assert.rejects(command('run'), error => /already running/.test(error.stdout));
+        change({ phase: 'confirmed', floor: metadata.sequence,
+            launch: { bootId: 'stale-boot', launchId: rollbackEvidence.launchId } });
+        await assert.rejects(command('launch-proof'), error => /No confirmed Startup launch/.test(error.stdout));
+        change({ phase: 'confirmed', floor: metadata.sequence,
+            launch: { bootId: boot, launchId: rollbackEvidence.launchId, loadedDirectory: '/private/fixture' } });
+        launchProofResponse = await command('launch-proof');
+        launchProof = JSON.parse(launchProofResponse).result;
+        assert.deepEqual(launchProof, { sequence: metadata.sequence, bootId: boot, launchId: rollbackEvidence.launchId });
     } finally { release(); }
-    assert.match((await live).stdout, /"state":"baseline-restored"/);
+    const transcript = (await live).stdout;
+    const output = transcript.trim().split('\n');
+    const completed = JSON.parse(output[output.length - 1]).result;
+    assert.equal(completed.state, 'baseline-restored');
+    assert.deepEqual(completed.rollbackEvidence, rollbackEvidence);
+    assert.equal(completed.directory, undefined);
+    const receipt = join(dir, 'receipt.jsonl');
+    write(receipt, transcript);
+    const preCrashReceipt = join(dir, 'pre-crash.json');
+    write(preCrashReceipt, launchProofResponse);
+    const verifier = fileURLToPath(new URL('../../scripts/bootstrap/verify-startup-crash-receipt.py', import.meta.url));
+    const verifyWith = (...args) => execFileSync(process.env.PYTHON || 'python3', [
+        '-I', '-B', verifier, receipt, '--sequence', String(metadata.sequence),
+        ...args,
+    ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const verify = launchId => verifyWith('--boot-id', launchProof.bootId, '--launch-id', launchId);
+    const verifyReceipt = () => verifyWith('--pre-crash-receipt', preCrashReceipt);
+    assert.equal(verifyReceipt(), verify(launchProof.launchId));
+    write(preCrashReceipt, JSON.stringify({ result: { ...launchProof, sequence: metadata.sequence + 1 } }));
+    assert.throws(verifyReceipt, error => error.status === 1 && /does not match the signed offer/.test(error.stderr));
+    write(preCrashReceipt, JSON.stringify({ result: { ...launchProof, bootId: null } }));
+    assert.throws(verifyReceipt, error => error.status === 1 && /Invalid pre-crash boot ID/.test(error.stderr));
+    write(preCrashReceipt, JSON.stringify({ result: { ...launchProof, launchId: '4'.repeat(32) } }));
+    assert.throws(verifyReceipt, error => error.status === 1 && /same-boot launch/.test(error.stderr));
+    write(preCrashReceipt, launchProofResponse);
+    assert.throws(() => verifyWith('--pre-crash-receipt', preCrashReceipt, '--boot-id', launchProof.bootId),
+        error => error.status === 2 && /receipt or both manual identifiers/.test(error.stderr));
+    assert.deepEqual(JSON.parse(verify(launchProof.launchId)), {
+        sameBootRollbackVerified: true, sequence: metadata.sequence,
+        rendererExitVerified: true, rendererExitVerifiedBeforeCleanupTerminate: true,
+        waitingScreenRecheckedAfterExitProof: true,
+    });
+    assert.throws(() => verify('4'.repeat(32)), error => error.status === 1 &&
+        /does not match the observed same-boot launch/.test(error.stderr));
+    for (const replacement of ['"rendererExitVerifiedBeforeCleanupTerminate":false,', '']) {
+        write(receipt, transcript.replace('"rendererExitVerifiedBeforeCleanupTerminate":true,', replacement));
+        assert.throws(() => verify(rollbackEvidence.launchId), error => error.status === 1 &&
+            /had already exited before its cleanup request/.test(error.stderr));
+    }
+    write(receipt, transcript.replace('"rendererExitVerified":true',
+        '"rendererExitVerified":false,"rendererExitVerified":true'));
+    assert.throws(() => verify(rollbackEvidence.launchId), error => error.status === 1 &&
+        /duplicate JSON field/.test(error.stderr));
+    write(receipt, transcript.replace('"observationMs":8', '"observationMs":0'));
+    assert.throws(() => verify(rollbackEvidence.launchId), error => error.status === 1 &&
+        /Invalid observation window duration/.test(error.stderr));
     await assert.rejects(command('run'), error => /sequence floor/.test(error.stdout));
+    await assert.rejects(command('launch-proof'), error => /No confirmed Startup launch/.test(error.stdout));
     change({ phase: 'rollback', floor: metadata.sequence, launch: { fixture: true } });
     assert.match(await command('rollback'), /"state":"baseline-restored"/);
     assert.deepEqual(calls, ['rollback', 'run', 'rollback']);

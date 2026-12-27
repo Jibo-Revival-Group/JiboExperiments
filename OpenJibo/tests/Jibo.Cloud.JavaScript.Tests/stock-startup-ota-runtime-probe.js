@@ -2,6 +2,7 @@
 
 // Runs inside the selected Node runtime. The detached host creates the fixture.
 var assert = require('assert');
+var spawn = require('child_process').spawn;
 var crypto = require('crypto');
 var EventEmitter = require('events').EventEmitter;
 var fs = require('fs');
@@ -216,11 +217,95 @@ function checkStockTransport() {
     });
 }
 
+function checkStoppedRendererRecovery() {
+    var options = state('stopped-recovery');
+    var developerRoot = path.join(scratch, 'stopped-dev');
+    fs.mkdirSync(developerRoot, 448);
+    var service = ota.open(options);
+    var systemBoot = stock.currentBootId();
+    var launch = service.begin(fixture.packets[0], systemBoot);
+    var alias = registration.publish(options, developerRoot, launch.loadedDirectory);
+    var visible = false;
+    var listed = true;
+    var requests = [];
+    var url = 'file:///fixture/waiting/index.html';
+    var waiting = Object.assign(new EventEmitter(), {
+        isVisible: function () { return visible; },
+        webContents: Object.assign(new EventEmitter(), {
+            getURL: function () { return url; },
+            isCrashed: function () { return false; },
+            isLoadingMainFrame: function () { return false; }
+        })
+    });
+    waitingHook.registerWaitingWindow(function () { return waiting; }, url);
+    var server = http.createServer(function (req, res) {
+        var route = req.method + ' ' + req.url;
+        requests.push(route);
+        if (route === 'GET /skill/list') {
+            res.end(JSON.stringify({ skills: listed ?
+                [{ name: 'openjibo-startup', version: '0.3.1', path: alias, running: false }] : [] }));
+        } else if (route === 'POST /terminate') {
+            visible = true;
+            waiting.emit('show');
+            res.writeHead(204);
+            res.end();
+        } else if (route === 'POST /skill/refresh') {
+            listed = false;
+            res.writeHead(204);
+            res.end();
+        } else {
+            res.writeHead(404);
+            res.end();
+        }
+    });
+    var child = spawn('/bin/sleep', ['20'], { stdio: 'ignore' });
+    return new Promise(function (resolve, reject) {
+        child.once('error', reject);
+        child.once('exit', function (code, signal) {
+            resolve({ code: code, signal: signal });
+        });
+        try {
+            service.pinRenderer(launch, stock.pin(launch, child.pid));
+            assert.strictEqual(child.kill('SIGKILL'), true);
+        } catch (error) {
+            if (child.pid) child.kill('SIGKILL');
+            reject(error);
+        }
+    }).then(function (exit) {
+        assert.strictEqual(exit.code, null);
+        assert.strictEqual(exit.signal, 'SIGKILL');
+        return new Promise(function (resolve, reject) {
+            server.once('error', reject);
+            server.listen(0, '127.0.0.1', function () {
+                var port = server.address().port;
+                resolve(waitingRecovery.open({ ota: options, developerSkillRoot: developerRoot,
+                    socketDirectory: scratch, timeoutMs: 8000, skillsServicePort: port,
+                    systemManagerPort: port, terminateStoppedStartup: true
+                }).recover());
+            });
+        });
+    }).then(function (result) {
+        server.close();
+        assert.strictEqual(result.state, 'baseline-restored');
+        assert.strictEqual(result.rollbackEvidence.rendererExitVerified, true);
+        assert.strictEqual(result.rollbackEvidence.rendererExitVerifiedBeforeCleanupTerminate, true);
+        assert.strictEqual(result.rollbackEvidence.waitingScreenRecheckedAfterExitProof, true);
+        assert.strictEqual(visible, true);
+        assert.strictEqual(fs.existsSync(alias), false);
+        assert.deepStrictEqual(requests, ['GET /skill/list', 'GET /skill/list', 'POST /terminate',
+            'GET /skill/list', 'POST /skill/refresh', 'GET /skill/list']);
+    }, function (error) {
+        if (server.listening) server.close();
+        throw error;
+    });
+}
+
 Promise.resolve().then(checkConfirmation).then(checkTimeout).then(checkRestart)
-    .then(checkLegacyFileFlags).then(checkStockTransport).then(function () {
+    .then(checkLegacyFileFlags).then(checkStockTransport).then(checkStoppedRendererRecovery).then(function () {
     console.log(JSON.stringify({ mode: args[0], arch: process.arch, node: process.version,
         signatureRefusal: true, confirmedOnReopen: true, timeoutRestored: true,
-        replayRefused: true, interruptedBootRestored: true, legacyFlagsSymlinkRefused: true, stockTransportConfirmed: true }));
+        replayRefused: true, interruptedBootRestored: true, legacyFlagsSymlinkRefused: true,
+        stockTransportConfirmed: true, stoppedRendererBaselineRestored: true }));
 }, function (error) {
     console.error(error.stack);
     process.exitCode = 1;

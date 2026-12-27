@@ -155,6 +155,7 @@ function restoreTrial(config, pending, cancellation, exit) {
     var directory = launch.loadedDirectory;
     var alias = registration.location(config.developerSkillRoot);
     var boot = stockProcess.currentBootId();
+    var rendererExitVerifiedBeforeCleanupTerminate = false;
 
     function requireActive() {
         if (cancellation.cancelled || stockProcess.currentBootId() !== boot) {
@@ -176,7 +177,7 @@ function restoreTrial(config, pending, cancellation, exit) {
         });
     }
 
-    return list(port, remaining).then(function (record) {
+    function checkedRegistration(record) {
         requireActive();
         var matches = startupRecords(record);
         if (record.skills.some(function (skill) { return skill && skill.name !== skillName && skill.running === true; }) ||
@@ -184,25 +185,61 @@ function restoreTrial(config, pending, cancellation, exit) {
                 (matches[0].path !== directory && matches[0].path !== alias) || typeof matches[0].running !== 'boolean')) {
             throw new Error('Stock SSM registration changed before rollback.');
         }
-        if (!matches.length || !matches[0].running) return;
+        return matches[0];
+    }
+
+    function requireOwnedTrial() {
+        requireActive();
         if (launch.bootId !== boot || !pending.renderer ||
-            stockProcess.pin(launch, pending.renderer.pid).startTicks !== pending.renderer.startTicks ||
             registration.resolveIndex(config.ota, config.developerSkillRoot, path.join(alias, 'index.html')) !==
                 path.join(directory, 'index.html')) {
             throw new Error('Stock SSM no longer owns the pinned Startup trial.');
         }
-        // The stock handler returns 204 even when its native terminate fails.
-        // A lost response is likewise ambiguous. Exit and the waiting display
-        // are verified independently, and the terminate request is sent once.
-        return request(port, 'POST', '/terminate', JSON.stringify({ command: skillName }), remaining, 204)
-            .catch(function () {});
-    }).then(function () { return exit; }).then(function (observed) {
+    }
+
+    function requireOriginalExit(observed) {
         requireActive();
         if (!pending.renderer || !observed || observed.exitObserved !== true || observed.bootId !== launch.bootId ||
             observed.systemBootId !== boot || observed.launchId !== launch.launchId ||
             observed.pid !== pending.renderer.pid || observed.startTicks !== pending.renderer.startTicks) {
             throw new Error('Stock Startup rollback could not prove the original renderer exited.');
         }
+    }
+
+    function terminateTrial() {
+        // The stock handler returns 204 even when its native terminate fails.
+        // A lost response is likewise ambiguous. Exit and the waiting display
+        // are verified independently, and the terminate request is sent once.
+        return request(port, 'POST', '/terminate', JSON.stringify({ command: skillName }), remaining, 204)
+            .catch(function () {});
+    }
+
+    return list(port, remaining).then(function (record) {
+        var startup = checkedRegistration(record);
+        if (!startup) return;
+        if (startup.running) {
+            requireOwnedTrial();
+            if (stockProcess.pin(launch, pending.renderer.pid).startTicks !== pending.renderer.startTicks) {
+                throw new Error('Stock SSM no longer owns the pinned Startup trial.');
+            }
+            return terminateTrial();
+        }
+        if (config.terminateStoppedStartup !== true || launch.bootId !== boot) return;
+        // Some stock builds need an explicit terminate to restore the waiting
+        // display after a crash. Recheck the stopped registration after exit.
+        return Promise.resolve(exit).then(function (observed) {
+            requireOriginalExit(observed);
+            return list(port, remaining);
+        }).then(function (current) {
+            var stopped = checkedRegistration(current);
+            if (!stopped) return;
+            if (stopped.running) throw new Error('Stock Startup restarted during rollback.');
+            requireOwnedTrial();
+            rendererExitVerifiedBeforeCleanupTerminate = true;
+            return terminateTrial();
+        });
+    }).then(function () { return exit; }).then(function (observed) {
+        requireOriginalExit(observed);
         return waitForStoppedRegistration();
     }).then(function () {
         requireActive();
@@ -214,6 +251,7 @@ function restoreTrial(config, pending, cancellation, exit) {
     }).then(function (record) {
         requireActive();
         if (startupRecords(record).length) throw new Error('Stock SSM still reports the rolled-back Startup registration.');
+        return { rendererExitVerifiedBeforeCleanupTerminate: rendererExitVerifiedBeforeCleanupTerminate };
     });
 }
 

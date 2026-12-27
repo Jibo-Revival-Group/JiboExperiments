@@ -64,11 +64,18 @@ function packet(config) {
     return { metadata: metadata, signature: signature, files: files };
 }
 
-function status(config) {
+function status(config, includeConfirmedLaunch) {
     var root = directory(config.ota.root);
     var state = JSON.parse(read(path.join(root, 'ota-state.json'), 4096));
     requireMatch(state.schema === 'openjibo.stock-startup-state.v1' && state.device === config.ota.device &&
         Number.isSafeInteger(state.floor) && state.floor >= 0, 'Study journal identity does not match.');
+    if (includeConfirmedLaunch) {
+        var launch = state.launch;
+        requireMatch(state.phase === 'confirmed' && launch && launch.bootId === boot() &&
+            typeof launch.launchId === 'string' && /^[0-9a-f]{32}$/.test(launch.launchId) && state.floor > 0,
+            'No confirmed Startup launch in the current boot.');
+        return { sequence: state.floor, bootId: launch.bootId, launchId: launch.launchId };
+    }
     var service = stock.open(config.ota);
     if (state.phase === 'baseline') service.verifySkillLaunch(path.join(root, 'baseline'), boot());
     return { phase: state.phase, sequenceFloor: state.floor };
@@ -93,6 +100,7 @@ function start(config) {
 
     function dispatch(command, emit) {
         if (command === 'status') return status(config);
+        if (command === 'launch-proof') return status(config, true);
         if (busy) throw new Error('A study operation is already running.');
         if (command === 'rollback' && status(config).phase === 'baseline') return { state: 'baseline' };
         var input;
@@ -111,7 +119,7 @@ function start(config) {
             return runner.run(config, input, review.observationMs, emit);
         }).then(function (result) {
             busy = false;
-            return { state: result.state, journal: status(config) };
+            return { state: result.state, journal: status(config), rollbackEvidence: result.rollbackEvidence };
         }, function (error) {
             busy = false;
             throw error;
@@ -162,7 +170,8 @@ function start(config) {
 }
 
 function request(control, command) {
-    requireMatch(['status', 'run', 'rollback'].indexOf(command) >= 0, 'Expected status, run or rollback.');
+    requireMatch(['status', 'launch-proof', 'run', 'rollback'].indexOf(command) >= 0,
+        'Expected status, launch-proof, run or rollback.');
     var endpoint = JSON.parse(read(path.join(directory(control), 'endpoint.json'), 4096));
     requireMatch(endpoint.boot === boot() && /^study-[0-9a-f]{20}\.sock$/.test(endpoint.name), 'Study SSM endpoint is stale.');
     var address = path.join(control, endpoint.name);

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 using Jibo.Cloud.Application.Abstractions;
 using Jibo.Cloud.Application.Services;
 using Jibo.Cloud.Domain.Models;
@@ -6523,6 +6524,19 @@ public sealed class JiboWebSocketServiceTests
     private static System.Xml.Linq.XElement ReadEsml(JsonElement child) => System.Xml.Linq.XElement.Parse(
         child.GetProperty("config").GetProperty("play").GetProperty("esml").GetString()!);
 
+    private static async Task<XElement> AssertCatalogRiddleAsync(XElement playback)
+    {
+        var pause = Assert.Single(playback.Descendants("break"), node => (string?)node.Attribute("size") == "1.0");
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<XText>(pause.PreviousNode).Value));
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<XText>(pause.NextNode).Value));
+        var riddle = Assert.IsType<XElement>(pause.Parent);
+        var catalog = await new InMemoryJiboExperienceContentRepository().GetCatalogAsync();
+        Assert.Contains(catalog.MimReplies["RA_JBO_TellRiddle"], reply =>
+            LegacyMimTemplateRenderer.RenderEsml(reply.Reply, displayName: null) is { } markup &&
+            XElement.Parse(markup).Elements().Any(element => XNode.DeepEquals(element, riddle)));
+        return riddle;
+    }
+
     [Fact]
     public async Task ClientAsr_CompoundQuips_PlayNascarThenRiddleInOneSkillAction()
     {
@@ -6555,9 +6569,9 @@ public sealed class JiboWebSocketServiceTests
         Assert.Contains("play with my", nascar.Value, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(nascar.Descendants("anim"), node => (string?)node.Attribute("filter") == "car");
         Assert.Contains(nascar.Elements("break"), node => (string?)node.Attribute("size") == "1.35");
-        var riddle = ReadEsml(children[1]);
-        Assert.Matches(@"(?i)What .+\?.+A (piano|towel)\.", riddle.Value);
-        Assert.Contains(riddle.Descendants("break"), node => (string?)node.Attribute("size") == "1.0");
+        var riddlePlayback = ReadEsml(children[1]);
+        var riddle = await AssertCatalogRiddleAsync(riddlePlayback);
+        Assert.Equal(riddle.Value, riddlePlayback.Value);
         Assert.Equal("compound_pegasus_quips", _store.FindSessionByToken(token)?.LastIntent);
     }
 
@@ -10524,7 +10538,8 @@ public sealed class JiboWebSocketServiceTests
                     .GetString());
         }
 
-        using (var followUpSkillPayload = JsonDocument.Parse(followUpReplies[2].Text!))
+        var followUpSkill = Assert.Single(followUpReplies, item => ReadReplyType(item) == "SKILL_ACTION");
+        using (var followUpSkillPayload = JsonDocument.Parse(followUpSkill.Text!))
         {
             var esml = followUpSkillPayload.RootElement.GetProperty("data").GetProperty("action").GetProperty("config")
                 .GetProperty("jcp").GetProperty("config").GetProperty("play").GetProperty("esml").GetString();
@@ -10535,12 +10550,12 @@ public sealed class JiboWebSocketServiceTests
 
             if (expectedIntent == "compound_pegasus_quips")
             {
-                var playback = System.Xml.Linq.XElement.Parse(esml!);
-                Assert.NotEmpty(playback.Descendants("break"));
-                if (acceptsOffer)
-                    Assert.Matches(@"That's a lot of pizza\.\s*What (has keys|gets wetter)", playback.Value);
-                else
-                    Assert.Matches(@"What (has keys|gets wetter)", playback.Value);
+                var playback = XElement.Parse(esml!);
+                var riddle = await AssertCatalogRiddleAsync(playback);
+                Assert.EndsWith(riddle.Value, playback.Value, StringComparison.Ordinal);
+                var offerReply = playback.Value[..^riddle.Value.Length].TrimEnd();
+                Assert.EndsWith(acceptsOffer ? "That's a lot of pizza." : "We can save the pizza fact for another time.",
+                    offerReply, StringComparison.Ordinal);
             }
         }
 

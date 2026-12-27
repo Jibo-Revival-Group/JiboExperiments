@@ -27,6 +27,8 @@ returns booleans and does not print the PIDs, account IDs, or directory path.
 The helper was exercised on detached Linux and the study image's stock ARM
 Node 4.1.2 and embedded Node 5.10.0. The fixture covered same-account admission,
 distinct-account refusal, nonprivate directory refusal and repeated-PID refusal.
+Both stock runtimes also refused private directories with mode `0500`
+(missing write) and `0600` (missing search).
 Record the native 1.9.2 permissions and signed rollback evidence separately.
 The preflight reads metadata and leaves socket admission, skill navigation and
 waiting-screen recovery to the signed trial. [Draft trial checklist](https://github.com/transcendentsoftware-jd/JiboExperiments/pull/356)

@@ -81,8 +81,10 @@ actual touchscreen in the next study.
    scrolls the list without changing the selection. Tap a long network name
    once and confirm the selection is readable and remains for 20 seconds.
    Leave Connect untouched and verify no join starts.
-3. Follow the trial rollback and record whether the stock waiting screen
-   returned and cleanup reported `registryAndFilesRestored: true`.
+3. For a developer-mode Welcome trial, follow its rollback and record whether
+   the stock waiting screen returned and cleanup reported
+   `registryAndFilesRestored: true`. For the factory trial, use the factory
+   rollback receipt and stock-boot observation under WELCOME-01O.
 
 The offline 0.2.6 preview showed 24-pixel computed option and control text
 and a 60-pixel closed control at 640 × 288 and 800 × 480. Selecting a long
@@ -101,6 +103,13 @@ Fingertip accuracy and scrolling remain open on the physical display.
    and type two letters to verify only the first is capitalized.
 3. Record missed or duplicate taps, controls clipped by the keyboard, and the
    final cleanup result.
+
+For RC2, also submit an incomplete sample QR payload while a synthetic
+passphrase is visible. Verify the failed import preserves the selection,
+passphrase and draft, masks the passphrase, and returns keyboard input to
+the QR field. Correct and import the draft. Verify the import clears the
+draft and remains idle until Connect. Record the result without copying
+network names, payloads, or passphrases into the report.
 
 ### WELCOME-01O · Factory boot and interrupted recovery
 
@@ -196,6 +205,35 @@ missing-endpoint probe for the second boot. Verify Retry recovery keeps
 Connect disabled until the baseline is verified. After rollback, verify the
 original factory mode and files. If apply or rollback fails, retain the
 status receipt and complete recovery before rebooting.
+
+From the extracted factory kit on Ubuntu, save preflight output before any
+preparation. After the two boots, retain the trial's private `verify-first`
+and `verify-restart` records. Capture rollback output before attempting the
+stock reboot, since SSH availability can change in factory mode. Use Bash
+and enter these blocks at the corresponding steps in the kit README.
+
+```bash
+(umask 077; set -o pipefail
+ python3 -B factory-study.py preflight | tee factory-preflight.log)
+```
+
+```bash
+(umask 077; set -o pipefail
+ python3 -B factory-study.py rollback | tee factory-rollback.log)
+```
+
+Record the trial outcome with the kit digest and the following observations.
+
+| Evidence | Acceptance |
+| --- | --- |
+| Before apply | Full-image rehearsal passed. An independent recovery path was verified separately. Preflight admitted the exact `factory-oobe` baseline. |
+| First boot | Welcome appeared and the helper verified a new boot. Record the physical picker, QR and keyboard outcomes individually. |
+| Second boot | The helper verified another boot and the missing-endpoint probe. Retry recovery kept Connect and Cancel disabled on screen. |
+| Before stock reboot | Rollback reported both `factoryRestored: true` and `trialFilesRemoved: true`. Preserve this output even if the stock reboot later loses SSH. |
+| After stock reboot | Record the observed display and whether SSH returned. Close the factory boot observation only after observing the stock behavior. Keep recovery without SSH open until it has its own evidence. |
+
+If preflight reports developer mode, retain the preflight outcome and stop
+the factory trial there. Keep raw receipts and images private.
 
 ### HOST-04 · Version-pair upgrade and recovery
 

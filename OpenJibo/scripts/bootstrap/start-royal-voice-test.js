@@ -88,7 +88,7 @@ relay.listen(18785, '127.0.0.1', () => {
         if (line === 'OPENJIBO_VOICE_READY') {
             console.log('Temporary voice controls enabled. Initial voice: ' + voice + '. Alternate speech is AI-generated.');
         }
-        const event = line.match(/Royal Coral test: (playback started|played|wake-interrupted|stopped|fallback|unavailable|playback-error|playback-timeout|ineligible [a-z-]+)/);
+        const event = line.match(/Royal Coral test: (playback started|played|wake-interrupted|stopped|fallback|unavailable|playback-error|playback-timeout|ineligible [a-z-]+|Santa animation (?:started|completed|stopped|stop failed|failed|timed out))/);
         if (event) console.log('Royal: ' + event[1]);
     });
     tunnel.on('error', error => { console.error('SSH failed: ' + error.code); process.exitCode = 1; });

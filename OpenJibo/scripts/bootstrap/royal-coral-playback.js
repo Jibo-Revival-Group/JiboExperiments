@@ -9,17 +9,42 @@ var testDurationMs = 10 * 60 * 1000;
 var maxPcmBytes = 28 * 24000 * 2;
 var startupPcmBytes = 16384;
 var entities = { amp: '&', lt: '<', gt: '>', apos: "'", quot: '"' };
+var santaAnimation = 'Emoji_Santa';
 
-function speechFrom(mim) {
-    if (!mim || mim.mim_id !== 'runtime-chat' || mim.mim_type !== 'announcement' ||
-        mim.rule_name || !Array.isArray(mim.prompts) || mim.prompts.length !== 1) return { reason: 'mim' };
+function isChristmasGreeting(listenResult) {
+    if (!listenResult || !listenResult.asr) return false;
+    var transcript = listenResult.asr.text;
+    var nlu = listenResult.nlu;
+    return nlu && nlu.intent === 'seasonal_holiday_greeting' &&
+        typeof transcript === 'string' && /^(?:merry|happy)\s+christmas[.!?]*$/i.test(transcript.trim());
+}
+
+function speechFrom(mim, listenResult) {
+    if (!mim || mim.mim_type !== 'announcement' ||
+        !Array.isArray(mim.prompts) || mim.prompts.length !== 1) return { reason: 'mim' };
     var prompt = mim.prompts[0];
     if (!prompt || prompt.media !== 'TTS' || typeof prompt.prompt !== 'string') return { reason: 'media' };
+    // Some turns reach Nimbus with generic runtime metadata. Use the resolved intent
+    // and exact greeting to keep this opt-in response a single, visual announcement.
+    if (isChristmasGreeting(listenResult) &&
+        (prompt.prompt_id === 'RUNTIME_PROMPT' || prompt.prompt_id === 'HolidayResponse_AN_45')) {
+        return { text: 'Merry Christmas to you too!', animation: santaAnimation };
+    }
+    if (mim.rule_name) return { reason: 'mim' };
+    var christmas = /^(?:NotHoliday_AN_4[4-7]|HolidayResponse_AN_0[3-6])$/.test(prompt.prompt_id);
+    if (mim.mim_id !== 'runtime-chat' && !christmas) return { reason: 'mim' };
+    if (christmas && mim.gui) return { reason: 'display' };
     var match = /^<speak><es cat='neutral' filter='[^']*' endNeutral='true'>([\s\S]+)<\/es><\/speak>$/.exec(prompt.prompt);
     if (!match) return { reason: 'markup' };
     // These two Griffin presets carry prosody only. Authored effects still use native speech.
     var voiceMarkup = /^<style set='(?:enthusiastic|sheepish)'><duration stretch='(?:0\.88|1\.12)'><pitch mult='(?:1\.12|0\.92)'>([^<>]+)<\/pitch><\/duration><\/style>$/.exec(match[1]);
     var text = voiceMarkup ? voiceMarkup[1] : match[1];
+    if (christmas) {
+        // Support only the reviewed greeting's visual tags. AnimDB plays Santa directly.
+        text = text.replace(/<anim cat='emoji' filter='(?:santa, !hf|\?\(santa,christmas-lights,christmas-tree\), !hf)' layers='!audio'\s*>|<\/anim>/g, '')
+            .replace(/<break size='(?:\d+(?:\.\d+)?|\.\d+)'\s*\/>/g, ' ')
+            .replace(/([.!?])\s*\.+(?=\s|$)/g, '$1');
+    }
     if (/[<>]/.test(text)) return { reason: 'markup' };
     text = text.replace(/&(amp|lt|gt|apos|quot);/g, function (_, name) { return entities[name]; }).trim();
     if (!text || text.length > 480) return { reason: 'text-length' };
@@ -38,11 +63,11 @@ function speechFrom(mim) {
             return { reason: 'display' };
         }
     }
-    return { text: text, view: view };
+    return { text: text, view: view, animation: christmas ? santaAnimation : null };
 }
 
-function getPlainSpeech(mim) {
-    return speechFrom(mim).text || null;
+function getPlainSpeech(mim, listenResult) {
+    return speechFrom(mim, listenResult).text || null;
 }
 
 function voiceSwitchTarget(listenResult) {
@@ -98,6 +123,37 @@ function switchVoice(voice, token, mim, log) {
     };
 }
 
+function playSanta(jibo, name, log) {
+    var playback;
+    var cancelled = false;
+    var ready = Promise.resolve().then(function () {
+        if (cancelled) return;
+        var asset = jibo.animDB.getAnimByName(name);
+        if (!asset || asset.meta.hasAudio !== false || !asset.meta.layers.Pixi) {
+            throw new Error('Silent Santa screen animation unavailable');
+        }
+        return asset.createFromConfig({ cache: jibo.face.eye.CACHE_ID, mutes: { AUDIO: false } });
+    });
+    return {
+        done: ready.then(function (instance) {
+            playback = instance;
+            if (cancelled || !playback) return;
+            playback.instance.events.started.on(function () {
+                if (!cancelled) log.info('Royal Coral test: Santa animation started');
+            });
+            return playback.play().then(function (state) {
+                if (!cancelled && state !== 'STOPPED') throw new Error('Santa playback ended with ' + state);
+            });
+        }),
+        stop: function () {
+            cancelled = true;
+            return ready.then(function (instance) {
+                if (instance) return instance.stop();
+            });
+        }
+    };
+}
+
 function start(mim, log, jibo, listenResult) {
     var token;
     try {
@@ -111,12 +167,13 @@ function start(mim, log, jibo, listenResult) {
     if (target && mim && mim.mim_type === 'announcement' && !mim.rule_name &&
         Array.isArray(mim.prompts) && mim.prompts.length === 1 && mim.prompts[0] &&
         mim.prompts[0].media === 'TTS') return switchVoice(target, token, mim, log);
-    var speech = speechFrom(mim);
+    var speech = speechFrom(mim, listenResult);
     if (speech.reason) {
         log.info('Royal Coral test: ineligible ' + speech.reason);
         return null;
     }
     if (speech.view && !jibo) return null;
+    if (speech.animation && !jibo) return null;
 
     var request;
     var agent = new http.Agent({ keepAlive: true });
@@ -128,6 +185,10 @@ function start(mim, log, jibo, listenResult) {
     var attentionReady = !jibo;
     var signalAttentionReady;
     var activeView;
+    var animation;
+    var animationTimer;
+    var audioDone = false;
+    var animationDone = !speech.animation;
     var result = new Promise(function (settle) { resolve = settle; });
     function releaseAttention(handle) {
         if (handle) Promise.resolve().then(function () { return handle.release(); }).catch(function () {
@@ -138,8 +199,16 @@ function start(mim, log, jibo, listenResult) {
         if (finished) return;
         finished = true;
         clearTimeout(timer);
+        clearTimeout(animationTimer);
         agent.destroy();
         releaseAttention(attention);
+        if (animation && !animationDone) {
+            animation.stop().then(function () {
+                log.info('Royal Coral test: Santa animation stopped');
+            }, function () {
+                log.info('Royal Coral test: Santa animation stop failed');
+            });
+        }
         if (activeView && jibo.face.views.currentView === activeView) {
             Promise.resolve().then(function () {
                 if (jibo.face.views.currentView === activeView) jibo.face.views.forceEyeView();
@@ -153,6 +222,10 @@ function start(mim, log, jibo, listenResult) {
         finish(status || (player ? 'playback-error' : 'fallback'));
         if (request) request.abort();
         if (player) player.kill('SIGKILL');
+    }
+
+    function finishWhenDone() {
+        if (audioDone && animationDone) finish('played');
     }
 
     function requestSpeakingAttention() {
@@ -212,13 +285,39 @@ function start(mim, log, jibo, listenResult) {
                     return fail();
                 }
             }
+            if (speech.animation) {
+                animation = playSanta(jibo, speech.animation, log);
+                animationTimer = setTimeout(function () {
+                    if (finished || animationDone) return;
+                    log.info('Royal Coral test: Santa animation timed out');
+                    animation.stop().catch(function () {
+                        log.info('Royal Coral test: Santa animation stop failed');
+                    });
+                    animationDone = true;
+                    finishWhenDone();
+                }, 5500);
+                animation.done.then(function () {
+                    clearTimeout(animationTimer);
+                    if (finished || animationDone) return;
+                    animationDone = true;
+                    log.info('Royal Coral test: Santa animation completed');
+                    finishWhenDone();
+                }, function () {
+                    clearTimeout(animationTimer);
+                    if (finished || animationDone) return;
+                    animationDone = true;
+                    log.info('Royal Coral test: Santa animation failed');
+                    finishWhenDone();
+                });
+            }
             player = spawn('/usr/bin/aplay', ['-q', '-D', 'TTSOut', '-t', 'raw',
                 '-f', 'S16_LE', '-c', '1', '-r', '24000'], { stdio: ['pipe', 'ignore', 'ignore'] });
             player.on('error', function () { fail('fallback'); });
             player.stdin.on('error', function () { fail(); });
             player.on('close', function (code) {
-                if (complete && code === 0) finish('played');
-                else fail();
+                if (!complete || code !== 0) return fail();
+                audioDone = true;
+                finishWhenDone();
             });
             timer = setTimeout(function () { fail('playback-timeout'); }, 32000);
             log.info('Royal Coral test: playback started');

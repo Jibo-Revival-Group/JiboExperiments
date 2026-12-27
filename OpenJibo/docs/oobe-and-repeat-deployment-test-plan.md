@@ -317,6 +317,8 @@ the actual backup path on Ubuntu and the SHA-256 from its verification receipt.
       "$bundle" | sha256sum --strict -c -
     sha256sum run-provisioning-rehearsal.sh rehearse-study-backup.sh \
       verify-provisioning-receipt.py "$bundle" > SHA256SUMS
+    manifest_sha=$(sha256sum < SHA256SUMS)
+    printf 'Kit manifest SHA-256: %s\n' "${manifest_sha%% *}"
   )
   printf 'Verified kit directory: %s\n' "$kit"
   bash "$kit/run-provisioning-rehearsal.sh" "$image" "$image_sha"
@@ -340,7 +342,10 @@ and source-backup receipts instead.
 
 To review a transferred receipt, use the verified kit directory printed by
 the setup command. This step uses the saved receipt and independently retained
-digests. It works offline and needs neither the backup image nor sudo.
+digests. Save the kit manifest SHA-256 from the trusted build separately from
+the transferred kit, along with the receipt and backup pins. Use the manifest
+digest for the specific kit you are reviewing. It works offline and needs
+neither the backup image nor sudo.
 For a receipt produced by the earlier v3 kit, use `--verify-v3-receipt` in
 the v4 wrapper in place of `--verify-receipt`.
 
@@ -352,13 +357,13 @@ the v4 wrapper in place of `--verify-receipt`.
   read -r -e -p 'Transferred rehearsal-receipt.json path: ' receipt
   read -r -p 'Receipt SHA-256 printed by the rehearsal: ' receipt_sha
   read -r -p 'Verified source backup SHA-256: ' backup_sha
+  read -r -p 'Kit manifest SHA-256 printed by the trusted build: ' manifest_sha
   read -r -e -p 'Transferred ssm-baseline.json path (optional): ' inventory
+  [[ "$manifest_sha" =~ ^[0-9a-f]{64}$ ]]
 
   (
     cd "$kit"
-    printf '%s  %s\n' \
-      '42ba7610c0017a82e2874fcd0b8f9fae4f880148de7490b9068498035d4d4dfa' \
-      SHA256SUMS | sha256sum --strict -c -
+    printf '%s  %s\n' "$manifest_sha" SHA256SUMS | sha256sum --strict -c -
     sha256sum --strict -c SHA256SUMS
   )
   args=(--verify-receipt "$receipt" "$receipt_sha" "$backup_sha")
@@ -373,6 +378,20 @@ the inventory file, require `ssmInventoryVerified: true`. The
 version and all three file records. Verification checks transferred
 evidence against the retained pins. Native behavior still requires a
 separate study test.
+
+For offline review on macOS or Windows, run the Python verifier from a trusted
+checkout whose revision you have verified. From its repository root, run the
+following command with the real paths and retained hashes. Use `python3` in
+macOS Terminal. In Windows PowerShell, use `py -3`, or use `python` if your
+Python 3 installation does not include the launcher. Supply the SHA-256 of the ZIP
+used for the rehearsal as `--bundle-sha256`. This is the ZIP digest, distinct
+from the hash of the kit manifest used by the Ubuntu wrapper.
+
+```text
+python3 -I -B OpenJibo/robot/startup-launcher/verify-provisioning-receipt.py "PATH_TO_REHEARSAL_RECEIPT" --receipt-sha256 "RECEIPT_SHA256" --backup-sha256 "BACKUP_SHA256" --bundle-sha256 "BUNDLE_SHA256"
+```
+
+Append `--inventory "PATH_TO_SSM_BASELINE"` when that file is available.
 
 Keep the receipts, issued credentials, journal, and extracted files private.
 The rehearsal uses synthetic credentials. Firmware credential consumption,

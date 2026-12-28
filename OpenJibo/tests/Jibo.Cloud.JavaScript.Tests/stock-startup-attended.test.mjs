@@ -328,6 +328,8 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     try {
         await running;
         assert.deepEqual(await liveCue, { watchScreen: true, observationMs: 8 });
+        assert.deepEqual(JSON.parse(await command('status')).result, { phase: 'baseline', sequenceFloor: 1 });
+        await assert.rejects(command('rollback'), error => /already running/.test(error.stdout));
         await assert.rejects(command('run'), error => /already running/.test(error.stdout));
         change({ phase: 'confirmed', floor: metadata.sequence,
             launch: { bootId: 'stale-boot', launchId: rollbackEvidence.launchId } });
@@ -396,6 +398,9 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     const verifyColdBoot = (bootId = recoveryBootId) => verifyWith(
         '--pre-crash-receipt', preCrashReceipt,
         '--cold-maintenance-gate', gatePath, '--recovery-boot-id', bootId);
+    const verifyUnpinnedColdBoot = () => verifyWith(
+        '--boot-id', launchProof.bootId, '--launch-id', launchProof.launchId,
+        '--cold-maintenance-gate', gatePath, '--recovery-boot-id', recoveryBootId);
     write(gatePath, JSON.stringify(gate));
     write(receipt, JSON.stringify({ result: { ...completed, rollbackEvidence: evidence } }));
     assert.deepEqual(JSON.parse(verifyColdBoot()), {
@@ -405,16 +410,21 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     assert.throws(() => verifyColdBoot(launchProof.bootId), error => error.status === 1 &&
         /Expected an independently recorded new boot ID/.test(error.stderr));
     write(gatePath, JSON.stringify({ ...gate, aliasRemoved: false }));
-    assert.throws(verifyColdBoot, error => error.status === 1 && /Missing maintenance gate/.test(error.stderr));
+    assert.equal(JSON.parse(verifyColdBoot()).coldBootReceiptsMatch, true);
+    for (const aliasRemoved of [undefined, 0, 'false']) {
+        write(gatePath, JSON.stringify({ ...gate, aliasRemoved }));
+        assert.throws(verifyColdBoot, error => error.status === 1 && /Missing maintenance gate/.test(error.stderr));
+    }
     write(gatePath, JSON.stringify({ ...gate, sequenceFloor: metadata.sequence + 1 }));
     assert.throws(verifyColdBoot, error => error.status === 1 && /does not match the recorded trial/.test(error.stderr));
     write(gatePath, JSON.stringify(gate));
     const unpinned = { ...evidence, rendererExitVerified: false, previousBootEnded: true };
     write(receipt, JSON.stringify({ result: { ...completed, rollbackEvidence: unpinned } }));
-    assert.equal(JSON.parse(verifyColdBoot()).rendererExitVerified, false);
+    assert.throws(verifyColdBoot, error => error.status === 1 && /Missing cold-boot exit/.test(error.stderr));
+    assert.equal(JSON.parse(verifyUnpinnedColdBoot()).rendererExitVerified, false);
     write(receipt, JSON.stringify({ result: { ...completed,
         rollbackEvidence: { ...unpinned, previousBootEnded: false } } }));
-    assert.throws(verifyColdBoot, error => error.status === 1 && /Missing cold-boot exit/.test(error.stderr));
+    assert.throws(verifyUnpinnedColdBoot, error => error.status === 1 && /Missing cold-boot exit/.test(error.stderr));
     write(receipt, JSON.stringify({ result: { ...completed,
         rollbackEvidence: { ...evidence, waitingScreenRecheckedAfterExitProof: false } } }));
     assert.throws(verifyColdBoot, error => error.status === 1 && /Missing cold-boot exit/.test(error.stderr));

@@ -79,13 +79,45 @@ Leave this setting absent for native execution on hardware.
    native start command. The daemon does not inherit the lock descriptor.
    Bypassing the gated boot entry invalidates the maintenance guarantee.
 
-2. Use the existing attended supervisor to request rollback on the exact
-   trial. Preserve the launch ID and confirm the journal is pending. As the
-   trusted study owner, arm the maintenance request for that launch using
+2. Preserve the exact launch ID while the attended trial is active. If you
+   need launch proof, capture it from a second terminal under the same
+   attended owner during the observation hold. Wait for the attended
+   `run` command to finish its automatic rollback attempt and release
+   the writer lock. Continue only if it reports `rollback-pending`.
+   If it already restored the baseline, save the result and skip cold
+   maintenance. As the trusted study owner, arm the pending launch using
    `armMaintenance(currentBootId, launchId)`, or the prepared device helper's
    `arm-maintenance` action in the detached environment. The matching
    `cancel-maintenance` action removes a pending request and leaves
    the OTA journal and alias as they were.
+
+   If the final `run` response was lost, use the same attended owner's
+   `rollback` command to reconcile the trial even if `status` reports
+   `baseline`. The journal can still be at baseline while `run` waits for the
+   initial display. Save the command's JSON output in a new private file on
+   each attempt and keep diagnostic output separate. If it reports a busy
+   operation or held writer lock, wait for that operation to finish before
+   retrying `rollback`. Use the returned state to choose the next step:
+
+   - `baseline-restored` can include a cached rollback receipt. Keep it and
+     skip cold maintenance.
+   - `baseline` from `rollback` means the owner is idle and the journal is at
+     baseline. Keep the response and skip cold maintenance.
+   - `rollback-pending` requires the exact recorded launch ID. Keep the
+     response and arm maintenance after the writer operation has finished.
+
+   Treat an absent response as unresolved and reconcile again before arming.
+
+   If activation stopped before `launch-proof` was available, wait until the
+   writer has finished and the trial reports `rollback-pending`. Before arming
+   or rebooting, read the owner's private `ota-state.json` under the configured
+   OTA root. Confirm `phase` is `rollback` and `floor` matches the signed
+   sequence. Save `launch.bootId` and `launch.launchId` in the private trial
+   evidence. Use `launch.launchId` to arm maintenance. Read the current boot
+   ID independently for the arm command. The original `launch.bootId` is the
+   value for the receipt verifier's manual-ID form, together with
+   `launch.launchId` and the independently read recovery boot ID from step 4.
+   If the pending journal or either launch ID is missing, stop before arming.
 3. Exercise a cold start through the candidate. The gate refuses cleanup on
    the original or arming boot and after native admission for the current boot.
    Verify the receipt records the exact retired launch and that the original
@@ -102,10 +134,27 @@ Leave this setting absent for native execution on hardware.
    the pending journal. If the old process was never pinned, recovery
    requires a different boot and the same native registry and waiting-screen
    checks. Its receipt records `previousBootEnded: true` and
-   `rendererExitVerified: false`. Save the attended `rollback` response after boot. If
-   startup already verified recovery, the same process returns the cached
-   receipt for the current boot and sequence. Confirm the used sequence is
-   still rejected.
+   `rendererExitVerified: false`. On the recovery boot, read
+   `/proc/sys/kernel/random/boot_id` inside the guest and preserve that value,
+   the gate receipt, and one attended `rollback` response before restarting
+   the service or rebooting. If startup already verified recovery, the same
+   process returns the cached receipt for the current boot and sequence.
+
+   For the interrupted-before-pin case, run this from the repository root.
+   `launch_boot_id` and `launch_id` are the values saved from the pending
+   journal in step 2. `recovery_boot_id` is the independent value from this
+   boot. Keep the receipt files and IDs private.
+
+   ```sh
+   python3 -B OpenJibo/scripts/bootstrap/verify-startup-crash-receipt.py "$rollback_receipt" \
+     --sequence "$signed_sequence" --boot-id "$launch_boot_id" --launch-id "$launch_id" \
+     --cold-maintenance-gate "$gate_receipt" --recovery-boot-id "$recovery_boot_id"
+   ```
+
+   The `--pre-crash-receipt` option requires a confirmed `launch-proof`
+   response and verified renderer exit. The manual-ID command above verifies
+   interrupted-launch recovery from the new boot's evidence. Confirm the
+   used sequence is still rejected.
 
 5. Restore and verify the original stock S78 file before removing the Startup
    hook directory. The study cleanup command refuses to remove hooks while

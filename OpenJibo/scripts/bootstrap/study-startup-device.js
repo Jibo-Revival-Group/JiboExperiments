@@ -66,12 +66,17 @@ try {
         output.sequenceFloor = state.floor;
         try { fs.writeFileSync(enable, 'enabled\n', { flag: 'wx', mode: 384 }); }
         catch (error) { if (error.code !== 'EEXIST') throw error; }
+    } else if (action === 'arm-maintenance' || action === 'cancel-maintenance') {
+        var maintenance = ota.open(config.ota);
+        output = action === 'arm-maintenance' ? maintenance.armMaintenance(boot(), digest) :
+            require(path.join(mod, 'stock-startup-waiting-recovery.js')).cancelMaintenance(config, digest);
     } else if (action === 'restore' || action === 'cleanup') {
         var service = ota.open(config.ota);
         output = service.withWriter(function () {
             var current = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
             check(current.phase === 'baseline', 'Complete OTA rollback before restoring the stock SSM entries.');
             service.verifySkillLaunch(path.join(root, 'ota', 'baseline'), boot());
+            if (action === 'cleanup') transaction.verifyStockAdmissionBootEntry();
             try { fs.unlinkSync(enable); }
             catch (error) { if (error.code !== 'ENOENT') throw error; }
             var result = transaction.transact(action, lib, journal);
@@ -79,7 +84,7 @@ try {
             return result;
         });
     } else {
-        throw new Error('Expected install, restore or cleanup.');
+        throw new Error('Expected install, arm-maintenance, cancel-maintenance, restore or cleanup.');
     }
     Promise.resolve(output).then(function (result) {
         process.stdout.write(JSON.stringify(result) + '\n');

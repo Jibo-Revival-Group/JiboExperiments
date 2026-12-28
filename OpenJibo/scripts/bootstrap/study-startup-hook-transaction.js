@@ -17,10 +17,12 @@ var hooks = [
     'ssm-startup-health-observer.js', 'ssm-startup-owner-socket.js', 'ssm-startup-waiting-rollback-ipc.js',
     'stock-startup-attended.js',
     'stock-startup-ota.js', 'stock-startup-process.js', 'stock-startup-registration.js',
+    'stock-startup-registry-fence.js',
     'stock-startup-renderer-preload.js', 'stock-startup-skill-hook.js', 'stock-startup-skill-launch.js',
     'stock-startup-ssm-dispatch.js', 'stock-startup-study-runner.js', 'stock-startup-supervisor.js',
     'stock-startup-waiting-hook.js', 'stock-startup-waiting-recovery.js', 'waiting-recovery-config.js'
 ];
+var legacyHooks = hooks.filter(function (name) { return name !== 'stock-startup-registry-fence.js'; });
 
 function requireMatch(ok, reason) { if (!ok) throw new Error(reason); }
 function sha(bytes) { return crypto.createHash('sha256').update(bytes).digest('hex'); }
@@ -87,6 +89,12 @@ function closedSet(value, expected) {
     });
 }
 function bootId() { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(); }
+function verifyStockAdmissionBootEntry() {
+    var entry = read('/etc/init.d/S78jibo-system-manager');
+    requireMatch((entry.info.mode & 64) !== 0 && entry.info.size <= 65536 &&
+        entry.digest === 'aa5a7f9a6bb15edc4d41d72d76b2614cf3ddc26b568b817799bfa7a0fd5332e8',
+        'Restore and verify the stock S78 entry before removing the Startup hooks.');
+}
 function lock(state) {
     var file = path.join(state, '.lock');
     var fd = fs.openSync(file, flags.O_RDWR | flags.O_CREAT | flags.O_NOFOLLOW | flags.O_NONBLOCK, 384);
@@ -145,7 +153,10 @@ function transact(action, lib, state, bundle, manifestPin) {
         }
         requireMatch(plan && plan.lib === lib && (entry.info.mode & 63) === 0, 'Expected the private recovery journal for this SSM library.');
         closedSet(plan.manifest.entries, names);
-        closedSet(plan.manifest.hooks, hooks);
+        var recordedHooks = action !== 'install' && plan.manifest.hooks &&
+            !Object.prototype.hasOwnProperty.call(plan.manifest.hooks, 'stock-startup-registry-fence.js') ?
+            legacyHooks : hooks;
+        closedSet(plan.manifest.hooks, recordedHooks);
         var current = {};
         names.forEach(function (name) {
             var live = read(path.join(lib, name));
@@ -160,7 +171,7 @@ function transact(action, lib, state, bundle, manifestPin) {
         function hookFiles(dir) {
             directory(dir, true);
             return fs.readdirSync(dir).map(function (name) {
-                requireMatch(hooks.indexOf(name) !== -1 && read(path.join(dir, name)).digest === plan.manifest.hooks[name],
+                requireMatch(recordedHooks.indexOf(name) !== -1 && read(path.join(dir, name)).digest === plan.manifest.hooks[name],
                     'Unexpected hook file: ' + name);
                 return name;
             });
@@ -200,7 +211,9 @@ function transact(action, lib, state, bundle, manifestPin) {
             requireMatch(stockEntries && plan.restoredBoot && plan.restoredBoot !== bootId(),
                 'Restore the stock entries and observe a later boot before removing hooks.');
             if (stat(installed)) {
-                hookFiles(installed).forEach(function (name) { fs.unlinkSync(path.join(installed, name)); });
+                var remaining = hookFiles(installed);
+                verifyStockAdmissionBootEntry();
+                remaining.forEach(function (name) { fs.unlinkSync(path.join(installed, name)); });
                 fs.rmdirSync(installed);
                 sync(lib);
             }
@@ -210,7 +223,7 @@ function transact(action, lib, state, bundle, manifestPin) {
     } finally { fs.closeSync(release); }
 }
 
-module.exports = { transact: transact, names: names, hooks: hooks };
+module.exports = { transact: transact, names: names, hooks: hooks, verifyStockAdmissionBootEntry: verifyStockAdmissionBootEntry };
 if (require.main === module) {
     try {
         var args = process.argv.slice(2);

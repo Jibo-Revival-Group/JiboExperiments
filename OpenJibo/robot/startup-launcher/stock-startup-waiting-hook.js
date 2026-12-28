@@ -99,8 +99,10 @@ function createWaitingAdapter(directory, timeoutMs) {
     function arm(expected, cancellation, visible, bind, afterReboot) {
         var active = registration;
         var listener;
+        var checkWaitingNow;
         var signal = cancellation.signal;
         var hold;
+        var allowPreviouslyShown = false;
         var allowInitiallyVisible = !visible && !afterReboot;
 
         function currentWindow() {
@@ -114,13 +116,17 @@ function createWaitingAdapter(directory, timeoutMs) {
 
         function verifyWindow() {
             if (signal.aborted || (!matchesWindow(active, visible) &&
-                !(allowInitiallyVisible && matchesWindow(active, true)))) {
+                !((allowInitiallyVisible || allowPreviouslyShown) && matchesWindow(active, true)))) {
                 throw new Error('Stock waiting document is unavailable for the requested transition.');
             }
         }
 
         return Promise.resolve().then(function () {
-            if (afterReboot) {
+            if (afterReboot && active && active.initialShown) {
+                // A previous attempt already released the first show. Bind a
+                // new observer to this document and verify its live visibility.
+                allowPreviouslyShown = true;
+            } else if (afterReboot) {
                 hold = holdInitialShow(signal, timeoutMs);
                 return hold.ready.then(function (current) { active = current; });
             }
@@ -135,9 +141,10 @@ function createWaitingAdapter(directory, timeoutMs) {
         }).then(function (localChannel) {
             try {
                 verifyWindow();
-                bind(localChannel, { expected: expected, timeoutMs: timeoutMs,
+                var binding = bind(localChannel, { expected: expected, timeoutMs: timeoutMs,
                     getWaitingWindow: currentWindow, waitingDocumentUrl: active.documentUrl,
-                    allowInitiallyVisible: allowInitiallyVisible });
+                    allowInitiallyVisible: allowInitiallyVisible, allowPreviouslyShown: allowPreviouslyShown });
+                if (!visible) checkWaitingNow = binding.isCurrent;
             } catch (error) {
                 localChannel.close();
                 throw error;
@@ -146,6 +153,9 @@ function createWaitingAdapter(directory, timeoutMs) {
         }).then(function (peer) {
             if (!peer || !peer.connected || signal.aborted) throw new Error('Stock waiting observer connection expired.');
             peer.once('disconnect', close);
+            if (checkWaitingNow) peer.checkWaitingNow = function () {
+                return !signal.aborted && peer.connected && checkWaitingNow();
+            };
             if (hold) hold.release();
             return peer;
         }).catch(function (error) {

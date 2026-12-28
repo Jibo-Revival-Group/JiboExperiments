@@ -20,7 +20,7 @@ function inspect(pid) {
     try {
         stat = fs.readFileSync('/proc/' + pid + '/stat', 'utf8');
     } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
+        if (error.code !== 'ENOENT' && error.code !== 'ESRCH') throw error;
         // Procfs may hide a live process. Signal zero checks existence without sending a signal.
         try {
             process.kill(pid, 0);
@@ -39,27 +39,49 @@ function inspect(pid) {
     return { state: fields[0], startTicks: fields[19] };
 }
 
+function isLive(identity) {
+    return identity && !/^[XZx]$/.test(identity.state);
+}
+
 // The SSM launch owner supplies its renderer PID. Procfs alone does not establish ownership.
-function pin(launch, pid) {
+function pinIfLive(launch, pid) {
     var boot = currentBootId();
     var identity = inspect(pid);
-    if (!identity || /^[XZx]$/.test(identity.state) || launch.bootId !== boot || currentBootId() !== boot) {
+    if (launch.bootId !== boot || currentBootId() !== boot) {
+        throw new Error('Could not inspect the Startup renderer in this boot.');
+    }
+    if (!isLive(identity)) return null;
+    return { bootId: boot, launchId: launch.launchId, systemBootId: boot, pid: pid, startTicks: identity.startTicks };
+}
+
+function pin(launch, pid) {
+    var renderer = pinIfLive(launch, pid);
+    if (!renderer) {
         throw new Error('Could not pin a live Startup renderer in this boot.');
     }
-    return { bootId: boot, launchId: launch.launchId, systemBootId: boot, pid: pid, startTicks: identity.startTicks };
+    return renderer;
 }
 
 function observeExit(pending, cancellation, systemBootId) {
     var launch = pending.invalidatedLaunch;
     var renderer = pending.renderer;
     // This function consumes the persisted pin from the OTA adapter.
-    if (!renderer || !/^[0-9]{1,20}$/.test(renderer.startTicks)) return Promise.resolve(null);
+    if (!renderer) {
+        return Promise.resolve(!cancellation.cancelled && currentBootId() === systemBootId &&
+            launch.bootId !== systemBootId ? { bootId: launch.bootId, launchId: launch.launchId,
+                systemBootId: systemBootId, previousBootEnded: true } : null);
+    }
+    if (!/^[0-9]{1,20}$/.test(renderer.startTicks)) return Promise.resolve(null);
     return new Promise(function (resolve, reject) {
         function poll() {
             try {
                 if (cancellation.cancelled || currentBootId() !== systemBootId) { resolve(null); return; }
                 var identity = launch.bootId === systemBootId ? inspect(renderer.pid) : null;
-                if (identity && identity.startTicks === renderer.startTicks) { setTimeout(poll, 25); return; }
+                // A zombie thread-group leader can outlive active sibling threads.
+                if (identity && identity.startTicks === renderer.startTicks) {
+                    setTimeout(poll, 25);
+                    return;
+                }
                 if (currentBootId() !== systemBootId) { resolve(null); return; }
                 resolve({ bootId: launch.bootId, launchId: launch.launchId, systemBootId: systemBootId,
                     pid: renderer.pid, startTicks: renderer.startTicks, exitObserved: true });
@@ -69,4 +91,4 @@ function observeExit(pending, cancellation, systemBootId) {
     });
 }
 
-module.exports = { currentBootId: currentBootId, pin: pin, observeExit: observeExit };
+module.exports = { currentBootId: currentBootId, pin: pin, pinIfLive: pinIfLive, observeExit: observeExit };

@@ -14,16 +14,18 @@ var stock = require('../../robot/startup-launcher/stock-startup-process.js');
 var waitingHook = require('../../robot/startup-launcher/stock-startup-waiting-hook.js');
 var waitingRecovery = require('../../robot/startup-launcher/stock-startup-waiting-recovery.js');
 var registration = require('../../robot/startup-launcher/stock-startup-registration.js');
+var fence = require('../../robot/startup-launcher/stock-startup-registry-fence.js');
 var skillHook = require('../../robot/startup-launcher/stock-startup-skill-hook.js');
 var skillLaunch = require('../../robot/startup-launcher/stock-startup-skill-launch.js');
 
 var args = process.argv.slice(2);
-var arm = args[0] === 'stock-armv7';
-assert(args.length === 3 && (arm || args[0] === 'host-fixture'));
+var runtimeVersions = { 'stock-armv7': 'v5.10.0', 'stock-armv7-node-6': 'v6.9.2' };
+var pinnedVersion = Object.prototype.hasOwnProperty.call(runtimeVersions, args[0]) && runtimeVersions[args[0]];
+assert(args.length === 3 && (pinnedVersion || args[0] === 'host-fixture'));
 assert.strictEqual(process.platform, 'linux');
-if (arm) {
+if (pinnedVersion) {
     assert.strictEqual(process.arch, 'arm');
-    assert.strictEqual(process.version, 'v5.10.0', 'Expected the embedded Node runtime from stock Electron 1.0.1.');
+    assert.strictEqual(process.version, pinnedVersion, 'Expected the pinned stock ARM runtime.');
 }
 
 var fixture = JSON.parse(fs.readFileSync(args[1], 'utf8'), function (_, value) {
@@ -57,7 +59,8 @@ function restored(pending, cancellation, systemBootId) {
     return {
         exit: Object.assign({}, launch, pending.renderer, { systemBootId: systemBootId, exitObserved: true }),
         waiting: Object.assign({}, launch, { systemBootId: systemBootId,
-            waitingScreenVisible: true, isCurrent: current })
+            waitingScreenVisible: true, isCurrent: current, isCurrentNow: current }),
+        verifyRegistration: function () { return function () {}; }
     };
 }
 
@@ -225,7 +228,7 @@ function checkStoppedRendererRecovery() {
     var systemBoot = stock.currentBootId();
     var launch = service.begin(fixture.packets[0], systemBoot);
     var alias = registration.publish(options, developerRoot, launch.loadedDirectory);
-    var visible = false;
+    var visible = true;
     var listed = true;
     var requests = [];
     var url = 'file:///fixture/waiting/index.html';
@@ -244,20 +247,15 @@ function checkStoppedRendererRecovery() {
         if (route === 'GET /skill/list') {
             res.end(JSON.stringify({ skills: listed ?
                 [{ name: 'openjibo-startup', version: '0.3.1', path: alias, running: false }] : [] }));
-        } else if (route === 'POST /terminate') {
-            visible = true;
-            waiting.emit('show');
-            res.writeHead(204);
-            res.end();
-        } else if (route === 'POST /skill/refresh') {
-            listed = false;
-            res.writeHead(204);
-            res.end();
         } else {
             res.writeHead(404);
             res.end();
         }
     });
+    // The HTTP fixture models native admission. The real fence is exercised
+    // separately against a stock manager and a Linux mount namespace.
+    var hold = fence.hold;
+    fence.hold = function () { return function () {}; };
     var child = spawn('/bin/sleep', ['20'], { stdio: 'ignore' });
     return new Promise(function (resolve, reject) {
         child.once('error', reject);
@@ -281,31 +279,77 @@ function checkStoppedRendererRecovery() {
                 resolve(waitingRecovery.open({ ota: options, developerSkillRoot: developerRoot,
                     socketDirectory: scratch, timeoutMs: 8000, skillsServicePort: port,
                     systemManagerPort: port, terminateStoppedStartup: true
-                }).recover());
+                }));
             });
         });
+    }).then(function (controller) {
+        return controller.recover().then(function (pending) {
+            assert.strictEqual(pending.state, 'rollback-pending');
+            assert.strictEqual(fs.existsSync(alias), true);
+            assert.deepStrictEqual(requests, ['GET /skill/list']);
+            // The fixture models independent cleanup with admission quiesced.
+            registration.remove(developerRoot, launch.loadedDirectory);
+            listed = false;
+            return controller.recover();
+        });
     }).then(function (result) {
-        server.close();
         assert.strictEqual(result.state, 'baseline-restored');
         assert.strictEqual(result.rollbackEvidence.rendererExitVerified, true);
-        assert.strictEqual(result.rollbackEvidence.rendererExitVerifiedBeforeCleanupTerminate, true);
+        assert.strictEqual(result.rollbackEvidence.rendererExitVerifiedBeforeCleanupTerminate, false);
         assert.strictEqual(result.rollbackEvidence.waitingScreenRecheckedAfterExitProof, true);
         assert.strictEqual(visible, true);
         assert.strictEqual(fs.existsSync(alias), false);
-        assert.deepStrictEqual(requests, ['GET /skill/list', 'GET /skill/list', 'POST /terminate',
-            'GET /skill/list', 'POST /skill/refresh', 'GET /skill/list']);
-    }, function (error) {
+        assert.deepStrictEqual(requests, ['GET /skill/list', 'GET /skill/list']);
+        server.close();
+        fence.hold = hold;
+    }).catch(function (error) {
+        fence.hold = hold;
         if (server.listening) server.close();
         throw error;
     });
 }
 
+function checkColdMaintenance() {
+    var options = state('cold-maintenance');
+    var developerRoot = path.join(scratch, 'cold-dev');
+    fs.mkdirSync(developerRoot, 448);
+    var service = ota.open(options);
+    var launch = service.begin(fixture.packets[0], boot);
+    service.pinRenderer(launch, identity(launch));
+    var alias = registration.location(developerRoot);
+    fs.symlinkSync(launch.loadedDirectory, alias);
+    assert.strictEqual(service.selection().state, 'rollback-pending');
+    var prepare = fence.prepare;
+    var config = { ota: options, developerSkillRoot: developerRoot, skillsServicePort: 8779, systemManagerPort: 8585 };
+    return service.armMaintenance(boot, launch.launchId).then(function () {
+        return waitingRecovery.beforeNativeStart(config).then(function () {
+            throw new Error('Expected maintenance without a fence to be refused.');
+        }, function () {
+            assert.strictEqual(fs.existsSync(alias), true);
+        });
+    }).then(function () {
+        fence.prepare = function () { return '/fixture/fenced/system-manager.json'; };
+        config.registryFenceRoot = '/fixture/fenced';
+        return waitingRecovery.beforeNativeStart(config);
+    }).then(function (receipt) {
+        fence.prepare = prepare;
+        assert.strictEqual(receipt.nativeConfig, '/fixture/fenced/system-manager.json');
+        assert.strictEqual(receipt.maintenanceApplied, true);
+        assert.strictEqual(receipt.aliasRemoved, true);
+        assert.strictEqual(receipt.launchId, launch.launchId);
+        assert.strictEqual(fs.existsSync(alias), false);
+        assert.strictEqual(service.selection().state, 'rollback-pending');
+    });
+}
+
 Promise.resolve().then(checkConfirmation).then(checkTimeout).then(checkRestart)
-    .then(checkLegacyFileFlags).then(checkStockTransport).then(checkStoppedRendererRecovery).then(function () {
+    .then(checkLegacyFileFlags).then(checkStockTransport).then(checkStoppedRendererRecovery)
+    .then(checkColdMaintenance).then(function () {
     console.log(JSON.stringify({ mode: args[0], arch: process.arch, node: process.version,
         signatureRefusal: true, confirmedOnReopen: true, timeoutRestored: true,
         replayRefused: true, interruptedBootRestored: true, legacyFlagsSymlinkRefused: true,
-        stockTransportConfirmed: true, stoppedRendererBaselineRestored: true }));
+        stockTransportConfirmed: true, stoppedRendererPendingUntilIndependentCleanup: true,
+        coldMaintenanceRetiredExactAliasBeforeAdmission: true }));
 }, function (error) {
     console.error(error.stack);
     process.exitCode = 1;

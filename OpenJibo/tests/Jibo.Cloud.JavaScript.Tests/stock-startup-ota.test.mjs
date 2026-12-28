@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
+import fs from 'node:fs';
 import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import robot from '../../robot/startup-launcher/stock-startup-ota.js';
 import stockProcess from '../../robot/startup-launcher/stock-startup-process.js';
 import observer from '../../robot/startup-launcher/ssm-startup-health-observer.js';
@@ -18,6 +21,7 @@ import waitingHook from '../../robot/startup-launcher/stock-startup-waiting-hook
 import waitingRecovery from '../../robot/startup-launcher/stock-startup-waiting-recovery.js';
 import skillLaunch from '../../robot/startup-launcher/stock-startup-skill-launch.js';
 import registration from '../../robot/startup-launcher/stock-startup-registration.js';
+import fence from '../../robot/startup-launcher/stock-startup-registry-fence.js';
 import stockDispatch from '../../robot/startup-launcher/stock-startup-ssm-dispatch.js';
 import { prepareStockStartupApproval } from '../../scripts/bootstrap/prepare-stock-startup-ota.mjs';
 
@@ -106,9 +110,179 @@ if (process.argv[2] === '--fixture-only') {
     });
     const rollback = ({ invalidatedLaunch: launch, renderer: child }, _, systemBootId = launch.bootId) => ({
         exit: { ...launch, ...child, systemBootId, exitObserved: true },
-        waiting: { ...launch, systemBootId, waitingScreenVisible: true, isCurrent: () => Promise.resolve(true) },
+        waiting: { ...launch, systemBootId, waitingScreenVisible: true,
+            isCurrent: () => Promise.resolve(true), isCurrentNow: () => true },
+        verifyRegistration: () => () => {},
     });
     const linux = { skip: process.platform !== 'linux' };
+
+    test('registry fence needs a single read-only tmpfs without writable aliases or nested mounts', () => {
+        const root = '/run/maintenance registry';
+        const ro = String.raw`12 1 0:13 / /run/maintenance\040registry ro,nosuid - tmpfs tmpfs rw`;
+        assert.equal(fence.mountIdentity(ro, root, 13), '12:0:13');
+        assert.equal(fence.mountIdentity(ro.replace('0:13', '0:269'), root, 1048589), '12:0:269');
+        assert.throws(() => fence.mountIdentity(ro, root, 14), /not fenced/);
+        assert.throws(() => fence.mountIdentity(ro.replace(' ro,', ' rw,'), root, 13), /not fenced/);
+        assert.throws(() => fence.mountIdentity(ro + '\n13 1 0:13 / /writable rw - tmpfs tmpfs rw', root, 13), /not fenced/);
+        assert.throws(() => fence.mountIdentity(ro + '\n' +
+            String.raw`13 12 0:14 / /run/maintenance\040registry/jibo ro - tmpfs tmpfs rw`, root, 13), /not fenced/);
+        assert.throws(() => fence.mountIdentity(ro.replace(' - tmpfs', ' - ext4'), root, 13), /not fenced/);
+    });
+
+    test('registry fence binds the listener, running executable and mapped library at acquisition and commit', linux, () => {
+        const root = '/lab/fenced';
+        const filename = root + '/system-manager.json';
+        const manager = '/usr/local/bin/jibo-system-manager';
+        const library = '/usr/local/lib/libJiboSystemManager.so';
+        const digest = text => sha256(Buffer.from(text));
+        const read = createRequire(import.meta.url);
+        const module = { exports: {} };
+        const file = (ino, content) => ({
+            ino, dev: 2049, ctime: 1, size: content.length, nlink: 1, isFile: () => true,
+        });
+        const configBytes = JSON.stringify({ WebCore: { serverPort: 8585 },
+            SystemManager: { skill: { path: { devs: [root + '/developer'], jibo: [root + '/jibo'] } } } });
+        const managerInfo = file(18, 'manager');
+        const rootInfo = { dev: 13, ino: 2, uid: 0, mode: 0o700, isDirectory: () => true };
+        const status = new Map([
+            ['/', rootInfo], ['/proc/42/root', rootInfo], [root, rootInfo],
+            [root + '/jibo', rootInfo], [root + '/developer', rootInfo],
+            [filename, { ...file(4, configBytes), dev: 13 }], [manager, managerInfo],
+            [library, file(19, 'library')], ['/proc/42/exe', managerInfo],
+        ]);
+        const libraryMapping = '1000-2000 r-xp 00000000 08:01 19 ' + library;
+        const readonly = '12 1 0:13 / ' + root + ' ro,nosuid - tmpfs tmpfs rw\n';
+        const limited = ['CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb']
+            .map(name => name + ':\t0000000000000000').join('\n') + '\nNoNewPrivs:\t1\n';
+        const bytes = new Map([
+            ['/proc/self/mountinfo', readonly], [filename, configBytes],
+            ['/proc/self/status', limited], ['/proc/42/status', limited],
+            [manager, 'manager'], [library, 'library'], ['/proc/42/maps', libraryMapping],
+            ['/proc/42/cmdline', [manager, '-c', filename, '--daemon', ''].join('\0')],
+            ['/proc/net/tcp', '0: 0100007F:2189 00000000:0000 0A 0 0 0 0 0 401\n'],
+        ]);
+        const links = new Map([
+            ['/proc/42/exe', manager], ['/proc/42/fd/4', 'socket:[401]'],
+            ['/proc/self/ns/mnt', 'mnt:[1]'], ['/proc/42/ns/mnt', 'mnt:[1]'],
+            ['/proc/self/ns/net', 'net:[2]'], ['/proc/42/ns/net', 'net:[2]'],
+        ]);
+        const directories = new Map([
+            ['/', []], ['/proc', ['42']], ['/proc/42/fd', ['4']],
+            [root, ['system-manager.json', 'jibo', 'developer']],
+            [root + '/jibo', []], [root + '/developer', []],
+        ]);
+        const get = (map, name) => {
+            assert.ok(map.has(name), 'Unexpected fixture path ' + name);
+            return map.get(name);
+        };
+        let switchManagerDuringLookup = false;
+        let changeMountDuringHash = false;
+        let dropListenerDuringHash = false;
+        const fs = {
+            realpathSync: path => path, statSync: path => get(status, path),
+            lstatSync: path => get(status, path), readdirSync: path => get(directories, path).slice(),
+            openSync: path => path, fstatSync: fd => get(status, fd), closeSync() {},
+            readlinkSync(path) {
+                if (switchManagerDuringLookup && path === '/proc/42/exe') {
+                    const replacement = { ...managerInfo, dev: 2050 };
+                    status.set(manager, replacement);
+                    status.set(path, replacement);
+                }
+                return get(links, path);
+            },
+            readFileSync(path, encoding) {
+                if (dropListenerDuringHash && path === library) {
+                    bytes.set('/proc/net/tcp', '');
+                }
+                if (changeMountDuringHash && path === library) {
+                    bytes.set('/proc/self/mountinfo', readonly.replace(' ro,', ' rw,'));
+                }
+                return encoding ? get(bytes, path) : Buffer.from(get(bytes, path));
+            },
+        };
+        runInNewContext(readFileSync(new URL('../../robot/startup-launcher/stock-startup-registry-fence.js',
+            import.meta.url), 'utf8'), {
+            module, process: { getuid: () => 0 },
+            require(name) {
+                if (name === 'fs') return fs;
+                if (name === './stock-startup-process.js') {
+                    return { currentBootId: () => boot, pin: (_, pid) => ({ bootId: boot, pid, startTicks: '1' }) };
+                }
+                return read(name);
+            },
+        });
+        const { hold } = module.exports;
+        const config = { registryFenceRoot: root, systemManagerPort: 8585,
+            registryFenceNativeHashes: { manager: digest('manager'), library: digest('library') } };
+        const finalCheck = hold(config);
+        assert.doesNotThrow(finalCheck);
+        for (const [map, key, replacement] of [
+            [status, '/proc/42/exe', { ...managerInfo, dev: 2050 }],
+            [bytes, manager, 'MANAGER'],
+            [bytes, library, 'LIBRARY'],
+            [bytes, '/proc/42/maps', libraryMapping.replace('08:01', '08:02')],
+            [links, '/proc/42/fd/4', 'socket:[402]'],
+            [links, '/proc/42/ns/mnt', 'mnt:[3]'],
+            [status, root, { ...rootInfo, dev: 14 }],
+            [directories, root + '/developer', ['late-skill']],
+            [bytes, '/proc/self/mountinfo', readonly.replace(' ro,', ' rw,')],
+            [bytes, '/proc/self/status', limited.replace('NoNewPrivs:\t1', 'NoNewPrivs:\t0')],
+            [bytes, '/proc/42/status', limited.replace('CapBnd:\t0000000000000000', 'CapBnd:\t0000000000200000')],
+        ]) {
+            const original = map.get(key);
+            map.set(key, replacement);
+            assert.throws(() => hold(config), /not fenced/);
+            assert.throws(finalCheck, /not fenced/);
+            map.set(key, original);
+        }
+        assert.doesNotThrow(finalCheck);
+        const legacyStatus = limited.split('\n')
+            .filter(line => !line.startsWith('NoNewPrivs:') && !line.startsWith('CapAmb:')).join('\n');
+        bytes.set('/proc/self/status', legacyStatus);
+        assert.throws(() => module.exports.prepare(config), /not fenced/);
+        bytes.set('/proc/self/status', limited);
+        bytes.set('/proc/42/status', legacyStatus);
+        assert.throws(() => hold(config), /not fenced/);
+        assert.throws(finalCheck, /not fenced/);
+        bytes.set('/proc/42/status', limited);
+        changeMountDuringHash = true;
+        assert.throws(finalCheck, /not fenced/);
+        assert.throws(() => hold(config), /not fenced/);
+        changeMountDuringHash = false;
+        bytes.set('/proc/self/mountinfo', readonly);
+        assert.doesNotThrow(finalCheck);
+        const originalListener = bytes.get('/proc/net/tcp');
+        dropListenerDuringHash = true;
+        assert.throws(finalCheck, /not fenced/);
+        dropListenerDuringHash = false;
+        bytes.set('/proc/net/tcp', originalListener.replace('401', '402'));
+        links.set('/proc/42/fd/4', 'socket:[402]');
+        assert.throws(finalCheck, /not fenced/);
+        assert.doesNotThrow(() => hold(config));
+        bytes.set('/proc/net/tcp', originalListener);
+        links.set('/proc/42/fd/4', 'socket:[401]');
+        const emulator = '/fixture/qemu-arm';
+        const guestMapping = '\n2000-3000 r-xp 00000000 08:01 18 ' + manager;
+        const emulated = { ...config, registryFenceFixtureEmulator: { path: emulator, sha256: digest('emulator') } };
+        bytes.set('/proc/42/cmdline', [emulator, manager, manager, '-c', filename, '--daemon', ''].join('\0'));
+        bytes.set('/proc/42/exe', 'emulator');
+        links.set('/proc/42/exe', emulator);
+        status.set('/proc/42/exe', file(20, 'emulator'));
+        assert.throws(() => hold(config), /not fenced/);
+        assert.throws(() => hold(emulated), /not fenced/);
+        bytes.set('/proc/42/maps', libraryMapping + guestMapping);
+        const recheckEmulated = hold(emulated);
+        assert.doesNotThrow(recheckEmulated);
+        bytes.set('/proc/42/exe', 'EMULATOR');
+        assert.throws(() => hold(emulated), /not fenced/);
+        assert.throws(recheckEmulated, /not fenced/);
+        bytes.set('/proc/42/cmdline', [manager, '-c', filename, '--daemon', ''].join('\0'));
+        links.set('/proc/42/exe', manager);
+        status.set('/proc/42/exe', managerInfo);
+        bytes.set('/proc/42/maps', libraryMapping);
+        switchManagerDuringLookup = true;
+        assert.throws(() => hold(config), /not fenced/);
+    });
 
     test('a second supervisor cannot mutate the journal and a killed writer releases the lock', linux, async (t) => {
         const { options, root, packets } = state(t);
@@ -155,7 +329,7 @@ if (process.argv[2] === '--fixture-only') {
         assert.deepEqual(readFileSync(journal), before);
     });
 
-    test('waiting-process startup recovers a persisted interrupted trial across boots', linux, async (t) => {
+    test('waiting-process recovery without a registry adapter keeps the journal pending', linux, async (t) => {
         const { root, service, options, packets } = state(t);
         assert.notEqual(stockProcess.currentBootId(), boot);
         await assert.rejects(waitingRecovery.open({ socketDirectory: root, timeoutMs: 2000, ota: options }).run(packets[0]),
@@ -178,10 +352,10 @@ if (process.argv[2] === '--fixture-only') {
         waitingHook.registerWaitingWindow(() => waiting, url);
         waitingHook.showInitialWaitingWindow(waiting);
         assert.equal(shown, 0);
-        assert.equal((await recovering).state, 'baseline-restored');
+        assert.equal((await recovering).state, 'rollback-pending');
         assert.equal(shown, 1);
-        assert.equal(robot.open(options).selection().state, 'baseline');
-        assert.throws(() => service.begin(packets[0], stockProcess.currentBootId()), /already used/);
+        assert.equal(robot.open(options).selection().state, 'rollback-pending');
+        assert.throws(() => service.begin(packets[0], stockProcess.currentBootId()), /Restore and verify the baseline/);
     });
 
     test('confirms a pinned renderer and both current observations, then revalidates after reopen', linux, async (t) => {
@@ -260,8 +434,13 @@ if (process.argv[2] === '--fixture-only') {
             restore: () => assert.fail('trial must confirm in the fixture'),
         }, 1000);
         const stockRecord = { name: 'openjibo-startup', path: confirmed.directory, version: '0.3.1', running: false };
+        const developerSkillRoot = join(root, 'developer');
+        mkdirSync(developerSkillRoot);
+        const alias = registration.location(developerSkillRoot);
+        symlinkSync(confirmed.directory, alias);
         const cases = [
             { records: [{ ...stockRecord, path: stockRecord.path + '/' }], launch: true },
+            { records: [{ ...stockRecord, path: alias }], launch: true, developerSkillRoot },
             { records: [stockRecord], rejected: true },
             { records: [stockRecord], dropped: true },
             { records: [{ ...stockRecord, path: join(root, 'other') }] },
@@ -299,7 +478,7 @@ if (process.argv[2] === '--fixture-only') {
                 });
                 waitingHook.registerWaitingWindow(() => window, url);
                 const starting = waitingRecovery.start({ socketDirectory: root, timeoutMs: 1000,
-                    ota: options, skillsServicePort: server.address().port });
+                    ota: options, skillsServicePort: server.address().port, developerSkillRoot: scenario.developerSkillRoot });
                 await new Promise(setImmediate);
                 assert.deepEqual(calls, []);
                 waitingHook.showInitialWaitingWindow(window);
@@ -374,8 +553,42 @@ if (process.argv[2] === '--fixture-only') {
         abort.abort();
     });
 
-    async function exerciseStockRollback(t, { alreadyStopped = false, terminateStoppedStartup = false,
-        showOnTerminate = true, registrationChanges = false } = {}) {
+    test('stock alias retirement preserves a replacement that arrives at the move boundary', linux, (t) => {
+        const root = scratch();
+        t.after(() => rmSync(root, { recursive: true, force: true }));
+        const alias = registration.location(root);
+        const trial = join(root, 'trial');
+        const replacement = join(root, 'replacement');
+        symlinkSync(trial, alias);
+        const originalRename = fs.renameSync;
+        fs.renameSync = function (from, to) {
+            if (from === alias) {
+                unlinkSync(alias);
+                symlinkSync(replacement, alias);
+            }
+            originalRename(from, to);
+        };
+        try {
+            assert.throws(() => registration.retireBeforeAdmission(root, trial), /changed during retirement/);
+        } finally {
+            fs.renameSync = originalRename;
+        }
+        assert.equal(fs.readlinkSync(alias), replacement);
+        assert.deepEqual(fs.readdirSync(root), ['openjibo-startup-ota']);
+    });
+
+    test('stock alias retirement resumes an interrupted move before admission', linux, (t) => {
+        const root = scratch();
+        t.after(() => rmSync(root, { recursive: true, force: true }));
+        const holding = join(root, '.openjibo-startup-ota-retiring');
+        mkdirSync(holding, { mode: 0o700 });
+        const trial = join(root, 'trial');
+        symlinkSync(trial, join(holding, 'entry'));
+        assert.equal(registration.retireBeforeAdmission(root, trial), true);
+        assert.deepEqual(fs.readdirSync(root), []);
+    });
+
+    test('stock rollback leaves a live trial and replacement alone until independent cleanup', linux, async (t) => {
         const { root, service, options, packets } = state(t);
         const developerSkillRoot = scratch();
         t.after(() => rmSync(developerSkillRoot, { recursive: true, force: true }));
@@ -390,11 +603,15 @@ if (process.argv[2] === '--fixture-only') {
         await once(child.stdout, 'data');
         service.pinRenderer(launch, stockProcess.pin(launch, child.pid));
         const alias = registration.publish(options, developerSkillRoot, launch.loadedDirectory);
-        let running = true;
-        let staleAfterExit = false;
-        let wrongPath = true;
-        let listed = true;
-        let visible = false;
+        const original = { name: 'openjibo-startup', path: alias + '/', version: '0.3.1', running: true };
+        let skills = [original];
+        let visible = true;
+        let hideDuringList = false;
+        let loseFenceDuringList = false;
+        let loseFenceBeforeCommit = false;
+        let expireBeforeCommit = false;
+        let hideBeforeCommit = false;
+        let fenceHeld = true;
         const url = 'file:///fixture/stock-waiting/index.html';
         const window = Object.assign(new EventEmitter(), {
             isVisible: () => visible,
@@ -404,103 +621,285 @@ if (process.argv[2] === '--fixture-only') {
         });
         waitingHook.registerWaitingWindow(() => window, url);
         const calls = [];
-        const server = createServer(async (request, response) => {
+        const server = createServer((request, response) => {
             calls.push(request.method + ' ' + request.url);
-            if (request.url === '/skill/list') {
-                const replaced = registrationChanges && !running && calls.length === 2;
-                response.end(JSON.stringify({ skills: listed ? [
-                    { name: 'openjibo-startup', path: wrongPath || replaced ? '/fixture/other' : alias + '/',
-                        version: '0.3.1', running: running || staleAfterExit },
-                ] : [] }));
-                staleAfterExit = false;
-            } else if (request.url === '/terminate') {
-                const chunks = [];
-                for await (const chunk of request) chunks.push(chunk);
-                calls.push(Buffer.concat(chunks).toString());
-                if (running) child.kill();
-                await exited;
-                running = false;
-                staleAfterExit = true;
-                if (showOnTerminate) {
-                    visible = true;
-                    window.emit('show');
-                }
-                response.destroy();
-            } else if (request.url === '/skill/refresh') {
-                assert.throws(() => readFileSync(join(alias, 'package.json')), { code: 'ENOENT' });
-                listed = false;
-                response.writeHead(204).end();
+            if (request.method !== 'GET' || request.url !== '/skill/list') {
+                response.writeHead(404).end();
+                return;
             }
+            if (loseFenceDuringList) fenceHeld = false;
+            if (hideDuringList) {
+                visible = false;
+                window.emit('hide');
+            }
+            response.end(JSON.stringify({ skills }));
         });
         server.listen(0, '127.0.0.1');
         await once(server, 'listening');
         t.after(() => new Promise((resolve) => server.close(resolve)));
         const port = server.address().port;
         const controller = waitingRecovery.open({ ota: options, developerSkillRoot, socketDirectory: root,
-            timeoutMs: 1500, skillsServicePort: port, systemManagerPort: port, terminateStoppedStartup });
+            timeoutMs: 500, skillsServicePort: port, systemManagerPort: port, terminateStoppedStartup: true });
+
         assert.equal((await controller.recover()).state, 'rollback-pending');
-        assert.deepEqual(calls, ['GET /skill/list']);
         assert.equal(child.exitCode, null);
+        assert.equal(child.signalCode, null);
+        assert.deepEqual(calls, []);
+        child.kill('SIGKILL');
+        await exited;
+
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+        assert.deepEqual(calls, []);
+        t.mock.method(fence, 'hold', () => {
+            let checks = 0;
+            return () => {
+                checks++;
+                assert.equal(fenceHeld && !(loseFenceBeforeCommit && checks > 1), true);
+                if (hideBeforeCommit && checks > 1) {
+                    visible = false;
+                    window.emit('hide');
+                }
+                if (expireBeforeCommit && checks > 1) {
+                    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 550);
+                }
+            };
+        });
+        // The original can disappear while SSM still holds its old running record.
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+        skills = [{ ...original, path: '/fixture/replacement' }];
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+        skills = [{ ...original, running: false }];
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+        // A list with no Startup is insufficient: stock can still discover the alias.
+        skills = [];
+        assert.equal((await controller.recover()).state, 'rollback-pending');
         assert.equal(JSON.parse(readFileSync(join(alias, 'package.json'))).name, 'openjibo-startup');
-        wrongPath = false;
-        calls.length = 0;
-        if (alreadyStopped) {
-            child.kill('SIGKILL');
-            const [code, signal] = await exited;
-            assert.equal(code, null);
-            assert.equal(signal, 'SIGKILL');
-            running = false;
-            assert.equal(visible, false);
-        }
+
+        // Model cleanup by the service owner while launch admission is quiesced.
+        assert.equal(registration.remove(developerSkillRoot, launch.loadedDirectory), true);
+        skills = [{ ...original, path: '/fixture/replacement' }];
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+        skills = [{ name: 'independent-skill', running: false }];
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+        skills = [];
+        hideDuringList = true;
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+
+        hideDuringList = false;
+        visible = true;
+        loseFenceDuringList = true;
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+        loseFenceDuringList = false;
+        fenceHeld = true;
+        loseFenceBeforeCommit = true;
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+        loseFenceBeforeCommit = false;
+        hideBeforeCommit = true;
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+        hideBeforeCommit = false;
+        visible = true;
+        expireBeforeCommit = true;
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+        expireBeforeCommit = false;
+        const holding = join(developerSkillRoot, '.openjibo-startup-ota-retiring');
+        mkdirSync(holding, { mode: 0o700 });
+        symlinkSync(launch.loadedDirectory, join(holding, 'entry'));
+        assert.equal(registration.isAbsent(developerSkillRoot), true);
+        assert.equal((await controller.recover()).state, 'rollback-pending');
+        assert.equal(fs.readlinkSync(join(holding, 'entry')), launch.loadedDirectory);
+        assert.equal(registration.retireBeforeAdmission(developerSkillRoot, launch.loadedDirectory), true);
         const outcome = await controller.recover();
-        if (registrationChanges) {
-            assert.equal(outcome.state, 'rollback-pending');
-            assert.equal(outcome.rollbackEvidence, undefined);
-            assert.deepEqual(calls, ['GET /skill/list', 'GET /skill/list']);
-            assert.equal(JSON.parse(readFileSync(join(alias, 'package.json'))).name, 'openjibo-startup');
-            return;
-        }
-        const expectedCalls = ['GET /skill/list'];
-        if (alreadyStopped && terminateStoppedStartup) expectedCalls.push('GET /skill/list');
-        if (!alreadyStopped || terminateStoppedStartup) {
-            expectedCalls.push('POST /terminate', '{"command":"openjibo-startup"}', 'GET /skill/list');
-        }
-        expectedCalls.push('GET /skill/list', 'POST /skill/refresh', 'GET /skill/list');
-        assert.deepEqual(calls, expectedCalls);
-        if (!showOnTerminate || alreadyStopped && !terminateStoppedStartup) {
-            assert.equal(outcome.state, 'rollback-pending');
-            assert.equal(outcome.rollbackEvidence, undefined);
-            assert.equal(visible, false);
-            return;
-        }
         assert.equal(outcome.state, 'baseline-restored');
         assert.equal(outcome.rollbackEvidence.rendererExitVerified, true);
-        assert.equal(outcome.rollbackEvidence.rendererExitVerifiedBeforeCleanupTerminate,
-            alreadyStopped && terminateStoppedStartup);
+        assert.equal(outcome.rollbackEvidence.rendererExitVerifiedBeforeCleanupTerminate, false);
         assert.equal(outcome.rollbackEvidence.waitingScreenRecheckedAfterExitProof, true);
-        assert.equal(visible, true);
-        assert.equal(service.selection().state, 'baseline');
+        assert.deepEqual(calls, Array(13).fill('GET /skill/list'));
+        assert.throws(() => readFileSync(join(alias, 'package.json')), { code: 'ENOENT' });
         assert.throws(() => service.begin(packets[0], stockProcess.currentBootId()), /already used/);
-    }
+    });
 
-    test('same-boot rollback stops only its pinned trial and verifies cleanup after a lost terminate reply',
-        linux, t => exerciseStockRollback(t));
+    test('attended cold boot recovers an unpinned launch before resuming admission', linux, async (t) => {
+        const { root, service, options, packets } = state(t);
+        const developerSkillRoot = scratch();
+        t.after(() => rmSync(developerSkillRoot, { recursive: true, force: true }));
+        const currentBoot = stockProcess.currentBootId();
+        const launch = service.begin(packets[0], boot);
+        // Publish against the former boot through the fixture, before invalidating the launch.
+        const alias = registration.location(developerSkillRoot);
+        symlinkSync(launch.loadedDirectory, alias);
+        const other = join(developerSkillRoot, 'independent-skill');
+        writeFileSync(other, 'keep');
+        assert.equal(service.selection().state, 'rollback-pending');
+        const journal = join(root, 'ota-state.json');
+        const pendingBytes = readFileSync(journal);
 
-    test('an already-stopped renderer with a hidden waiting screen leaves rollback pending',
-        linux, t => exerciseStockRollback(t, { alreadyStopped: true }));
+        const config = { ota: options, developerSkillRoot, socketDirectory: root, timeoutMs: 2000,
+            skillsServicePort: 8779, systemManagerPort: 8585, registryFenceRoot: '/fixture/fenced' };
+        t.mock.method(fence, 'prepare', () => '/fixture/fenced/system-manager.json');
+        t.mock.method(fence, 'hold', () => () => {});
+        assert.equal(service.inMaintenanceBoot(currentBoot), false);
+        await assert.rejects(waitingRecovery.open(config).run(packets[1]), /Restore and verify the baseline/);
+        await assert.rejects(service.armMaintenance(boot, 'f'.repeat(32)), /exact pending/);
+        await service.armMaintenance(boot, launch.launchId);
+        await assert.rejects(service.cancelMaintenance('f'.repeat(32)), /does not match/);
+        await assert.rejects(service.beforeStartupAdmission(boot, () => assert.fail('same-boot cleanup')), /new boot/);
+        const holding = join(developerSkillRoot, '.openjibo-startup-ota-retiring');
+        const admission = join(root, 'ota-startup-admission.json');
+        const armed = readFileSync(admission);
+        mkdirSync(join(holding, 'entry'), { recursive: true });
+        writeFileSync(join(holding, 'entry', 'unrelated'), 'keep');
+        await assert.rejects(waitingRecovery.cancelMaintenance(config, launch.launchId), /Reconcile the Startup alias/);
+        assert.deepEqual(readFileSync(admission), armed);
+        assert.equal(readFileSync(join(holding, 'entry', 'unrelated'), 'utf8'), 'keep');
+        rmSync(holding, { recursive: true });
+        assert.equal(await waitingRecovery.cancelMaintenance(config, launch.launchId)
+            .then(receipt => receipt.maintenanceCancelled), true);
+        const cancelled = readFileSync(admission);
+        mkdirSync(holding);
+        await assert.rejects(waitingRecovery.beforeNativeStart(config), /Reconcile the Startup alias/);
+        assert.deepEqual(readFileSync(admission), cancelled);
+        rmSync(holding, { recursive: true });
+        await service.armMaintenance(boot, launch.launchId);
 
-    test('an opted-in stopped renderer restores the waiting screen through one terminate dispatch',
-        linux, t => exerciseStockRollback(t, { alreadyStopped: true, terminateStoppedStartup: true }));
+        // The stock start caller must not spawn its manager until this gate resolves.
+        // A replacement at the alias path blocks the gate without changing it.
+        unlinkSync(alias);
+        writeFileSync(alias, 'replacement');
+        await assert.rejects(waitingRecovery.beforeNativeStart(config), /belongs to another entry/);
+        assert.equal(readFileSync(alias, 'utf8'), 'replacement');
+        assert.deepEqual(readFileSync(journal), pendingBytes);
+        unlinkSync(alias);
+        symlinkSync(launch.loadedDirectory, alias);
+        assert.deepEqual(await waitingRecovery.beforeNativeStart(config), {
+            maintenanceApplied: true, aliasRemoved: true, bootId: currentBoot,
+            launchId: launch.launchId, sequenceFloor: JSON.parse(packets[0].metadata).sequence,
+            nativeConfig: '/fixture/fenced/system-manager.json',
+        });
+        assert.throws(() => readFileSync(join(alias, 'package.json')), { code: 'ENOENT' });
+        assert.equal(readFileSync(other, 'utf8'), 'keep');
+        assert.deepEqual(readFileSync(journal), pendingBytes);
+        assert.deepEqual(await waitingRecovery.beforeNativeStart(config), {
+            maintenanceApplied: false, bootId: currentBoot, nativeConfig: '/fixture/fenced/system-manager.json',
+        });
+        await assert.rejects(waitingRecovery.open(config).run(packets[1]), /Exit fenced maintenance/);
 
-    test('an opted-in stopped renderer still needs a fresh waiting screen before issuing a rollback receipt',
-        linux, t => exerciseStockRollback(t, {
-            alreadyStopped: true, terminateStoppedStartup: true, showOnTerminate: false
+        const requests = [];
+        const server = createServer((request, response) => {
+            requests.push(request.method + ' ' + request.url);
+            response.end(JSON.stringify({ skills: [] }));
+        });
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        t.after(() => new Promise(resolve => server.close(resolve)));
+        const port = server.address().port;
+        const confirmedOnly = { ...config, systemManagerPort: undefined };
+        await assert.rejects(waitingRecovery.open(confirmedOnly).run(packets[1]), /registration is unavailable/);
+        assert.throws(() => waitingRecovery.beforeNativeStart(confirmedOnly), /maintenance requires registration/);
+        assert.throws(() => waitingRecovery.beforeNativeStart({ ...config, skillsServicePort: undefined }),
+            /valid service ports/);
+        const recovering = waitingRecovery.start({ ...config, skillsServicePort: 1, systemManagerPort: port });
+        await new Promise(setImmediate);
+        const url = 'file:///fixture/waiting/index.html';
+        let shown = 0;
+        const window = Object.assign(new EventEmitter(), {
+            isVisible: () => shown > 0,
+            show() { shown++; this.emit('show'); },
+            webContents: Object.assign(new EventEmitter(), {
+                getURL: () => url, isLoadingMainFrame: () => false, isCrashed: () => false,
+            }),
+        });
+        waitingHook.registerWaitingWindow(() => window, url);
+        waitingHook.showInitialWaitingWindow(window);
+        assert.equal(shown, 0);
+        const restored = await recovering;
+        assert.equal(restored.state, 'baseline-restored');
+        assert.equal(restored.rollbackEvidence.rendererExitVerified, false);
+        assert.equal(restored.rollbackEvidence.previousBootEnded, true);
+        assert.equal(shown, 1);
+        assert.deepEqual(requests, ['GET /skill/list']);
+        assert.throws(() => service.begin(packets[0], currentBoot), /Exit fenced maintenance/);
+        assert.equal(service.inMaintenanceBoot(currentBoot), true);
+        const nextBoot = '33333333-3333-4333-8333-333333333333';
+        t.mock.method(stockProcess, 'currentBootId', () => nextBoot);
+        assert.deepEqual(await waitingRecovery.beforeNativeStart(config), {
+            maintenanceApplied: false, bootId: nextBoot,
+        });
+        assert.equal(service.inMaintenanceBoot(nextBoot), false);
+        assert.throws(() => service.begin(packets[0], nextBoot), /already used/);
+    });
+
+    test('pre-start maintenance holds the OTA lock and never runs after same-boot admission', linux, async (t) => {
+        const { root, service, packets } = state(t);
+        const developerSkillRoot = scratch();
+        t.after(() => rmSync(developerSkillRoot, { recursive: true, force: true }));
+        const currentBoot = stockProcess.currentBootId();
+        const laterBoot = '22222222-2222-4222-8222-222222222222';
+        const launch = service.begin(packets[0], boot);
+        service.pinRenderer(launch, renderer(launch));
+        const alias = registration.location(developerSkillRoot);
+        symlinkSync(launch.loadedDirectory, alias);
+        service.selection();
+
+        assert.equal((await service.beforeStartupAdmission(currentBoot, () => assert.fail())).maintenanceApplied, false);
+        await service.armMaintenance(boot, launch.launchId);
+        await assert.rejects(service.beforeStartupAdmission(currentBoot, () => assert.fail('admission was already released')),
+            /new boot/);
+        const admitted = join(root, 'ota-startup-admission.json');
+        const before = readFileSync(admitted);
+        await assert.rejects(service.beforeStartupAdmission(laterBoot, directory => {
+            assert.equal(registration.retireBeforeAdmission(developerSkillRoot, directory), true);
+            throw new Error('cleanup interrupted before admission was saved');
+        }), /interrupted/);
+        assert.throws(() => readFileSync(join(alias, 'package.json')), { code: 'ENOENT' });
+        assert.deepEqual(readFileSync(admitted), before);
+
+        let release;
+        let entered;
+        const locked = new Promise(resolve => { entered = resolve; });
+        const operation = service.beforeStartupAdmission(laterBoot, directory => new Promise(resolve => {
+            release = () => resolve(registration.retireBeforeAdmission(developerSkillRoot, directory));
+            entered();
         }));
+        try {
+            await Promise.race([locked, operation.then(() => assert.fail('Maintenance unlocked early'))]);
+            await assert.rejects(service.beforeStartupAdmission(laterBoot, () => assert.fail('a second cleanup ran')),
+                /already active/);
+            await assert.rejects(service.cancelMaintenance(launch.launchId), /already active/);
+        } finally {
+            if (release) release();
+        }
+        const receipt = await operation;
+        assert.equal(receipt.maintenanceApplied, true);
+        assert.equal(receipt.aliasRemoved, false);
+        assert.equal(service.selection().state, 'rollback-pending');
 
-    test('a changed stopped registration is left alone after the exit proof',
-        linux, t => exerciseStockRollback(t, {
-            alreadyStopped: true, terminateStoppedStartup: true, registrationChanges: true
-        }));
+        await service.armMaintenance(laterBoot, launch.launchId);
+        const missingRegistration = await service.recover(laterBoot, (...args) => {
+            const { exit, waiting } = rollback(...args);
+            return { exit, waiting };
+        }, 1000);
+        assert.equal(missingRegistration.state, 'rollback-pending');
+        assert.equal((await service.recover(laterBoot, rollback, 1000)).state, 'baseline-restored');
+        assert.equal((await service.beforeStartupAdmission(laterBoot, () => assert.fail('stale cleanup ran'))).maintenanceApplied,
+            false);
+        assert.equal(JSON.parse(readFileSync(admitted)).request, null);
+    });
+
+    test('a newer pending launch supersedes an armed older maintenance request', linux, async (t) => {
+        const { service, packets } = state(t);
+        const nextBoot = stockProcess.currentBootId();
+        const original = service.begin(packets[0], boot);
+        service.pinRenderer(original, renderer(original));
+        service.selection();
+        await service.armMaintenance(boot, original.launchId);
+        assert.equal((await service.recover(boot, rollback, 1000)).state, 'baseline-restored');
+        const newer = service.begin(packets[1], boot);
+
+        assert.deepEqual(await service.beforeStartupAdmission(nextBoot, () => assert.fail('retired a newer alias')), {
+            maintenanceApplied: false, bootId: nextBoot,
+        });
+        assert.equal(service.selection().invalidatedLaunch.launchId, newer.launchId);
+    });
 
     test('refuses tampering, wrong device, stale offer and replaced key without selecting a trial', linux, (t) => {
         const { service, options, packets } = state(t);
@@ -581,6 +980,15 @@ if (process.argv[2] === '--fixture-only') {
             const reports = rollback(...args);
             return { ...reports, waiting: { ...reports.waiting, isCurrent: () => false } };
         }, 500)).state, 'rollback-pending');
+        let ranFinalCheck = false;
+        assert.equal((await reopened.recover(nextBoot, (...args) => ({
+            ...rollback(...args),
+            verifyRegistration: () => () => {
+                ranFinalCheck = true;
+                Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+            },
+        }), 250)).state, 'rollback-pending');
+        assert.equal(ranFinalCheck, true);
         assert.equal((await reopened.recover(nextBoot, rollback, 500)).state, 'baseline-restored');
         assert.throws(() => reopened.begin(packets[0], boot), /already used/);
     });
@@ -640,7 +1048,9 @@ if (process.argv[2] === '--fixture-only') {
             assert.deepEqual(await exited, [0, null]);
             waiting.visible = true;
             waiting.emit('show');
-            return { exit: await exitReceipt, waiting: await waitingReceipt };
+            const observed = await waitingReceipt;
+            return { exit: await exitReceipt, waiting: { ...observed, isCurrentNow: observed.isCurrent },
+                verifyRegistration: () => () => {} };
         }, 2500);
         assert.equal(result.state, 'baseline-restored');
         assert.deepEqual(result.rollbackEvidence, {
@@ -747,9 +1157,11 @@ if (process.argv[2] === '--fixture-only') {
                         return skillChannel.client;
                     },
                     armRestoreWaiting(expected) {
-                        sub.after(owner.bindStartupWaitingOwner(restoreChannel.server, {
+                        const binding = owner.bindStartupWaitingOwner(restoreChannel.server, {
                             expected, getWaitingWindow: () => waiting, waitingDocumentUrl: waitingDoc, timeoutMs: 3000,
-                        }));
+                        });
+                        sub.after(binding);
+                        restoreChannel.client.checkWaitingNow = binding.isCurrent;
                         return restoreChannel.client;
                     },
                     async restore() {
@@ -759,6 +1171,7 @@ if (process.argv[2] === '--fixture-only') {
                         assert.deepEqual(await exited, [0, null]);
                         waiting.visible = true;
                         waiting.emit('show');
+                        return () => () => {};
                     },
                 };
                 const controller = supervisor.open(options, hooks, healthy ? 2000 : 300);

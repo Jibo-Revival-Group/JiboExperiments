@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { runInNewContext } from 'node:vm';
+import { prepareAdmission, prepareAdmissionFile } from '../../scripts/bootstrap/prepare-stock-startup-admission.mjs';
+import { prepareRegistryConfig } from '../../scripts/bootstrap/prepare-stock-startup-registry-config.mjs';
 import { prepareWaiting } from '../../scripts/bootstrap/prepare-stock-startup-skill-host.mjs';
 import attended from '../../robot/startup-launcher/stock-startup-attended.js';
 import ota from '../../robot/startup-launcher/stock-startup-ota.js';
@@ -30,6 +33,137 @@ function createWaiting(indexPath) {
 }
 ready();
 `;
+
+test('legacy hook journals can restore and clean up with the recorded hashes', {
+    skip: process.platform !== 'linux',
+}, t => {
+    const dir = mkdtempSync(join(realpathSync.native(tmpdir()), 'oj-legacy-hooks-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const lib = join(dir, 'lib');
+    const state = join(dir, 'state');
+    const bundle = join(dir, 'bundle');
+    const installed = join(lib, 'openjibo-startup-ota');
+    for (const folder of [lib, state, bundle, installed]) mkdirSync(folder, { mode: 0o700 });
+    const write = (file, value) => writeFileSync(file, value, { mode: 0o600 });
+    const digest = value => createHash('sha256').update(value).digest('hex');
+    const bootEntry = join(dir, 'S78');
+    const reviewedBoot = 'reviewed stock boot entry';
+    const stock = {
+        'skills-main-process.js': { bytes: Buffer.from('stock skill entry').toString('base64'), uid: process.getuid(),
+            gid: process.getgid(), mode: 0o600 },
+        'main-process.js': { bytes: Buffer.from('stock waiting entry').toString('base64'), uid: process.getuid(),
+            gid: process.getgid(), mode: 0o600 },
+    };
+    const script = readFileSync(new URL('../../scripts/bootstrap/study-startup-hook-transaction.js', import.meta.url), 'utf8')
+        .replace('758343d9f4d44cf67e18557cce0c945c7fdd88b80360e263dfcde5ac8e7cb8fc',
+            digest(Buffer.from(stock['skills-main-process.js'].bytes, 'base64')))
+        .replace('5dcad186368b4034ae18d7a1276a3170dc721dccb4e7eb914d22c7df15305888',
+            digest(Buffer.from(stock['main-process.js'].bytes, 'base64')))
+        .replace("'/etc/init.d/S78jibo-system-manager'", JSON.stringify(bootEntry))
+        .replace('aa5a7f9a6bb15edc4d41d72d76b2614cf3ddc26b568b817799bfa7a0fd5332e8', digest(reviewedBoot));
+    const module = { exports: {} };
+    runInNewContext(script, { module, require: createRequire(import.meta.url), Buffer, process });
+    const { transact, names, hooks } = module.exports;
+    const manifest = { entries: {}, hooks: {} };
+    for (const name of names) {
+        const candidate = 'candidate ' + name;
+        write(join(lib, name), candidate);
+        manifest.entries[name] = digest(candidate);
+    }
+    for (const name of hooks) {
+        if (name === 'stock-startup-registry-fence.js') continue;
+        write(join(installed, name), name);
+        manifest.hooks[name] = digest(name);
+    }
+    const manifestText = JSON.stringify(manifest);
+    const manifestPin = digest(manifestText);
+    write(join(bundle, 'manifest.json'), manifestText);
+    const journal = join(state, 'hook-transaction.json');
+    write(journal, JSON.stringify({ lib, manifest, manifestPin, stock, restoredBoot: null }));
+    assert.throws(() => transact('install', lib, state, bundle, manifestPin), /Unexpected manifest fields/);
+    assert.equal(transact('status', lib, state).hooksPresent, true);
+    assert.equal(transact('restore', lib, state).originalEntriesRestored, true);
+    assert.throws(() => transact('cleanup', lib, state), /observe a later boot/);
+    const restored = JSON.parse(readFileSync(journal, 'utf8'));
+    write(journal, JSON.stringify({ ...restored, restoredBoot: '11111111-1111-4111-8111-111111111111' }));
+    const retained = join(installed, 'stock-startup-ota.js');
+    write(retained, 'changed');
+    assert.throws(() => transact('cleanup', lib, state), /Unexpected hook file/);
+    assert.equal(existsSync(retained), true);
+    write(retained, 'stock-startup-ota.js');
+    assert.throws(() => transact('cleanup', lib, state), { code: 'ENOENT' });
+    writeFileSync(bootEntry, 'gated boot entry', { mode: 0o700 });
+    assert.throws(() => transact('cleanup', lib, state), /Restore and verify the stock S78/);
+    assert.equal(existsSync(retained), true);
+    writeFileSync(bootEntry, reviewedBoot, { mode: 0o700 });
+    assert.equal(transact('cleanup', lib, state).hooksRemoved, true);
+    assert.equal(existsSync(installed), false);
+});
+
+test('the admission preparer pins input, inserts the gate before startup, and refuses overwrite', async (t) => {
+    const dir = mkdtempSync(join(realpathSync.native(tmpdir()), 'oj-admission-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const input = join(dir, 'stock');
+    const output = join(dir, 'candidate');
+    const launch = '    $BIN_DIR/$PROCESS -c $CFG_DIR/$PROCESS.json --daemon';
+    const stock = '#!/bin/sh\nstart() {\n    check_mode\n' + launch + '\n}\n';
+    writeFileSync(input, stock);
+    const hash = createHash('sha256').update(stock).digest('hex');
+    assert.throws(() => prepareAdmission(stock.replace(launch, '')), /unique stock start/);
+    assert.throws(() => prepareAdmission(stock + launch), /unique stock start/);
+    await assert.rejects(prepareAdmissionFile(input, output), /SHA-256/);
+    await prepareAdmissionFile(input, output, hash);
+    const candidate = readFileSync(output, 'utf8');
+    assert.match(candidate, /check_mode[\s\S]+if check_running[\s\S]+beforeNativeStart[\s\S]+\$BIN_DIR\/\$PROCESS/);
+    if (process.platform === 'linux') execFileSync('sh', ['-n', output]);
+    await assert.rejects(prepareAdmissionFile(input, output, hash), { code: 'EEXIST' });
+    assert.equal(readFileSync(output, 'utf8'), candidate);
+});
+
+test('the detached config preparer redirects both discovery sets without changing other settings', () => {
+    const input = { WebCore: { serverPort: 8585 }, SystemManager: {
+        registryPort: 8181, skill: { path: { jibo: ['/stock/jibo'], devs: ['/stock/dev'] } },
+    } };
+    assert.deepEqual(JSON.parse(prepareRegistryConfig(JSON.stringify(input), '/lab/fenced')), {
+        WebCore: { serverPort: 8585 }, SystemManager: {
+            registryPort: 8181, skill: { path: { jibo: ['/lab/fenced/jibo'], devs: ['/lab/fenced/developer'] } },
+        },
+    });
+    assert.throws(() => prepareRegistryConfig(JSON.stringify(input), '/lab/../fenced'), /normalized maintenance root/);
+    input.SystemManager.skill.path.extra = ['/stock/unchecked'];
+    assert.throws(() => prepareRegistryConfig(JSON.stringify(input), '/lab/fenced'), /both discovery paths/);
+});
+
+test('the generated boot entry serializes concurrent native starts until the daemon command returns',
+    { skip: process.platform !== 'linux' }, (t) => {
+        const dir = mkdtempSync(join(realpathSync.native(tmpdir()), 'oj-admission-lock-'));
+        t.after(() => rmSync(dir, { recursive: true, force: true }));
+        const stock = '#!/bin/sh\ncheck_running() { return 1; }\nstart() {\n' +
+            '    $BIN_DIR/$PROCESS -c $CFG_DIR/$PROCESS.json --daemon\n}\nstart\n';
+        const candidate = prepareAdmission(stock)
+            .replace('/run/openjibo-startup-admission.lock', '"$FIXTURE/lock"')
+            .replace('/usr/local/electron/electron', '/bin/true');
+        writeFileSync(join(dir, 'entry'), candidate);
+        writeFileSync(join(dir, 'daemon'), '#!/bin/sh\nset -eu\n' +
+            'test ! -e /proc/self/fd/9\n' +
+            'printf "started\\n" >> "$FIXTURE/starts"\n' +
+            'for i in $(seq 1 100); do test ! -e "$FIXTURE/release" || exit 0; sleep .05; done\n' +
+            'exit 1\n', { mode: 0o700 });
+        execFileSync('sh', ['-eu', '-c', [
+            'sh "$FIXTURE/entry" & first=$!',
+            'trap \'touch "$FIXTURE/release"; wait "$first" || true\' EXIT',
+            'for i in $(seq 1 100); do [ ! -s "$FIXTURE/starts" ] || break; sleep .02; done',
+            'test -s "$FIXTURE/starts"',
+            'if sh "$FIXTURE/entry" 2>"$FIXTURE/error"; then exit 1; fi',
+            'grep -q "start is already in progress" "$FIXTURE/error"',
+            'test "$(wc -l < "$FIXTURE/starts")" -eq 1',
+            'touch "$FIXTURE/release"',
+            'wait "$first"',
+            'sh "$FIXTURE/entry"',
+            'test "$(wc -l < "$FIXTURE/starts")" -eq 2',
+        ].join('\n')], { env: { ...process.env, FIXTURE: dir, BIN_DIR: dir, CFG_DIR: dir, PROCESS: 'daemon' },
+            timeout: 7000 });
+    });
 
 test('the generated waiting entry starts an opted-in operator endpoint before stock readiness', () => {
     const events = [];
@@ -94,7 +228,7 @@ test('the local operator entry verifies the packet, serializes commands, and inv
             converted: true, publicKey: parsed.publicKey, publicKeySha256: sha(parsed.publicKey),
             baselineHashes: parsed.baselineHashes },
         attended: { controlDirectory: join(dir, 'control'), packetDirectory: join(dir, 'packet'),
-            expectedFloor: 0, observationMs: 8, approvalSha256: sha(source.metadata) },
+            expectedFloor: 1, observationMs: 8, approvalSha256: sha(source.metadata) },
     };
     const approval = join(dir, 'packet', 'approval.json');
     const journal = join(dir, 'ota', 'ota-state.json');
@@ -131,11 +265,15 @@ test('the local operator entry verifies the packet, serializes commands, and inv
         rendererExitVerifiedBeforeCleanupTerminate: true,
         waitingScreenRecheckedAfterExitProof: true,
     };
+    const startupEvidence = { ...rollbackEvidence, sequence: 1, launchId: '2'.repeat(32),
+        launchBootId: '11111111-1111-4111-8111-111111111111', rendererExitVerifiedBeforeCleanupTerminate: false };
+    let refuseLaunch = true;
     waitingHook.awaitInitialWaiting = async () => () => true;
     waitingRecovery.open = options => {
         assert.equal(options, config);
         return { async run(packet, onTrial) {
             assert.deepEqual(packet, source);
+            if (refuseLaunch) throw new Error('Fenced maintenance refuses new trials');
             calls.push('run');
             active();
             await hold;
@@ -149,20 +287,26 @@ test('the local operator entry verifies the packet, serializes commands, and inv
         assert.equal(options, config);
         calls.push('rollback');
         change({ floor: JSON.parse(readFileSync(journal, 'utf8')).floor });
-        return { state: 'baseline-restored' };
+        return { state: 'baseline-restored', rollbackEvidence: startupEvidence };
     };
 
-    change({ phase: 'rollback', floor: 0, launch: { fixture: true } });
+    change({ phase: 'rollback', floor: 1, launch: { fixture: true } });
     const server = await attended.start(config);
     t.after(async () => new Promise(resolve => server.close(resolve)));
     const cli = fileURLToPath(new URL('../../robot/startup-launcher/stock-startup-attended.js', import.meta.url));
     const command = async name => (await promisify(execFile)(process.execPath, [cli, config.attended.controlDirectory, name])).stdout;
-    assert.match(await command('status'), /"phase":"baseline","sequenceFloor":0/);
+    assert.match(await command('status'), /"phase":"baseline","sequenceFloor":1/);
+    assert.deepEqual(JSON.parse(await command('rollback')).result, {
+        state: 'baseline-restored', journal: { phase: 'baseline', sequenceFloor: 1 }, rollbackEvidence: startupEvidence,
+    });
     await assert.rejects(command('launch-proof'), error => /No confirmed Startup launch/.test(error.stdout));
     write(approval, Buffer.concat([source.metadata, Buffer.from(' ')]));
     await assert.rejects(command('run'), error => /approval pin does not match/.test(error.stdout));
     assert.deepEqual(calls, ['rollback']);
     write(approval, source.metadata);
+    await assert.rejects(command('run'), error => /Fenced maintenance refuses new trials/.test(error.stdout));
+    assert.deepEqual(JSON.parse(await command('rollback')).result.rollbackEvidence, startupEvidence);
+    refuseLaunch = false;
     const live = promisify(execFile)(process.execPath, [cli, config.attended.controlDirectory, 'run']);
     const liveCue = new Promise((resolve, reject) => {
         let output = '';
@@ -192,6 +336,7 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     assert.equal(completed.state, 'baseline-restored');
     assert.deepEqual(completed.rollbackEvidence, rollbackEvidence);
     assert.equal(completed.directory, undefined);
+    assert.deepEqual(JSON.parse(await command('rollback')).result, completed);
     const receipt = join(dir, 'receipt.jsonl');
     write(receipt, transcript);
     const preCrashReceipt = join(dir, 'pre-crash.json');

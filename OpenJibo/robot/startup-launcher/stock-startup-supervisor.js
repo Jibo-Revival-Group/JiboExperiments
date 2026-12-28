@@ -34,19 +34,18 @@ function open(options, ssm, timeoutMs) {
     }
 
     function restore(pending, cancellation, systemBootId) {
-        if (!pending.renderer) return null;
+        if (!pending.renderer && pending.invalidatedLaunch.bootId === systemBootId) return null;
         var expected = Object.freeze(Object.assign({}, pending.invalidatedLaunch, { systemBootId: systemBootId }));
         return Promise.resolve(ssm.armRestoreWaiting(expected, cancellation)).then(function (channel) {
             requireActive(cancellation);
             var waiting = owner.observeStartupWaitingOwner(channel)(expected, cancellation.signal);
             var exit = proc.observeExit(pending, cancellation, systemBootId);
-            return Promise.all([exit, waiting, ssm.restore(pending, cancellation, exit)]);
+            return Promise.all([exit, waiting, ssm.restore(pending, cancellation, exit, waiting)]);
         }).then(function (reports) {
             return {
                 exit: reports[0],
                 waiting: reports[1],
-                rendererExitVerifiedBeforeCleanupTerminate:
-                    !!reports[2] && reports[2].rendererExitVerifiedBeforeCleanupTerminate === true
+                verifyRegistration: reports[2]
             };
         });
     }

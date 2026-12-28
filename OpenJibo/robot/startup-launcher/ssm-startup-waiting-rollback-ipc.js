@@ -57,7 +57,16 @@ function bindOwner(channel, options, protocol, observe) {
     }
 
     function replyCurrent(request) {
-        reply(request, request.phase, { current: !!report && report.isCurrent() === true });
+        reply(request, request.phase, { current: isCurrent() });
+    }
+
+    function isCurrent() {
+        return !stopped && !expired() && !!report && report.isCurrent() === true;
+    }
+
+    function expired() {
+        var span = process.hrtime(began);
+        return span[0] * 1000 + span[1] / 1000000 >= options.timeoutMs;
     }
 
     function stop() {
@@ -80,8 +89,7 @@ function bindOwner(channel, options, protocol, observe) {
     }
 
     function navigate() {
-        var span = process.hrtime(began);
-        if (span[0] * 1000 + span[1] / 1000000 >= options.timeoutMs ||
+        if (expired() ||
             !skillContents || options.getSkillWindow() !== skillWindow ||
             skillWindow.webContents !== skillContents || ['', 'about:blank'].indexOf(skillContents.getURL()) === -1 ||
             skillContents.isLoadingMainFrame() || skillContents.isCrashed()) {
@@ -117,6 +125,7 @@ function bindOwner(channel, options, protocol, observe) {
     channel.on('message', receive);
     channel.on('disconnect', stop);
     deadline = setTimeout(stop, options.timeoutMs);
+    stop.isCurrent = isCurrent;
     return stop;
 }
 
@@ -191,7 +200,7 @@ module.exports = {
     observeStartupWaitingOwner: function (channel) {
         return observeOwner(channel, rollbackProtocol, function (expected) {
             return { bootId: expected.bootId, launchId: expected.launchId, systemBootId: expected.systemBootId,
-                waitingScreenVisible: true };
+                waitingScreenVisible: true, isCurrentNow: channel.checkWaitingNow };
         });
     },
     bindStartupSkillOwner: function (channel, options) {

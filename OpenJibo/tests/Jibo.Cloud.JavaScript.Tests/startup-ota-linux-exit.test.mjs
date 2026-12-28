@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
-import fsPromises, { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
+import fs from 'node:fs';
+import fsPromises, { chmod, chown, mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import observer from '../../robot/startup-launcher/ssm-startup-health-observer.js';
 import waitingIpc from '../../robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js';
 import ownerSocket from '../../robot/startup-launcher/ssm-startup-owner-socket.js';
+import stockProcess from '../../robot/startup-launcher/stock-startup-process.js';
 import waitingHook from '../../robot/startup-launcher/stock-startup-waiting-hook.js';
 import skillLaunch from '../../robot/startup-launcher/stock-startup-skill-launch.js';
 
@@ -52,6 +54,23 @@ test('Linux confirms process absence when a procfs stat read races with Startup 
         }
     });
 
+test('an unreaped renderer leader cannot prove all renderer threads have exited', { skip: process.platform !== 'linux' }, async (t) => {
+    const boot = stockProcess.currentBootId();
+    const launch = { bootId: boot, launchId: randomUUID() };
+    const renderer = stockProcess.pin(launch, process.pid);
+    const originalReadFile = fs.readFileSync;
+    t.mock.method(fs, 'readFileSync', (path, ...options) => {
+        const data = originalReadFile(path, ...options);
+        if (path !== `/proc/${renderer.pid}/stat`) return data;
+        const state = data.lastIndexOf(')') + 2;
+        return data.slice(0, state) + 'Z' + data.slice(state + 1);
+    });
+    assert.equal(stockProcess.pinIfLive(launch, process.pid), null);
+    const signal = AbortSignal.timeout(100);
+    assert.equal(await stockProcess.observeExit({ invalidatedLaunch: launch, renderer },
+        { get cancelled() { return signal.aborted; } }, boot), null);
+});
+
 test('owner preflight requires a private directory where the owner can bind a socket',
     { skip: process.platform !== 'linux' }, async (t) => {
         const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-preflight-'));
@@ -77,7 +96,65 @@ test('owner preflight requires a private directory where the owner can bind a so
             const report = JSON.parse(result.stdout);
             assert.equal(report.directoryIsPrivate, isPrivate);
             assert.equal(report.directoryOwnerCanBind, canBind);
+            assert.equal(report.ancestorSearchVerified, (mode & 0o100) !== 0 || process.getuid() === 0);
             assert.equal(report.directoryAndProcessOwnersCompatible, approved);
+        }
+
+        await chmod(root, 0o700);
+        const intercept = String.raw`
+            const fs = require('node:fs');
+            const readlink = fs.readlinkSync;
+            fs.readlinkSync = function (entry) {
+                if (/^\/proc\/\d+\/ns\/user$/.test(entry)) {
+                    throw Object.assign(new Error('fixture'), { code: process.env.TEST_USER_NS_ERROR });
+                }
+                return readlink.apply(this, arguments);
+            };
+            require(process.argv[1]);
+        `;
+        for (const [code, status] of [['ENOENT', 0], ['EACCES', 2]]) {
+            const result = spawnSync(process.execPath, ['-e', intercept,
+                helper, String(process.pid), String(skill.pid), root],
+                { encoding: 'utf8', timeout: 5000, env: { ...process.env, TEST_USER_NS_ERROR: code } });
+            assert.ifError(result.error);
+            assert.equal(result.status, status, result.stderr);
+            if (status === 0) assert.equal(JSON.parse(result.stdout).ancestorSearchVerified, true);
+        }
+    });
+
+test('owner preflight refuses a private socket directory below an unsearchable parent',
+    { skip: process.platform !== 'linux' }, async (t) => {
+        const parent = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-hidden-parent-'));
+        t.after(async () => { await chmod(parent, 0o700); await rm(parent, { recursive: true, force: true }); });
+        const directory = join(parent, 'socket');
+        await mkdir(directory, { mode: 0o700 });
+        const differentUser = process.getuid() === 0 ? { uid: 65534, gid: 65534 } : {};
+        if (differentUser.uid) await chown(directory, differentUser.uid, differentUser.gid);
+        else await chmod(parent, 0o600);
+        const processes = [];
+        t.after(async () => {
+            for (const { child, exited } of processes) {
+                child.stdin.end();
+                await exited;
+            }
+        });
+        for (let index = 0; index < 2; index++) {
+            const child = spawn('/bin/cat', [],
+                { stdio: ['pipe', 'ignore', 'inherit'], ...differentUser });
+            processes.push({ child, exited: once(child, 'exit') });
+            await once(child, 'spawn');
+        }
+        const helper = fileURLToPath(new URL('../../scripts/bootstrap/check-owner-channel-preflight.cjs', import.meta.url));
+        const result = spawnSync(process.execPath, [helper, ...processes.map(({ child }) => String(child.pid)), directory],
+            { encoding: 'utf8', timeout: 5000 });
+        assert.ifError(result.error);
+        assert.equal(result.status, 2, result.stderr);
+        if (differentUser.uid) {
+            const report = JSON.parse(result.stdout);
+            assert.equal(report.ancestorSearchVerified, false);
+            assert.equal(report.directoryAndProcessOwnersCompatible, false);
+        } else {
+            assert.equal(result.stdout, '');
         }
     });
 
@@ -358,7 +435,13 @@ test('reboot recovery observes the first stock show and releases it when arming 
         waitingHook.showInitialWaitingWindow(window);
         assert.equal(window.showCount(), 1);
         signal.abort();
-        await assert.rejects(adapter.armRestoreWaiting(expected, new AbortController()), /missed the initial show/);
+        const retrySignal = new AbortController();
+        t.after(() => retrySignal.abort());
+        const retryPeer = await adapter.armRestoreWaiting(expected, retrySignal);
+        const retried = await observeStartupWaitingOwner(retryPeer)(expected, retrySignal.signal);
+        assert.equal(await retried.isCurrent(), true);
+        assert.equal(window.showCount(), 1);
+        retrySignal.abort();
 
         const retry = newWindow();
         const unavailable = waitingHook.createWaitingAdapter(join(root, 'missing'), 1000);

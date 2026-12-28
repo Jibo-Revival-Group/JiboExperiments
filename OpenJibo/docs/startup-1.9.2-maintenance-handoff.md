@@ -50,6 +50,16 @@ Look for `stoppedRendererPendingUntilIndependentCleanup: true` and
 `coldMaintenanceRetiredExactAliasBeforeAdmission: true` in the result. A
 pending rollback with the alias present is the expected negative control.
 
+## Verify the baseline display
+
+Use an independent display capture and require the stock developer-mode
+checkmark before arming a trial. The skill-list endpoint can respond while
+the boot spinner is still visible. Skills Service waits for the body
+service to acknowledge a display-power request before startup is complete.
+In the detached fixture, use a simulated body response and keep the stock
+SSM startup and renderer checks in place. Record that fixture dependency
+with the baseline frame.
+
 ## Port and qualify the native boot entry
 
 For the detached 1.9.2 candidate, pass the explicit `--profile ssm-14.2.9` option to the
@@ -78,6 +88,17 @@ recovery path in a disposable detached lab before running a signed trial.
 3. Review the 1.9.2 start entry before preparing a profile-matched candidate.
    Apply the [cold-boot acceptance sequence](startup-stock-cold-maintenance.md)
    only after every ordinary native start passes through the same gate.
+   Verify that the ordinary boot still uses the stock discovery configuration
+   with the maintenance directory configured. After the attended rollback,
+   the same maintenance boot must retain the empty view across a native
+   service restart and refuse a new trial. A later boot with no armed request
+   must use ordinary discovery again with the same installed hook files.
+   On the disposable image, run two start attempts against the same boot entry.
+   Verify the competing caller is refused before spawning a second manager.
+   With a synthetic entry held by interrupted alias retirement, verify
+   cancellation and ordinary admission refuse, preserve the held entry, and
+   leave the maintenance record intact until reconciliation. Record these
+   outcomes alongside the receipt verifier result.
    Check same-boot refusal, the exact alias retired before admission, native
    registry without Startup, the stock waiting screen, and rejection of the
    already-used sequence. Keep an unrelated skill in the normal discovery
@@ -85,6 +106,19 @@ recovery path in a disposable detached lab before running a signed trial.
    skill reappears after normal discovery resumes.
 4. Preserve the pre-crash launch ID and sequence, the gate receipt, the
    post-boot rollback JSONL, and a visual record of the waiting screen.
+   Save the single gate JSON object from the boot log and the single attended
+   `rollback` response in separate private files. Record the new boot ID
+   independently from `/proc/sys/kernel/random/boot_id` in the detached guest.
+
+   ```sh
+   python3 -B OpenJibo/scripts/bootstrap/verify-startup-crash-receipt.py "$rollback_receipt" \
+     --sequence "$signed_sequence" --pre-crash-receipt "$pre_crash_receipt" \
+     --cold-maintenance-gate "$gate_receipt" --recovery-boot-id "$recovery_boot_id"
+   ```
+
+   A matching set reports `coldBootReceiptsMatch: true` and keeps the boot
+   IDs, launch ID, and configuration path local. Keep the visual observation,
+   used-sequence refusal, and unrelated-registration check with that result.
    Restore the original boot entry before removing its hook files. Share
    only a status summary. If a gate is missing, report it and keep the trial
    pending. The [historical same-boot verifier](startup-1.9.2-crash-receipt.md)

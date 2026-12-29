@@ -2741,7 +2741,7 @@ public static class PegasusQuipRoutes
             ["what are your plans for baseball opening day", "do you have any plans for opening day of major league baseball"],
             "doesJiboHavePlansForEvent", "Event", "MLBOpeningDay", PreserveAnimation: true),
         new("robot_plans_for_nascar", "RI_JBO_PlansForNASCAR",
-            ["what are your plans for nascar", "what are your plans for the nascar season",
+            ["what are your plans for nascar", "what's your plans for nascar", "what are your plans for the nascar season",
              "what are you doing for nascar"],
             "doesJiboHavePlansForEvent", "Event", "NASCAR", PreserveAnimation: true),
         new("robot_plans_for_nba_playoffs", "RI_JBO_PlansForNBAPlayoffs",
@@ -15383,6 +15383,12 @@ public static class PegasusQuipRoutes
             .SelectMany(route => route.Phrases.Select(phrase => (Phrase: phrase, route.Intent)))
             .ToLookup(entry => entry.Phrase, entry => entry.Intent, StringComparer.Ordinal);
 
+    private static readonly ILookup<string, string> SpokenImageObjects = SpokenIntents
+        .Select(group => (Object: ReadImageRequestObject(group.Key), Intents: group))
+        .Where(entry => entry.Object is not null)
+        .SelectMany(entry => entry.Intents.Where(IsImageRequestIntent).Select(intent => (Object: entry.Object!, Intent: intent)))
+        .ToLookup(entry => entry.Object, entry => entry.Intent, StringComparer.Ordinal);
+
     private static readonly IReadOnlyDictionary<string, string> SearchFallbackIntents = Routes
         .Where(route => route.SearchFallbackOnly)
         .SelectMany(route => route.Phrases.Select(phrase => (Phrase: phrase, route.Intent)))
@@ -15717,7 +15723,8 @@ public static class PegasusQuipRoutes
         if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
 
         // Try the longest command first, with at most ten trailing words.
-        phrase = SkipLeadingDisfluencies(NormalizeSpokenPhrase(phrase), sourceTranscript);
+        phrase = TranscriptTextNormalizer.StripTrailingCourtesyWords(
+            SkipLeadingDisfluencies(NormalizeSpokenPhrase(phrase), sourceTranscript));
         var boundary = phrase.Length;
         for (var trailingWords = 0; trailingWords <= MaxTrailingSpeechWords && boundary > 0; trailingWords++)
         {
@@ -15730,18 +15737,23 @@ public static class PegasusQuipRoutes
 
             if (intents.Any())
             {
+                var distinctIntents = intents.Distinct(StringComparer.Ordinal).Take(2).ToArray();
+                if (distinctIntents is not [var intent]) return null;
+
                 if (trailingWords > 0)
                 {
                     var tail = phrase[(boundary + 1)..];
                     var pingPongInterruption = (tail is "attention" or "pay attention") &&
-                        intents.Contains("robot_play_ping_pong", StringComparer.Ordinal) &&
-                        HasUnseparatedAttentionSuffix(sourceTranscript, tail);
-                    if (!pingPongInterruption && !IsTrailingConversation(tail) && !IsTrailingRecognitionNoise(tail))
+                        intent == "robot_play_ping_pong" && HasUnseparatedAttentionSuffix(sourceTranscript, tail);
+                    var imageRequestWithChatter = IsImageRequestIntent(intent) &&
+                        (IsGenericImageChatter(tail) || IsUnresolvedImageRequestTail(tail, sourceTranscript) ||
+                         IsRecoverableJoinedImageTail(intent, tail));
+                    if (!pingPongInterruption && !imageRequestWithChatter &&
+                        !IsTrailingConversation(tail) && !IsTrailingRecognitionNoise(tail))
                         return null;
                 }
 
-                var distinctIntents = intents.Distinct(StringComparer.Ordinal).Take(2).ToArray();
-                return distinctIntents.Length == 1 ? distinctIntents[0] : null;
+                return intent;
             }
 
             boundary = phrase.LastIndexOf(' ', boundary - 1);
@@ -15752,8 +15764,95 @@ public static class PegasusQuipRoutes
         static IEnumerable<string> GetRequestIntents(string request)
         {
             var intents = SpokenIntents[request];
-            return !intents.Any() && ResolveSpokenPerformance(request) is { } performance ? [performance] : intents;
+            return !intents.Any() && (ResolveSpokenPerformance(request) ?? MatchSpokenImageObject(request)) is { } intent
+                ? [intent]
+                : intents;
         }
+    }
+
+    private static bool IsImageRequestIntent(string intent) =>
+        ByIntent.GetValueOrDefault(intent)?.ClientIntent == "requestShowImage";
+
+    private static string? ReadImageRequestObject(string request)
+    {
+        if (!request.StartsWith("show me ", StringComparison.Ordinal) &&
+            !request.StartsWith("show us ", StringComparison.Ordinal))
+            return null;
+
+        var subject = request["show me ".Length..];
+        var boundary = subject.IndexOf(' ');
+        return boundary > 0 && subject[..boundary] is ("a" or "an" or "the" or "your")
+            ? subject[(boundary + 1)..]
+            : subject;
+    }
+
+    private static string? MatchSpokenImageObject(string request)
+    {
+        if (ReadImageRequestObject(request) is not { } subject) return null;
+
+        var matches = SpokenImageObjects[subject];
+        var boundary = subject.IndexOf(' ');
+        if (!matches.Any() && boundary > 0 && subject[..boundary] is ("latest" or "new" or "newest" or "favorite"))
+            matches = SpokenImageObjects[subject[(boundary + 1)..]];
+        return matches.Distinct(StringComparer.Ordinal).Take(2).ToArray() is [var intent] ? intent : null;
+    }
+
+    private static bool IsRecoverableJoinedImageTail(string intent, string tail, bool allowUnfinishedFollowUp = true)
+    {
+        var joinerLength = ReadCompoundJoinerLength(tail);
+        if (joinerLength == 0) return false;
+
+        // Every remaining clause must be chatter or repeat the same registered object.
+        var fragments = Regex.Split(tail[joinerLength..], @" (?:and|then) ", RegexOptions.CultureInvariant);
+        return fragments.All(fragment =>
+        {
+            var followUp = TrimClausePauses(fragment);
+            return allowUnfinishedFollowUp && IsUnresolvedJoinedImageFollowUp(followUp) || IsGenericImageChatter(followUp) ||
+                   !SpokenIntents.Contains(followUp) && MatchSpokenImageObject($"show me {followUp}") == intent;
+        });
+    }
+
+    private static bool IsGenericImageChatter(string fragment) =>
+        fragment is "stuff" or "things" ||
+        fragment.Split(' ') is ["do", "something" or "anything", "special" or "fun" or "different"];
+
+    private static bool IsUnresolvedJoinedImageFollowUp(string followUp) =>
+        followUp is "what" or "who" or "when" or "where" or "why" or "how" ||
+        followUp.Split(' ') is ["do", "something" or "anything"];
+
+    private static bool IsUnresolvedImageRequestTail(string tail, string sourceTranscript)
+    {
+        var words = tail.Split(' ');
+        if (words.Length > 4 ||
+            words.Any(word => word is "and" or "then" or "but" or "or" or "play" or "stop" or "volume" or
+                "open" or "set" or "turn" or "switch") ||
+            ReadPotentialMisheardAndLength(tail) > 0)
+            return false;
+
+        var firstWord = Regex.Escape(words[0]).Replace("'", "['’]", StringComparison.Ordinal);
+        if (Regex.IsMatch(sourceTranscript, $@"[.!?;]\s*{firstWord}\b",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            return false;
+
+        // A complete command can be embedded in the suffix along with more chatter.
+        // A generic search match is weak evidence without a joiner or sentence break.
+        for (var start = 0; start < words.Length; start++)
+        {
+            var remainder = string.Join(' ', words, start, words.Length - start);
+            if (StartsAdjacentRequest(remainder))
+                return false;
+
+            for (var length = 1; length <= words.Length - start; length++)
+            {
+                var candidate = string.Join(' ', words, start, length);
+                if (SpokenIntents.Contains(candidate) || ResolveSpokenPerformance(candidate) is not null ||
+                    ResolveDynamicClause(candidate) is { Intent: not "knowledge_request" } ||
+                    JiboInteractionService.IsSpokenControlRequest(candidate))
+                    return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool HasUnseparatedAttentionSuffix(string transcript, string tail)
@@ -15768,7 +15867,7 @@ public static class PegasusQuipRoutes
     }
 
     internal readonly record struct UnfinishedClause(
-        string Request, bool HasSecondCommandWords, string? RejoinPrefix = null);
+        string Request, bool HasSecondCommandWords, string? RejoinPrefix = null, bool CanFinishFirstRequest = false);
 
     internal static bool MatchesClippedClauseContinuation(string prefix, string transcript) =>
         ExtendsPrefix(transcript, prefix) ||
@@ -15805,14 +15904,27 @@ public static class PegasusQuipRoutes
                                   (StartsAdjacentRequest(tail) || IsClippedLegacyPersonalityClause(followUp));
             if (joinerLength == 0 && !adjacentRequest) continue;
 
+            var request = TrimClausePauses(phrase[..boundary]);
+            var unresolvedFollowUp = IsUnresolvedJoinedImageFollowUp(followUp);
+            if ((unresolvedFollowUp || followUp is "your" or "the" or "a" or "an") &&
+                ReadCompoundJoinerLength(tail) > 0 &&
+                (SpokenIntents[request].Distinct(StringComparer.Ordinal).Take(2).ToArray() is [var intent]
+                    ? IsImageRequestIntent(intent)
+                    : MatchSpokenImageObject(request) is not null))
+                return new UnfinishedClause(request, true, followUp, CanFinishFirstRequest: unresolvedFollowUp);
+
             if (followUp.Length > 0 && !IsClippedRequest(followUp))
             {
-                if (CollapseImmediateRepeats(followUp) is not { } collapsed || !IsClippedRequest(collapsed))
+                var collapsed = CollapseImmediateRepeats(followUp);
+                if (collapsed is not null && IsClippedRequest(collapsed))
+                    followUp = collapsed;
+                else if (ReadCompoundJoinerLength(tail) > 0 &&
+                         FindUnresolvedRequestOpening(collapsed ?? followUp) is { } opening)
+                    followUp = opening;
+                else
                     continue;
-                followUp = collapsed;
             }
 
-            var request = TrimClausePauses(phrase[..boundary]);
             var command = adjacentRequest
                 ? FindRegisteredAdjacentPredecessor(request)
                 : IsCompleteClause(request) ? request : CollapseImmediateRepeats(request);
@@ -15881,6 +15993,22 @@ public static class PegasusQuipRoutes
                 JiboInteractionService.IsUnfinishedLoopTraitQuestion(phrase) ||
                 IncompleteRequests.Contains(phrase) || IsClippedLegacyPersonalityClause(phrase);
         }
+    }
+
+    private static string? FindUnresolvedRequestOpening(string clause)
+    {
+        // Only consider short fragments. A request opening can justify another probe,
+        // but a later transcript still has to resolve to a real command before playback.
+        var words = clause.Split(' ');
+        if (words is not ["tell" or "show" or "give", "me" or "us", "a" or "an" or "another", .. var fragment] ||
+            fragment.Length is < 1 or > 2 ||
+            fragment.Any(word => word is "and" or "then" or "but" or "or" or "in"))
+            return null;
+
+        var request = TranscriptTextNormalizer.StripTrailingCourtesyWords(clause);
+        return SpokenIntents.Contains(request) || ResolveDynamicClause(request) is not null
+            ? null
+            : string.Join(' ', words, 0, 3);
     }
 
     private static int ReadUnfinishedClauseJoinerLength(string tail)
@@ -15972,9 +16100,8 @@ public static class PegasusQuipRoutes
 
     internal static CompoundClause[]? FindCompoundRequest(string phrase, string sourceTranscript, bool hasPendingPizzaFact = false)
     {
-        if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
-
         phrase = NormalizeSpokenPhrase(phrase);
+        if (sourceTranscript.IndexOfAny(['"', '“', '”']) >= 0) return null;
         if (SpokenIntents.Contains(phrase)) return null;
         if (FindExactCompoundRequest(phrase, hasPendingPizzaFact) is { } exact) return exact;
 
@@ -15982,13 +16109,42 @@ public static class PegasusQuipRoutes
         for (var trailingWords = 1; trailingWords <= MaxTrailingSpeechWords && boundary > 0; trailingWords++)
         {
             var tail = phrase[(boundary + 1)..];
-            if ((IsTrailingConversation(tail) || IsTrailingRecognitionNoise(tail)) &&
-                FindExactCompoundRequest(phrase[..boundary], hasPendingPizzaFact) is { } recovered)
+            var knownNoise = IsTrailingConversation(tail) || IsTrailingRecognitionNoise(tail);
+            var prefix = phrase[..boundary];
+            var possibleNascarNoise = !knownNoise && trailingWords <= 3 &&
+                                      prefix.Contains(" nascar", StringComparison.Ordinal) && IsNascarRiddleTailNoise(tail);
+            var possibleImageChatter = ReadCompoundJoinerLength(tail) > 0 || IsGenericImageChatter(tail);
+            if ((knownNoise || possibleNascarNoise || possibleImageChatter) &&
+                FindExactCompoundRequest(prefix, hasPendingPizzaFact) is { } recovered &&
+                (knownNoise || possibleNascarNoise && IsNascarRiddlePair(recovered) ||
+                 possibleImageChatter && IsImageRequestIntent(recovered[^1].Intent) &&
+                 (IsGenericImageChatter(tail) ||
+                  IsRecoverableJoinedImageTail(recovered[^1].Intent, tail, allowUnfinishedFollowUp: false))))
                 return recovered;
             boundary = phrase.LastIndexOf(' ', boundary - 1);
         }
 
         return null;
+    }
+
+    internal static bool IsNascarRiddlePair(CompoundClause[] clauses) =>
+        clauses is [{ Intent: "robot_plans_for_nascar" }, { Intent: "robot_tell_riddle" }];
+
+    private static bool IsNascarRiddleTailNoise(string tail)
+    {
+        // This recognition error appeared after the full riddle request on Royal.
+        if (tail == "what's your glitter") return true;
+
+        // Preserve explicit conjunctions and short standalone or unfinished commands.
+        var firstWordEnd = tail.IndexOf(' ');
+        var firstWord = firstWordEnd < 0 ? tail : tail[..firstWordEnd];
+        return !JiboInteractionService.IsSpokenControlRequest(tail) &&
+               firstWord is not ("and" or "then" or "in" or "but" or "or" or
+                   "what" or "what's" or "who" or "who's" or "where" or "when" or "why" or "how" or
+                   "do" or "does" or "did" or "can" or "could" or "would" or "will" or "is" or "are" or
+                   "tell" or "show" or "give" or "play" or "stop" or "set" or "open" or "start" or "turn" or "switch") &&
+               !SpokenIntents.Contains(tail) && !IncompleteRequests.Contains(tail) &&
+               ResolveDynamicClause(tail) is null;
     }
 
     internal static CompoundClause[]? FindCompoundRequestAfterLeadingChatter(
@@ -16008,13 +16164,13 @@ public static class PegasusQuipRoutes
         var clauses = new List<CompoundClause>(3);
         return FindMatches(phrase) ? match : null;
 
-        bool FindMatches(string remainingPhrase)
+        bool FindMatches(string remainingPhrase, bool sharesImageRequest = false)
         {
             var finalClause = clauses is [{ Intent: "robot_wants_mac_and_cheese" }] &&
                               remainingPhrase is ("do you would you like some hot chop" or "some hot chocolate" or "some hot cocoa")
                 ? "would you like some hot chocolate"
                 : remainingPhrase;
-            if (clauses.Count > 0 && ResolveClause(finalClause) is { } resolvedFinalClause)
+            if (clauses.Count > 0 && ResolveConjunct(finalClause, sharesImageRequest) is { } resolvedFinalClause)
             {
                 if (match is not null) return false;
                 match = [.. clauses, resolvedFinalClause];
@@ -16056,16 +16212,31 @@ public static class PegasusQuipRoutes
                                             ResolveClause(remaining.ToString()) is { Intent: "robot_opinion_of_cheese" };
                 if ((misheardJoinerLength > 0 && adjacentPredecessor is null) ||
                     (separatorLength == 0 && adjacentPredecessor is null && !adjacentForecast && !adjacentActivity && !adjacentCheeseOpinion) ||
-                    ResolveClause(adjacentPredecessor ?? remainingPhrase[..boundary]) is not { } clause ||
+                    ResolveConjunct(adjacentPredecessor ?? remainingPhrase[..boundary], sharesImageRequest) is not { } clause ||
                     adjacentActivity && clause.Intent != "robot_knows_r2d2")
                     continue;
 
                 clauses.Add(clause);
-                if (!FindMatches(remainingPhrase[(boundary + 1 + separatorLength + misheardJoinerLength)..])) return false;
+                if (!FindMatches(remainingPhrase[(boundary + 1 + separatorLength + misheardJoinerLength)..],
+                        separatorLength > 0 && IsImageRequestIntent(clause.Intent)))
+                    return false;
                 clauses.RemoveAt(clauses.Count - 1);
             }
 
             return true;
+        }
+
+        CompoundClause? ResolveConjunct(string clause, bool sharesImageRequest)
+        {
+            var direct = ResolveClause(clause);
+            if (direct is not null || !sharesImageRequest) return direct;
+
+            // Carry a visual request forward to a bare object only when the catalog resolves it.
+            var subject = TrimClausePauses(TranscriptTextNormalizer.StripTrailingCourtesyWords(clause));
+            var sharedRequest = $"show me {subject}";
+            return MatchSpokenImageObject(sharedRequest) is { } image && image != clauses[^1].Intent
+                ? new CompoundClause(image, AllowsAnyFlag: image == "robot_show_regional_flag" && IsSpokenAnyFlagRequest(sharedRequest))
+                : null;
         }
 
         CompoundClause? ResolveClause(string clause)
@@ -16098,7 +16269,9 @@ public static class PegasusQuipRoutes
         static CompoundClause? ResolveExactClause(string clause)
         {
             var matches = SpokenIntents[clause];
-            if (!matches.Any()) return ResolveDynamicClause(clause);
+            if (!matches.Any())
+                return ResolveDynamicClause(clause) ??
+                       (MatchSpokenImageObject(clause) is { } image ? new CompoundClause(image) : null);
 
             var distinct = matches.Distinct(StringComparer.Ordinal).Take(2).ToArray();
             return distinct is [var intent] && intent != "robot_turn_off_eye"

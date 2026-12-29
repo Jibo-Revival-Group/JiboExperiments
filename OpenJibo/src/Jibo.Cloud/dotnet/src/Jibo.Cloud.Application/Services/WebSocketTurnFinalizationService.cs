@@ -3662,13 +3662,20 @@ public sealed class WebSocketTurnFinalizationService(
         // STT can finish after the capture deadline even though the rest of the
         // command arrived before it. Retry the newer buffer without extending capture.
         if (bufferedAudioGrew && turnState.IncompletePegasusDeferralCount < 3 &&
-            IsHotphraseOggProbeCandidate(turnState) &&
-            (unfinishedClause is not null || awaitingBeatboxRecovery ||
-             PegasusQuipRoutes.FindCompoundRequest(continuedBackgroundRequest ?? normalized, sourceTranscript) is { Length: 2 } &&
-             !HasOnlyComfortNoiseSinceProbe(turn, turnState)))
+            IsHotphraseOggProbeCandidate(turnState))
         {
-            reason = "pegasus_request_incomplete";
-            return true;
+            if (unfinishedClause is not null || awaitingBeatboxRecovery)
+            {
+                reason = "pegasus_request_incomplete";
+                return true;
+            }
+
+            var compound = PegasusQuipRoutes.FindCompoundRequest(continuedBackgroundRequest ?? normalized, sourceTranscript);
+            if (compound is { Length: 2 } && !HasOnlyComfortNoiseSinceProbe(turn, turnState))
+            {
+                reason = "pegasus_request_incomplete";
+                return true;
+            }
         }
 
         if (turnState.IncompletePegasusDeferralCount < 2 && turnAge < hardAge &&

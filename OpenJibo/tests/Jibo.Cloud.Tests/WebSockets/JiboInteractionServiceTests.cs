@@ -6050,6 +6050,28 @@ public sealed class JiboInteractionServiceTests
     [InlineData("Show me ping pong and we go", "robot_play_ping_pong")]
     [InlineData("Show me ping pong in we go", "robot_play_ping_pong")]
     [InlineData("Show me ping pong and they went", "robot_play_ping_pong")]
+    [InlineData("Show me your Christmas tree did you know that", "robot_show_christmas_tree")]
+    [InlineData("Show me mittens what's the meant", "robot_show_mittens")]
+    [InlineData("Show me Christmas lights words from behind", "robot_show_christmas_lights")]
+    [InlineData("Show me your Christmas tree and show me mittens", "compound_pegasus_quips")]
+    [InlineData("Show me mittens and tell me a riddle", "compound_pegasus_quips")]
+    [InlineData("Show me your Christmas tree and a Christmas tree", "robot_show_christmas_tree")]
+    [InlineData("Show me your Christmas tree and do something", "robot_show_christmas_tree")]
+    [InlineData("Show me mittens and what", "robot_show_mittens")]
+    [InlineData("Show me Christmas tree stuff please", "robot_show_christmas_tree")]
+    [InlineData("Show me your Christmas tree stuff please", "robot_show_christmas_tree")]
+    [InlineData("Show me mittens stuff please", "robot_show_mittens")]
+    [InlineData("Show me your Christmas tree and stuff", "robot_show_christmas_tree")]
+    [InlineData("So show me mittens and do something special", "robot_show_mittens")]
+    [InlineData("Show me your latest mittens and do something and do something special", "robot_show_mittens")]
+    [InlineData("Show us your new Christmas tree and things", "robot_show_christmas_tree")]
+    [InlineData("Show me your latest mittens and show me Christmas tree", "compound_pegasus_quips")]
+    [InlineData("Show me Christmas tree and show me your latest mittens and stuff", "compound_pegasus_quips")]
+    [InlineData("Show me mittens and stuff then play chess", "not_understood")]
+    [InlineData("Show me your red mittens and stuff", "not_understood")]
+    [InlineData("And do something special", "not_understood")]
+    [InlineData("Show me mittens and chess", "not_understood")]
+    [InlineData("Show me your Christmas tree play chess", "not_understood")]
     [InlineData("Show me Christmas stockings, I think", "robot_show_christmas_stockings")]
     [InlineData("Show me Christmas stockings and she said", "robot_show_christmas_stockings")]
     [InlineData("Show me a turkey and I don't know why I hear some", "robot_show_turkey")]
@@ -6122,6 +6144,24 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal(expectedIntent, decision.IntentName);
+    }
+
+    [Theory]
+    [InlineData("show me mittens what's the moon", "Show me mittens. What's the moon?")]
+    [InlineData("show me mittens what's the moon", "Show me mittens.What's the moon?")]
+    [InlineData("show me mittens speak louder", "Show me mittens speak louder")]
+    [InlineData("show me mittens then what's the moon", "Show me mittens, then what's the moon?")]
+    [InlineData("show me mittens then tell me a rid", "Show me mittens, then tell me a rid")]
+    public void VisualChatterRecovery_DoesNotDiscardSeparateOrIncompleteCommands(string command, string raw)
+    {
+        Assert.Null(PegasusQuipRoutes.TryRecoverFromDisfluentSpeech(command, raw));
+    }
+
+    [Fact]
+    public void NascarChatterRecovery_PreservesVolumeControlFragment()
+    {
+        const string command = "what are your plans for nascar and tell me a riddle speak louder";
+        Assert.Null(PegasusQuipRoutes.FindCompoundRequest(command, command));
     }
 
     [Fact]
@@ -13745,13 +13785,15 @@ public sealed class JiboInteractionServiceTests
         Assert.NotEmpty(Assert.IsType<string>(sections[1]["text"]));
     }
 
-    [Fact]
-    public async Task BuildDecisionAsync_CompoundWinterDisplays_PreservesBothAnimationsInOrder()
+    [Theory]
+    [InlineData("Let me see your Christmas tree and let me see your mittens.")]
+    [InlineData("Show me your Christmas tree and your mittens.")]
+    [InlineData("Show me your Christmas tree and mittens.")]
+    [InlineData("Show us the Christmas tree and your latest mittens, please.")]
+    [InlineData("Show me Christmas tree and your mittens and stuff.")]
+    public async Task BuildDecisionAsync_CompoundWinterDisplays_PreservesBothAnimationsInOrder(string transcript)
     {
-        var decision = await CreateService().BuildDecisionAsync(new TurnContext
-        {
-            RawTranscript = "Let me see your Christmas tree and let me see your mittens."
-        });
+        var decision = await CreateService().BuildDecisionAsync(new TurnContext { RawTranscript = transcript });
 
         Assert.Equal("compound_pegasus_quips", decision.IntentName);
         var sections = Assert.IsType<Dictionary<string, object?>[]>(decision.SkillPayload?["compound_sections"]);
@@ -24197,9 +24239,14 @@ public sealed class JiboInteractionServiceTests
             RawTranscript = "Show me any flag and tell me a riddle", Attributes = attributes
         });
 
+        var shared = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Show me mittens and any flag", Attributes = attributes
+        });
+
         Assert.Equal(mimId, standalone.SkillPayload?["mim_id"]);
         Assert.StartsWith(standalone.ReplyText, paired.ReplyText);
-        foreach (var decision in new[] { standalone, paired })
+        foreach (var decision in new[] { standalone, paired, shared })
         {
             var markup = System.Xml.Linq.XElement.Parse(Assert.IsType<string>(decision.SkillPayload?["esml"]));
             Assert.Contains(markup.Descendants("anim"), item => (string?)item.Attribute("filter") == "canadian-flag");

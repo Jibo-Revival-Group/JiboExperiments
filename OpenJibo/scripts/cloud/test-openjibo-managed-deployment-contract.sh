@@ -191,8 +191,7 @@ required_workflow_markers=(
   "Verify existing production database binding"
   "verify-openjibo-production-database-binding.py"
   "production_database_binding_bootstrap_confirmed"
-  "if ! app_names_json="
-  "Production Container App must be named openjibo-cloud"
+  "OPENJIBO_CONTAINER_APP_NAME: openjibo-cloud"
   "az postgres flexible-server show"
   "containerapp revision list"
   "openjiboDatabaseBindingBootstrapCompleted"
@@ -236,6 +235,11 @@ for marker in "${required_workflow_markers[@]}"; do
     exit 1
   fi
 done
+
+if [[ "$workflow_text" == *'--query "[0].name"'* ]]; then
+  echo "Managed deployment must select its app by name when multiple apps share a resource group." >&2
+  exit 1
+fi
 
 valid_binding_fixture='[{"properties":{"active":true,"trafficWeight":100,"template":{"containers":[{"env":[
   {"name":"OpenJibo__Deployment__PostgreSqlServerName","value":"psql-current"},

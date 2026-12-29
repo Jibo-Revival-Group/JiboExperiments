@@ -407,12 +407,41 @@ if [[ "$run_migration" == true ]]; then
 fi
 
 echo "Deploying Open Jibo managed Container Apps stack to resource group '${resource_group_name}'"
+target_app_name="$(python3 - "$resolved_parameters_path" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as parameter_file:
+    parameters = json.load(parameter_file)["parameters"]
+
+app_name = parameters.get("containerAppName", {}).get("value")
+if not app_name:
+    workload = parameters.get("workloadName", {}).get("value", "openjibo")
+    environment = parameters.get("environmentName", {}).get("value", "managed")
+    app_name = f"ca-{workload}-{environment}"
+print(app_name)
+PY
+)"
+existing_app_name="$(az containerapp list \
+  --resource-group "$resource_group_name" \
+  --query "[?name=='${target_app_name}'].name | [0]" \
+  --output tsv)"
+existing_custom_domains='[]'
+if [[ -n "$existing_app_name" ]]; then
+  existing_custom_domains="$(az containerapp show \
+    --resource-group "$resource_group_name" \
+    --name "$existing_app_name" \
+    --query 'properties.configuration.ingress.customDomains || `[]`' \
+    --output json)"
+fi
+
 deployment_args=(
   az deployment group create
   --resource-group "$resource_group_name"
   --name "$deployment_name"
   --template-file "$resolved_template_path"
   --parameters "@${resolved_parameters_path}"
+  --parameters "existingCustomDomains=${existing_custom_domains}"
   --parameters "registryLoginServer=${registry_login_server}"
   --parameters "keyVaultName=${key_vault_name}"
   --parameters "imageTag=${image_tag}"
@@ -496,6 +525,23 @@ PY
       return
     fi
 
+    if python3 - "$existing_custom_domains" "$hostname" <<'PY'
+import json
+import sys
+
+domains = json.loads(sys.argv[1])
+hostname = sys.argv[2].lower()
+sys.exit(0 if any(
+    domain.get("name", "").lower() == hostname
+    and domain.get("bindingType") == "SniEnabled"
+    and domain.get("certificateId")
+    for domain in domains
+) else 1)
+PY
+    then
+      echo "Kept the existing TLS binding for hostname '${hostname}'." >&2
+      return
+    fi
     echo "Adding hostname '${hostname}' to Container App '${container_app_name}'. DNS must point directly at the generated Container App hostname before Azure can issue the managed certificate." >&2
     az containerapp hostname add \
       --resource-group "$resource_group_name" \

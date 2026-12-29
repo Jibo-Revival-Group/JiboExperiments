@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Jibo.Cloud.Infrastructure.Media;
 using Jibo.Cloud.Infrastructure.Persistence;
+using Jibo.Cloud.Migrations;
 using Npgsql;
 using Serilog;
 using Serilog.Events;
@@ -98,8 +99,15 @@ try
             if (applied.TryGetValue(scriptName, out var knownChecksum))
             {
                 if (!string.Equals(knownChecksum, checksum, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException(
-                        $"Migration script '{scriptName}' has changed after being applied to '{target}'.");
+                {
+                    if (!MigrationLineEndings.MatchesAlternateChecksum(scriptText, knownChecksum))
+                    {
+                        throw new InvalidOperationException(
+                            $"Migration script '{scriptName}' has changed after being applied to '{target}'.");
+                    }
+
+                    Log.Information("[{Target}] accepted historical line endings for {ScriptName}", target, scriptName);
+                }
 
                 if (options.Verbose) Log.Debug("[{Target}] already applied: {ScriptName}", target, scriptName);
                 continue;

@@ -21,6 +21,27 @@ public sealed class RepeatLastCommandInteractionServiceTests
         Assert.Equal("It landed on 4.", repeat.ReplyText);
     }
 
+    [Theory]
+    [InlineData("repeat", "robot_idle_repeat")]
+    [InlineData("Say what?", "robot_partial_say_what")]
+    [InlineData("Nothing.", "robot_partial_nevermind")]
+    [InlineData("You got that wrong.", "robot_acknowledges_wrong_answer")]
+    [InlineData("continue", "robot_idle_continue")]
+    [InlineData("I'm all done", "robot_idle_done")]
+    public async Task BuildDecisionAsync_IdleFollowUp_DoesNotReplaceReplayableCommand(
+        string transcript, string expectedIntent)
+    {
+        var service = CreateService(new RepeatLastCommandStore(), new FixedIndexRandomizer(3));
+        await service.BuildDecisionAsync(CreateTurn("roll a dice", "robot-a"));
+
+        var followUp = await service.BuildDecisionAsync(CreateTurn(transcript, "robot-a"));
+        var replay = await service.BuildDecisionAsync(CreateTurn("do that again", "robot-a"));
+
+        Assert.Equal(expectedIntent, followUp.IntentName);
+        Assert.Equal("roll_dice", replay.IntentName);
+        Assert.Equal("It landed on 4.", replay.ReplyText);
+    }
+
     [Fact]
     public async Task BuildDecisionAsync_DoThatAgain_WithColdStore_ReturnsDontRemember()
     {

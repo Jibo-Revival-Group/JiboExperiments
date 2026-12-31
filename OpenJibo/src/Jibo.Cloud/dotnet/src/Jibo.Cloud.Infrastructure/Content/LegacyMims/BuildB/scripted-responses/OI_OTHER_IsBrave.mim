@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't quite remember what we're talking about, but if I did or said something brave, I have to say I'm pretty proud of myself.",
+			"prompt": "If I did or said something brave, I have to say I'm pretty proud of myself.",
 			"media": "TTS",
 			"prompt_id": "OI_OTHER_IsBrave_AN_01"
 		}

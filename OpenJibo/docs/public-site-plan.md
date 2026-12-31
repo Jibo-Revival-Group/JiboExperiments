@@ -92,6 +92,11 @@ manual main-only GitHub Pages publication. The domain cutover is complete;
 visual acceptance and fuller contact/documentation journeys remain outstanding.
 Commercial membership belongs on each provider's own clearly labeled surface.
 
+The publication workflow verifies the homepage, setup page, and stylesheet at
+the public HTTPS domain against the uploaded files' SHA-256 digests. A successful
+Pages deployment with older content still serving at the public domain fails
+this check after the propagation window.
+
 The [official distribution plan](official-distribution-plan.md) adds versioned
 downloads, isolated/hybrid/managed starter packages, host adapters and verified
 updates/mirrors to this site work. Promote the revival group and its existing

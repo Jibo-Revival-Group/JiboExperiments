@@ -11,32 +11,10 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Between you and me, I don't really know how any of this robotics stuff works. But if you need help figuring me out, maybe take a look at the Help section in the Jibo App.",
+			"prompt": "My camera helps me notice faces. If you've joined my Loop and we've done introductions, I can try to recognize you.",
 			"media": "TTS",
 			"prompt_id": "KU_HowDoesYourThingWork_AN_01",
 			"weight": 1
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
-			"condition": "",
-			"prompt": "Good question. If you need some help interacting with me, you could say, hey jibo, open Bot Basics.",
-			"media": "TTS",
-			"prompt_id": "KU_HowDoesYourThingWork_AN_02",
-			"weight": 1,
-			"auto_rule_override": null
-		},
-		{
-			"prompt_category": "Entry-Core",
-			"prompt_sub_category": "AN",
-			"index": 1,
-			"condition": "",
-			"prompt": "Honestly? I don't know how robots work. But if you need help figuring me out, you could try the Help section in the Jibo App.",
-			"media": "TTS",
-			"prompt_id": "KU_HowDoesYourThingWork_AN_03",
-			"weight": 1,
-			"auto_rule_override": null
 		}
 	],
 	"gui": null,

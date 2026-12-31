@@ -204,34 +204,12 @@ internal static class ChitchatStateMachine
                         "want to hang out",
                         "be helpful",
                         "dance from time to time"                );
-            case "robot_want_to_talk_about":
-                return BuildScriptedResponseDecision(
-                    catalog,
-                    randomizer,
-                    "robot_want_to_talk_about",
-                    "surprise me");
             case "robot_job":
                 return BuildScriptedResponseDecision(
                     catalog,
                     randomizer,
                     "robot_job",
                     "more fun than a job", "here to help you out");
-            case "robot_origin_created":
-                return BuildScriptedResponseDecision(
-                    catalog,
-                    randomizer,
-                    "robot_origin_created",
-                        "create something",
-                        "some people wanted to create something",
-                        "wanted to create something",
-                        "built a robot",
-                        "came out from a box"                );
-            case "robot_origin_from":
-                return BuildScriptedResponseDecision(
-                    catalog,
-                    randomizer,
-                    "robot_origin_from",
-                    "boston", "came out from a box");
             case "robot_identity":
                 return BuildScriptedResponseDecision(
                     catalog,
@@ -314,12 +292,6 @@ internal static class ChitchatStateMachine
                         "people like you are definitely my favorite thing",
                         "electricity and people",
                         "soft spot for electricity"                );
-            case "robot_nickname":
-                return BuildScriptedResponseDecision(
-                    catalog,
-                    randomizer,
-                    "robot_nickname",
-                    "just jibo", "nickname");
             case "robot_name":
                 return BuildScriptedResponseDecision(
                     catalog,
@@ -419,7 +391,8 @@ internal static class ChitchatStateMachine
     public static bool IsLikelyEmotionUtterance(string transcript)
     {
         var normalizedLoweredTranscript = NormalizeForPhraseMatching(transcript);
-        return IsEmotionQuery(normalizedLoweredTranscript) ||
+        return PegasusEmotionReplies.ResolvePhrase(transcript) is not null ||
+               IsEmotionQuery(normalizedLoweredTranscript) ||
                TryResolveEmotionCommand(normalizedLoweredTranscript, out _);
     }
 
@@ -444,6 +417,36 @@ internal static class ChitchatStateMachine
             ContextUpdates: BuildContextUpdates(
                 EmotionQueryRoute,
                 null));
+    }
+
+    internal static JiboInteractionDecision? TryBuildAuthoredEmotionDecision(
+        JiboExperienceCatalog catalog, IJiboRandomizer randomizer, string? currentEmotion, string mimId,
+        DateTimeOffset? referenceLocalTime, double? valence)
+    {
+        // The robot reports Pegasus states directly. Resolve the cloud's shorthand only
+        // when there is no authored response for the state we received.
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
+        string?[] reportedEmotion = [currentEmotion];
+        var candidates = mimId == PegasusEmotionReplies.HappyEncouragementMim
+            ? reportedEmotion
+            : reportedEmotion.Concat(ResolveEmotionVariants(currentEmotion)).Append("NEUTRAL");
+        foreach (var emotion in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var candidateContext = context with
+            {
+                Emotion = emotion,
+                EmotionValence = valence ?? (string.Equals(emotion, "neutral", StringComparison.OrdinalIgnoreCase) ? 0 : null)
+            };
+            if (!LegacyMimScriptedReplyBuilder.TrySelectMimReply(catalog, randomizer, "emotion_query",
+                    candidateContext, null, mimId, [], out var reply) ||
+                reply is null || string.IsNullOrWhiteSpace(reply.ReplyText))
+                continue;
+            return BuildEmotionQueryDecision("emotion_query", reply.ReplyText) with
+            {
+                SkillPayload = LegacyMimDecisionMetadata.BuildSkillPayload(reply)
+            };
+        }
+        return null;
     }
 
     private static JiboInteractionDecision BuildEmotionCommandDecision(IJiboRandomizer randomizer, string emotion)

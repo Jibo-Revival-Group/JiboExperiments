@@ -4,6 +4,8 @@ namespace Jibo.Cloud.Application.Services;
 
 internal static class LegacyMimScriptedReplyBuilder
 {
+    private static readonly int[] DieFaces = [1, 2, 3, 4, 5, 6];
+
     internal static JiboInteractionDecision BuildScriptedDecision(
         JiboExperienceCatalog catalog,
         IJiboRandomizer randomizer,
@@ -78,6 +80,17 @@ internal static class LegacyMimScriptedReplyBuilder
         selection = null;
         var mimReplies = LegacyMimIntentResolver.TryResolveReplies(catalog, intentName, explicitMimId);
         if (mimReplies is not { Count: > 0 }) return false;
+
+        context = explicitMimId switch
+        {
+            "RA_JBO_FlipCoin" => context with { CoinFace = randomizer.Choose<string>(["heads", "tails"]) },
+            "RA_JBO_RollOneDie" => context with { Dice = (randomizer.Choose(DieFaces), null) },
+            "RA_JBO_RollTwoDice" or "RI_JBO_LikesRollingDice" => context with
+            {
+                Dice = (randomizer.Choose(DieFaces), randomizer.Choose(DieFaces))
+            },
+            _ => context
+        };
 
         var conditionedMatches = LegacyMimReplySelector.FilterMatchingReplies(mimReplies, context);
         if (conditionedMatches.Length == 0) return false;

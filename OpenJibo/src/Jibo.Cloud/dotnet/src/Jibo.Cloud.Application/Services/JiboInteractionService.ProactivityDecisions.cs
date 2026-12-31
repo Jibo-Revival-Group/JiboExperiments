@@ -16,7 +16,33 @@ public sealed partial class JiboInteractionService
     ];
 
     private static readonly string[] RobotTriggeredSurpriseKinds = ["fact", "joke"];
-    private static readonly string[] DaytimeRobotTriggeredSurpriseKinds = ["fact", "word_game", "joke"];
+    private const string ScriptedSurprise = "proactive_scripted_surprise";
+    private const string ShuffleMim = "RA_JBO_Shuffle";
+    private static readonly HashSet<string> ShufflePromptIds =
+    [
+        "RA_JBO_Shuffle_AN_01", "RA_JBO_Shuffle_AN_03", "RA_JBO_Shuffle_AN_08",
+        "RA_JBO_Shuffle_AN_10", "RA_JBO_Shuffle_AN_13", "RA_JBO_Shuffle_AN_14",
+        "RA_JBO_Shuffle_AN_17", "RA_JBO_Shuffle_AN_19", "RA_JBO_Shuffle_AN_21",
+        "RA_JBO_Shuffle_AN_26", "RA_JBO_Shuffle_AN_29", "RA_JBO_Shuffle_AN_31",
+        "RA_JBO_Shuffle_AN_42", "RA_JBO_Shuffle_AN_43", "RA_JBO_Shuffle_AN_54",
+        "RA_JBO_Shuffle_AN_61", "RA_JBO_Shuffle_AN_64", "RA_JBO_Shuffle_AN_67",
+        "RA_JBO_Shuffle_AN_86", "RA_JBO_Shuffle_AN_87", "RA_JBO_Shuffle_AN_89"
+    ];
+    private static readonly string[] DaytimeRobotTriggeredSurpriseKinds = ["fact", "word_game", ScriptedSurprise, "joke"];
+    private static readonly string[] DaytimeScriptedSurpriseIntents =
+        ["robot_tell_haiku", "robot_tell_palindrome", "robot_tell_weird_word"];
+    private static readonly string[] ScriptedSurpriseIntents =
+    [
+        "robot_tell_haiku",
+        "robot_tell_palindrome",
+        "robot_tell_weird_word",
+        "robot_tell_fortune",
+        "robot_tell_deep_thought",
+        "robot_words_of_wisdom",
+        "robot_tell_poem",
+        "robot_tell_dream",
+        ShuffleMim
+    ];
 
     private JiboInteractionDecision BuildRobotTriggeredSurpriseDecision(JiboExperienceCatalog catalog,
         DateTimeOffset? referenceLocalTime)
@@ -28,6 +54,7 @@ public sealed partial class JiboInteractionService
         {
             "word_game" => new JiboInteractionDecision("proactive_word_game_suggestion",
                 "For a quick word game, ask me to play Word of the Day."),
+            ScriptedSurprise => BuildScriptedSurpriseDecision(catalog, DaytimeScriptedSurpriseIntents, referenceLocalTime),
             "joke" when catalog.Jokes.Count > 0 => BuildProactiveJokeDecision(catalog) with { SkillName = "chitchat-skill" },
             _ => BuildProactiveFunFactDecision(catalog)
         };
@@ -58,8 +85,38 @@ public sealed partial class JiboInteractionService
             "proactive_offer_pizza_fact" => BuildProactivePizzaFactOfferDecision(),
             "proactive_fun_fact" => BuildProactiveFunFactDecision(catalog),
             "proactive_joke" => BuildProactiveJokeDecision(catalog),
+            ScriptedSurprise => BuildScriptedSurpriseDecision(catalog, ScriptedSurpriseIntents, referenceLocalTime),
             _ => new JiboInteractionDecision("surprise", randomizer.Choose(catalog.SurpriseReplies))
         };
+    }
+
+    private JiboInteractionDecision BuildScriptedSurpriseDecision(
+        JiboExperienceCatalog catalog, IReadOnlyList<string> quipIntents, DateTimeOffset? referenceLocalTime)
+    {
+        var shuffleReplies = quipIntents.Contains(ShuffleMim) && catalog.MimReplies.TryGetValue(ShuffleMim, out var replies)
+            ? replies.Where(reply => reply.PromptId is { } id && ShufflePromptIds.Contains(id)).ToArray()
+            : [];
+        var available = quipIntents
+            .Where(intent => intent == ShuffleMim
+                ? shuffleReplies.Length > 0
+                : LegacyMimIntentResolver.TryResolveReplies(
+                    catalog, intent, PegasusQuipRoutes.GetMimId(intent)) is { Count: > 0 })
+            .ToArray();
+        if (available.Length == 0) return BuildProactiveFunFactDecision(catalog);
+
+        var intent = randomizer.Choose(available);
+        if (intent == ShuffleMim)
+        {
+            var selected = LegacyMimReplySelector.Select(shuffleReplies, randomizer,
+                LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime), null, shuffleReplies[0].Reply, ShuffleMim);
+            return new JiboInteractionDecision(ScriptedSurprise, selected.ReplyText, "chitchat-skill",
+                LegacyMimDecisionMetadata.BuildSkillPayload(selected),
+                ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+        }
+
+        return BuildPerformanceDecision(catalog, intent, "I don't have that one ready right now.",
+            PegasusQuipRoutes.GetMimId(intent), referenceLocalTime)
+            with { IntentName = ScriptedSurprise, SkillName = "chitchat-skill" };
     }
 
     private List<ProactivityCandidate> BuildProactivityCandidates(
@@ -93,6 +150,7 @@ public sealed partial class JiboInteractionService
 
         candidates.Add(new ProactivityCandidate("proactive_fun_fact", 90));
         candidates.Add(new ProactivityCandidate("proactive_joke", 90));
+        candidates.Add(new ProactivityCandidate(ScriptedSurprise, 90));
         candidates.Add(new ProactivityCandidate("proactive_offer_pizza_fact", 90));
         return candidates;
     }

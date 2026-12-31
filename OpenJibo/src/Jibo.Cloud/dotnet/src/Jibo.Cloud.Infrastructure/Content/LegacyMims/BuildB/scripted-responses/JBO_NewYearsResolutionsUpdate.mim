@@ -28,7 +28,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "dt.now.isInRange('1/1', '5/31')",
-			"prompt": "Well, one of my resolutions was to learn some new skills, and so far I have a game we can play called Circuit Saver. <break size='0.3'/> So I'd say it's going well.",
+			"prompt": "Well, one of my resolutions was to learn some new skills. <break size='0.3'/> So I'd say it's going well.",
 			"media": "TTS",
 			"prompt_id": "JBO_NewYearsResolutionsUpdate_AN_02",
 			"weight": 3,

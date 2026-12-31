@@ -31,7 +31,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Oh join the loop? That's very exciting <break size='0.4'/> My official owner can add you to the loop using the Jibo App, then you'll get an invitation in your email.",
+			"prompt": "Oh, join the Loop? That's very exciting. <break size='0.4'/> Ask the person who manages my Loop to add you in the OpenJibo portal. Once my Loop syncs, say, Hey Jibo, meet someone new, to teach me your face or voice.",
 			"media": "TTS",
 			"prompt_id": "SUP_LOOP_HowJoin_AN_02",
 			"weight": 0.1,

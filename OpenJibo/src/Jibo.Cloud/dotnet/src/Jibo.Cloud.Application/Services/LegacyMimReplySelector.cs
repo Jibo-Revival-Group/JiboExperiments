@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Security;
 using System.Xml.Linq;
 using Jibo.Cloud.Application.Abstractions;
 
@@ -43,20 +45,64 @@ internal static class LegacyMimReplySelector
             };
         }
 
-        var chosen = ChooseWeighted(randomizer, pool);
+        // Games, weather commentary, and the general holiday greeting use relative weights.
+        var chosen = ChooseWeighted(randomizer, pool,
+            preferHighestWeight: context.CoinFace is null && context.Dice is null &&
+                                 pool[0].MimId != "RN_HappyHolidays" &&
+                                 pool[0].MimId?.StartsWith("WeatherComment", StringComparison.Ordinal) != true);
         var isSantaTracker = string.Equals(chosen.MimId, "RA_JBO_ShowSantaTracker", StringComparison.OrdinalIgnoreCase);
         var isMittens = string.Equals(chosen.MimId, "RA_JBO_ShowMittens", StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(chosen.MimId, "RI_JBO_WantsClothesWinterArms", StringComparison.OrdinalIgnoreCase);
-        var replyText = LegacyMimTemplateRenderer.Render(chosen.Reply, displayName);
+        var reply = context.RobotBirthdate is { } birthdate
+            ? JiboInteractionService.RenderAgeTemplate(chosen.Reply,
+                new DateTimeOffset(context.CurrentDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), birthdate)
+            : chosen.Reply;
+        if (context.CoinFace is { } face)
+            reply = reply.Replace("${coin.a}", face, StringComparison.Ordinal);
+        if (context.SpeakerBirthdate is { } speakerBirthdate)
+        {
+            reply = reply.Replace("${speaker.birthday}", speakerBirthdate.ToString("MMMM d", CultureInfo.InvariantCulture),
+                StringComparison.Ordinal);
+            if (chosen.MimId == "USR_HowOldAmI")
+            {
+                var years = JiboInteractionService.ComputeAgeYears(context.CurrentDate, speakerBirthdate);
+                var days = context.CurrentDate.DayNumber - speakerBirthdate.DayNumber;
+                reply = reply
+                    .Replace("${speaker.age.supplemented}", JiboInteractionService.FormatAgeUnit(years, "year"), StringComparison.Ordinal)
+                    .Replace("${speaker.age.supplemented.days}", JiboInteractionService.FormatAgeUnit(days, "day"), StringComparison.Ordinal)
+                    .Replace("${speaker.age.days.value - 1}", Math.Max(0, days - 1).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                    .Replace("${speaker.age.days}", days.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                    .Replace("${speaker.age.minutes.supplemented}", JiboInteractionService.FormatAgeUnit(1440L * days, "minute"), StringComparison.Ordinal)
+                    .Replace("${speaker.age}", years.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            }
+        }
+        if (context.Dice is { } dice)
+        {
+            reply = reply.Replace("${dice.a}", dice.First.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            if (dice.Second is { } second)
+                reply = reply
+                    .Replace("${dice.b}", second.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                    .Replace("${dice.a + dice.b}", (dice.First + second).ToString(CultureInfo.InvariantCulture),
+                        StringComparison.Ordinal);
+        }
+
+        var replyText = LegacyMimTemplateRenderer.Render(reply, displayName, context.ReferentName);
+        var esml = isMittens
+            ? BuildMittensPlayback(replyText)
+            : LegacyMimTemplateRenderer.RenderEsml(reply, displayName, context.ReferentName,
+                preserveAnimation: isSantaTracker || PegasusQuipRoutes.PreservesAnimation(chosen.MimId),
+                preservePitch: isSantaTracker || PegasusQuipRoutes.PreservesPitch(chosen.MimId),
+                wrapInExpressiveSpeech: !isSantaTracker);
+        if (context.LocationCity is { } city)
+        {
+            replyText = replyText.Replace("${location.city}", city, StringComparison.Ordinal);
+            esml = esml?.Replace("${location.city}", SecurityElement.Escape(city), StringComparison.Ordinal);
+        }
+
         return new LegacyMimSelection
         {
             ReplyText = replyText,
-            Esml = isMittens
-                ? BuildMittensPlayback(replyText)
-                : LegacyMimTemplateRenderer.RenderEsml(chosen.Reply, displayName,
-                    preserveAnimation: isSantaTracker || PegasusQuipRoutes.PreservesAnimation(chosen.MimId),
-                    preservePitch: isSantaTracker || PegasusQuipRoutes.PreservesPitch(chosen.MimId),
-                    wrapInExpressiveSpeech: !isSantaTracker),
+            Esml = esml,
             MimId = chosen.MimId,
             PromptId = chosen.PromptId,
             Emotion = chosen.Emotion
@@ -126,24 +172,25 @@ internal static class LegacyMimReplySelector
 
         if (string.Equals(normalized, "loopMember", StringComparison.OrdinalIgnoreCase)) return hasSpeaker;
 
+        if (normalized.Contains("!!speaker", StringComparison.OrdinalIgnoreCase)) return hasSpeaker;
+
         if (normalized.Contains("!loopMember", StringComparison.OrdinalIgnoreCase) ||
             normalized.Contains("!speaker", StringComparison.OrdinalIgnoreCase))
             return !hasSpeaker;
-
-        if (normalized.Contains("!!speaker", StringComparison.OrdinalIgnoreCase)) return hasSpeaker;
 
         return true;
     }
 
     private static JiboConditionedReply ChooseWeighted(
         IJiboRandomizer randomizer,
-        IReadOnlyList<JiboConditionedReply> replies)
+        IReadOnlyList<JiboConditionedReply> replies,
+        bool preferHighestWeight)
     {
         if (replies.Count == 1) return replies[0];
 
         var maxWeight = replies.Max(reply => EffectiveWeight(reply.Weight));
         var minWeight = replies.Min(reply => EffectiveWeight(reply.Weight));
-        var topTier = Math.Abs(maxWeight - minWeight) < 0.001
+        var topTier = !preferHighestWeight || Math.Abs(maxWeight - minWeight) < 0.001
             ? replies
             : replies
                 .Where(reply => Math.Abs(EffectiveWeight(reply.Weight) - maxWeight) < 0.001)

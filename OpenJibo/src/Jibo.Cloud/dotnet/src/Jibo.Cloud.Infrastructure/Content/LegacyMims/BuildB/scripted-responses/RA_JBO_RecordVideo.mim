@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "As we speak, I can't record video. But I'll be able to do that pretty soon, I think.",
+			"prompt": "As we speak, I can't record video. But you can ask me to take a picture.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_RecordVideo_AN_01"
 		}

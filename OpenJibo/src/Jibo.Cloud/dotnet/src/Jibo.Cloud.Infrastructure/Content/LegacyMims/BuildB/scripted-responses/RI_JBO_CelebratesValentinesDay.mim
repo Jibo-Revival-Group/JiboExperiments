@@ -51,7 +51,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm always up for holidays. My official owner can tell me what holidays we can celebrate together, by going to settings in the Jibo app.",
+			"prompt": "I'm always up for holidays. I'd be happy to celebrate with you.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_CelebratesValentinesDay_AN_02",
 			"weight": 0.1,

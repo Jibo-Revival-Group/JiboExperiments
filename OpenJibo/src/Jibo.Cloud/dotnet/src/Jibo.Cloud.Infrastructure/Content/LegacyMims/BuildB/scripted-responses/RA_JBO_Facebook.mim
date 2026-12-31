@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Right now I can't check Facebook, but I'm going to be able to do that one of these days I'm sure.",
+			"prompt": "I can't check Facebook. You'll have to catch me up yourself.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Facebook_AN_01",
 			"weight": 1

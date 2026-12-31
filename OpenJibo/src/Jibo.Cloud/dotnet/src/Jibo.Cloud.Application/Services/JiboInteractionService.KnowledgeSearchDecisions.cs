@@ -20,9 +20,10 @@ public sealed partial class JiboInteractionService
             preferredName);
         if (emotionDecision is not null) return emotionDecision;
 
-        var isQuestion = TranscriptHeuristics.IsLikelyQuestion(transcript) ||
-                         TranscriptHeuristics.IsLikelyQuestion(NormalizeCommandPhrase(transcript));
-        if (!isQuestion)
+        var command = NormalizeCommandPhrase(transcript);
+        var searchFallback = PegasusQuipRoutes.ResolveSearchFallback(TranscriptTextNormalizer.StripTrailingCourtesyWords(command));
+        var isQuestion = TranscriptHeuristics.IsLikelyQuestion(transcript) || TranscriptHeuristics.IsLikelyQuestion(command);
+        if (!isQuestion && searchFallback is null)
             return ChitchatStateMachine.BuildNotUnderstoodDecision(transcript);
 
         var isWhoWhatLookup = WikipediaLookupParser.TryParse(transcript, out _);
@@ -47,6 +48,9 @@ public sealed partial class JiboInteractionService
         if (IsKnowledgeSearchFound(searchDecision))
             return searchDecision!;
 
+        if (searchFallback is not null && PegasusQuipRoutes.GetMimId(searchFallback) is { } fallbackMim)
+            return BuildPerformanceDecision(catalog, searchFallback, "I couldn't find that information.", fallbackMim);
+
         if (isWhoWhatLookup)
         {
             var wikipediaRecheck = await TryLookupWikipediaAsync(
@@ -66,6 +70,13 @@ public sealed partial class JiboInteractionService
 
         if (searchDecision is not null)
             return searchDecision;
+
+        if (LegacyMimScriptedReplyBuilder.TrySelectMimReply(catalog, randomizer, "chat",
+                LegacyMimScriptedReplyBuilder.BuildScriptedContext(), null, "CC_Fallback", [], out var fallback))
+            return ChitchatStateMachine.BuildChatErrorResponseDecision(fallback!.ReplyText, transcript) with
+            {
+                SkillPayload = LegacyMimDecisionMetadata.BuildSkillPayload(fallback)
+            };
 
         return ChitchatStateMachine.BuildChatErrorResponseDecision(
             BuildGenericReply(catalog, transcript, lowered),

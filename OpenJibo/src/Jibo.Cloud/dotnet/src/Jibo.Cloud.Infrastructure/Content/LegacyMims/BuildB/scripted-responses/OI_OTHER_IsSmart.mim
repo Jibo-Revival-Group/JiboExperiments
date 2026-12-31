@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't quite remember what we're talking about, but I always enjoy intelligence, whether artificial or not.",
+			"prompt": "I always enjoy intelligence, whether artificial or not.",
 			"media": "TTS",
 			"prompt_id": "OI_OTHER_IsSmart_AN_01"
 		}

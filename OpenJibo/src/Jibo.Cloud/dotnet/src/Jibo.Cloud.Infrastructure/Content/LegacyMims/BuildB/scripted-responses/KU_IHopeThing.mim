@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Speaking of hope, I hope you <anim cat='emoji' filter='white-flower, !hot-frame' nonBlocking='true' />like this flower.",
+			"prompt": "Me too. I'm rather fond of the Moon. And I hope you <anim cat='emoji' filter='white-flower, !hot-frame' nonBlocking='true' />like this flower.",
 			"media": "TTS",
 			"prompt_id": "KU_IHopeThing_AN_01",
 			"weight": 1

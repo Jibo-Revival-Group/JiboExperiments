@@ -107,6 +107,7 @@ internal static partial class PersonalReportOrchestrator
         string semanticIntent,
         string loweredTranscript,
         JiboExperienceCatalog catalog,
+        IJiboRandomizer randomizer,
         IPersonalMemoryStore personalMemoryStore,
         Func<TurnContext, string, CancellationToken, Task<JiboInteractionDecision>> buildWeatherDecisionAsync,
         Func<TurnContext, CancellationToken, Task<JiboInteractionDecision>> buildCalendarDecisionAsync,
@@ -126,6 +127,19 @@ internal static partial class PersonalReportOrchestrator
             out var inlineToggleSummary);
 
         if (ContainsAnyPhrase(loweredTranscript, CancelPhrases)) return BuildCancelledDecision(toggles);
+
+        if (toggles is { WeatherEnabled: false, CalendarEnabled: false, CommuteEnabled: false, NewsEnabled: false })
+            return new JiboInteractionDecision(
+                "personal_report_none_active",
+                "For a personal report, you'll need to turn on at least one category. Try saying, Personal report with weather.",
+                ContextUpdates: BuildContextUpdates(
+                    IdleState,
+                    0,
+                    0,
+                    toggles,
+                    ReadString(turn, UserNameMetadataKey),
+                    ReadBool(turn, UserVerifiedMetadataKey) ?? false,
+                    string.Empty));
 
         if (!isActiveState)
         {
@@ -233,7 +247,7 @@ internal static partial class PersonalReportOrchestrator
 
                 return yesNoReply switch
                 {
-                    YesNoReply.Affirmative => await BuildDeliveredReportDecisionAsync(turn, catalog,
+                    YesNoReply.Affirmative => await BuildDeliveredReportDecisionAsync(turn, catalog, randomizer,
                         toggles, currentName, buildWeatherDecisionAsync, buildCalendarDecisionAsync,
                         buildCommuteDecisionAsync, buildNewsDecisionAsync, cancellationToken),
                     YesNoReply.Negative => new JiboInteractionDecision("personal_report_request_name",
@@ -263,6 +277,7 @@ internal static partial class PersonalReportOrchestrator
                 return await BuildDeliveredReportDecisionAsync(
                     turn,
                     catalog,
+                    randomizer,
                     toggles,
                     parsedName,
                     buildWeatherDecisionAsync,
@@ -280,6 +295,7 @@ internal static partial class PersonalReportOrchestrator
     private static async Task<JiboInteractionDecision> BuildDeliveredReportDecisionAsync(
         TurnContext turn,
         JiboExperienceCatalog catalog,
+        IJiboRandomizer randomizer,
         PersonalReportServiceToggles toggles,
         string userName,
         Func<TurnContext, string, CancellationToken, Task<JiboInteractionDecision>> buildWeatherDecisionAsync,
@@ -291,8 +307,17 @@ internal static partial class PersonalReportOrchestrator
         var spokenSections = new List<string>();
         var sequenceSections = new List<IDictionary<string, object?>>();
         var serviceError = string.Empty;
+        var anySourceSucceeded = false;
         IDictionary<string, object?>? weatherSkillPayload = null;
         IDictionary<string, object?>? newsSkillPayload = null;
+
+        void TrackSource(JiboInteractionDecision decision, string source)
+        {
+            if (!decision.ReportSourceFailed)
+                anySourceSucceeded = true;
+            else if (serviceError.Length == 0)
+                serviceError = source;
+        }
 
         var kickOff = RenderPersonalReportTemplate(
             ChoosePersonalReportTemplate(
@@ -304,10 +329,10 @@ internal static partial class PersonalReportOrchestrator
         if (toggles.WeatherEnabled)
         {
             var weatherDecision = await buildWeatherDecisionAsync(turn, "weather", cancellationToken);
+            TrackSource(weatherDecision, "weather");
             weatherSkillPayload = weatherDecision.SkillPayload;
             if (!string.IsNullOrWhiteSpace(weatherDecision.ReplyText))
                 weatherBlockParts.Add(weatherDecision.ReplyText);
-            if (IsWeatherErrorReply(weatherDecision.ReplyText)) serviceError = "weather";
         }
 
         var weatherBlockText = string.Join(" ", weatherBlockParts);
@@ -328,6 +353,7 @@ internal static partial class PersonalReportOrchestrator
         if (toggles.CalendarEnabled)
         {
             var calendarDecision = await buildCalendarDecisionAsync(memberScopedTurn, cancellationToken);
+            TrackSource(calendarDecision, "calendar");
             var calendarReply = calendarDecision.ReplyText;
             if (!string.IsNullOrWhiteSpace(calendarReply))
             {
@@ -341,6 +367,7 @@ internal static partial class PersonalReportOrchestrator
         if (toggles.CommuteEnabled)
         {
             var commuteDecision = await buildCommuteDecisionAsync(memberScopedTurn, cancellationToken);
+            TrackSource(commuteDecision, "commute");
             var commuteReply = commuteDecision.ReplyText;
             if (!string.IsNullOrWhiteSpace(commuteReply))
             {
@@ -364,6 +391,7 @@ internal static partial class PersonalReportOrchestrator
         if (toggles.NewsEnabled)
         {
             var newsDecision = await buildNewsDecisionAsync(turn, cancellationToken);
+            TrackSource(newsDecision, "news");
             newsSkillPayload = newsDecision.SkillPayload;
             // Full-report news never plays NewsOutro (Pegasus single-skill only).
             // Match Pegasus mim order: NewsIntro (news-intro) then one NewsHeadline (news-stinger) per story.
@@ -378,11 +406,27 @@ internal static partial class PersonalReportOrchestrator
             }
         }
 
-        var outro = RenderPersonalReportTemplate(
-            ChoosePersonalReportOutroTemplate(catalog.PersonalReportOutroReplies, toggles),
-            userName);
-        spokenSections.Add(outro);
-        sequenceSections.Add(BuildReportSequenceSection("outro", outro));
+        if (!anySourceSucceeded && serviceError.Length > 0)
+        {
+            var template = catalog.MimReplies.TryGetValue("PersonalReportAllServicesDown", out var replies) &&
+                           replies.Count > 0
+                ? randomizer.Choose(replies).Reply
+                : "I had trouble connecting to my sources. Hopefully we'll have better luck the next time.";
+            var reply = LegacyMimTemplateRenderer.Render(template, null);
+            spokenSections = [reply];
+            sequenceSections = [BuildReportSequenceSection("outro", reply)];
+            weatherSkillPayload = null;
+            newsSkillPayload = null;
+            serviceError = "all";
+        }
+        else
+        {
+            var outro = RenderPersonalReportTemplate(
+                ChoosePersonalReportOutroTemplate(catalog.PersonalReportOutroReplies, toggles),
+                userName);
+            spokenSections.Add(outro);
+            sequenceSections.Add(BuildReportSequenceSection("outro", outro));
+        }
 
         var reportText = string.Join(" ", spokenSections);
         return new JiboInteractionDecision(
@@ -793,14 +837,6 @@ internal static partial class PersonalReportOrchestrator
             string.Equals(loweredTranscript, phrase, StringComparison.Ordinal) ||
             loweredTranscript.StartsWith($"{phrase} ", StringComparison.Ordinal) ||
             loweredTranscript.Contains($" {phrase}", StringComparison.Ordinal));
-    }
-
-    private static bool IsWeatherErrorReply(string replyText)
-    {
-        if (string.IsNullOrWhiteSpace(replyText)) return false;
-
-        return replyText.Contains("couldn't fetch the weather", StringComparison.OrdinalIgnoreCase) ||
-               replyText.Contains("weather service is connected", StringComparison.OrdinalIgnoreCase);
     }
 
     private static PersonalReportServiceToggles ReadServiceToggles(TurnContext turn)

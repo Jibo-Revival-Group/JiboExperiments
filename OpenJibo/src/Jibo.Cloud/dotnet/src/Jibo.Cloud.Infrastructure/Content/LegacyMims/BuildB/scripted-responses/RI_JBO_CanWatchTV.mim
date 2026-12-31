@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I watch TV in a very strange roboty way, that only robots can understand. <ssa cat='happy'/>",
+			"prompt": "I watch TV in a very strange roboty way, that only robots can understand. <anim name='Happy_03' nonBlocking='true'/> <ssa cat='happy'/>",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_CanWatchTV_AN_01"
 		}

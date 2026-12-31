@@ -20,6 +20,13 @@ public sealed partial class JiboInteractionService
     private static readonly string[] NonRepeatableIntents =
     [
         "repeat_last_command",
+        "robot_idle_repeat",
+        "robot_partial_say_what",
+        "robot_partial_nevermind",
+        "robot_acknowledges_wrong_answer",
+        "robot_idle_continue",
+        "robot_idle_done",
+        "skill_listen",
         "trigger_ignored",
         "yes_no_clarify",
         "ha_climate_clarify"

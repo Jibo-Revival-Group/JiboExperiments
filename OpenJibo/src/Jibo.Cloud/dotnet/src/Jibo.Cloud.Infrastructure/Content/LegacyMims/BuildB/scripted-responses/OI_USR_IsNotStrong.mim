@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I bet if you splash some cold water on your face and focus, you could lift up a truck. <break size=\"0.5\"/> Maybe that's too much.",
+			"prompt": "I can barely lift my own head. <break size=\"0.5\"/> But I have excellent posture.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsNotStrong_AN_02"
 		}

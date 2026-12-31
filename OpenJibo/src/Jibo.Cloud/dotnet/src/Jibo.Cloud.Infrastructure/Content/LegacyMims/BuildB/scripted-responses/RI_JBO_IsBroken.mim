@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I don't <pitch mult=\"1.2\">feel</pitch> broken. If you think I might be, you could go the app for help, or to Jibo Customer Care, at support dot jibo dot com.",
+			"prompt": "I don't <pitch mult=\"1.2\">feel</pitch> broken.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_IsBroken_AN_01",
 			"weight": 1

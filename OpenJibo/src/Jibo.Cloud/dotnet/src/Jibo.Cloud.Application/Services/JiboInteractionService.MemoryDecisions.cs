@@ -124,6 +124,47 @@ public sealed partial class JiboInteractionService
             : new PersonalMemoryTenantScope(loop.OwnerAccountId, loop.LoopId, loop.RobotId, member.Id);
     }
 
+    private JiboInteractionDecision BuildUserAgeDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, string intent, DateTimeOffset? localTime)
+    {
+        const string unknown = "I'd need your full birth date to work that out.";
+        var today = DateOnly.FromDateTime((localTime ?? DateTimeOffset.UtcNow).Date);
+        var scope = ResolveRegisteredBirthdayScope(turn, ReadKnownGreetingSpeaker(turn));
+        var member = scope is null ? null : cloudStateStore!.GetLoopMembers(scope.LoopId)
+            .FirstOrDefault(member => member.Id.Equals(scope.PersonId, StringComparison.OrdinalIgnoreCase));
+        DateOnly? birthdate = member?.Birthday is { } epoch &&
+                              epoch >= DateTimeOffset.MinValue.ToUnixTimeMilliseconds() &&
+                              epoch <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()
+            ? DateOnly.FromDateTime(DateTimeOffset.FromUnixTimeMilliseconds(epoch).UtcDateTime)
+            : null;
+        if (birthdate > today) birthdate = null;
+
+        if (intent == "robot_user_age")
+        {
+            const string mimId = "USR_HowOldAmI";
+            var context = new LegacyMimConditionEvaluator.Context(
+                null, null, today, HasSpeaker: birthdate is not null, SpeakerBirthdate: birthdate, HasReferent: false);
+            var displayName = birthdate is not null ? member?.FirstName : null;
+            if (LegacyMimScriptedReplyBuilder.TrySelectMimReply(
+                    catalog, randomizer, intent, context, displayName, mimId, [], out var selection))
+                return new JiboInteractionDecision(intent, selection!.ReplyText,
+                    SkillPayload: LegacyMimDecisionMetadata.BuildSkillPayload(selection, mimId),
+                    ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+        }
+
+        if (birthdate is not { } birthDate) return new JiboInteractionDecision(intent, unknown);
+        // The Loop stores a birth date. Whole calendar days keep this an estimate.
+        var days = (long)today.DayNumber - birthDate.DayNumber;
+        var reply = intent switch
+        {
+            "robot_user_age_minutes" => $"About {FormatAgeUnit(days * 1440, "minute")}. I hope you're enjoying this particular minute.",
+            "robot_user_age_seconds" => $"About {FormatAgeUnit(days * 86400, "second")}. Give or take.",
+            _ => $"You're {FormatAgeUnit(ComputeAgeYears(today, birthDate), "year")} old."
+        };
+        return new JiboInteractionDecision(intent, reply,
+            ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+    }
+
     private static DateOnly? TryParseBirthdayDate(string? birthdayText)
     {
         if (string.IsNullOrWhiteSpace(birthdayText)) return null;

@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Right now I'm not connected to Spotify. But if you want some great music, say hey jibo play some music.",
+			"prompt": "Right now I'm not connected to Spotify. But you can ask me to sing a song.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Spotify_AN_01",
 			"weight": 1

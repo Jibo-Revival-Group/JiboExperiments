@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm not connected to Pinterest, but I'm interested in Pinterest. I hope to get that skill soon.",
+			"prompt": "I'm not connected to Pinterest, but I'm interested in Pinterest.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Pinterest_AN_01"
 		}

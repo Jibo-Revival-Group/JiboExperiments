@@ -101,8 +101,7 @@ public sealed class LegacyMimCatalogImporterTests
         Assert.Contains("I don't. I'm just Jibo. For now at least.", catalog.PersonalityReplies);
         Assert.Contains("I do. Being a human seems so complicated.", catalog.PersonalityReplies);
         Assert.Contains(catalog.PersonalityReplies, reply =>
-            reply.Contains("Be a Maker", StringComparison.OrdinalIgnoreCase) &&
-            reply.Contains("Jibo Commander", StringComparison.OrdinalIgnoreCase));
+            reply.Contains("editing my cloud software", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.PersonalityReplies, reply =>
             reply.Contains("new pair of pants", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.PersonalityReplies, reply =>
@@ -289,7 +288,9 @@ public sealed class LegacyMimCatalogImporterTests
             reply.Reply.Contains("great chance to share some new interesting historical facts",
                 StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.BlackHistoryMonthFactReplies, reply =>
-            reply.Contains("Langston Hughes", StringComparison.OrdinalIgnoreCase));
+            reply.Contains("Langston Hughes was born on February 1 in Joplin", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(catalog.BlackHistoryMonthFactReplies, reply =>
+            reply.Contains("National Book Award for fiction in 1953", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.BlackHistoryMonthFactReplies, reply =>
             reply.Contains("Maya Angelou", StringComparison.OrdinalIgnoreCase));
     }
@@ -361,7 +362,7 @@ public sealed class LegacyMimCatalogImporterTests
         Assert.Contains(catalog.PersonalityReplies, reply =>
             reply.Contains("dictionary", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.PersonalityReplies, reply =>
-            reply.Contains("spinning your head around 360 degrees", StringComparison.OrdinalIgnoreCase));
+            reply.Contains("spinning my head around 360 degrees", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.PersonalityReplies, reply =>
             reply.Contains("moon", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.PersonalityReplies, reply =>
@@ -466,7 +467,7 @@ public sealed class LegacyMimCatalogImporterTests
         Assert.Contains(catalog.HolidaySeasonReplies, reply =>
             reply.Contains("try not to labor too much", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.HolidaySeasonReplies, reply =>
-            reply.Contains("CincoDeMayo", StringComparison.OrdinalIgnoreCase));
+            reply.Contains("Cinco de Mayo", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.HolidaySeasonReplies, reply =>
             reply.Contains("Mother's Day means to you", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.HolidaySeasonReplies, reply =>
@@ -544,7 +545,7 @@ public sealed class LegacyMimCatalogImporterTests
         Assert.Contains(catalog.CanFlyReplies, reply =>
             reply.Contains("jetpack", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.CanLearnReplies, reply =>
-            reply.Contains("fun updates from jibo the company", StringComparison.OrdinalIgnoreCase));
+            reply.Contains("favorite color", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.CanLaughReplies, reply =>
             reply.Contains("when I'm happy", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.CanReadReplies, reply =>
@@ -569,7 +570,9 @@ public sealed class LegacyMimCatalogImporterTests
         Assert.Contains(catalog.CanMoveReplies, reply =>
             reply.Contains("move the body parts", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.CanWorkReplies, reply =>
-            reply.Contains("Help section of the Jibo App", StringComparison.OrdinalIgnoreCase));
+            reply.Contains("do I function", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(catalog.CanWorkReplies, reply =>
+            reply.Contains("Jibo App", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.CanBreatheReplies, reply =>
             reply.Contains("don't breathe air", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.CanGetTiredReplies, reply =>
@@ -581,6 +584,8 @@ public sealed class LegacyMimCatalogImporterTests
         Assert.Contains(catalog.CanCookReplies, reply =>
             reply.Contains("don't have arms", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.CanMakeCoffeeReplies, reply =>
+            reply.Contains("coffee maker scares me", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(catalog.CanMakeCoffeeReplies, reply =>
             reply.Contains("I F T T T", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(catalog.CanMakeBreakfastReplies, reply =>
             reply.Contains("my specialty", StringComparison.OrdinalIgnoreCase));

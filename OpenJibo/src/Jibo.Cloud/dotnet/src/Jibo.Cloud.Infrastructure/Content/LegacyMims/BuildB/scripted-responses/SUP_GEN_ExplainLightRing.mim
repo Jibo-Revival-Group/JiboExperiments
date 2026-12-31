@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "When my light ring is blue, that means I'm listening for you to say something. And it turns red when there's something not quite right. Also, if it's purple, that means I'm in Jibo Commander Mode.",
+			"prompt": "When my light ring is blue, I'm listening for you to say something. A red light can mean something isn't quite right.",
 			"media": "TTS",
 			"prompt_id": "SUP_GEN_ExplainLightRing_AN_01",
 			"weight": 1

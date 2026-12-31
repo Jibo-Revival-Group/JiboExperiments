@@ -192,6 +192,54 @@ Capture check:
 - post-gallery binary audio does not continue buffering unless a fresh `LISTEN` appears
 - when gallery is empty and asks whether to take a picture, verify whether a local `shared/yes_no` or equivalent `LISTEN` appears and whether the blue ring visually opens for voice input
 
+### Platform Polish Daytime Pass
+
+Stage the spoken-nickname cloud patch and both development robot bundles before running the matching checks. Run the gallery checks with disposable pictures.
+
+1. In the portal, set a spoken nickname for a paired Jibo. Ask “Hey Jibo, what's your name?” and “Hey Jibo, what are you and what's your name?” Confirm he uses the nickname in both replies.
+2. Reconnect Jibo and ask his name again. Clear the nickname in the portal and confirm he returns to the stock Jibo reply.
+3. Save one snapshot and one Photo Booth capture. Open Gallery and tap **All**, **Snapshots**, and **Photo Booth**. All should include both captures and any older photos. Each specific category should show its own new capture.
+4. Open an image in a category and swipe. Confirm browsing stays in that category and returning to the thumbnails restores focus to the same position.
+5. Delete the only disposable image in a category. Confirm the category opens empty and you can still switch to All. After a skills runtime restart, verify that the remaining new capture still appears in its category.
+6. If the robot has an older or restored photo without a thumbnail, open **All** and confirm its tile and full-size view load. A photo with no capture-type metadata should appear under **All**.
+
+See [development bundle and staging notes](pegasus-platform-polish.md#gallery-filter-development-build).
+
+If the voice preview patch is staged, ask for “preview your normal voice,” “preview your enthusiastic voice,” and “preview your sheepish voice.” Compare the delivery of the same sentence, confirm each preview finishes without starting a follow-up listen, then ask “What’s your cloud version?” to check that ordinary speech still uses its normal delivery.
+
+For a silent comparison first, use the [voice timing probe](pegasus-platform-polish.md#voice-research-lead) to record the Griffin control and the three styles.
+
+#### Regional radio menu
+
+On a development Jibo with the radio bundles staged, open Radio and then reopen the genre picker during playback. The U.S. menu should include NPR. The picker on a supported international network should offer News & Talk and omit NPR. The log should report the actual provider country even when Jibo uses the shared international menu. Play Pop, try Next station, and say Stop while music is still playing.
+
+If a genre returns only unsupported station streams, check that the log shows the geographic retry. If that also finds no playable station, verify that Jibo clears the loading view and returns to idle after the failure response.
+
+#### Sleep check-ins
+
+1. On the development Jibo, open **Settings → Sleep check-ins**. A robot with no saved preference should show **Check-ins off**. Tap **Turn on**, reopen the panel, and confirm it shows **Check-ins on**. Verify the choice survives a skills-runtime restart.
+2. During a morning greeting as a recognized Loop member, note whether Jibo asks how you slept and whether your answer ends the listen. Morning questions are subject to the usual greeting and offer gates. To exercise the evening reminder, answer that you slept poorly.
+3. Between 8 and 10 p.m. in Jibo’s configured home time, greet Jibo as the same person. If offered, interrupt the first reminder and greet again. Verify the reminder appears at most once that evening.
+4. Tap **Turn off**, reopen the panel to confirm, and check that ordinary greetings still work. Any eligible morning or evening greeting should skip its sleep prompt while the setting is off.
+
+See the [sleep check-in development build](pegasus-platform-polish.md#sleep-check-in-development-build).
+
+#### Date story offer
+
+After 1 p.m. in Jibo’s configured home time, ask him the time and let the normal surprise selector run. Offers are subject to the existing cooldown and selection rules. When Jibo offers to share something, answer “yes.” Confirm he plays the corresponding calendar-day fact and then returns to idle.
+
+On later eligible offers, try “no,” letting the question time out, and saying “stop” during the offer. Each should leave him ready for the next wake word. Check the development logs for the native `surprises-date/offer_date_fact` listen rule and confirm the offer does not repeat that day.
+
+See the [date story development build](pegasus-platform-polish.md#date-story-development-build).
+
+#### Wake detector baseline
+
+1. From idle, say “Hey Jibo, what’s your cloud version?” once in quiet, once with ordinary background conversation, and once immediately after waking Jibo. Repeat any miss and record whether the robot detected the wake phrase and whether the command opened a listen.
+2. In a separate offline check on the development robot, say “Hey Jibo” and watch for the local wake event or ring response. Cloud replies require connectivity. Restore connectivity and verify the next command works.
+3. When an alternate acoustic model is available, run the same checks with both phrases. Include an idle interval with normal speech or TV playing and record false wakes. Verify the factory phrase and touchscreen remain usable after returning to the stock detector.
+
+See the [wake detector audit](pegasus-platform-polish.md#wake-detector-audit).
+
 ### Word Of The Day
 
 Goal: prove proactive prompts consume short yes/no answers cleanly instead of echoing them back as generic dialog.

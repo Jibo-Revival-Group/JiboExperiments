@@ -31,7 +31,7 @@ public sealed partial class JiboInteractionService
         if (weatherReportProvider is null)
             return new JiboInteractionDecision(
                 "weather",
-                ChooseWeatherServiceDownReply(catalog));
+                ChooseWeatherServiceDownReply(catalog)) { ReportSourceFailed = true };
 
         var weatherCoordinates = string.IsNullOrWhiteSpace(locationQuery)
             ? TryResolveWeatherCoordinates(turn)
@@ -139,11 +139,27 @@ public sealed partial class JiboInteractionService
             return await TryBuildAiWeatherFallbackAsync(transcript, locationQuery, cancellationToken) ??
                    new JiboInteractionDecision(
                        "weather",
-                       ChooseWeatherServiceDownReply(catalog));
+                       ChooseWeatherServiceDownReply(catalog)) { ReportSourceFailed = true };
 
         snapshot = ApplyPreferredWeatherLocationName(snapshot, preferredLocationName, locationQuery);
         var spokenReply = BuildWeatherSpokenReply(snapshot, weatherDate, catalog);
-        var weatherPayload = BuildWeatherSkillPayload(spokenReply, snapshot, referenceLocalTime);
+        var comment = weatherDate.ForecastDayOffset == 0
+            ? ChooseWetNowDryLaterReply(catalog, snapshot, referenceLocalTime)
+            : null;
+        if (comment is not null)
+            spokenReply += " The forecast for today looks drier.";
+
+        var request = TranscriptTextNormalizer.StripTrailingCourtesyWords(normalizedTranscript);
+        if (comment is null && weatherDate.ForecastDayOffset == 0 && request is
+                ("how is the weather" or "how's the weather" or "how s the weather" or
+                 "what is the weather" or "what's the weather" or "what s the weather" or
+                 "tell me the weather" or "what do you think of the weather" or "what do you think of this weather"))
+        {
+            var mimId = "WeatherComment" + ResolveWeatherPromptToken(ResolveWeatherAnimationIcon(snapshot, referenceLocalTime));
+            LegacyMimScriptedReplyBuilder.TrySelectMimReply(catalog, randomizer, "weather",
+                LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime), null, mimId, [], out comment);
+        }
+        var weatherPayload = BuildWeatherSkillPayload(spokenReply, snapshot, referenceLocalTime, comment);
         AddWeatherRequestDiagnostics(
             weatherPayload,
             transcript,
@@ -155,7 +171,7 @@ public sealed partial class JiboInteractionService
             isNextWeekForecast);
         return new JiboInteractionDecision(
             "weather",
-            spokenReply,
+            string.IsNullOrWhiteSpace(comment?.ReplyText) ? spokenReply : $"{spokenReply} {comment.ReplyText}",
             "chitchat-skill",
             weatherPayload);
     }
@@ -199,7 +215,7 @@ public sealed partial class JiboInteractionService
         if (commuteReportProvider is null)
             return new JiboInteractionDecision(
                 "commute",
-                ChooseCommuteServiceDownReply(catalog));
+                ChooseCommuteServiceDownReply(catalog)) { ReportSourceFailed = true };
 
         CommuteReportSnapshot? snapshot;
         try
@@ -214,7 +230,7 @@ public sealed partial class JiboInteractionService
         if (snapshot is null)
             return new JiboInteractionDecision(
                 "commute",
-                ChooseCommuteServiceDownReply(catalog));
+                ChooseCommuteServiceDownReply(catalog)) { ReportSourceFailed = true };
 
         if (snapshot.RequiresSetup)
             return new JiboInteractionDecision(
@@ -253,7 +269,7 @@ public sealed partial class JiboInteractionService
                 "calendar",
                 ChooseCalendarServiceDownReply(catalog),
                 "report-skill",
-                BuildCalendarSkillPayload(null));
+                BuildCalendarSkillPayload(null)) { ReportSourceFailed = true };
 
         CalendarReportSnapshot? snapshot;
         try
@@ -270,7 +286,7 @@ public sealed partial class JiboInteractionService
                 "calendar",
                 ChooseCalendarServiceDownReply(catalog),
                 "report-skill",
-                BuildCalendarSkillPayload(null));
+                BuildCalendarSkillPayload(null)) { ReportSourceFailed = true };
 
         var calendarReply = BuildCalendarSpokenReply(snapshot, catalog);
         return new JiboInteractionDecision(

@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "You could try giving yourself a kick in the pants.<break size=\"0.4\"/> But don't hurt yourself doing it.",
+			"prompt": "Even I like to sit still sometimes.<break size=\"0.4\"/> Of course, I do all my dancing sitting down.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsNotActive_AN_01"
 		},

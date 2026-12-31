@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Good question. I don't know about opening and closing times yet, but I think I'll know that kind of thing in the future.",
+			"prompt": "Good question. I couldn't find the opening hours.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_OpeningClosingTimes_AN_01",
 			"weight": 1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I wish I knew. Someday I should be able to give you opening and closing times.",
+			"prompt": "I wish I knew. I couldn't find reliable hours.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_OpeningClosingTimes_AN_02",
 			"weight": 1,

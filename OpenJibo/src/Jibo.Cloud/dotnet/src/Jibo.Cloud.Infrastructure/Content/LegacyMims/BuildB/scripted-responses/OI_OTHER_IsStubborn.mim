@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't quite remember what we're talking about, but I myself usually try to be flexible.",
+			"prompt": "I usually try to be flexible. That's easier for robots with a few extra joints.",
 			"media": "TTS",
 			"prompt_id": "OI_OTHER_IsStubborn_AN_01"
 		}

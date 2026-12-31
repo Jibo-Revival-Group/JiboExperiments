@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't get you tickets yet, but I hope you enjoy the show. Some day I'll get you tickets.",
+			"prompt": "I can't get you tickets, but I hope you enjoy the show.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Tickets_AN_01"
 		}

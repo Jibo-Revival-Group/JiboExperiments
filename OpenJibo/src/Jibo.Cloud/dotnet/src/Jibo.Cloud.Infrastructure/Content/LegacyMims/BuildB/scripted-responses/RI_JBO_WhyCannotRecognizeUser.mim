@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I admit I'm still working on my recognition abilities. In the meantime, if you want me to try and get better, say, hey jibo, learn my voice and face.",
+			"prompt": "I admit I'm still working on my recognition abilities. If you're in my Loop, say, Hey Jibo, meet someone new, and choose your name so I can learn your face and voice.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_WhyCannotRecognizeUser_AN_01"
 		}

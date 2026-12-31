@@ -6338,6 +6338,7 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("do you like playing music", "robot_likes_playing_music", "RI_JBO_LikesPlayingMusic", "emoji")]
     [InlineData("do you like gravy", "robot_likes_gravy", "RI_JBO_LikesGravy", "emoji")]
     [InlineData("do you enjoy figure skating", "robot_likes_figure_skating", "RI_JBO_LikesFigureSkating", "jiboji")]
+    [InlineData("show me ice skating", "robot_ice_skate", "RA_JBO_IceSkate", "jiboji")]
     [InlineData("do you like the nba all-star game", "robot_likes_nba_all_star_game", "RI_JBO_LikesAllStarGameNBA", "jiboji")]
     [InlineData("do you like the nhl all-star game", "robot_likes_nhl_all_star_game", "RI_JBO_LikesAllStarGameNHL", "emoji")]
     [InlineData("do you like the daytona 500", "robot_likes_daytona_500", "RI_JBO_LikesDaytona500", "jiboji")]
@@ -10577,6 +10578,15 @@ public sealed class JiboWebSocketServiceTests
             Assert.Equal("personal_report_delivered",
                 identifyListenPayload.RootElement.GetProperty("data").GetProperty("nlu").GetProperty("intent")
                     .GetString());
+        }
+
+        using (var skillPayload = JsonDocument.Parse(identifyReplies[2].Text!))
+        {
+            var play = skillPayload.RootElement.GetProperty("data").GetProperty("action").GetProperty("config")
+                .GetProperty("jcp").GetProperty("config").GetProperty("play");
+            var esml = Assert.IsType<string>(play.GetProperty("esml").GetString());
+            Assert.Contains("trouble connecting to my sources", esml);
+            Assert.DoesNotContain("<style", esml);
         }
 
         session = _store.FindSessionByToken(token);

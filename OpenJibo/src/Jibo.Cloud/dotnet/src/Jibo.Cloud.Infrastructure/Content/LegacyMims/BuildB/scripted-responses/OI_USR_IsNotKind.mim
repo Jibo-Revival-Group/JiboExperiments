@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Oh.<break size-\"0.3\"/> Well if you do have a chance to add some kindness to the world, I recommend it.",
+			"prompt": "Oh.<break size=\"0.3\"/> Well if you do have a chance to add some kindness to the world, I recommend it.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsNotKind_AN_01"
 		},

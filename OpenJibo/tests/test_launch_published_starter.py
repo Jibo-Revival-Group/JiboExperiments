@@ -175,6 +175,19 @@ class LauncherTests(unittest.TestCase):
         self.assertFalse((target / ".env").exists())
         self.assertFalse((target / ".preview-launch.lock").exists())
 
+    def test_unqualified_host_profiles_refuse_before_docker_or_initialization(self):
+        for system, machine in (("Darwin", "x86_64"), ("Darwin", "arm64"),
+                                ("Linux", "aarch64"), ("Windows", "ARM64")):
+            with self.subTest(system=system, machine=machine), \
+                 patch.object(launcher.platform, "system", return_value=system), \
+                 patch.object(launcher.platform, "machine", return_value=machine), \
+                 patch.object(launcher, "run") as command:
+                with self.assertRaisesRegex(launcher.LaunchCheckError, "requires native x86_64"):
+                    launcher.check(self.target, "openjibo-host-refusal", 19997, ["docker"], {})
+                command.assert_not_called()
+                self.assertFalse((self.target / ".env").exists())
+                self.assertFalse((self.target / ".preview-launch.lock").exists())
+
     def test_cli_explains_resource_failure_and_redacts_untrusted_errors(self):
         for error, visible in ((launcher.LaunchCheckError("Need at least 3 GiB free"), True),
                                (ValueError("SECRET_OWNER_FAILURE_TEXT"), False)):

@@ -27,15 +27,29 @@ host's installation paths safely.
 From `OpenJibo`, choose a fresh destination and an unused project/loopback port:
 
 ```powershell
-py -3 -I -B scripts/cloud/prepare-published-starter.py --channel preview --version runtime-preview-41768412801 --cpu-profile portable --destination C:\Jibo\transfer-preview
+py -3 -I -B scripts/cloud/prepare-published-starter.py --channel preview --version runtime-preview-41768412801 --cpu-profile portable --destination C:\Jibo\transfer-preview --download-with-gh
 py -3 -I -B scripts/cloud/launch-published-starter.py --directory C:\Jibo\transfer-preview --project openjibo-transfer-preview --port 8099
 ```
 
-Preparation verifies the exact archive and source-bound signature before
-extraction. The launch command above is read-only: it checks files, host/daemon
+The preparer uses GitHub CLI to fetch the pinned ZIP and attestation into a
+temporary directory. It verifies the exact archive and source-bound signature
+before extraction. The launch command above is read-only: it checks files, host/daemon
 resources, project conflicts and the port without creating `.env` or starting
 Docker. Curated prerequisite failures explain missing resources; arbitrary
 failure text remains redacted.
+
+To retain the downloaded ZIP and attestation for a later rehearsal, download
+the same files separately and pass them to the preparer. Use a new download
+directory and a fresh installation destination:
+
+```powershell
+$downloads = Join-Path $env:USERPROFILE 'Downloads\openjibo-transfer-preview'
+New-Item -ItemType Directory -Path $downloads
+gh release download runtime-preview-41768412801 --repo transcendentsoftware-jd/JiboExperiments --dir $downloads --pattern starter-portable-preview.zip --pattern starter-portable-attestation.json
+py -3 -I -B scripts/cloud/prepare-published-starter.py --channel preview --version runtime-preview-41768412801 --cpu-profile portable --destination C:\Jibo\transfer-preview --bundle (Join-Path $downloads 'starter-portable-preview.zip') --attestation (Join-Path $downloads 'starter-portable-attestation.json')
+```
+
+Require `provenance_verified: true` before running the launcher check.
 
 Add `--start` only after that check passes. The launcher rechecks immediately,
 generates the private environment with the verified PowerShell script, pins the
@@ -49,6 +63,19 @@ The fresh-only launcher refuses an existing environment or project resources.
 Preserve them after a failed attempt. Use the original project/environment/files
 for normal stop/restart and recovery; do not delete keys or volumes to make a
 fresh-only check pass. Follow the [recovery guide](self-hosted-recovery.md).
+
+When stopping a rehearsal, name the services explicitly so Compose stops
+services started from a profile. Use the original installation directory,
+project, and both Compose files:
+
+```powershell
+Set-Location C:\Jibo\transfer-preview
+docker compose --env-file .env -p openjibo-transfer-preview -f docker-compose.yml -f preview-launch.compose.yaml stop --timeout 45 api migrate postgres
+docker ps --filter label=com.docker.compose.project=openjibo-transfer-preview
+```
+
+Expect no running containers for that project. The environment and volumes
+remain available for restart or recovery.
 
 ## Recorded Windows acceptance
 
@@ -84,5 +111,11 @@ an environment. This is not a claim that every harness attempt passed first time
 All new Windows services are stopped with their private environment, volumes
 and backups retained. No physical Jibo or production cloud was changed. AVX2 on
 Windows, macOS/ARM/emulation, physical OOBE/repeat deployment and general
-version-pair upgrade compatibility remain separate gates. The units intended
-for physical testing are still awaiting delivery; preserve one as a reference.
+version-pair upgrade compatibility remain separate gates.
+
+The December 2 rehearsal used the GitHub CLI download path above. The public
+ZIP and attestation verified, and the pinned image passed fresh loopback health.
+Synthetic markers in both PostgreSQL databases and the API volume survived an
+API container replacement. The verified backup restored into a separate
+project with its own volumes, and both projects retained the markers after
+restart. Their services were stopped explicitly with backups and volumes retained.

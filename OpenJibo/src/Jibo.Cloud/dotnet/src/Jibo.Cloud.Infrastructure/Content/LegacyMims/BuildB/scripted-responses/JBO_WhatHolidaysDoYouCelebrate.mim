@@ -47,7 +47,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Well for lots of holidays, my official owner can tell me which ones we'll celebrate together, by going to the Jibo's settings screen in the Jibo app.",
+			"prompt": "I'm always up for holidays. You can ask me about Christmas, Hanukkah, or Lunar New Year.",
 			"media": "TTS",
 			"prompt_id": "JBO_WhatHolidaysDoYouCelebrate_AN_04_FnL",
 			"weight": 0.1

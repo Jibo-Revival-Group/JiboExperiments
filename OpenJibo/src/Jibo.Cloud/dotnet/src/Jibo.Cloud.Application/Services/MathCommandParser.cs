@@ -297,7 +297,7 @@ public static class MathCommandParser
         return normalized;
     }
 
-    private static bool TryParseNumber(string token, out double value)
+    internal static bool TryParseNumber(string token, out double value)
     {
         value = default;
         var normalized = token.Trim().ToLowerInvariant().Replace("-", " ", StringComparison.Ordinal);

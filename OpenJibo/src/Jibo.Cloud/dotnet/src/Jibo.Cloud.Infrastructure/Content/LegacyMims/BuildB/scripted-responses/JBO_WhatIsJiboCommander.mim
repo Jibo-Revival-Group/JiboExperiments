@@ -18,7 +18,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "That's an app you can use to take over my controls, and make me say and do funny things. <break size='0.3'/> You can download the app in the app store.",
+			"prompt": "That was an app you could use to take over my controls and make me say and do funny things.",
 			"media": "TTS",
 			"prompt_id": "JBO_WhatIsJiboCommander_AN_01",
 			"weight": 1

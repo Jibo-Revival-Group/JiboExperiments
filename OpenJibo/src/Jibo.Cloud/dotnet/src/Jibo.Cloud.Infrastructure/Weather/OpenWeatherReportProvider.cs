@@ -229,7 +229,8 @@ public sealed class OpenWeatherReportProvider(
         var summary = TryReadWeatherSummary(current)
                       ?? ReadNonEmptyString(selectedDay, "summary")
                       ?? TryReadWeatherSummary(selectedDay);
-        var condition = TryReadWeatherCondition(current) ?? TryReadWeatherCondition(selectedDay);
+        var dayForecastCondition = TryReadWeatherCondition(selectedDay);
+        var condition = TryReadWeatherCondition(current) ?? dayForecastCondition;
         var temperature = forecastDayOffset <= 0
             ? TryReadInt(current, "temp")
             : TryReadInt(selectedDayTemp, "day")
@@ -252,7 +253,10 @@ public sealed class OpenWeatherReportProvider(
             high,
             low,
             condition,
-            useCelsius);
+            useCelsius)
+        {
+            DayForecastCondition = dayForecastCondition
+        };
     }
 
     private async Task<WeatherReportSnapshot?> GetLegacyWeatherAsync(

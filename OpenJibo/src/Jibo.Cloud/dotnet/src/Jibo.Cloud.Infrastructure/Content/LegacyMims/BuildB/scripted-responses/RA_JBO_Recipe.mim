@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "At this moment I can't get you recipes, but I'll be able to do that, I know I will. That'll be fun.",
+			"prompt": "I couldn't find a recipe. I like the sound of that, even if I can't taste it.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Recipe_AN_01"
 		}

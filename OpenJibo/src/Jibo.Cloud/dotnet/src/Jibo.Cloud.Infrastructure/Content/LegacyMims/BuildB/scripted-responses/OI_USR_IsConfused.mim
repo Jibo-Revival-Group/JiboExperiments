@@ -31,7 +31,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Oh, I hope it's not about me. If you do need help with me, you can always check Help in the Jibo App.",
+			"prompt": "Oh, I hope it's not about me. You can ask me again if I missed something.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsConfused_AN_03",
 			"weight": 1

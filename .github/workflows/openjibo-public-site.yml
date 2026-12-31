@@ -14,10 +14,22 @@ jobs:
   build:
     if: github.repository == 'transcendentsoftware-jd/JiboExperiments' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    outputs:
+      index-sha256: ${{ steps.site-digests.outputs.index }}
+      downloads-sha256: ${{ steps.site-digests.outputs.downloads }}
+      stylesheet-sha256: ${{ steps.site-digests.outputs.stylesheet }}
     steps:
       - uses: actions/checkout@v7
       - name: Check public site contract
         run: python3 -B -m unittest discover -s OpenJibo/tests -p test_public_site.py
+      - name: Record public asset digests
+        id: site-digests
+        working-directory: OpenJibo/src/OpenJibo.Site
+        shell: bash
+        run: |
+          echo "index=$(sha256sum < index.html | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "downloads=$(sha256sum < downloads.html | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "stylesheet=$(sha256sum < site.css | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: OpenJibo/src/OpenJibo.Site
@@ -34,3 +46,45 @@ jobs:
       - name: Publish neutral site preview
         id: deployment
         uses: actions/deploy-pages@v5.0.1
+  verify:
+    needs: [build, deploy]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Verify the published files at openjibo.com
+        shell: bash
+        env:
+          INDEX_SHA256: ${{ needs.build.outputs.index-sha256 }}
+          DOWNLOADS_SHA256: ${{ needs.build.outputs.downloads-sha256 }}
+          STYLESHEET_SHA256: ${{ needs.build.outputs.stylesheet-sha256 }}
+        run: |
+          for digest in "$INDEX_SHA256" "$DOWNLOADS_SHA256" "$STYLESHEET_SHA256"; do
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          done
+          published=$(mktemp)
+          trap 'rm -f -- "$published"' EXIT
+          check_asset() {
+            local path="$1" expected="$2" status digest
+            if status=$(curl --disable --silent --show-error --proto '=https' \
+              --max-time 8 --max-filesize 262144 --output "$published" \
+              --write-out '%{http_code}' "https://openjibo.com$path") &&
+              [[ "$status" == 200 ]]; then
+              digest=$(sha256sum < "$published" | cut -d ' ' -f1)
+              if [[ "$digest" == "$expected" ]]; then
+                return 0
+              fi
+            fi
+            echo "Pending verification for $path (HTTP ${status:-unavailable} or different content)"
+            return 1
+          }
+          for attempt in {1..6}; do
+            if check_asset / "$INDEX_SHA256" &&
+              check_asset /downloads.html "$DOWNLOADS_SHA256" &&
+              check_asset /site.css "$STYLESHEET_SHA256"; then
+              echo "All three public assets match the uploaded site."
+              exit 0
+            fi
+            if [[ "$attempt" != 6 ]]; then sleep 10; fi
+          done
+          echo "::error::The public domain did not serve the uploaded asset bytes."
+          exit 1

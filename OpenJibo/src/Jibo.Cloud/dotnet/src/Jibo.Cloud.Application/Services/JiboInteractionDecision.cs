@@ -5,4 +5,7 @@ public sealed record JiboInteractionDecision(
     string ReplyText,
     string? SkillName = null,
     IDictionary<string, object?>? SkillPayload = null,
-    IDictionary<string, object?>? ContextUpdates = null);
+    IDictionary<string, object?>? ContextUpdates = null)
+{
+    internal bool ReportSourceFailed { get; init; }
+}

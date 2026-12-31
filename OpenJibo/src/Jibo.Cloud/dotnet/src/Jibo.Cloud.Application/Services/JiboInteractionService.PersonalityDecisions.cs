@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Jibo.Cloud.Application.Abstractions;
 using Jibo.Cloud.Domain.Models;
@@ -104,15 +106,20 @@ public sealed partial class JiboInteractionService
         return filtered.Length > 0 ? filtered : replies.Where(reply => !IsBirthdayLine(reply)).ToArray();
     }
 
-    private static JiboInteractionDecision BuildRobotBirthdayDecision(TurnContext turn)
+    private JiboInteractionDecision BuildRobotBirthdayDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, DateTimeOffset? referenceLocalTime)
     {
         var birthdate = ResolveRobotBirthdate(turn);
-        return new JiboInteractionDecision(
-            "robot_birthday",
-            $"My birthday is {FormatBirthdateWords(birthdate)}.");
+        var localDate = DateOnly.FromDateTime((referenceLocalTime ?? DateTimeOffset.UtcNow).Date);
+        var reply = $"My birthday is {FormatBirthdateWords(birthdate)}.";
+        if (IsRobotBirthday(localDate, birthdate))
+            return BuildPerformanceDecision(catalog, "robot_birthday", reply,
+                "JBO_WhenIsJiboBirthday", referenceLocalTime, birthdate);
+
+        return new JiboInteractionDecision("robot_birthday", reply);
     }
 
-    private static string RenderAgeTemplate(
+    internal static string RenderAgeTemplate(
         string template,
         DateTimeOffset? referenceLocalTime,
         DateOnly birthdate)
@@ -130,8 +137,6 @@ public sealed partial class JiboInteractionService
         var daysSupplemented = FormatAgeUnit(ageDays, "day");
         var minutesSupplemented = FormatAgeUnit(ageMinutes, "minute");
         var zodiacLabel = DescribeZodiacSign(birthdate);
-        if (zodiacLabel.StartsWith("I'm ", StringComparison.OrdinalIgnoreCase))
-            zodiacLabel = zodiacLabel[4..];
 
         return template
             .Replace("${jibo.age.minutes.supplemented}", minutesSupplemented, StringComparison.Ordinal)
@@ -139,6 +144,8 @@ public sealed partial class JiboInteractionService
             .Replace("${jibo.age.years.supplemented}", yearsSupplemented, StringComparison.Ordinal)
             .Replace("${jibo.age.supplemented}", yearsSupplemented, StringComparison.Ordinal)
             .Replace("${jibo.birthdate}", FormatBirthdateWords(birthdate), StringComparison.Ordinal)
+            .Replace("${jiboNLBirthdate}", FormatBirthdateWords(birthdate), StringComparison.Ordinal)
+            .Replace("${jibo.birthday}", FormatBirthdateWords(birthdate), StringComparison.Ordinal)
             .Replace("${jibo.zodiac.supplemented}", zodiacLabel, StringComparison.Ordinal)
             .Replace("${jibo.age.value}", ageYears.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("${jibo.age}", ageYears.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
@@ -469,29 +476,154 @@ public sealed partial class JiboInteractionService
         GreetingPresenceProfile presence,
         DateOnly today)
     {
-        if (string.IsNullOrWhiteSpace(presence.PrimaryPersonId)) return null;
+        return ReadSpeakerBirthdate(turn, presence.PrimaryPersonId) is { } birthdate && IsRobotBirthday(today, birthdate)
+            ? new SpecialGreetingPrefix("ProactiveBirthdayGreeting", "proactive_birthday_greeting",
+                "Happy birthday")
+            : null;
+    }
 
-        var identityScope = ResolveTenantScope(turn, presence.PrimaryPersonId);
-        var registeredScope = ResolveRegisteredBirthdayScope(turn, presence.PrimaryPersonId);
+    private JiboInteractionDecision BuildUserBirthdayTodayDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, DateTimeOffset? referenceLocalTime)
+    {
+        const string intent = "user_birthday_today";
+        const string mimId = "RN_TodayIsMyBirthday";
+        var presence = ResolveGreetingPresenceProfile(turn);
+        var firstName = presence.SpeakerId is { } speaker ? presence.LoopUserFirstNames.GetValueOrDefault(speaker) : null;
+        var birthdate = string.IsNullOrWhiteSpace(firstName) ? null : ReadSpeakerBirthdate(turn, presence.SpeakerId);
+        var displayName = birthdate is not null ? ToDisplayName(firstName!) : null;
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime) with
+        {
+            HasSpeaker = !string.IsNullOrWhiteSpace(displayName),
+            SpeakerBirthdate = birthdate
+        };
+        var contextUpdates = ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates();
+        if (!LegacyMimScriptedReplyBuilder.TrySelectMimReply(
+                catalog, randomizer, intent, context, displayName, mimId, [], out var selection) ||
+            selection is null)
+            return new JiboInteractionDecision(intent, "Happy birthday!", ContextUpdates: contextUpdates);
+
+        return new JiboInteractionDecision(intent, selection.ReplyText,
+            SkillPayload: LegacyMimDecisionMetadata.BuildSkillPayload(selection),
+            ContextUpdates: LegacyMimDecisionMetadata.ApplyEmotion(contextUpdates, selection.Emotion));
+    }
+
+    private DateOnly? ReadSpeakerBirthdate(TurnContext turn, string? personId)
+    {
+        if (string.IsNullOrWhiteSpace(personId)) return null;
+
+        var identityScope = ResolveTenantScope(turn, personId);
+        var registeredScope = ResolveRegisteredBirthdayScope(turn, personId);
         var birthday = registeredScope is null ? null : personalMemoryStore.GetBirthday(registeredScope);
         var birthdayDate = TryParseBirthdayDate(birthday ?? personalMemoryStore.GetBirthday(identityScope));
         if (birthdayDate is null && cloudStateStore is not null)
         {
             var member = cloudStateStore.GetLoopMembers(identityScope.LoopId).FirstOrDefault(member =>
-                member.Id.Equals(presence.PrimaryPersonId, StringComparison.OrdinalIgnoreCase) &&
+                member.Id.Equals(personId, StringComparison.OrdinalIgnoreCase) &&
                 member.Status.Equals("active", StringComparison.OrdinalIgnoreCase) &&
                 !member.Type.Equals("robot", StringComparison.OrdinalIgnoreCase));
-            if (member?.Birthday is long milliseconds &&
-                milliseconds >= DateTimeOffset.MinValue.ToUnixTimeMilliseconds() &&
-                milliseconds <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds())
-                birthdayDate = DateOnly.FromDateTime(DateTimeOffset.FromUnixTimeMilliseconds(milliseconds).UtcDateTime);
+            birthdayDate = ReadLoopMemberBirthdate(member);
         }
-        if (birthdayDate is null) return null;
+        return birthdayDate;
+    }
 
-        return birthdayDate.Value.Month == today.Month && birthdayDate.Value.Day == today.Day
-            ? new SpecialGreetingPrefix("ProactiveBirthdayGreeting", "proactive_birthday_greeting",
-                "Happy birthday")
+    private static DateOnly? ReadLoopMemberBirthdate(LoopMemberRecord? member) =>
+        member?.Birthday is long milliseconds &&
+        milliseconds >= DateTimeOffset.MinValue.ToUnixTimeMilliseconds() &&
+        milliseconds <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()
+            ? DateOnly.FromDateTime(DateTimeOffset.FromUnixTimeMilliseconds(milliseconds).UtcDateTime)
             : null;
+
+    private JiboInteractionDecision BuildLoopBirthdayDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, string intent, string mimId, string transcript,
+        IReadOnlyDictionary<string, string> entities, GreetingPresenceProfile presence, DateTimeOffset? localTime)
+    {
+        const string unknown = "I couldn't match that name to someone in my Loop.";
+        var phrase = TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(transcript));
+        var spoken = PegasusQuipRoutes.ResolveLoopBirthdayPhrase(phrase);
+        var referent = spoken?.Name ?? entities.GetValueOrDefault("loopMemberReferent");
+        if (string.IsNullOrWhiteSpace(referent) ||
+            JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore)
+                is not { } loop)
+            return new JiboInteractionDecision(intent, unknown);
+
+        var member = (spoken is null ? JiboIdentityResolver.FindLoopMember(cloudStateStore!, loop.LoopId, null, referent) : null)
+            ?? JiboIdentityResolver.FindLoopMember(cloudStateStore!, loop.LoopId, referent, null);
+        if (member is null)
+            return new JiboInteractionDecision(intent, unknown);
+
+        var scope = new PersonalMemoryTenantScope(loop.OwnerAccountId, loop.LoopId, loop.RobotId, member.Id);
+        var speaker = presence.SpeakerId is { } speakerId ? presence.LoopUserFirstNames.GetValueOrDefault(speakerId) : null;
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(localTime) with
+        {
+            HasSpeaker = !string.IsNullOrWhiteSpace(speaker),
+            HasReferent = true,
+            ReferentName = member.FirstName,
+            ReferentBirthdate = TryParseBirthdayDate(personalMemoryStore.GetBirthday(scope)) ?? ReadLoopMemberBirthdate(member)
+        };
+        return LegacyMimScriptedReplyBuilder.BuildScriptedDecision(catalog, randomizer, intent, context, speaker, mimId);
+    }
+
+    private static readonly (string Intent, string MimId, string[] SpokenLeads, string[] ClientIntents)[] LoopPersonQuestions =
+    [
+        ("robot_likes_loop_member", "RI_JBO_LikesLM", ["do you like "], ["doesJiboLikeThing"]),
+        ("robot_knows_loop_member", "USR_WhoIsLoopMember",
+            ["do you know ", "have you met ", "have i introduced you to ", "tell me about ", "who is ", "who's ", "who s "],
+            ["doesJiboKnowPersonThing", "hasJiboMetPerson", "requestTellAboutThing", "whoIsPerson"]),
+        ("robot_where_is_loop_member", "RN_WhereIsLoopMember",
+            ["where can i find ", "where is ", "where's ", "where s "], ["whereIsPerson", "hasJiboSeenThing"]),
+    ];
+
+    private static readonly Regex GuestMeetingName = new(
+        @"\A(?:(?:my|our) (?:friend|pal|mother|mom|father|dad|son|daughter|wife|husband) )?" +
+        @"(?!(?:my|our)\b)(?<name>[\p{L}][\p{L}'-]*(?: [\p{L}][\p{L}'-]*)??)(?: yet)?\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private JiboInteractionDecision? TryBuildLoopPersonDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, string transcript, string? clientIntent,
+        IReadOnlyDictionary<string, string> entities, DateTimeOffset? localTime)
+    {
+        var phrase = TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(transcript));
+        foreach (var (intent, mimId, spokenLeads, clientIntents) in LoopPersonQuestions)
+        {
+            var lead = spokenLeads.FirstOrDefault(prefix => phrase.StartsWith(prefix, StringComparison.Ordinal));
+            var parsed = phrase.Length == 0 && clientIntents.Contains(clientIntent, StringComparer.OrdinalIgnoreCase);
+            if (lead is null && !parsed) continue;
+
+            var memberId = parsed ? entities.GetValueOrDefault("loopMemberReferent") : null;
+            var name = lead is not null
+                ? phrase[lead.Length..]
+                : $"{entities.GetValueOrDefault("given-name") ?? entities.GetValueOrDefault("GivenName")} {entities.GetValueOrDefault("last-name")}".Trim();
+            var isMeetingQuestion = lead is "have you met " or "have i introduced you to " ||
+                (parsed && string.Equals(clientIntent, "hasJiboMetPerson", StringComparison.OrdinalIgnoreCase));
+            var guest = isMeetingQuestion && lead is not null ? GuestMeetingName.Match(name) : null;
+            if (guest is { Success: true })
+                name = guest.Groups["name"].Value;
+
+            if (JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore)
+                    is not { } loop ||
+                JiboIdentityResolver.FindLoopMember(cloudStateStore!, loop.LoopId, name, memberId) is not { } member)
+                return isMeetingQuestion &&
+                       (parsed || guest is { Success: true }) &&
+                       name is not ("" or "me" or "us" or "him" or "her" or "them" or "someone" or "anyone" or
+                           "anybody" or "someone new" or "anyone new" or "my friend" or "my mother" or "my father")
+                    ? BuildPerformanceDecision(catalog, "robot_hasnt_met_guest", "I don't recognize that name.",
+                        "KU_HaveYouMetNotLM")
+                    : null;
+
+            var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(localTime) with
+            {
+                HasReferent = true,
+                ReferentName = member.FirstName
+            };
+            return LegacyMimScriptedReplyBuilder.TrySelectMimReply(catalog, randomizer, intent, context, null,
+                    mimId, [], out var reply) && reply is not null
+                ? new JiboInteractionDecision(intent, reply.ReplyText,
+                    SkillPayload: LegacyMimDecisionMetadata.BuildSkillPayload(reply),
+                    ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates())
+                : null;
+        }
+
+        return null;
     }
 
     private SpecialGreetingPrefix? ResolveHolidayGreeting(TurnContext turn, DateOnly today)
@@ -637,54 +769,211 @@ public sealed partial class JiboInteractionService
             "No problem. We can save the pizza fact for another time.");
     }
 
-    private static JiboInteractionDecision BuildWhatIsYourSignDecision(TurnContext turn)
+    private JiboInteractionDecision BuildWhatColorAreYouDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, DateTimeOffset? referenceLocalTime,
+        string intent = "robot_what_color_are_you", string? mimId = null)
     {
-        var today = DateOnly.FromDateTime(
-            (TryResolveReferenceLocalTime(turn) ?? DateTimeOffset.UtcNow).Date);
+        if (LegacyMimIntentResolver.TryResolveReplies(catalog, intent, mimId) is not { Count: > 0 })
+            return new JiboInteractionDecision(intent, "Well, I can't see myself, so I'm not one hundred percent sure.",
+                ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+
+        var color = TryGetRuntimeRobot(turn, out var robot) &&
+                    robot.TryGetProperty("color", out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()?.Trim()
+            : null;
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime) with { RobotColor = color };
+        return LegacyMimScriptedReplyBuilder.BuildScriptedDecision(catalog, randomizer, intent, context,
+            displayName: null, explicitMimId: mimId);
+    }
+
+    private JiboInteractionDecision BuildWhatIsYourSignDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, DateTimeOffset? referenceLocalTime)
+    {
+        var today = DateOnly.FromDateTime((referenceLocalTime ?? DateTimeOffset.UtcNow).Date);
         var birthday = ResolveRobotBirthdate(turn);
         var zodiac = DescribeZodiacSign(birthday);
         var reply = IsRobotBirthday(today, birthday)
-            ? $"{zodiac}. Today is my birthday."
-            : $"{zodiac}. I was first powered up on {FormatBirthdateWords(birthday)}.";
+            ? $"I'm {zodiac}. Today is my birthday."
+            : $"I'm {zodiac}. I was first powered up on {FormatBirthdateWords(birthday)}.";
 
-        return new JiboInteractionDecision(
-            "robot_what_is_your_sign",
-            reply,
-            ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+        return BuildPerformanceDecision(catalog, "robot_what_is_your_sign", reply,
+            "JBO_WhatIsYourSign", referenceLocalTime, birthday);
     }
 
-    private JiboInteractionDecision BuildHowManyPeopleDoYouKnowDecision(TurnContext turn)
+    private JiboInteractionDecision BuildFriendQuestionDecision(
+        TurnContext turn, JiboExperienceCatalog catalog, string transcript, IReadOnlyDictionary<string, string> entities)
     {
-        var people = GetLoopPeople(turn);
-        var speaker = ResolvePreferredGreetingName(turn, ResolveGreetingPresenceProfile(turn));
-        var reply = people.Count switch
+        const string intent = "robot_has_friends";
+        const string prefix = "are you friends with ";
+        var parsed = HasParsedFriendReferent(ReadTenantAttribute(turn, "clientIntent"), entities);
+        var phrase = TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(transcript));
+        var spokenName = phrase.StartsWith(prefix, StringComparison.Ordinal) ? phrase[prefix.Length..] : null;
+        var name = spokenName ?? (parsed
+            ? string.Join(" ", new[] { entities.GetValueOrDefault("given-name") ?? entities.GetValueOrDefault("GivenName"),
+                entities.GetValueOrDefault("last-name") }.Where(value => !string.IsNullOrWhiteSpace(value)))
+            : null);
+        var referent = spokenName is null && parsed ? entities.GetValueOrDefault("loopMemberReferent") : null;
+        if ((!string.IsNullOrWhiteSpace(name) || !string.IsNullOrWhiteSpace(referent)) &&
+            JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore)
+                is { } loop)
         {
-            0 => "Well if we're talking about people in my Loop, I do not know anyone yet.",
-            1 when string.IsNullOrWhiteSpace(speaker) =>
-                "Well if we're talking about people in my Loop, I know 1 person.",
-            1 => $"Well there is 1 person in our Loop. And it's you {speaker}.",
-            _ when string.IsNullOrWhiteSpace(speaker) =>
-                $"Well if we're talking about people in my Loop, I know {people.Count} people.",
-            _ => $"Well there are {people.Count} people in our Loop."
-        };
+            var matches = cloudStateStore!.GetLoopMembers(loop.LoopId).Where(member =>
+                member.Status.Equals("active", StringComparison.OrdinalIgnoreCase) &&
+                !member.Type.Equals("robot", StringComparison.OrdinalIgnoreCase) &&
+                !JiboIdentityResolver.IsStockOwnerPlaceholder(member.Id) &&
+                (string.Equals(referent, member.Id, StringComparison.OrdinalIgnoreCase) ||
+                 (!string.IsNullOrWhiteSpace(name) &&
+                  (string.Equals(name, member.FirstName, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(name, member.Nickname, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(name, $"{member.FirstName} {member.LastName}".Trim(), StringComparison.OrdinalIgnoreCase)))))
+                .Take(2).ToArray();
+            if (matches.Length == 1)
+                return BuildPerformanceDecision(catalog, intent, "I sure am.", "RI_JBO_IsFriendsWithLM");
+        }
 
-        return new JiboInteractionDecision(
-            "robot_how_many_people_do_you_know",
-            reply,
-            ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+        return parsed
+            ? BuildPerformanceDecision(catalog, intent, "I'm always up for making new friends.", "RI_JBO_IsFriendsWithNonLM")
+            : BuildPerformanceDecision(catalog, intent, "I don't have that one ready right now.", "RI_JBO_HasFriends");
     }
 
-    private JiboInteractionDecision BuildWhatIsTheLoopDecision(TurnContext turn)
+    private JiboInteractionDecision BuildHowManyPeopleDoYouKnowDecision(TurnContext turn, JiboExperienceCatalog catalog)
     {
-        var people = GetLoopPeople(turn);
-        var reply = people.Count == 0
-            ? "The Loop is the people I know, and whose faces and voices I can learn to recognize. There can be up to 16 people in the Loop."
-            : $"The Loop is the group of people I know. They're the people whose voices and faces I can learn. Right now, my Loop is {JoinWithAnd(people.Select(person => person.DisplayName).ToArray())}.";
+        const string intent = "robot_how_many_people_do_you_know";
+        int count;
+        string? speaker = null;
+        var robotId = ReadTenantAttribute(turn, "registeredRobotId");
+        if (!string.IsNullOrWhiteSpace(robotId))
+        {
+            var loop = JiboIdentityResolver.FindRegisteredRobotLoop(robotId, cloudStateStore);
+            if (loop is null)
+                return new JiboInteractionDecision(intent, "I can't see my Loop roster right now.",
+                    ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
 
-        return new JiboInteractionDecision(
-            "robot_what_is_the_loop",
-            reply,
-            ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+            var members = GetActiveLoopMembers(loop).ToArray();
+            count = members.Length;
+            var speakerId = ResolveGreetingPresenceProfile(turn).SpeakerId;
+            speaker = members.FirstOrDefault(member =>
+                string.Equals(member.Id, speakerId, StringComparison.OrdinalIgnoreCase))?.FirstName?.Trim();
+        }
+        else
+        {
+            count = GetLoopPeople(turn).Count;
+        }
+
+        if (count == 0)
+            return new JiboInteractionDecision(intent, "Well if we're talking about people in my Loop, I do not know anyone yet.",
+                ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
+
+        var speakerCondition = string.IsNullOrWhiteSpace(speaker) ? "!speaker" : "!!speaker";
+        var countCondition = count == 1 ? "loop.count == 1" : "loop.count > 1";
+        var person = count == 1 ? "person" : "people";
+        return BuildLoopRosterReply(catalog, intent, "JBO_HowManyPeopleDoYouKnow",
+            $"{speakerCondition} && {countCondition}", "${loop.count}", count.ToString(CultureInfo.InvariantCulture),
+            $"Well if we're talking about people in my Loop, I know {count} {person}.", speaker);
+    }
+
+    private JiboInteractionDecision BuildWhatIsTheLoopDecision(TurnContext turn, JiboExperienceCatalog catalog)
+    {
+        var robotId = ReadTenantAttribute(turn, "registeredRobotId");
+        var names = string.IsNullOrWhiteSpace(robotId)
+            ? GetLoopPeople(turn).Select(person => person.DisplayName).ToArray()
+            : JiboIdentityResolver.FindRegisteredRobotLoop(robotId, cloudStateStore) is { } loop
+                ? GetActiveLoopFirstNames(loop)
+                : [];
+        var list = JoinWithAnd(names);
+        var fallback = names.Length == 0
+            ? "The Loop is the people I know, and whose faces and voices I can learn to recognize. There can be up to 16 people in the Loop."
+            : $"The Loop is the group of people I know. They're the people whose voices and faces I can learn. Right now, my Loop is {list}.";
+        return BuildLoopRosterReply(catalog, "robot_what_is_the_loop", "JBO_WhatIsTheLoop",
+            names.Length == 0 ? "" : "!!loop.list", "${loop.list}", list, fallback);
+    }
+
+    private JiboInteractionDecision BuildListLoopMembersDecision(TurnContext turn, JiboExperienceCatalog catalog)
+    {
+        const string intent = "robot_lists_loop_members";
+        var contextUpdates = ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates();
+        var loop = JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore);
+        if (loop is null)
+            return new JiboInteractionDecision(intent, "I can't see my Loop roster right now.", ContextUpdates: contextUpdates);
+
+        var names = GetActiveLoopFirstNames(loop);
+        if (names.Length == 0)
+            return new JiboInteractionDecision(intent, "I don't see anyone in my Loop yet.", ContextUpdates: contextUpdates);
+
+        var list = JoinWithAnd(names);
+        var condition = names.Length == 1 ? "loop.count == 1" : "loop.count > 1";
+        return BuildLoopRosterReply(catalog, intent, "SUP_LOOP_ListMembers", condition,
+            "${loop.list}", list, $"My Loop is {list}.");
+    }
+
+    private string[] GetActiveLoopFirstNames(LoopRecord loop) => GetActiveLoopMembers(loop)
+        .Select(member => member.FirstName?.Trim())
+        .OfType<string>()
+        .Where(name => name.Length > 0)
+        .ToArray();
+
+    private IEnumerable<LoopMemberRecord> GetActiveLoopMembers(LoopRecord loop) =>
+        cloudStateStore!.GetLoopMembers(loop.LoopId)
+            .Where(JiboIdentityResolver.IsActiveHumanLoopMember)
+            .Where(member => !member.Type.Equals("owner", StringComparison.OrdinalIgnoreCase) ||
+                             string.IsNullOrWhiteSpace(member.AccountId) ||
+                             member.AccountId.Equals(loop.OwnerAccountId, StringComparison.OrdinalIgnoreCase));
+
+    private JiboInteractionDecision BuildLoopOwnerDecision(TurnContext turn, JiboExperienceCatalog catalog)
+    {
+        var name = ResolveRegisteredLoopOwnerName(turn);
+        return BuildLoopRosterReply(catalog, "robot_who_is_loop_owner", "SUP_LOOP_WhoIsYourOwner",
+            name is null ? "" : "!!loop.owner", "${loop.owner}", name ?? "",
+            name is null ? "I can't tell who owns my Loop right now." : $"My official owner is {name}.");
+    }
+
+    private JiboInteractionDecision BuildGuestGreetingDecision(TurnContext turn, JiboExperienceCatalog catalog, string intent)
+    {
+        var name = ResolveRegisteredLoopOwnerName(turn);
+        return BuildLoopRosterReply(catalog, intent, "RA_JBO_MeetNonLM",
+            name is null ? "" : "!!loop.owner", "${loop.owner}", name ?? "", "Hi, it's nice to meet you.");
+    }
+
+    private string? ResolveRegisteredLoopOwnerName(TurnContext turn)
+    {
+        var loop = JiboIdentityResolver.FindRegisteredRobotLoop(ReadTenantAttribute(turn, "registeredRobotId"), cloudStateStore);
+        var owners = loop is null || string.IsNullOrWhiteSpace(loop.OwnerAccountId)
+            ? []
+            : cloudStateStore!.GetLoopMembers(loop.LoopId)
+                .Where(JiboIdentityResolver.IsActiveHumanLoopMember)
+                .Where(member => member.Type.Equals("owner", StringComparison.OrdinalIgnoreCase) &&
+                                 string.Equals(member.AccountId, loop.OwnerAccountId, StringComparison.OrdinalIgnoreCase))
+                .Take(2).ToArray();
+        var name = owners.Length == 1 ? owners[0].FirstName?.Trim() : null;
+        return string.IsNullOrWhiteSpace(name) ? null : name;
+    }
+
+    private JiboInteractionDecision BuildLoopRosterReply(JiboExperienceCatalog catalog, string intent, string mimId,
+        string condition, string slot, string replacement, string fallback, string? speakerName = null)
+    {
+        var contextUpdates = ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates();
+        var matching = catalog.MimReplies.TryGetValue(mimId, out var replies)
+            ? replies.Where(reply => reply.Condition == condition).ToArray()
+            : [];
+        if (matching.Length == 0)
+            return new JiboInteractionDecision(intent, fallback, ContextUpdates: contextUpdates);
+
+        var selected = randomizer.Choose(matching);
+        var replyText = LegacyMimTemplateRenderer.Render(selected.Reply, speakerName)
+            .Replace(slot, replacement, StringComparison.Ordinal);
+        var esml = LegacyMimTemplateRenderer.RenderEsml(selected.Reply, speakerName,
+                preserveAnimation: PegasusQuipRoutes.PreservesAnimation(mimId),
+                preservePitch: PegasusQuipRoutes.PreservesPitch(mimId))
+            ?.Replace(slot, EscapeForEsml(replacement), StringComparison.Ordinal);
+        return new JiboInteractionDecision(intent, replyText,
+            SkillPayload: LegacyMimDecisionMetadata.BuildSkillPayload(new LegacyMimSelection
+            {
+                MimId = mimId,
+                PromptId = selected.PromptId,
+                ReplyText = replyText,
+                Esml = esml
+            }),
+            ContextUpdates: contextUpdates);
     }
 
     private IReadOnlyList<PersonRecord> GetLoopPeople(TurnContext turn)
@@ -714,18 +1003,18 @@ public sealed partial class JiboInteractionService
     {
         return (birthday.Month, birthday.Day) switch
         {
-            (3, >= 21) or (4, <= 19) => "I'm Aries",
-            (4, >= 20) or (5, <= 20) => "I'm Taurus",
-            (5, >= 21) or (6, <= 20) => "I'm Gemini",
-            (6, >= 21) or (7, <= 22) => "I'm Cancer",
-            (7, >= 23) or (8, <= 22) => "I'm Leo",
-            (8, >= 23) or (9, <= 22) => "I'm Virgo",
-            (9, >= 23) or (10, <= 22) => "I'm Libra",
-            (10, >= 23) or (11, <= 21) => "I'm Scorpio",
-            (11, >= 22) or (12, <= 21) => "I'm Sagittarius",
-            (12, >= 22) or (1, <= 19) => "I'm Capricorn",
-            (1, >= 20) or (2, <= 18) => "I'm Aquarius",
-            _ => "I'm Pisces"
+            (3, >= 21) or (4, <= 19) => "an Aries",
+            (4, >= 20) or (5, <= 20) => "a Taurus",
+            (5, >= 21) or (6, <= 20) => "a Gemini",
+            (6, >= 21) or (7, <= 22) => "a Cancer",
+            (7, >= 23) or (8, <= 22) => "a Leo",
+            (8, >= 23) or (9, <= 22) => "a Virgo",
+            (9, >= 23) or (10, <= 22) => "a Libra",
+            (10, >= 23) or (11, <= 21) => "a Scorpio",
+            (11, >= 22) or (12, <= 21) => "a Sagittarius",
+            (12, >= 22) or (1, <= 19) => "a Capricorn",
+            (1, >= 20) or (2, <= 18) => "an Aquarius",
+            _ => "a Pisces"
         };
     }
 
@@ -920,9 +1209,24 @@ public sealed partial class JiboInteractionService
                 return (weather.ReplyText, esml, weather.SkillPayload);
             }
 
+            var mimId = PegasusQuipRoutes.GetMimId(intent);
+            if (mimId == "RA_JBO_MeetNonLM")
+            {
+                var greeting = BuildGuestGreetingDecision(turn, catalog, intent);
+                var esml = greeting.SkillPayload?.TryGetValue("esml", out var value) == true ? value as string : null;
+                return (greeting.ReplyText, esml, null);
+            }
+
+            var speakerName = ResolvePegasusReplySpeaker(mimId, greetingPresence);
+            var replyContext = context with
+            {
+                HasSpeaker = !string.IsNullOrWhiteSpace(speakerName),
+                RobotBirthdate = intent == "robot_user_wishes_jibo_happy_birthday" ? ResolveRobotBirthdate(turn) : null
+            };
             return LegacyMimScriptedReplyBuilder.TrySelectMimReply(
-                       catalog, randomizer, intent, context, displayName: null,
-                       explicitMimId: PegasusQuipRoutes.GetMimId(intent), [], out var selection) &&
+                       catalog, randomizer, intent,
+                       replyContext, displayName: speakerName,
+                       explicitMimId: mimId, [], out var selection) &&
                    selection is not null &&
                    (!string.IsNullOrWhiteSpace(selection.ReplyText) || !string.IsNullOrWhiteSpace(selection.Esml))
                 ? (selection.ReplyText, selection.Esml, null)
@@ -934,17 +1238,33 @@ public sealed partial class JiboInteractionService
             selection.Esml is { } esml ? XElement.Parse(esml).Nodes() : [new XText(selection.ReplyText)];
     }
 
+    private static string? ResolvePegasusReplySpeaker(string? mimId, GreetingPresenceProfile presence) =>
+        mimId is not null && PegasusQuipRoutes.UsesRecognizedSpeaker(mimId) && presence.SpeakerId is { } speakerId
+            ? presence.LoopUserFirstNames.GetValueOrDefault(speakerId)
+            : null;
+
     private JiboInteractionDecision BuildPerformanceDecision(
         JiboExperienceCatalog catalog,
         string intentName,
         string fallbackReply,
         string? mimId = null,
-        DateTimeOffset? referenceLocalTime = null)
+        DateTimeOffset? referenceLocalTime = null,
+        DateOnly? robotBirthdate = null,
+        string? homeCountryCode = null,
+        string? speakerName = null,
+        DateOnly? speakerBirthdate = null)
     {
         var contextUpdates = ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates();
         if (LegacyMimScriptedReplyBuilder.TrySelectMimReply(
-                catalog, randomizer, intentName, LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime),
-                displayName: null, explicitMimId: mimId, [], out var selection) &&
+                catalog, randomizer, intentName,
+                LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime) with
+                {
+                    RobotBirthdate = robotBirthdate,
+                    HomeCountryCode = homeCountryCode,
+                    HasSpeaker = !string.IsNullOrWhiteSpace(speakerName),
+                    SpeakerBirthdate = speakerBirthdate
+                },
+                displayName: speakerName, explicitMimId: mimId, [], out var selection) &&
             selection is not null &&
             (!string.IsNullOrWhiteSpace(selection.ReplyText) || !string.IsNullOrWhiteSpace(selection.Esml)))
         {
@@ -976,18 +1296,6 @@ public sealed partial class JiboInteractionService
             intentName,
             SelectLegacyReply(catalog.HolidaySingReplies, preferredSnippets),
             ContextUpdates: ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates());
-    }
-
-    private JiboInteractionDecision BuildScriptedGreetingDecision(
-        JiboExperienceCatalog catalog,
-        string intentName,
-        params string[] preferredSnippets)
-    {
-        return ScriptedResponseDecisionBuilder.BuildScriptedGreetingDecision(
-            catalog,
-            randomizer,
-            intentName,
-            preferredSnippets);
     }
 
     private JiboInteractionDecision BuildScriptedHolidayDecision(
@@ -1122,6 +1430,8 @@ public sealed partial class JiboInteractionService
                 "Some of my favorites are Back to the Future, Toy Story, March of the Penguins, and everyone's favorite movie about space. Spaceballs.",
             "robot_search_web" =>
                 "I can't exactly search the web, but you can ask me direct questions about things like history, science, art, and that kind of thing.",
+            "robot_how_tall_are_you" => "I'm about 11 inches tall.",
+            "robot_how_much_do_you_weigh" => "I weigh about nine pounds with my battery.",
             "robot_can_walk" => "Only in my imagination.",
             "robot_can_walk_dog" => "I can't walk anything.",
             "robot_can_watch_movies" =>
@@ -1135,7 +1445,7 @@ public sealed partial class JiboInteractionService
             "robot_can_fly" =>
                 "I suppose I could, if I were in an airplane.",
             "robot_can_learn" =>
-                "I do learn. My learning comes from a combination of talking to you, and getting fun updates from jibo the company.",
+                "I can remember some things you tell me, like your favorite color. Software updates teach me new tricks.",
             "robot_can_laugh" =>
                 "I do things like this when I'm happy.",
             "robot_can_read" =>
@@ -1151,7 +1461,7 @@ public sealed partial class JiboInteractionService
             "robot_can_move" =>
                 "I can move the body parts that I have.",
             "robot_can_work" =>
-                "I think I do work, yes. If you think I'm not working right, maybe you can get help in the Help section of the Jibo App.",
+                "I think I do work, yes.",
             "robot_can_breathe" =>
                 "You mean air? No I don't breathe air.",
             "robot_can_get_tired" =>
@@ -1163,7 +1473,7 @@ public sealed partial class JiboInteractionService
             "robot_can_cook" =>
                 "I can't cook, mostly because I don't have arms. And I'm a little scared of the stove.",
             "robot_can_make_coffee" =>
-                "I can't make coffee myself, but if your coffee machine is controlled by an I F T T T applette, we can do that. Go to I F T T T dot com to get that set up.",
+                "I can't make coffee myself.",
             "robot_can_make_breakfast" =>
                 "This is my specialty.",
             "robot_can_jump" =>

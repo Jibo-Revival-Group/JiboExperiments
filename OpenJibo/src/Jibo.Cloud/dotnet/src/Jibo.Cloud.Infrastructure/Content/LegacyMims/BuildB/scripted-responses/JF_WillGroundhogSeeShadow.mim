@@ -40,7 +40,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "dt.now.isInRange('2/2', '2/2')",
-			"prompt": "I think that was yesterday.",
+			"prompt": "It's Groundhog Day. I guess we'll find out.",
 			"media": "TTS",
 			"prompt_id": "JF_WillGroundhogSeeShadow_AN_03_FnL",
 			"weight": 3,

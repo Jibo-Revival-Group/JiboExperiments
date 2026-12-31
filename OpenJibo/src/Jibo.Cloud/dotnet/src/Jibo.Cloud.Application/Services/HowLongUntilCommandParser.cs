@@ -54,6 +54,16 @@ public static class HowLongUntilCommandParser
         return false;
     }
 
+    internal static bool IsMissingTarget(string clause) => PrefixPatterns.Contains(clause);
+
+    internal static string? ParseCompoundTarget(string clause)
+    {
+        if (!TryParse(clause, out var target) || target is null) return null;
+
+        return target.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Any(word => word is "and" or "then" or "but" or "or") ? null : target;
+    }
+
     private static string? CleanTargetPhrase(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;

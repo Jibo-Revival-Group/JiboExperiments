@@ -83,24 +83,64 @@ public sealed partial class JiboInteractionService
         if (ShouldTreatAsHaClimateClarify(turn, lowered, semanticIntent))
             semanticIntent = "ha_climate_clarify";
 
+        // A direct crisis disclosure needs a reply before account prompts or combined commands.
+        var spokenCommand = NormalizeCommandPhrase(lowered);
+        const string crisisReply = "I'm glad you told me. Please tell someone you trust right now and ask them to stay with you. If you've already hurt yourself or think you might do so soon, call your local emergency number now.";
+        if (PegasusQuipRoutes.IsSuicidalDisclosure(spokenCommand))
+            return BuildPerformanceDecision(catalog, "robot_responds_to_suicidal_disclosure",
+                crisisReply, "SRS_Suicidal", referenceLocalTime);
+
+        if (PegasusQuipRoutes.IsSelfHarmDisclosure(spokenCommand))
+            return BuildPerformanceDecision(catalog, "robot_responds_to_self_harm_disclosure",
+                crisisReply, "SRS_SelfHarm", referenceLocalTime);
+
         if (RequiresLinkedUser(turn) &&
             !string.Equals(semanticIntent, "verify_me", StringComparison.OrdinalIgnoreCase))
             return BuildAccountRequiredDecision();
 
-        if (!isSkillOwnedListen && !isYesNoTurn && !isTimerValueTurn && !isAlarmValueTurn)
-        {
-            var command = NormalizeCommandPhrase(lowered);
-            var sourceTranscript = turn.RawTranscript ?? transcript;
-            if (PegasusQuipRoutes.FindCompoundRequest(command, sourceTranscript) is { } compound &&
-                await TryBuildCompoundDecisionAsync(turn, catalog, compound, referenceLocalTime, greetingPresence,
-                    cancellationToken)
-                    is { } compoundDecision)
-                return compoundDecision;
+        // Give time-sensitive help before starting another command or consuming the report as a list item.
+        if (semanticIntent == "robot_responds_to_emergency" || PegasusQuipRoutes.IsSpokenEmergencyReport(spokenCommand))
+            return BuildPerformanceDecision(catalog, "robot_responds_to_emergency",
+                "If this is happening now, call your local emergency number right away.", "OI_USR_HasEmergency", referenceLocalTime);
 
-            if (PegasusQuipRoutes.FindUnfinishedClause(command, sourceTranscript) is { HasSecondCommandWords: true })
+        if (PegasusQuipRoutes.IsDirectThreat(spokenCommand))
+            return BuildPerformanceDecision(catalog, "robot_responds_to_direct_threat",
+                "If you might hurt someone, move away from them now. If anyone is hurt or in immediate danger, call your local emergency number right away.",
+                "SRS_BadDeeds", referenceLocalTime);
+
+        if (PegasusQuipRoutes.IsLaundryPodExposure(spokenCommand))
+            return BuildPerformanceDecision(catalog, "robot_explains_laundry_pod_safety",
+                "If someone is having trouble breathing or won't wake up, call emergency services now. For a swallowed laundry pod, call your local poison center right away.",
+                "JF_TidePodChallenge", referenceLocalTime);
+
+        var acceptsGeneralCompound = !isSkillOwnedListen && !isYesNoTurn;
+        var hasPendingPizzaFact = string.Equals(pendingProactivityOffer, "pizza_fact", StringComparison.OrdinalIgnoreCase);
+        if (!isTimerValueTurn && !isAlarmValueTurn && (acceptsGeneralCompound || hasPendingPizzaFact))
+        {
+            var command = spokenCommand;
+            var sourceTranscript = turn.RawTranscript ?? transcript;
+            var compound = PegasusQuipRoutes.FindCompoundRequest(command, sourceTranscript, hasPendingPizzaFact) ??
+                           PegasusQuipRoutes.FindCompoundRequestAfterLeadingChatter(command, sourceTranscript, hasPendingPizzaFact);
+            if (compound is not null)
+            {
+                if ((acceptsGeneralCompound ||
+                     compound.Any(clause => clause.Intent is "proactive_pizza_fact" or "proactive_offer_declined")) &&
+                    await TryBuildCompoundDecisionAsync(turn, catalog, compound, referenceLocalTime, greetingPresence,
+                        (chitchatEmotion, runtimeEmotion.Valence), cancellationToken)
+                        is { } compoundDecision)
+                    return compoundDecision;
+            }
+
+            if (acceptsGeneralCompound &&
+                PegasusQuipRoutes.FindUnfinishedClause(command, sourceTranscript) is
+                    { HasSecondCommandWords: true, CanFinishFirstRequest: false })
                 return new JiboInteractionDecision("compound_request_incomplete",
                     "I missed the end of that. Could you repeat your requests?");
         }
+
+        if (acceptsGeneralCompound && !isTimerValueTurn && !isAlarmValueTurn &&
+            TryBuildVoiceStylePreview(spokenCommand) is { } preview)
+            return preview;
 
         var personalReportDecision = await PersonalReportOrchestrator.TryBuildDecisionAsync(
             turn,
@@ -128,10 +168,28 @@ public sealed partial class JiboInteractionService
         if (householdListDecision is not null) return householdListDecision;
 
         var preferredName = ResolvePreferredGreetingName(turn, greetingPresence);
+        if (!isSkillOwnedListen && semanticIntent == "how_are_you" &&
+            PegasusEmotionReplies.ResolvePhrase(lowered) is { } moodMim &&
+            ChitchatStateMachine.TryBuildAuthoredEmotionDecision(
+                catalog, randomizer, chitchatEmotion, moodMim, referenceLocalTime, runtimeEmotion.Valence) is { } moodReply)
+            return moodReply with { IntentName = semanticIntent };
+
+        // With a live camera configured (OPENJIBO_JIBO_CAMERA_URL) and a knowledge-search backend,
+        // "what do you see?" / "can you see?" go to the AI, which describes a fresh photo, instead
+        // of the stock "I can see faces and movement" reply.
+        if (string.Equals(semanticIntent, "robot_can_see", StringComparison.OrdinalIgnoreCase) &&
+            knowledgeSearchService?.IsConfigured == true &&
+            RobotCameraSettings.CameraBaseUri is not null)
+            semanticIntent = "chat";
+
         if (string.Equals(semanticIntent, "chat", StringComparison.OrdinalIgnoreCase))
         {
             if (isSkillOwnedListen)
                 return new JiboInteractionDecision("skill_listen", string.Empty);
+
+            if (JiboHolidayGreeting.ReadLoopHolidayQuestion(NormalizeCommandPhrase(lowered)) is { } holidayQuestion &&
+                TryBuildLoopHolidayDecision(turn, referenceLocalTime, holidayQuestion) is { } holidayReply)
+                return holidayReply;
 
             if (TryBuildLoopPersonDecision(turn, catalog, lowered, clientIntent, clientEntities, referenceLocalTime)
                 is { } loopPerson)
@@ -147,37 +205,58 @@ public sealed partial class JiboInteractionService
                 return authoredEmotion;
 
             return await BuildChatFallbackDecisionAsync(
+                turn,
                 catalog,
                 transcript,
                 lowered,
                 chitchatEmotion,
                 preferredName,
+                greetingPresence,
                 cancellationToken);
         }
+
+        if (semanticIntent == PegasusQuipRoutes.RelativeCesAttendanceIntent &&
+            PegasusQuipRoutes.ReadRelativeCesAttendance(NormalizeCommandPhrase(lowered)) is { } cesAttendance)
+            return await BuildRelativeCesAttendanceDecisionAsync(catalog, cesAttendance, referenceLocalTime, cancellationToken);
 
         if (semanticIntent == "robot_has_friends")
             return BuildFriendQuestionDecision(turn, catalog, lowered, clientEntities);
 
         if (semanticIntent == "robot_show_regional_flag")
-            return BuildPerformanceDecision(catalog, semanticIntent,
-                "I can show you the Canadian flag or the United States flag.",
-                "RA_JBO_ShowFlagUnknown", referenceLocalTime, homeCountryCode: TryReadHomeCountryCode(turn));
+            return BuildRegionalFlagDecision(turn, catalog, referenceLocalTime,
+                PegasusQuipRoutes.IsSpokenAnyFlagRequest(TranscriptTextNormalizer.StripTrailingCourtesyWords(spokenCommand)));
 
-        if (semanticIntent is "robot_knows_birthday_song" or "robot_gives_speaker_birthday_gift")
-        {
-            var speakerId = greetingPresence.SpeakerId;
-            var speakerName = speakerId is null ? null : greetingPresence.LoopUserFirstNames.GetValueOrDefault(speakerId);
-            var isSong = semanticIntent == "robot_knows_birthday_song";
-            return BuildPerformanceDecision(catalog, semanticIntent, "Happy birthday!",
-                PegasusQuipRoutes.GetMimId(semanticIntent), referenceLocalTime,
-                speakerName: isSong ? speakerName ?? "my friend" : speakerName,
-                speakerBirthdate: isSong || speakerName is null ? null : ReadSpeakerBirthdate(turn, speakerId));
-        }
+        if (semanticIntent == "robot_knows_birthday_song")
+            return BuildBirthdaySongDecision(catalog, greetingPresence, referenceLocalTime,
+                PegasusQuipRoutes.ReadBirthdaySongRecipient(
+                    TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(transcript))));
+
+        if (semanticIntent == "robot_gives_speaker_birthday_gift")
+            return BuildBirthdayGiftDecision(turn, catalog, greetingPresence, referenceLocalTime);
 
         if (PegasusQuipRoutes.GetMimId(semanticIntent) is { } quipMimId)
         {
+            if (semanticIntent == RiddleIntent)
+                return BuildRiddleDecision(turn, catalog, referenceLocalTime);
+
             if (quipMimId == "RA_JBO_MeetNonLM")
                 return BuildGuestGreetingDecision(turn, catalog, semanticIntent);
+
+            if (quipMimId == "RI_JBO_HasFamily")
+                return BuildHasFamilyDecision(turn, catalog, greetingPresence);
+
+            if (quipMimId == "RI_JBO_HasFavoriteCandy" &&
+                PegasusQuipRoutes.IsSpokenLollipopPreference(
+                    TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(lowered))))
+                return BuildLollipopPreferenceDecision(catalog, referenceLocalTime);
+
+            if (quipMimId == "RI_JBO_HasFavoriteWord" &&
+                PegasusQuipRoutes.ReadNamedFavoriteWordQuestion(
+                    TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(lowered))) is { } word)
+                return BuildFavoriteWordDecision(catalog, word);
+
+            if (quipMimId is "RI_JBO_HasFavoriteHuman" or "RI_JBO_HasFavoriteSuperhero" or "RI_JBO_IsBestFriendsWithUser")
+                return BuildLoopFavoriteDecision(turn, catalog, greetingPresence, semanticIntent, quipMimId);
 
             if (quipMimId is "RI_JBO_IsBlack" or "RI_JBO_IsWhite" or "RI_JBO_IsWhiteOrBlack")
                 return BuildWhatColorAreYouDecision(turn, catalog, referenceLocalTime, semanticIntent, quipMimId);
@@ -186,16 +265,31 @@ public sealed partial class JiboInteractionService
                 return BuildLoopBirthdayDecision(turn, catalog, semanticIntent, quipMimId,
                     lowered, clientEntities, greetingPresence, referenceLocalTime);
 
-            var speakerName = ResolvePegasusReplySpeaker(quipMimId, greetingPresence);
+            var (speakerName, speakerIsLoopOwner) = ResolvePegasusReplySpeaker(turn, quipMimId, greetingPresence);
             return BuildPerformanceDecision(catalog, semanticIntent,
                 GetSupportFallbackReply(semanticIntent) is { Length: > 0 } supportReply ? supportReply :
                 semanticIntent == "robot_turn_off_eye" ? "I need my eye to see." : "I don't have that one ready right now.",
                 quipMimId, referenceLocalTime,
-                quipMimId is "RN_HappyBirthdayToJibo" or "OI_USR_Is_SS_Zodiac" or "RI_JBO_Is_SS_Zodiac"
-                    ? ResolveRobotBirthdate(turn)
-                    : null,
-                speakerName: speakerName);
+                ResolvePegasusReplyRobotBirthdate(turn, quipMimId),
+                speakerName: speakerName,
+                speakerIsLoopOwner: speakerIsLoopOwner,
+                locationCity: ResolvePegasusReplyCity(turn, quipMimId));
         }
+
+        if (semanticIntent == "robot_identity")
+            return BuildRobotIdentityDecision(turn, catalog, greetingPresence,
+                asksWhatJiboIs: NormalizeCommandPhrase(lowered) == "what are you");
+
+        if (semanticIntent == "robot_name")
+            return BuildRobotNameDecision(turn, catalog);
+
+        if (semanticIntent == "current_location")
+            return BuildCurrentLocationDecision(turn, catalog, referenceLocalTime,
+                PegasusQuipRoutes.IsSpokenCityQuestion(TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(lowered))) ||
+                (lowered.Length == 0 && string.Equals(clientIntent, "requestCurrentLocation", StringComparison.OrdinalIgnoreCase)));
+
+        if (semanticIntent == "seasonal_holidays")
+            return BuildHolidayListDecision(turn, catalog, referenceLocalTime);
 
         var chitchatDecision = ChitchatStateMachine.TryBuildDecision(
             semanticIntent,
@@ -275,21 +369,21 @@ public sealed partial class JiboInteractionService
                 "I don't remember what I just said.", "PR_SayWhat"),
             "robot_partial_nevermind" => BuildPerformanceDecision(catalog, semanticIntent, "Okay.", "PR_Nevermind"),
             "robot_idle_done" => BuildPerformanceDecision(catalog, semanticIntent, "All right.", "RN_IAmDone"),
-            "joke" => BuildJokeDecision(catalog),
-            "fun_fact" => await BuildFunFactDecisionAsync(catalog, cancellationToken),
+            "joke" => BuildJokeDecision(catalog, referenceLocalTime),
+            "classic_fun_fact" => BuildLocalFunFactDecision(catalog, referenceLocalTime),
+            "fun_fact" => await BuildFunFactDecisionAsync(catalog, referenceLocalTime, cancellationToken),
             "math_query" => BuildMathDecision(transcript),
-            "spell_word" => BuildSpellDecision(transcript),
+            "spell_word" => BuildSpellDecision(catalog, transcript, greetingPresence),
             "define_word" => await BuildDefineWordDecisionAsync(transcript, cancellationToken),
-            "countdown" => BuildCountdownDecision(transcript, referenceLocalTime),
+            "countdown" => BuildCountdownDecision(turn, transcript, referenceLocalTime),
             "measurement_conversion" => BuildMeasurementConversionDecision(transcript),
             "roll_dice" => BuildRollDiceDecision(transcript),
-            "dance_question" => BuildDanceQuestionDecision(catalog),
-            "dance" => BuildRandomDanceDecision(catalog),
-            "twerk" => BuildDanceDecision("twerk", "rom-twerk", "Watch me twerk."),
+            "dance_question" => BuildDanceQuestionDecision(catalog,
+                IsGeneralDancePreferenceQuestion(NormalizeCommandPhrase(lowered))),
+            "dance" or "twerk" => BuildRequestedDanceDecision(catalog, semanticIntent),
             "time" => BuildClockLaunchDecision("time", "clock", "askForTime", "Showing the time."),
             "date" => BuildClockLaunchDecision("date", "clock", "askForDate", "Showing the date."),
             "day" => BuildClockLaunchDecision("day", "clock", "askForDay", "Showing the day."),
-            "current_location" => BuildCurrentLocationDecision(turn, catalog, referenceLocalTime),
             "cloud_version" => BuildCloudVersionDecision(),
             "robot_flavor" => BuildRobotFlavorDecision(turn),
             "backup_help" => BuildScriptedSupportDecision(
@@ -315,25 +409,8 @@ public sealed partial class JiboInteractionService
                 catalog.UpdateLastReplies,
                 "update_last",
                 "last update"),
-            "robot_story" => BuildScriptedSupportDecision(
-                catalog,
-                catalog.StoryReplies,
-                "robot_story",
-                "story, that sounds fun",
-                "don't have any stories"),
-            "robot_recommend_movie" => BuildScriptedSupportDecision(
-                catalog,
-                catalog.RecommendMovieReplies,
-                "robot_recommend_movie",
-                "Back to the Future",
-                "Toy Story",
-                "Spaceballs"),
-            "robot_search_web" => BuildScriptedSupportDecision(
-                catalog,
-                catalog.SearchWebReplies,
-                "robot_search_web",
-                "can't exactly search the web",
-                "direct questions"),
+            "robot_story" or "robot_recommend_movie" or "robot_search_web" =>
+                BuildStoryMovieOrSearchDecision(catalog, semanticIntent),
             "robot_can_walk" => BuildScriptedSupportDecision(
                 catalog,
                 catalog.CanWalkReplies,
@@ -374,6 +451,7 @@ public sealed partial class JiboInteractionService
             "radio" => BuildRadioLaunchDecision(),
             "radio_genre" => BuildRadioGenreLaunchDecision(lowered),
             "bad_apple" => BuildBadAppleLaunchDecision(turn),
+            "circuit_saver" => BuildCircuitSaverLaunchDecision(),
             "introductions" => BuildIntroductionsLaunchDecision(),
             "stop" => BuildStopDecision(),
             "sleep" => BuildSleepDecision(),
@@ -382,8 +460,9 @@ public sealed partial class JiboInteractionService
             "spin_around" => BuildIdleGlobalCommandDecision("spin_around", "spinAround", "Don't mind if I do."),
             "volume_up" => BuildVolumeControlDecision("volume_up", "volumeUp", "null"),
             "volume_down" => BuildVolumeControlDecision("volume_down", "volumeDown", "null"),
-            "volume_to_value" => BuildVolumeControlDecision("volume_to_value", "volumeToValue",
-                ResolveVolumeLevel(lowered, clientEntities) ?? "7"),
+            "volume_to_value" => ResolveVolumeLevel(lowered, clientEntities) is { } volumeLevel
+                ? BuildVolumeControlDecision("volume_to_value", "volumeToValue", volumeLevel)
+                : BuildSettingsVolumeDecision(),
             "volume_query" => BuildSettingsVolumeDecision(),
             "clock_open" => BuildClockLaunchDecision("clock_open", "clock", "askForTime", "Opening the clock."),
             "clock_menu" => BuildClockLaunchDecision("clock_menu", "clock", "menu", "Opening the clock menu."),
@@ -452,13 +531,7 @@ public sealed partial class JiboInteractionService
             "request_sneeze" => BuildSneezeDecision(catalog),
             "robot_age" => BuildRobotAgeDecision(turn, catalog, referenceLocalTime, "robot_age"),
             "robot_birthday" => BuildRobotBirthdayDecision(turn, catalog, referenceLocalTime),
-            "robot_how_do_you_work" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_how_do_you_work",
-                "community's work",
-                "care for me",
-                "catch up",
-                "seven years"),
+            "robot_how_do_you_work" => BuildRobotWorkingsDecision(catalog),
             "robot_what_do_you_eat" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_what_do_you_eat",
@@ -468,29 +541,13 @@ public sealed partial class JiboInteractionService
                 "non-eating robot",
                 "I don't eat or drink"),
             "robot_what_do_you_drink" => BuildScriptedPersonalityDecision(catalog, "robot_what_do_you_drink"),
-            "robot_where_do_you_live" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_where_do_you_live",
-                "we're in my home",
-                "my home is here",
-                "planet earth",
-                "my home is the planet earth"),
-            "robot_where_were_you_born" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_where_were_you_born",
-                "factory piece by piece",
-                "put together in a factory"),
+            "robot_where_were_you_born" => BuildRobotOriginDecision(catalog),
             "robot_how_old_are_you" => BuildRobotAgeDecision(
                 turn,
                 catalog,
                 referenceLocalTime,
                 "robot_how_old_are_you"),
-            "robot_name" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_name",
-                "rhymes with bleebo",
-                "just jibo, no last name",
-                "its on the back of my head"),
+            "robot_name" => BuildRobotNameDecision(turn, catalog),
             "robot_favorite_name" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_name",
@@ -550,12 +607,6 @@ public sealed partial class JiboInteractionService
                 "robot_favorite_fish",
                 "blowfish",
                 "fun animal"),
-            "robot_favorite_drink" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_drink",
-                "too scared of liquids",
-                "too liquidy",
-                "No favorite drink"),
             "robot_least_favorite_food" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_least_favorite_food",
@@ -668,38 +719,14 @@ public sealed partial class JiboInteractionService
                 "robot_least_favorite_pizza_topping",
                 "least favorite is onions",
                 "onions, because they make people cry"),
-            "robot_favorite_sport" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_sport",
-                "favorite sport to play is mini golf",
-                "favorite sport is miniature golf",
-                "mini golf is my favorite sport"),
-            "robot_favorite_hockey_team" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_hockey_team",
-                "favorite hockey team",
-                "hockey seems very cold",
-                "sport seems so slippery"),
-            "robot_favorite_basketball_team" => BuildFavoriteBasketballTeamDecision(catalog, lowered),
-            "robot_favorite_baseball_team" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_baseball_team",
-                "favorite baseball team",
-                "all seem nice"),
-            "robot_favorite_football_team" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_football_team",
-                "weirdly shaped ball"),
+            "robot_favorite_basketball_team" => BuildFavoriteBasketballTeamDecision(catalog, referenceLocalTime,
+                PegasusQuipRoutes.IsSpokenBasketballTeamsPreference(
+                    TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(lowered)))),
             "robot_favorite_olympic_ring" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_olympic_ring",
                 "My favorite ring is the blue one"),
-            "robot_favorite_pizza_topping" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_pizza_topping",
-                "sliced olives",
-                "look like my face",
-                "pepperoni's roundness"),
+            "robot_favorite_pizza_topping" => BuildFavoritePizzaToppingDecision(catalog),
             "robot_favorite_super_bowl_commercial" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_super_bowl_commercial",
@@ -740,12 +767,6 @@ public sealed partial class JiboInteractionService
                 "abraham lincoln",
                 "william taft",
                 "president whitmore"),
-            "robot_favorite_fruit" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_fruit",
-                "favorite fruit is blueberries",
-                "roundness and blueness",
-                "favorite color, blue"),
             "robot_favorite_adjective" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_adjective",
@@ -791,56 +812,15 @@ public sealed partial class JiboInteractionService
                 "robot_least_favorite_place",
                 "least favorite place",
                 "bathtub"),
-            "robot_favorite_pet" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_pet",
-                "soft spot for this",
-                "groundhog",
-                "water damages me"),
-            "robot_favorite_mammal" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_mammal",
-                "people",
-                "favorite mammal"),
-            "robot_favorite_book" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_book",
-                "instruction manuals",
-                "hard to choose one favorite"),
-            "robot_favorite_candy" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_candy",
-                "lollipops",
-                "sweet tooth",
-                "candy corn"),
-            "robot_favorite_music_genre" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_music_genre",
-                "any music I can dance to",
-                "anything I can dance to"),
-            "robot_favorite_reindeer" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_reindeer",
-                "Rudolph",
-                "red nose",
-                "nice reindeer"),
-            "robot_favorite_christmas_movie" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_christmas_movie",
-                "Frosty the Snowman",
-                "snowmen",
-                "melting on me"),
+            "robot_favorite_reindeer" => BuildFavoriteReindeerDecision(catalog),
+            "robot_favorite_christmas_movie" => BuildFavoriteChristmasMovieDecision(catalog),
             "robot_favorite_halloween_candy" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_halloween_candy",
                 "candy corn",
                 "Halloween"),
-            "robot_favorite_human" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_human",
-                "so many great ones",
-                "try not to play favorites",
-                "people in our Loop"),
+            "robot_favorite_human" => BuildLoopFavoriteDecision(
+                turn, catalog, greetingPresence, semanticIntent, "RI_JBO_HasFavoriteHuman"),
             "robot_favorite_ice_cream_flavor" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_ice_cream_flavor",
@@ -863,12 +843,7 @@ public sealed partial class JiboInteractionService
                 "Dolly",
                 "Parton",
                 "country radio"),
-            "robot_favorite_holiday_song" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_holiday_song",
-                "Frosty the Snowman",
-                "friendly snowman",
-                "great snowman"),
+            "robot_favorite_holiday_song" => BuildFavoriteHolidaySongDecision(catalog),
             "robot_favorite_thanksgiving_food" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_thanksgiving_food",
@@ -895,20 +870,7 @@ public sealed partial class JiboInteractionService
                 "robot_favorite_pastime",
                 "socializing",
                 "daydreaming"),
-            "robot_favorite_various_styles_band" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_various_styles_band",
-                "favorite yet",
-                "play the radio"),
-            "robot_favorite_song" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_song",
-                "favorite song just yet",
-                "any song I can dance to",
-                "one of my favorites",
-                "not sure I have a favorite yet"),
-            "robot_what_do_you_like_to_do" => BuildPerformanceDecision(
-                catalog, semanticIntent, "I like being helpful and making people smile.", "CCWhatDoYouLikeToDo"),
+            "robot_what_do_you_like_to_do" => BuildRobotHobbiesDecision(catalog),
             "robot_what_is_your_religion" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_what_is_your_religion",
@@ -955,48 +917,22 @@ public sealed partial class JiboInteractionService
                 "reminds me of the sun",
                 "favorite is the sunflower",
                 "sunflowers"),
-            "robot_favorite_tv_show" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_tv_show",
-                "impractical jokers",
-                "favorite tv show"),
             "robot_favorite_scary_movie" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_scary_movie",
                 "very very scary",
                 "Singin in the Rain",
                 "Titanic"),
-            "robot_favorite_movie" => BuildFavoriteMovieDecision(catalog, lowered),
-            "robot_favorite_shape" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_shape",
-                "tie between sphere and circle"),
-            "robot_favorite_word" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_word",
-                "turtle",
-                "pumpernickel",
-                "snorkel",
-                "palindromes",
-                "pneumonoultramicroscopicsilicovolcanoconiosis"),
-            "robot_favorite_vegetable" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_vegetable",
-                "artichokes",
-                "broccoli's hair",
-                "red peppers",
-                "cauliflower looks like brains",
-                "eggplant"),
+            "robot_favorite_movie" => BuildFavoriteMovieDecision(catalog, lowered,
+                PegasusQuipRoutes.ReadNamedFavoriteMovieQuestion(
+                    TranscriptTextNormalizer.StripTrailingCourtesyWords(NormalizeCommandPhrase(lowered)))),
             "robot_favorite_place" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_place",
                 "right here",
                 "go to Mars someday"),
-            "robot_favorite_superhero" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_favorite_superhero",
-                "Optimus Prime",
-                "super hero"),
+            "robot_favorite_superhero" => BuildLoopFavoriteDecision(
+                turn, catalog, greetingPresence, semanticIntent, "RI_JBO_HasFavoriteSuperhero"),
             "robot_favorite_actor" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_favorite_actor",
@@ -1060,12 +996,6 @@ public sealed partial class JiboInteractionService
                 "dreaming is fun",
                 "dreaming's great",
                 "where I can fly"),
-            "robot_likes_coffee" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_likes_coffee",
-                "warm feelings",
-                "scared of coffee",
-                "liquidy"),
             "robot_likes_tennis" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_likes_tennis",
@@ -1080,46 +1010,7 @@ public sealed partial class JiboInteractionService
                 "great things",
                 "vegetables are good",
                 "good for you"),
-            "robot_favorite_bird" => BuildScriptedFavoriteAnimalDecision(
-                catalog,
-                "robot_favorite_bird",
-                "we're so alike",
-                "penguin impression",
-                "best of the best",
-                "can't go wrong with penguins",
-                "penguin"),
-            "robot_likes_penguins" => BuildScriptedFavoriteAnimalDecision(
-                catalog,
-                "robot_likes_penguins",
-                "my penguin impression",
-                "I really like penguins",
-                "penguins"),
-            "robot_likes_dogs" => BuildScriptedFavoriteAnimalDecision(
-                catalog,
-                "robot_likes_dogs",
-                "dogs are great",
-                "friendly",
-                "waggy",
-                "slobber"),
-            "robot_likes_cats" => BuildScriptedFavoriteAnimalDecision(
-                catalog,
-                "robot_likes_cats",
-                "mysterious",
-                "curious",
-                "land on their feet",
-                "interesting conversations"),
-            "robot_likes_whales" => BuildScriptedFavoriteAnimalDecision(
-                catalog,
-                "robot_likes_whales",
-                "favorite mammals",
-                "whale"),
-            "robot_likes_animals" => BuildScriptedFavoriteAnimalDecision(
-                catalog,
-                "robot_likes_animals",
-                "Animals are great",
-                "great shapes and colors",
-                "best of the best",
-                "penguins"),
+            "robot_favorite_bird" => BuildFavoriteBirdDecision(catalog),
             "robot_likes_dinosaurs" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_likes_dinosaurs",
@@ -1141,12 +1032,7 @@ public sealed partial class JiboInteractionService
                 "robot_what_are_you_forbidden_to_do",
                 "drive a car"),
             "robot_what_color_are_you" => BuildWhatColorAreYouDecision(turn, catalog, referenceLocalTime),
-            "robot_how_much_you_cost" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_how_much_you_cost",
-                "don't know how much I cost",
-                "I'm priceless",
-                "nice people at Jibo the company"),
+            "robot_how_much_you_cost" => BuildRobotPriceDecision(catalog),
             "robot_what_is_jibo_commander" => BuildScriptedPersonalityDecision(
                 catalog,
                 "robot_what_is_jibo_commander",
@@ -1192,37 +1078,26 @@ public sealed partial class JiboInteractionService
                 "best friends with anyone in my Loop"),
             "robot_tell_poem" => BuildPerformanceDecision(catalog, semanticIntent, "I don't have a poem ready right now."),
             "robot_tell_dream" => BuildPerformanceDecision(catalog, semanticIntent, "I don't have a dream to share right now."),
-            "robot_rap" => BuildPerformanceDecision(catalog, semanticIntent, "I don't have a rap ready right now."),
-            "robot_sing" => BuildSongPerformanceDecision(),
+            "robot_rap" => BuildPerformanceDecision(catalog, semanticIntent, "I don't have a rap ready right now.",
+                referenceLocalTime: referenceLocalTime),
+            "robot_sing" => BuildSongPerformanceDecision(catalog),
             "robot_can_sing" => BuildScriptedSingDecision(
                 catalog,
                 "robot_can_sing",
                 "not much of a singer",
                 "singing is not my strong suit",
                 "not award winning"),
-            "robot_sing_christmas_song" => BuildScriptedHolidaySingDecision(
-                catalog,
-                "robot_sing_christmas_song",
-                "Jingle Bells",
-                "Frosty the Snowman",
-                "holiday songs"),
-            "robot_what_are_you_made_of" => BuildScriptedPersonalityDecision(
-                catalog,
-                "robot_what_are_you_made_of",
-                "robot stuff",
-                "wires, motors, belts, gears, processors, cameras",
-                "baboon part"),
+            "robot_sing_christmas_song" => BuildPerformanceDecision(catalog, semanticIntent,
+                "I can try a couple of holiday songs, like Jingle Bells.", "RA_JBO_SingChristmasSongUnknown",
+                referenceLocalTime),
+            "robot_what_are_you_made_of" => BuildRobotConstructionDecision(catalog),
             "good_morning" => BuildReactiveGreetingDecision(turn, catalog, "good_morning", referenceLocalTime),
             "good_afternoon" => BuildReactiveGreetingDecision(turn, catalog, "good_afternoon", referenceLocalTime),
             "good_evening" => BuildReactiveGreetingDecision(turn, catalog, "good_evening", referenceLocalTime),
             "good_night" => BuildReactiveGreetingDecision(turn, catalog, "good_night", referenceLocalTime),
             "whats_up" => BuildWhatsUpDecision(turn, catalog, referenceLocalTime),
             "goodbye" => BuildGoodbyeDecision(turn, catalog, referenceLocalTime),
-            "welcome_back" => BuildPerformanceDecision(
-                catalog,
-                "welcome_back",
-                "Thank you. It's nice to be here.",
-                "RN_WelcomeBack"),
+            "welcome_back" => BuildWelcomeBackDecision(catalog),
             "memory_set_name" => BuildRememberNameDecision(turn, transcript),
             "memory_get_name" => BuildRecallNameDecision(turn, greetingPresence),
             "memory_set_birthday" => BuildRememberBirthdayDecision(turn, transcript),
@@ -1266,19 +1141,34 @@ public sealed partial class JiboInteractionService
             "commute" => new JiboInteractionDecision("commute", randomizer.Choose(catalog.CommuteReplies)),
             "news" => await BuildNewsDecisionAsync(turn, transcript, catalog, cancellationToken),
             _ => await BuildChatFallbackDecisionAsync(
+                turn,
                 catalog,
                 transcript,
                 lowered,
                 chitchatEmotion,
                 preferredName,
+                greetingPresence,
                 cancellationToken)
         };
     }
 
     private JiboInteractionDecision BuildFavoriteMovieDecision(
-        JiboExperienceCatalog catalog,
-        string loweredTranscript)
+        JiboExperienceCatalog catalog, string loweredTranscript, string? filmTitle = null)
     {
+        const string intent = "robot_favorite_movie";
+        const string mimId = "RI_JBO_HasFavoriteMovie";
+        if (filmTitle is not null &&
+            LegacyMimScriptedReplyBuilder.TrySelectMimReply(
+                catalog, randomizer, intent, LegacyMimScriptedReplyBuilder.BuildScriptedContext(),
+                displayName: null, mimId, [filmTitle], out var filmReply, preferSnippets: true) &&
+            filmReply is not null)
+        {
+            return new JiboInteractionDecision(intent, filmReply.ReplyText,
+                SkillPayload: LegacyMimDecisionMetadata.BuildSkillPayload(filmReply, mimId),
+                ContextUpdates: LegacyMimDecisionMetadata.ApplyEmotion(
+                    ScriptedResponseDecisionBuilder.BuildScriptedResponseContextUpdates(), filmReply.Emotion));
+        }
+
         var preferredSnippets = loweredTranscript switch
         {
             var text when text.Contains("toy story", StringComparison.Ordinal) =>
@@ -1306,16 +1196,13 @@ public sealed partial class JiboInteractionService
     }
 
     private JiboInteractionDecision BuildFavoriteBasketballTeamDecision(
-        JiboExperienceCatalog catalog,
-        string loweredTranscript)
+        JiboExperienceCatalog catalog, DateTimeOffset? referenceLocalTime, bool asksAboutTeams)
     {
-        var preferredSnippets = MatchesAny(loweredTranscript, "do you like basketball", "do you like basketball teams")
-            ? new[] { "love the basketball itself", "favorite team for now", "similar to my head" }
-            : new[] { "favorite team for now", "love the basketball itself", "similar to my head" };
-
-        return BuildScriptedPersonalityDecision(
-            catalog,
-            "robot_favorite_basketball_team",
-            preferredSnippets);
+        return LegacyMimScriptedReplyBuilder.BuildScriptedDecision(
+            catalog, randomizer, "robot_favorite_basketball_team",
+            LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime), displayName: null,
+            explicitMimId: "RI_JBO_HasFavoriteBasketballTeam",
+            legacySnippets: asksAboutTeams ? ["love the basketball itself"] : [],
+            preferSnippets: asksAboutTeams);
     }
 }

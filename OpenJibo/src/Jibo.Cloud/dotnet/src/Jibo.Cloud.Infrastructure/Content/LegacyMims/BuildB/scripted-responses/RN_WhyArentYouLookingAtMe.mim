@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Oh, I'm sorry, I should be. My face and voice detection systems are getting better all the time though.",
+			"prompt": "Oh, I'm sorry, I should be. Try facing me and saying my name so I know where to look.",
 			"media": "TTS",
 			"prompt_id": "RN_WhyArentYouLookingAtMe_AN_01",
 			"weight": 1

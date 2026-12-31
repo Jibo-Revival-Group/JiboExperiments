@@ -9,17 +9,32 @@ ARG WHISPER_MODEL=base.en
 ARG FFMPEG_PROFILE=distro
 # Use Canonical's Azure mirror for managed ACR builds.
 ARG USE_AZURE_APT_MIRROR=false
+# Use the standard Ubuntu archives over HTTPS for public CI.
+ARG USE_UBUNTU_HTTPS=false
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS sdk
 ARG USE_AZURE_APT_MIRROR
+ARG USE_UBUNTU_HTTPS
 RUN if [ "$USE_AZURE_APT_MIRROR" = true ]; then \
       sed -i -e 's|http://archive\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
         -e 's|http://security\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
         /etc/apt/sources.list.d/ubuntu.sources; \
+    elif [ "$USE_UBUNTU_HTTPS" = true ]; then \
+      sed -i -e 's|http://archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+        -e 's|http://security\.ubuntu\.com/ubuntu|https://security.ubuntu.com/ubuntu|g' \
+        -e 's|http://ports\.ubuntu\.com/ubuntu-ports|https://ports.ubuntu.com/ubuntu-ports|g' \
+        /etc/apt/sources.list.d/ubuntu.sources; \
     fi
 
 FROM sdk AS build
+ARG TARGETARCH
+ARG OPENJIBO_APP_RUNTIME
 WORKDIR /src
+
+RUN case "$OPENJIBO_APP_RUNTIME:$TARGETARCH" in \
+      :*|linux-x64:amd64) ;; \
+      *) echo "OPENJIBO_APP_RUNTIME must be empty or linux-x64 on linux/amd64" >&2; exit 1 ;; \
+    esac
 
 COPY ["OpenJibo.slnx", "./"]
 COPY ["src/Jibo.Runtime.Abstractions/Jibo.Runtime.Abstractions.csproj", "src/Jibo.Runtime.Abstractions/"]
@@ -29,18 +44,26 @@ COPY ["src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Infrastructure/Jibo.Cloud.Infrastruc
 COPY ["src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Api/Jibo.Cloud.Api.csproj", "src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Api/"]
 COPY ["src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Migrations/Jibo.Cloud.Migrations.csproj", "src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Migrations/"]
 
-RUN dotnet restore "src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Api/Jibo.Cloud.Api.csproj"
-RUN dotnet restore "src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Migrations/Jibo.Cloud.Migrations.csproj"
+RUN dotnet restore "src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Api/Jibo.Cloud.Api.csproj" \
+    -p:RuntimeIdentifier="$OPENJIBO_APP_RUNTIME"
+RUN dotnet restore "src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Migrations/Jibo.Cloud.Migrations.csproj" \
+    -p:RuntimeIdentifier="$OPENJIBO_APP_RUNTIME"
 
 COPY . .
 RUN dotnet publish "src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Api/Jibo.Cloud.Api.csproj" \
     -c Release \
     -o /app/publish/api \
-    /p:UseAppHost=false
+    -p:RuntimeIdentifier="$OPENJIBO_APP_RUNTIME" \
+    --self-contained false \
+    -p:UseAppHost=false
+# Published migration checksums must match across host checkout settings.
+RUN sed -i 's/\r$//' src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Migrations/Migrations/PostgreSql/*.sql
 RUN dotnet publish "src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Migrations/Jibo.Cloud.Migrations.csproj" \
     -c Release \
     -o /app/publish/migrations \
-    /p:UseAppHost=false
+    -p:RuntimeIdentifier="$OPENJIBO_APP_RUNTIME" \
+    --self-contained false \
+    -p:UseAppHost=false
 
 # Builds whisper.cpp and downloads its model at the legacy Linux paths the
 # .NET STT path resolver already falls back to, so self-hosted containers
@@ -63,7 +86,7 @@ RUN case "${WHISPER_BUILD_JOBS}" in ''|*[!0-9]*) echo 'WHISPER_BUILD_JOBS must b
         *) echo 'WHISPER_CPU_PROFILE must be portable, avx or avx2' >&2; exit 1 ;; \
        esac \
     && apt-get update \
-    && apt-get install -y --no-install-recommends build-essential cmake git curl gzip \
+    && apt-get install -y --no-install-recommends build-essential binutils cmake git curl gzip \
     && rm -rf /var/lib/apt/lists/* \
     && git clone --branch "${WHISPER_CPP_REF}" --depth 1 https://github.com/ggml-org/whisper.cpp.git /usr/bin/whisper.cpp \
     && test "${#WHISPER_CPP_COMMIT}" -eq 40 \
@@ -75,10 +98,30 @@ RUN case "${WHISPER_BUILD_JOBS}" in ''|*[!0-9]*) echo 'WHISPER_BUILD_JOBS must b
     && gzip -n /usr/bin/whisper.cpp/openjibo-source.tar \
     && sha256sum /usr/bin/whisper.cpp/openjibo-source.tar.gz > /usr/bin/whisper.cpp/openjibo-source-sha256.txt \
     && cmake -S /usr/bin/whisper.cpp -B /usr/bin/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH=/usr/bin/whisper.cpp/build/bin \
         -DGGML_NATIVE=OFF -DGGML_SSE42="$w_sse42" -DGGML_AVX="$w_avx" -DGGML_AVX2="$w_avx2" \
         -DGGML_FMA="$w_avx2" -DGGML_F16C="$w_avx2" -DGGML_BMI2="$w_avx2" \
     && cmake --build /usr/bin/whisper.cpp/build --config Release -j"${WHISPER_BUILD_JOBS}" \
-    && bash /usr/bin/whisper.cpp/models/download-ggml-model.sh "${WHISPER_MODEL}" /usr/bin/whisper.cpp/models
+    && for binary in whisper-cli whisper-server libwhisper.so libggml.so libggml-base.so libggml-cpu.so; do \
+        readelf -d "/usr/bin/whisper.cpp/build/bin/$binary" | \
+          grep -Eq '\((RPATH|RUNPATH)\).*\[/usr/bin/whisper\.cpp/build/bin\]$' || exit 1; \
+       done \
+    && if [ "$WHISPER_MODEL" = base.en ]; then \
+        model_dir=/usr/bin/whisper.cpp/models; \
+        curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+          --max-time 300 --max-filesize 147964211 \
+          --output "$model_dir/ggml-base.en.bin" \
+          https://huggingface.co/ggerganov/whisper.cpp/resolve/fb5ed9369c26eaf08392504d8446da431e0fffb9/ggml-base.en.bin \
+        && curl --fail --silent --show-error --proto '=https' --max-time 30 --max-filesize 4096 \
+          --output "$model_dir/OPENAI-WHISPER-LICENSE.txt" \
+          https://raw.githubusercontent.com/openai/whisper/v20250625/LICENSE \
+        && (cd "$model_dir" && printf '%s\n' \
+          'a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002  ggml-base.en.bin' \
+          'b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d  OPENAI-WHISPER-LICENSE.txt' \
+          | sha256sum -c -); \
+       else \
+        bash /usr/bin/whisper.cpp/models/download-ggml-model.sh "$WHISPER_MODEL" /usr/bin/whisper.cpp/models; \
+       fi
 
 # Placeholder stage so COPY --from below always has a source, even when local Whisper is disabled.
 FROM debian:bookworm-slim AS whisper-false
@@ -96,9 +139,15 @@ RUN sh /tmp/build-ffmpeg-audio.sh
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS aspnet
 ARG USE_AZURE_APT_MIRROR
+ARG USE_UBUNTU_HTTPS
 RUN if [ "$USE_AZURE_APT_MIRROR" = true ]; then \
       sed -i -e 's|http://archive\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
         -e 's|http://security\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
+        /etc/apt/sources.list.d/ubuntu.sources; \
+    elif [ "$USE_UBUNTU_HTTPS" = true ]; then \
+      sed -i -e 's|http://archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+        -e 's|http://security\.ubuntu\.com/ubuntu|https://security.ubuntu.com/ubuntu|g' \
+        -e 's|http://ports\.ubuntu\.com/ubuntu-ports|https://ports.ubuntu.com/ubuntu-ports|g' \
         /etc/apt/sources.list.d/ubuntu.sources; \
     fi
 

@@ -18,7 +18,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Definitely not, the <pitch mult='1.1'>only</pitch> thing that's watching is my cameras, which I use to recognize your face when you come by.<break size='0.5'/> If you're <pitch mult='1.1'>wondering</pitch> about your privacy, I know it's very very important to the people at jibo the company. You can find lots of information on their website, at jibo dot com slash privacy.  ",
+			"prompt": "I can't tell who's monitoring things outside this robot. I can use my cameras to recognize familiar faces nearby.",
 			"media": "TTS",
 			"prompt_id": "JBO_IsBigBrotherWatching_AN_01",
 			"weight": 1,

@@ -20,7 +20,17 @@ internal static class LegacyMimConditionEvaluator
         DateOnly? ReferentBirthdate = null,
         double? EmotionValence = null,
         string? RobotColor = null,
-        string? LocationCity = null);
+        string? LocationCity = null,
+        bool? SpeakerIsLoopOwner = null,
+        int? DaysFromHanukkahStart = null,
+        bool HasLocalDate = false,
+        string? LoopMemberList = null,
+        bool IsSongPerformance = false,
+        int? LocalHour = null,
+        IReadOnlyList<string>? ActiveHolidays = null,
+        int? LoopMemberCount = null,
+        string? ReferentGender = null,
+        DateTimeOffset? ReferenceMoment = null);
 
     internal static bool Matches(string? condition, Context context)
     {
@@ -58,8 +68,53 @@ internal static class LegacyMimConditionEvaluator
         if (string.Equals(atom, "!!speaker", StringComparison.OrdinalIgnoreCase))
             return context.HasSpeaker;
 
+        if (atom == "songPerformance") return context.IsSongPerformance;
+        if (atom == "!songPerformance") return !context.IsSongPerformance;
+
+        if (atom == "!!loop.list") return !string.IsNullOrWhiteSpace(context.LoopMemberList);
+        if (atom.StartsWith("loop.count", StringComparison.Ordinal))
+            return atom["loop.count".Length..].Replace(" ", "", StringComparison.Ordinal) switch
+            {
+                "==1" => context.LoopMemberCount == 1,
+                "==2" => context.LoopMemberCount == 2,
+                ">1" => context.LoopMemberCount is > 1,
+                ">2" => context.LoopMemberCount is > 2,
+                _ => false
+            };
+        if (atom == "!!loop.owner") return context.SpeakerIsLoopOwner.HasValue;
+        if (atom == "loop.owner === speaker") return context.HasSpeaker && context.SpeakerIsLoopOwner == true;
+
+        const string hanukkahRange = "hanukkah.daysFromStart(";
+        if (atom.StartsWith(hanukkahRange, StringComparison.Ordinal) && atom.EndsWith(')'))
+            return context.DaysFromHanukkahStart is { } day &&
+                   atom[hanukkahRange.Length..^1].Split(',') is [var first, var last] &&
+                   int.TryParse(first, out var start) && int.TryParse(last, out var end) &&
+                   day >= start && day <= end;
+
+        switch (atom)
+        {
+            case "_now.getLocalTime().hour >= 21": return context.LocalHour is >= 21;
+            case "dt.now.getLocalTime().hour >= 16": return context.LocalHour is >= 16;
+            case "dt.now.getLocalTime().hour <= 15": return context.LocalHour is <= 15;
+            case "dt.now.getLocalTime().hour >= 0": return context.LocalHour is >= 0;
+            case "dt.now.getLocalTime().hour <= 4": return context.LocalHour is <= 4;
+            case "dt.now.getLocalTime().hour >4": return context.LocalHour is > 4;
+        }
+
+        const string activeHolidays = "activeHolidays.has(";
+        if (atom.StartsWith(activeHolidays, StringComparison.Ordinal) && atom.EndsWith(')'))
+            return context.ActiveHolidays is { } names &&
+                   JiboHolidayGreeting.IsClaimedHolidayToday(Unquote(atom[activeHolidays.Length..^1]), names);
+
+        if (atom is "!!dt.day" or "!!dt.dayOfYear" or "!!dt.date")
+            return context.HasLocalDate;
+
         if (atom == "!!location.city")
             return !string.IsNullOrWhiteSpace(context.LocationCity);
+
+        // The original Dog-year scripts were authored for 2018. The zodiac repeats every 12 years.
+        if (string.Equals(atom, "lunarNewYearOfDog", StringComparison.OrdinalIgnoreCase))
+            return (context.CurrentDate.Year - 2018) % 12 == 0;
 
         if (context.HasReferent is { } hasReferent)
         {
@@ -125,11 +180,15 @@ internal static class LegacyMimConditionEvaluator
                 case "!jibo.isbirthday": return !isBirthday;
                 case "jibo.age.days.value>1": return context.CurrentDate.DayNumber - birthdate.DayNumber > 1;
                 case "jibo.age.value==0": return context.CurrentDate == birthdate;
+                case "jibo.age.value>=1": return JiboInteractionService.ComputeAgeYears(context.CurrentDate, birthdate) >= 1;
             }
         }
 
         if (TryMatchEquality(atom, "jibo.color", out var colorExpected))
             return StringEquals(colorExpected, context.RobotColor);
+
+        if (TryMatchEquality(atom, "referent.gender", out var genderExpected))
+            return StringEquals(genderExpected, context.ReferentGender);
 
         if (TryMatchEquality(atom, "holidayclaim", out var holidayClaimExpected))
             return StringEquals(holidayClaimExpected, context.HolidayClaim);

@@ -7,6 +7,15 @@ namespace Jibo.Cloud.Application.Services;
 
 public sealed class ResponsePlanToSocketMessagesMapper
 {
+    // The stock ESML parser passes animation filter attributes through without XML entity decoding.
+    // Restore the conjunction operator at the wire boundary, leaving escaped speech intact.
+    private static string FormatStockAnimationFilters(string esml) =>
+        Regex.Replace(esml, """<anim\b[^<>]*?\sfilter\s*=\s*(["'])(.*?)\1""",
+            match => match.Value[..(match.Groups[2].Index - match.Index)] +
+                     match.Groups[2].Value.Replace("&amp;(", "&(", StringComparison.Ordinal) +
+                     match.Groups[1].Value,
+            RegexOptions.CultureInvariant);
+
     public static IReadOnlyList<SocketReplyPlan> Map(ResponsePlan plan, TurnContext turn, CloudSession session,
         bool emitSkillActions)
     {
@@ -24,7 +33,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
 
         if (string.Equals(plan.IntentName, WordOfDayOffer.TutorialIntent, StringComparison.Ordinal))
             return MapRobotSkillFollowUp(transId, WordOfDayOffer.SurpriseRule, transcript, "whatsThat",
-                new Dictionary<string, object?>());
+                new Dictionary<string, object?>(), final: true);
 
         var clientIntent = ReadAttribute(turn, "clientIntent");
         var rules = ReadRules(turn, messageType);
@@ -76,6 +85,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
         var isClockSkillLaunch = string.Equals(skill?.SkillName, "@be/clock", StringComparison.OrdinalIgnoreCase);
         var isReportSkillLaunch = string.Equals(skill?.SkillName, "report-skill", StringComparison.OrdinalIgnoreCase);
         var isIntroductionsLaunch = string.Equals(skill?.SkillName, "@be/introductions", StringComparison.OrdinalIgnoreCase);
+        var isCircuitSaverLaunch = string.Equals(skill?.SkillName, "@be/circuit-saver", StringComparison.OrdinalIgnoreCase);
         var idleRedirectDelayMs = 75;
         var idleCompletionDelayMs = isTurnAroundCommand ? 750 : 125;
         const int cloudSpeakDelayMs = 75;
@@ -119,6 +129,9 @@ public sealed class ResponsePlanToSocketMessagesMapper
                                           !isCloudOwnedFollowUp
                                             ? clientIntent
                                             : plan.IntentName ?? "unknown";
+        if (isCircuitSaverLaunch)
+            outboundIntent = "launchGame";
+
         var outboundAsrText = isWordOfDayGuess && !string.IsNullOrWhiteSpace(wordOfDayGuess)
             ? wordOfDayGuess
             : isWordOfDayLaunch
@@ -175,28 +188,33 @@ public sealed class ResponsePlanToSocketMessagesMapper
                                                 : isSkillListenIntent && !string.IsNullOrWhiteSpace(primarySkillRule)
                                                     ? [primarySkillRule]
                                                     : rules;
-        var entities = ReadEntities(
-            turn,
-            messageType,
-            isYesNoTurn && isYesNoIntent,
-            ShouldIncludeCreateDomain(yesNoRule),
-            isWordOfDayLaunch,
-            isGlobalCommand,
-            volumeLevel,
-            isRadioLaunch,
-            isWordOfDayGuess,
-            wordOfDayGuess,
-            radioStation,
-            isClockSkillLaunch,
-            clockDomain,
-            timerHours,
-            timerMinutes,
-            timerSeconds,
-            alarmTime,
-            alarmAmPm,
-            isReportSkillLaunch,
-            reportDate,
-            reportWeatherCondition);
+        if (isCircuitSaverLaunch)
+            outboundRules = ["circuit-saver/launch"];
+
+        var entities = isCircuitSaverLaunch
+            ? new Dictionary<string, object?> { ["skill"] = "@be/circuit-saver" }
+            : ReadEntities(
+                turn,
+                messageType,
+                isYesNoTurn && isYesNoIntent,
+                ShouldIncludeCreateDomain(yesNoRule),
+                isWordOfDayLaunch,
+                isGlobalCommand,
+                volumeLevel,
+                isRadioLaunch,
+                isWordOfDayGuess,
+                wordOfDayGuess,
+                radioStation,
+                isClockSkillLaunch,
+                clockDomain,
+                timerHours,
+                timerMinutes,
+                timerSeconds,
+                alarmTime,
+                alarmAmPm,
+                isReportSkillLaunch,
+                reportDate,
+                reportWeatherCondition);
         var isKnowledgeSearchIntent =
             string.Equals(plan.IntentName, "knowledge_search", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(plan.IntentName, "knowledge_search_not_found", StringComparison.OrdinalIgnoreCase) ||
@@ -214,11 +232,15 @@ public sealed class ResponsePlanToSocketMessagesMapper
             isPhotoCreateLaunch ? "@be/create" :
             isClockSkillLaunch ? "@be/clock" :
             isIntroductionsLaunch ? "@be/introductions" :
+            isCircuitSaverLaunch ? "@be/circuit-saver" :
             null;
+        // Stop is handled by the robot's global command. The stop path never emits a SKILL_ACTION.
         var shouldEmitCloudSpeak = emitSkillActions &&
+                                   !isStopCommand &&
                                    speak is not null &&
                                    !isSkillListenIntent &&
                                    !isPromptEchoIntent &&
+                                   !isCircuitSaverLaunch &&
                                    !(isYesNoIntent && isSkillOwnedYesNoTurn);
         // Pegasus answer LISTEN: skillID="answer", onRobot=false, launch=true, no cloudSkill on wire.
         // Robot remaps skillID → match.cloudSkill and launches @be/nimbus (Thinking_Eye for answer/news).
@@ -322,12 +344,15 @@ public sealed class ResponsePlanToSocketMessagesMapper
                     entities,
                     localOnRobotSkillId ??
                     (isReportSkillLaunch ? "report-skill" : null),
-                    isGlobalCommand ? nluDomain ?? "global_commands" : null),
+                    isCircuitSaverLaunch ? "game" : isGlobalCommand ? nluDomain ?? "global_commands" : null),
                 ["match"] = listenMatch
             }
         };
         if (isAnswerCloudSkill)
             listenPayload["final"] = false;
+        else if (isYesNoIntent && WordOfDayOffer.IsYesNoRule(yesNoRule))
+            // This is the terminal result for the robot's existing local listen.
+            listenPayload["final"] = true;
 
         var skipListenAndEos = session.Metadata.TryGetValue(
                                     SearchThinkingPreludeFactory.PreludeMetadataKey,
@@ -494,20 +519,20 @@ public sealed class ResponsePlanToSocketMessagesMapper
                 125));
         }
 
-        if (isIntroductionsLaunch &&
+        if ((isIntroductionsLaunch || isCircuitSaverLaunch) &&
             !string.Equals(messageType, "CLIENT_NLU", StringComparison.OrdinalIgnoreCase))
         {
             messages.Add(new SocketReplyPlan(
                 JsonSerializer.Serialize(BuildSkillRedirectPayload(
                     transId,
-                    "@be/introductions",
+                    localOnRobotSkillId!,
                     outboundIntent,
                     outboundAsrText,
                     outboundRules,
                     entities)),
                 cloudSpeakDelayMs));
             messages.Add(new SocketReplyPlan(
-                JsonSerializer.Serialize(BuildCompletionOnlySkillPayload(transId, "@be/introductions")),
+                JsonSerializer.Serialize(BuildCompletionOnlySkillPayload(transId, localOnRobotSkillId!)),
                 125));
         }
 
@@ -634,7 +659,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
 
     private static IReadOnlyList<SocketReplyPlan> MapRobotSkillFollowUp(
         string transId, string localRule, string transcript, string intent,
-        IReadOnlyDictionary<string, object?> entities, string? skillId = null)
+        IReadOnlyDictionary<string, object?> entities, string? skillId = null, bool final = false)
     {
         var data = new Dictionary<string, object>
         {
@@ -650,8 +675,9 @@ public sealed class ResponsePlanToSocketMessagesMapper
         if (skillId is not null)
         {
             data["match"] = new { skillID = skillId, launch = false, onRobot = true };
-            reply["final"] = true;
         }
+        if (final || skillId is not null)
+            reply["final"] = true;
 
         return
         [
@@ -669,6 +695,10 @@ public sealed class ResponsePlanToSocketMessagesMapper
 
     public static IReadOnlyList<SocketReplyPlan> MapNoInput(string transId, IReadOnlyList<string> rules)
     {
+        if (rules.Count == 1 && WordOfDayOffer.IsYesNoRule(rules[0]))
+            return MapRobotSkillFollowUp(transId, rules[0], string.Empty, string.Empty,
+                new Dictionary<string, object?>(), final: true);
+
         return
         [
             new SocketReplyPlan(JsonSerializer.Serialize(new
@@ -973,22 +1003,38 @@ public sealed class ResponsePlanToSocketMessagesMapper
         var skillId = string.IsNullOrWhiteSpace(payloadSkill)
             ? isJoke ? "@be/joke" : skill?.SkillName ?? "chitchat-skill"
             : payloadSkill;
+        var plainSpeech = EscapeXmlText(speak.Text);
+        if (plan.IntentName == "knowledge_search")
+        {
+            var style = RobotSpeechStylePreference.Normalize(ReadPayloadString(skillPayload, "speechStyle"));
+            plainSpeech = style switch
+            {
+                "enthusiastic" => $"<style set='enthusiastic'><duration stretch='0.88'><pitch mult='1.12'>{plainSpeech}</pitch></duration></style>",
+                "sheepish" => $"<style set='sheepish'><duration stretch='1.12'><pitch mult='0.92'>{plainSpeech}</pitch></duration></style>",
+                _ => plainSpeech
+            };
+        }
+
         // Knowledge search thinking is owned by Nimbus after the robot remaps skillID "answer".
         // Do not embed Thinking_Eye in the speak ESML.
         var esml = ReadPayloadString(skillPayload, "esml") ?? (isDance
             ? "<speak>Okay.<break size='0.2'/> Watch this.<anim cat='dance' filter='music, rom-upbeat' /></speak>"
             : isJoke
                 ? $"<speak><es cat='happy' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXmlText(speak.Text)}</es></speak>"
-                : $"<speak><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{EscapeXmlText(speak.Text)}</es></speak>");
-        var mimId = ReadPayloadString(skillPayload, "mim_id") ?? (isJoke ? "runtime-joke" : "runtime-chat");
+                : $"<speak><es cat='neutral' filter='!ssa-only, !sfx-only' endNeutral='true'>{plainSpeech}</es></speak>");
+        // The native joke skill expects the runtime IDs, including for an authored joke.
+        var nativeJoke = string.Equals(skillId, "@be/joke", StringComparison.OrdinalIgnoreCase);
+        var mimId = nativeJoke ? "runtime-joke" :
+            ReadPayloadString(skillPayload, "mim_id") ?? (isJoke ? "runtime-joke" : "runtime-chat");
         var mimType = ReadPayloadString(skillPayload, "mim_type") ?? "announcement";
-        var promptId = ReadPayloadString(skillPayload, "prompt_id") ?? "RUNTIME_PROMPT";
+        var promptId = nativeJoke ? "RUNTIME_PROMPT" :
+            ReadPayloadString(skillPayload, "prompt_id") ?? "RUNTIME_PROMPT";
         var promptSubCategory = ReadPayloadString(skillPayload, "prompt_sub_category") ?? "AN";
         var listenContexts = ReadPayloadStringArray(skillPayload, "listen_contexts");
         var listenAsrHints = ReadPayloadStringArray(skillPayload, "listen_asr_hints");
         var playConfig = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
-            ["esml"] = esml,
+            ["esml"] = FormatStockAnimationFilters(esml),
             ["meta"] = new
             {
                 prompt_id = promptId,
@@ -1549,7 +1595,7 @@ public sealed class ResponsePlanToSocketMessagesMapper
             {
                 ["play"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["esml"] = esml,
+                    ["esml"] = FormatStockAnimationFilters(esml),
                     ["meta"] = new
                     {
                         prompt_id = $"{promptPrefix}{promptLabel}_AN_01",

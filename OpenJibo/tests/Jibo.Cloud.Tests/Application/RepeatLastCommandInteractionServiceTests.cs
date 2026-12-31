@@ -7,8 +7,10 @@ namespace Jibo.Cloud.Tests.Application;
 
 public sealed class RepeatLastCommandInteractionServiceTests
 {
-    [Fact]
-    public async Task BuildDecisionAsync_DoThatAgain_ReplaysLastCommand()
+    [Theory]
+    [InlineData("hey jibo do that again")]
+    [InlineData("Hey Jibo, once more, please.")]
+    public async Task BuildDecisionAsync_RepeatRequest_ReplaysLastCommand(string transcript)
     {
         var store = new RepeatLastCommandStore();
         var service = CreateService(store, new FixedIndexRandomizer(3));
@@ -16,18 +18,25 @@ public sealed class RepeatLastCommandInteractionServiceTests
         var first = await service.BuildDecisionAsync(CreateTurn("hey jibo roll a dice", "robot-a"));
         Assert.Equal("roll_dice", first.IntentName);
 
-        var repeat = await service.BuildDecisionAsync(CreateTurn("hey jibo do that again", "robot-a"));
+        var repeat = await service.BuildDecisionAsync(CreateTurn(transcript, "robot-a"));
         Assert.Equal("roll_dice", repeat.IntentName);
         Assert.Equal("It landed on 4.", repeat.ReplyText);
     }
 
     [Theory]
     [InlineData("repeat", "robot_idle_repeat")]
+    [InlineData("Come again?", "robot_idle_repeat")]
+    [InlineData("Could you say that again?", "robot_idle_repeat")]
     [InlineData("Say what?", "robot_partial_say_what")]
     [InlineData("Nothing.", "robot_partial_nevermind")]
     [InlineData("You got that wrong.", "robot_acknowledges_wrong_answer")]
     [InlineData("continue", "robot_idle_continue")]
     [InlineData("I'm all done", "robot_idle_done")]
+    [InlineData("Go on, please.", "robot_idle_continue")]
+    [InlineData("Keep going", "robot_idle_continue")]
+    [InlineData("We're all done", "robot_idle_done")]
+    [InlineData("I am finished", "robot_idle_done")]
+    [InlineData("We are finished", "robot_idle_done")]
     public async Task BuildDecisionAsync_IdleFollowUp_DoesNotReplaceReplayableCommand(
         string transcript, string expectedIntent)
     {
@@ -83,6 +92,28 @@ public sealed class RepeatLastCommandInteractionServiceTests
         Assert.Equal("roll_dice", secondRepeat.IntentName);
         Assert.Equal("It landed on 4.", firstRepeat.ReplyText);
         Assert.Equal("It landed on 4.", secondRepeat.ReplyText);
+    }
+
+    [Fact]
+    public async Task BuildDecisionAsync_IncompleteCompoundDoesNotReplaceTheLastCompleteCommand()
+    {
+        var service = CreateService(new RepeatLastCommandStore());
+        var original = await service.BuildDecisionAsync(CreateTurn("could you beatbox and tell me a riddle", "robot-a"));
+        Assert.Equal("compound_pegasus_quips", original.IntentName);
+        var incomplete = await service.BuildDecisionAsync(CreateTurn("what are your plans for nascar and tell me a rid", "robot-a"));
+        Assert.Equal("compound_request_incomplete", incomplete.IntentName);
+
+        var repeat = await service.BuildDecisionAsync(CreateTurn("repeat that", "robot-a"));
+
+        Assert.Equal("compound_pegasus_quips", repeat.IntentName);
+        Assert.Equal(new[] { "robot_beatbox", "robot_tell_riddle" },
+            Assert.IsType<string[]>(repeat.SkillPayload?["component_intents"]));
+        var sections = Assert.IsType<Dictionary<string, object?>[]>(repeat.SkillPayload?["compound_sections"]);
+        Assert.Contains("boots and", Assert.IsType<string>(sections[0]["text"]), StringComparison.OrdinalIgnoreCase);
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<string>(sections[1]["text"])));
+
+        var newRequest = await service.BuildDecisionAsync(CreateTurn("tell me another riddle", "robot-a"));
+        Assert.Equal("robot_tell_riddle", newRequest.IntentName);
     }
 
     [Fact]

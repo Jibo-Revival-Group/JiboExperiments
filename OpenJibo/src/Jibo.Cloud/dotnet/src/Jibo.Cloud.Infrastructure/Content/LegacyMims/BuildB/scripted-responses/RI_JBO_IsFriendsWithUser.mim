@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "<anim cat=\"emoji\" filter=\"blue-heart, !hot-frame\" nonBlocking=\"true\"/><ssa cat='happy' filter='long'/>",
+			"prompt": "<anim cat=\"emoji\" filter=\"blue-heart, !hot-frame\" nonBlocking=\"true\"/><ssa cat='happy' filter='long'/>Of course we're friends.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_IsFriendsWithUser_AN_01",
 			"weight": 1

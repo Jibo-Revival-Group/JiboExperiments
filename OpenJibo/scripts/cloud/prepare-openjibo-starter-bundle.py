@@ -10,6 +10,7 @@ import re
 import stat
 import sys
 import tempfile
+from typing import Optional
 import zipfile
 
 
@@ -42,10 +43,12 @@ BUILD_BLOCK = (
     "        WHISPER_BUILD_JOBS: ${OPENJIBO_WHISPER_BUILD_JOBS:-2}\n"
 )
 IMAGE_LINE = "    image: ${OPENJIBO_RUNTIME_IMAGE:-openjibo-cloud:self-hosted}\n"
-POSTGRES_PORTS = '    ports:\n      - "5432:5432"\n'
 API_PORTS = '    ports:\n      - "8080:8080"\n'
-# Reviewed source Compose contract. Any change needs a packaging review.
-COMPOSE_SHA256 = "cbadc3c1b6aabb0f49d4a49551512cea0e85ad2f9a9b16a04e705e4e4818a212"
+# Retain the reviewed legacy input so its starter can still be reproduced.
+POSTGRES_PORTS_BY_COMPOSE_SHA256 = {
+    "cbadc3c1b6aabb0f49d4a49551512cea0e85ad2f9a9b16a04e705e4e4818a212": '    ports:\n      - "5432:5432"\n',
+    "33cb4d3f6737d2b01f6968b8ccf40d13cb1ca931107fd4e41720f93f56818cf5": '    ports:\n      - "127.0.0.1:5432:5432"\n',
+}
 
 
 def _source_bytes(root: Path, relative: str) -> bytes:
@@ -65,10 +68,11 @@ def _text(data: bytes) -> str:
     return data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
-def transform_compose(compose: str, image: str) -> str:
+def transform_compose(compose: str, image: str, runtime_platform: Optional[str] = None) -> str:
     if not IMAGE_PATTERN.fullmatch(image):
         raise ValueError("--image must be a lowercase digest-pinned registry/repository reference")
-    if hashlib.sha256(compose.encode("utf-8")).hexdigest() != COMPOSE_SHA256:
+    postgres_ports = POSTGRES_PORTS_BY_COMPOSE_SHA256.get(hashlib.sha256(compose.encode("utf-8")).hexdigest())
+    if postgres_ports is None:
         raise ValueError("Source Compose changed; review and update starter bundle contract")
     if not compose.endswith("\n"):
         raise ValueError("Unexpected Compose structure: missing final newline")
@@ -80,7 +84,7 @@ def transform_compose(compose: str, image: str) -> str:
         raise ValueError("Unexpected Compose service/volume structure")
     if compose.count(BUILD_BLOCK) != 2 or compose.count(IMAGE_LINE) != 2:
         raise ValueError("Unexpected Compose build/image structure")
-    if compose.count(POSTGRES_PORTS) != 1 or compose.count(API_PORTS) != 1:
+    if compose.count(postgres_ports) != 1 or compose.count(API_PORTS) != 1:
         raise ValueError("Unexpected Compose ports structure")
     # Confirm the blocks are in their expected services before modifying them.
     service = dict(re.findall(
@@ -89,14 +93,19 @@ def transform_compose(compose: str, image: str) -> str:
     ))
     if len(service) != 4 or any(BUILD_BLOCK[4:] not in service[name] for name in ("migrate", "api")):
         raise ValueError("Unexpected Compose service build placement")
-    if POSTGRES_PORTS[4:] not in service["postgres"]:
+    if postgres_ports[4:] not in service["postgres"]:
         raise ValueError("Unexpected PostgreSQL port placement")
     if API_PORTS[4:] not in service["api"]:
         raise ValueError("Unexpected API port placement")
     if compose.count("${OPENJIBO_POSTGRES_PASSWORD}") != 3:
         raise ValueError("Unexpected PostgreSQL password structure")
-    rendered = compose.replace(BUILD_BLOCK, "").replace(IMAGE_LINE, f"    image: {image}\n")
-    rendered = rendered.replace(POSTGRES_PORTS, "")
+    image_declaration = f"    image: {image}\n"
+    if runtime_platform == "linux/arm64":
+        image_declaration += "    platform: linux/arm64\n"
+    elif runtime_platform is not None:
+        raise ValueError("Unsupported starter runtime platform")
+    rendered = compose.replace(BUILD_BLOCK, "").replace(IMAGE_LINE, image_declaration)
+    rendered = rendered.replace(postgres_ports, "")
     rendered = rendered.replace(API_PORTS, '    ports:\n      - "127.0.0.1:8080:8080"\n')
     rendered = rendered.replace("${OPENJIBO_POSTGRES_PASSWORD}", "${OPENJIBO_POSTGRES_PASSWORD:?Set OPENJIBO_POSTGRES_PASSWORD in .env}")
     if re.search(r"^\s+build:\s*$", rendered, flags=re.MULTILINE):
@@ -104,10 +113,26 @@ def transform_compose(compose: str, image: str) -> str:
     return rendered
 
 
-def _readme(image: str) -> str:
+def _readme(image: str, runtime_platform: Optional[str]) -> str:
+    platform = ""
+    prerequisites = """Docker with Compose v2; Bash plus OpenSSL for the Bash path, or
+PowerShell for the Windows path."""
+    initialize = """`./scripts/cloud/initialize-openjibo-compose-env.sh` (Bash) or
+   `.\\scripts\\cloud\\Initialize-OpenJiboComposeEnv.ps1` (PowerShell)"""
+    start = """Bash: `./start.sh`
+
+   PowerShell: `.\\Start.ps1`"""
+    if runtime_platform == "linux/arm64":
+        platform = """Runtime platform: `linux/arm64`. Use a Linux ARM64 host and a Linux ARM64
+Docker engine. Compose pins the OpenJibo runtime services to ARM64.
+
+"""
+        prerequisites = "Bash, OpenSSL, and Docker with Compose v2 on Linux ARM64."
+        initialize = "`bash scripts/cloud/initialize-openjibo-compose-env.sh`"
+        start = "`bash start.sh`"
     return f"""# OpenJibo self-hosted starter preview
 
-This is a fresh-install preview bundle. It is not an official signed release,
+{platform}This is a fresh-install preview bundle. It is not an official signed release,
 verified image, updater, or upgrade/restore procedure. The OpenJibo runtime
 image is pinned to `{image}`. A digest identifies bytes but does not prove
 provenance. Verify the image source, architecture, and included speech model
@@ -122,11 +147,9 @@ recovery packets with Python 3.9+. Follow `docs/self-hosted-recovery.md` before
 an upgrade; rehearse restore into a separate project. It does not perform
 automatic restoration or establish upgrade compatibility.
 
-Prerequisites: Docker with Compose v2; Bash plus OpenSSL for the Bash path, or
-PowerShell for the Windows path. Extract the archive to a new directory.
+Prerequisites: {prerequisites} Extract the archive to a new directory.
 
-1. Run `./scripts/cloud/initialize-openjibo-compose-env.sh` (Bash) or
-   `.\\scripts\\cloud\\Initialize-OpenJiboComposeEnv.ps1` (PowerShell) from the
+1. Run {initialize} from the
    extracted directory. This creates `.env` with fresh encryption keys. Do not
    hand-copy `.env.example` to `.env`: its encryption values are samples, and
    the initializer preserves an existing `.env` rather than replacing them.
@@ -136,9 +159,7 @@ PowerShell for the Windows path. Extract the archive to a new directory.
    runtime settings you select.
 3. Start with the reviewed image explicitly using the bundled entrypoint:
 
-   Bash: `./start.sh`
-
-   PowerShell: `.\\Start.ps1`
+   {start}
 
 The entrypoints call the included launchers with the reviewed image digest.
 The API binds only to 127.0.0.1:8080 on the host, and PostgreSQL has no host
@@ -156,25 +177,31 @@ check archive integrity; it is not a signature or proof of image authenticity.
 """
 
 
-def build_payload(root: Path, image: str, cpu_profile: str = "portable") -> dict[str, bytes]:
+def build_payload(root: Path, image: str, cpu_profile: str = "portable",
+                  *, runtime_platform: Optional[str] = None) -> dict[str, bytes]:
     if cpu_profile not in ("portable", "avx2"):
         raise ValueError("CPU profile must be portable or avx2")
+    if runtime_platform == "linux/arm64" and cpu_profile != "portable":
+        raise ValueError("Linux ARM64 requires the portable CPU profile")
     if not IMAGE_PATTERN.fullmatch(image):
         raise ValueError("--image must be a lowercase digest-pinned registry/repository reference")
     if root.is_symlink():
         raise ValueError("Source root may not be a symlink")
     entries = {target: _source_bytes(root, source) for source, target in SOURCES}
     entries = {name: _text(data).encode("utf-8") for name, data in entries.items()}
-    entries["docker-compose.yml"] = transform_compose(_text(entries["docker-compose.yml"]), image).encode("utf-8")
-    entries["README.md"] = _readme(image).encode("utf-8")
+    entries["docker-compose.yml"] = transform_compose(_text(entries["docker-compose.yml"]), image, runtime_platform).encode("utf-8")
+    entries["README.md"] = _readme(image, runtime_platform).encode("utf-8")
     entries["CPU-PROFILE.json"] = (json.dumps({
         "schema": 1, "profile": cpu_profile,
         "required_x86_flags": ["avx", "avx2", "bmi2", "f16c", "fma", "sse4_2"] if cpu_profile == "avx2" else [],
         "scope": "Publisher-declared CPU profile; verify against image build evidence and the actual Docker runtime host.",
     }, sort_keys=True, indent=2) + "\n").encode("utf-8")
-    entries["README.md"] += (f"\nCPU profile: `{cpu_profile}`. See `CPU-PROFILE.json`.\n"
+    x86_requirements = "" if runtime_platform == "linux/arm64" else (
         "An AVX2 image requires x86_64 with AVX, AVX2, BMI2, F16C, FMA and SSE4.2\n"
         "on the Docker runtime host. Do not infer capabilities from a remote client.\n"
+    )
+    entries["README.md"] += (f"\nCPU profile: `{cpu_profile}`. See `CPU-PROFILE.json`.\n"
+        f"{x86_requirements}"
         "Profile metadata is a publisher declaration, not image verification.\n").encode("utf-8")
     entries["start.sh"] = (
         '#!/usr/bin/env bash\nset -euo pipefail\n'
@@ -186,18 +213,32 @@ def build_payload(root: Path, image: str, cpu_profile: str = "portable") -> dict
         f'& (Join-Path $PSScriptRoot "scripts/cloud/Invoke-OpenJiboSelfHostedStack.ps1") -RunMigration -Image \'{image}\'\n'
         'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n'
     ).encode("utf-8")
+    if runtime_platform == "linux/arm64":
+        guard = (
+            'if [[ $(uname -s) != Linux || ! $(uname -m) =~ ^(aarch64|arm64)$ ]] ||\n'
+            "   [[ $(docker version --format '{{.Server.Os}}/{{.Server.Arch}}') != linux/arm64 ]]; then\n"
+            '  echo "This starter requires Linux ARM64 and a Linux ARM64 Docker engine." >&2\n'
+            '  exit 2\n'
+            'fi\n'
+        ).encode("utf-8")
+        header = b'#!/usr/bin/env bash\nset -euo pipefail\n'
+        entries["start.sh"] = entries["start.sh"].replace(header, header + guard, 1)
+        entries["Start.ps1"] = b'throw "Use start.sh on Linux ARM64 for this starter."\n'
     checksums = {name: hashlib.sha256(data).hexdigest() for name, data in sorted(entries.items())}
     manifest = {"schema": 1, "runtime_image": image, "sha256": checksums}
+    if runtime_platform == "linux/arm64":
+        manifest.update(schema=2, runtime_platform=runtime_platform)
     entries["MANIFEST.json"] = (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode("utf-8")
     return entries
 
 
-def write_bundle(root: Path, image: str, output: Path, cpu_profile: str = "portable") -> None:
+def write_bundle(root: Path, image: str, output: Path, cpu_profile: str = "portable",
+                 *, runtime_platform: Optional[str] = None) -> None:
     if output.suffix.lower() != ".zip" or output.name.lower() in {".env", ".env.example"}:
         raise ValueError("--output must name a .zip file")
     if output.exists() or output.is_symlink():
         raise FileExistsError(f"Output already exists: {output}")
-    entries = build_payload(root, image, cpu_profile)
+    entries = build_payload(root, image, cpu_profile, runtime_platform=runtime_platform)
     output.parent.mkdir(parents=True, exist_ok=True)
     descriptor, staged = tempfile.mkstemp(prefix=".openjibo-starter-", suffix=".zip", dir=output.parent)
     try:
@@ -223,9 +264,12 @@ def main() -> int:
     parser.add_argument("--image", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--cpu-profile", choices=("portable", "avx2"), default="portable")
+    parser.add_argument("--runtime-platform", choices=("linux/arm64",),
+                        help="Build the platform-pinned ARM64 candidate format.")
     args = parser.parse_args()
     try:
-        write_bundle(Path(__file__).resolve().parents[3], args.image, args.output, args.cpu_profile)
+        write_bundle(Path(__file__).resolve().parents[3], args.image, args.output, args.cpu_profile,
+                     runtime_platform=args.runtime_platform)
     except (OSError, UnicodeError, ValueError) as error:
         print(f"starter bundle: {error}", file=sys.stderr)
         return 1

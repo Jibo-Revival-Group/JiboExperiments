@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Jibo.Cloud.Application.Abstractions;
 using Jibo.Cloud.Application.Services;
 using Jibo.Runtime.Abstractions;
 using Microsoft.Extensions.Logging;
@@ -10,7 +11,7 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategy(
     BufferedAudioSttOptions options,
     IExternalProcessRunner processRunner,
     ILogger<LocalWhisperCppBufferedAudioSttStrategy> logger)
-    : ISttStrategy
+    : ISttStrategy, IBufferedAudioSttRetry
 {
     private const int MinimumBufferedAudioBytes = 64;
     private const int ShortAnswerBufferedAudioBytes = 16;
@@ -54,7 +55,18 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategy(
                !IsBelowNoiseFloor(turn, ReadBufferedAudioBytes(turn));
     }
 
-    public async Task<SttResult> TranscribeAsync(TurnContext turn, CancellationToken cancellationToken = default)
+    public Task<SttResult> TranscribeAsync(TurnContext turn, CancellationToken cancellationToken = default) =>
+        TranscribeAsync(turn, Math.Max(1, _options.WhisperBeamSize), _options.CleanupTempFiles, applyAudioPreprocessing: true, cancellationToken);
+
+    async Task<SttResult?> IBufferedAudioSttRetry.TranscribeWithWiderSearchAsync(
+        TurnContext turn, CancellationToken cancellationToken, bool applyAudioPreprocessing) =>
+        _options.WhisperBeamSize >= 4 && applyAudioPreprocessing
+            ? null
+            : await TranscribeAsync(turn, Math.Max(4, _options.WhisperBeamSize), cleanupTempFiles: true,
+                applyAudioPreprocessing, cancellationToken);
+
+    private async Task<SttResult> TranscribeAsync(TurnContext turn, int beamSize, bool cleanupTempFiles,
+        bool applyAudioPreprocessing, CancellationToken cancellationToken)
     {
         var frames = ReadBufferedAudioFrames(turn);
         var audioBearingPageCount = BufferedAudioPageClassifier.CountAudioBearingPages(frames);
@@ -106,16 +118,17 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategy(
                 pageCounts.AudioBearingPageCount,
                 pageCounts.MetadataPageCount);
 
+            var audioFilter = applyAudioPreprocessing ? FfmpegAudioPreprocessFilter : "anull";
             logger.LogDebug(
                 "STT ffmpeg launch turnId={TurnId} ffmpegPath={FfmpegPath} audioFilter={AudioFilter}",
                 turn.TurnId,
                 _options.FfmpegPath,
-                FfmpegAudioPreprocessFilter);
+                audioFilter);
             var ffmpegResult = await processRunner.RunAsync(
                 _options.FfmpegPath!,
                 [
                     "-y", "-i", oggPath,
-                    "-af", FfmpegAudioPreprocessFilter,
+                    "-af", audioFilter,
                     "-ar", "16000",
                     "-ac", "1",
                     "-f", "wav",
@@ -134,7 +147,7 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategy(
                 "STT WAV prepared turnId={TurnId} wavBytes={WavBytes} audioFilter={AudioFilter}",
                 turn.TurnId,
                 wavBytes,
-                FfmpegAudioPreprocessFilter);
+                audioFilter);
 
             if (wavBytes < MinimumTranscribableWavBytes)
             {
@@ -145,7 +158,7 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategy(
                     MinimumTranscribableWavBytes,
                     pageCounts.RawFrameCount,
                     pageCounts.AudioBearingPageCount);
-                if (!_options.CleanupTempFiles)
+                if (!cleanupTempFiles)
                 {
                     TryDelete(oggPath);
                     TryDelete(wavPath);
@@ -156,10 +169,10 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategy(
                         wavPath);
                 }
 
-                return BuildResult(string.Empty, turn, wavPath, ffmpegResult, string.Empty, string.Empty, pageCounts);
+                return BuildResult(string.Empty, turn, wavPath, ffmpegResult, string.Empty, string.Empty, pageCounts, audioFilter);
             }
 
-            var whisperArguments = BuildWhisperCliArguments(wavPath);
+            var whisperArguments = BuildWhisperCliArguments(wavPath, beamSize);
             logger.LogDebug(
                 "STT whisper launch turnId={TurnId} whisperCliPath={WhisperCliPath} modelPath={ModelPath} arguments={Arguments}",
                 turn.TurnId,
@@ -233,7 +246,7 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategy(
                     ffmpegResult,
                     whisperResult.StdOut,
                     whisperResult.StdErr,
-                    pageCounts);
+                    pageCounts, audioFilter);
 
             logger.LogDebug(
                 "STT returning blank transcript turnId={TurnId} oggBytes={OggBytes} wavBytes={WavBytes} rawFrames={RawFrames} audioPages={AudioPages} ffmpegExit={FfmpegExit} whisperExit={WhisperExit}",
@@ -245,7 +258,7 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategy(
                 ffmpegResult.ExitCode,
                 whisperResult.ExitCode);
 
-            if (_options.CleanupTempFiles)
+            if (cleanupTempFiles)
                 return BuildResult(
                     transcript,
                     turn,
@@ -253,7 +266,7 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategy(
                     ffmpegResult,
                     whisperResult.StdOut,
                     whisperResult.StdErr,
-                    pageCounts);
+                    pageCounts, audioFilter);
 
             TryDelete(oggPath);
             TryDelete(wavPath);
@@ -271,28 +284,28 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategy(
                 ffmpegResult,
                 whisperResult.StdOut,
                 whisperResult.StdErr,
-                pageCounts);
+                pageCounts, audioFilter);
         }
         finally
         {
-            if (_options.CleanupTempFiles)
+            if (cleanupTempFiles)
             {
                 TryDelete(oggPath);
                 TryDelete(wavPath);
             }
 
             logger.LogDebug("STT transcription end turnId={TurnId} cleanupTempFiles={CleanupTempFiles}", turn.TurnId,
-                _options.CleanupTempFiles);
+                cleanupTempFiles);
         }
     }
 
-    private IReadOnlyList<string> BuildWhisperCliArguments(string wavPath)
+    private IReadOnlyList<string> BuildWhisperCliArguments(string wavPath, int beamSize)
     {
         var threads = _options.WhisperThreads > 0
             ? _options.WhisperThreads
             : Math.Max(1, Environment.ProcessorCount);
         var audioContext = _options.WhisperAudioContext > 0 ? _options.WhisperAudioContext : 512;
-        var beamSize = _options.WhisperBeamSize > 0 ? _options.WhisperBeamSize : 1;
+
 
         return
         [
@@ -406,7 +419,8 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategy(
         ExternalProcessResult ffmpegResult,
         string whisperStdOut,
         string whisperStdErr,
-        BufferedAudioPageCounts pageCounts)
+        BufferedAudioPageCounts pageCounts,
+        string audioFilter)
     {
         return new SttResult
         {
@@ -423,7 +437,7 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategy(
                 ["ffmpegPath"] = _options.FfmpegPath,
                 ["whisperCliPath"] = _options.WhisperCliPath,
                 ["wavPath"] = wavPath,
-                ["ffmpegAudioFilter"] = FfmpegAudioPreprocessFilter,
+                ["ffmpegAudioFilter"] = audioFilter,
                 ["ffmpegStdOut"] = ffmpegResult.StdOut,
                 ["ffmpegStdErr"] = ffmpegResult.StdErr,
                 ["whisperStdOut"] = whisperStdOut,

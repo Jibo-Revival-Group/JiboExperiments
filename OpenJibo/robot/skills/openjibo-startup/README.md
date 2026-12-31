@@ -17,7 +17,7 @@ From the `OpenJibo` directory, run the offline contract test with Node:
 
 ```sh
 node --test tests/Jibo.Cloud.JavaScript.Tests/openjibo-startup.test.mjs
-node --test tests/Jibo.Cloud.JavaScript.Tests/openjibo-startup-ssm-3.8.3.test.mjs
+node --test tests/Jibo.Cloud.JavaScript.Tests/openjibo-startup-ssm.test.mjs
 ```
 
 The first test checks the package entry, local page and initialization signal.

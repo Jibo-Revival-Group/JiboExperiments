@@ -3,7 +3,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Choose an OpenJibo server setup guide for Linux or Windows, or check the macOS and ARM64 options."><title>Get started with the server preview — OpenJibo</title><link rel="stylesheet" href="site.css"></head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="shell site-header"><a class="brand" href="index.html" aria-label="OpenJibo home"><span class="brand-eye" aria-hidden="true"></span>OpenJibo<span class="brand-dot">.</span></a><nav aria-label="Main"><a href="index.html#hosting">Ways to connect</a><a href="downloads.html" aria-current="page">Get started</a><a href="https://jiborevived.com/">Community ↗</a></nav></header>
+<header class="shell site-header"><a class="brand" href="index.html" aria-label="OpenJibo home"><span class="brand-eye" aria-hidden="true"></span>OpenJibo<span class="brand-dot">.</span></a><nav aria-label="Main"><a href="index.html#hosting">Ways to connect</a><a href="downloads.html" aria-current="page">Get started</a><a href="https://www.jiborevival.com/">Community ↗</a></nav></header>
 <main id="main">
 <section id="setup-options" class="shell section-block" aria-labelledby="setup-title">
   <div class="section-heading">
@@ -16,70 +16,145 @@
       <h3>Host it yourself</h3>
       <ul class="checklist">
         <li><a href="#check">Linux x86-64</a> — follow the fresh-install guide below.</li>
-        <li><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/windows-portable-runtime-preview-20261103.md">Windows x86-64</a> — use the portable preview with Docker Desktop's Linux engine.</li>
-        <li><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/platform-setup-guide.md#host-and-architecture-matrix">macOS and ARM64</a> — check the source-build and architecture limits. A qualified native preview is pending.</li>
+        <li><a href="#windows-preview">Windows x86-64</a> — use the portable preview with Docker Desktop's Linux engine.</li>
+        <li><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/platform-setup-guide.md#linux-arm64-setup">Linux ARM64</a> — follow the experimental build from source. Signed previews are x86-64.</li>
+        <li><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/platform-setup-guide.md#macos-setup">macOS</a> — see the experimental Intel build or use a separate Linux host from Apple Silicon.</li>
       </ul>
+      <p><a href="#standalone-tools">Download the standalone tools for Windows or Linux</a>.</p>
+      <p>Already installed? <a href="#preview-recovery">Resume, back up, or recover a preview</a>.</p>
     </article>
     <article class="hosting-card">
       <span class="badge">Robot setup</span>
       <h3>Get help with a Jibo</h3>
       <p>The Jibo Revival community can help identify your robot's starting point and find the right recovery or conversion guidance.</p>
+      <p><a class="text-link" href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/platform-setup-guide.md#find-the-next-step-for-your-robot">Find the next step for your robot →</a></p>
       <p><a class="text-link" href="https://www.jiborevival.com/">Visit Jibo Revival →</a></p>
-      <p><a class="text-link" href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/offline-conversion-review-preview-20261104.md">Try the offline conversion demo →</a></p>
-      <p class="small-note">The demo runs on Windows, Linux and macOS with sample inputs. It leaves the robot untouched.</p>
+      <p><a class="text-link" href="#conversion-demo">Try the offline conversion demo</a> with sample inputs.</p>
+      <p><a class="text-link" href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/platform-setup-guide.md#choose-the-backup-that-matches-your-task">Choose the backup that matches your task →</a></p>
+      <p><a class="text-link" href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/platform-setup-guide.md#recover-after-setup-fails">Recover after setup fails →</a></p>
+      <p><a class="text-link" href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/oobe-and-repeat-deployment-test-plan.md#rehearse-provisioning-against-a-verified-backup">Rehearse provisioning from a backup on Ubuntu →</a></p>
     </article>
     <article class="hosting-card">
       <span class="badge">Closed preview</span>
       <h3>Use managed hosting</h3>
-      <p>Approved members can sign in to OpenJibo Cloud. Public signup is closed.</p>
+      <p>Approved members can sign in to OpenJibo Cloud. Managed enrollment is closed.</p>
       <p><a class="text-link" href="https://cloud.openjibo.com/">Visit OpenJibo Cloud →</a></p>
-      <p><a class="text-link" href="https://servers.jiborevival.com/">Explore community servers →</a></p>
+      <p><a class="text-link" href="https://cloud.openjibo.com/beta">Join the beta list</a> for invitations and testing updates.</p>
+      <p><a class="text-link" href="https://servers.jiborevival.com/">Compare community servers ↗</a></p>
     </article>
   </div>
 </section>
-<section class="shell hero download-hero"><p class="crumb"><a href="index.html">Home</a> / Server preview</p><p class="eyebrow">For Linux tinkerers · Experimental preview</p><h1>Let’s get a test<br>server running.</h1><p class="lede">Try OpenJibo on your computer, without changing your robot. We’ll check your setup, verify the download, and start a separate test server.</p><div class="notice"><p><strong>A preview, not a robot installer.</strong> This guide is for a fresh native Linux x86_64 setup. Not a stable release, and not an update to an existing installation. If you’re looking for help with a physical Jibo, <a href="https://jiborevived.com/">start with the revival community</a>.</p></div></section>
+<section class="shell section-block step" id="conversion-demo" aria-labelledby="conversion-demo-title">
+  <div class="section-heading"><h2 id="conversion-demo-title">Try the offline conversion demo</h2></div>
+  <p>Follow a sample conversion and see the review it generates. You need Python 3.9 or newer and a writable folder on Windows, Linux or macOS. Leave your Jibo disconnected.</p>
+  <div class="actions">
+    <a class="button primary" href="https://github.com/Jibo-Revival-Group/JiboAutoMod/releases/download/offline-review-2026.11.05-preview.2/JiboRevival-Offline-Review.zip">Download the demo ZIP</a>
+    <a class="button secondary" href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/offline-conversion-review-preview-20261104.md#download-and-check">Verify and run the demo</a>
+  </div>
+  <p class="small-note"><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/offline-conversion-review-preview-20261104.md#macos-rehearsal">See the Intel and Apple Silicon Mac test results</a>.</p>
+</section>
+<section class="shell section-block step" id="standalone-tools" aria-labelledby="standalone-tools-title">
+  <div class="section-heading"><h2 id="standalone-tools-title">Download the server preview tools</h2></div>
+  <p>Use this option to prepare, start, or recover the preview on Windows or Linux x86-64 without cloning the repository. The tools verify and download the runtime starter separately.</p>
+  <p><a class="text-link" href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/preview-tools-03b4da030a59/openjibo-preview-tools-03b4da030a59.zip">Download the tools ZIP →</a> · <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/preview-tools-03b4da030a59">Checksum and release notes</a></p>
+  <p>Open a terminal in the folder where you saved the ZIP. These commands check the file before extracting it to a new folder.</p>
+  <details class="technical">
+    <summary>Verify and unpack on Windows</summary>
+    <div class="command-heading"><span>PowerShell</span><button type="button" class="copy-button" data-copy="windows-standalone-unpack-command" data-shell="PowerShell" data-status="standalone-tools-copy-status" hidden>Copy commands</button></div>
+    <pre><code id="windows-standalone-unpack-command">&amp; {
+    $ErrorActionPreference = 'Stop'
+    $archive = 'openjibo-preview-tools-03b4da030a59.zip'
+    $expected = '7f1397f103786ade863ac580106d5483201e3e31830c30950f6e48f03881cea5'
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant() -ne $expected) {
+        throw 'Tools ZIP checksum mismatch.'
+    }
+    $toolsDir = Join-Path (Get-Location).Path "openjibo-preview-tools-$([guid]::NewGuid())"
+    Expand-Archive -LiteralPath $archive -DestinationPath $toolsDir
+    Set-Location -LiteralPath $toolsDir
+}</code></pre>
+  </details>
+  <details class="technical">
+    <summary>Verify and unpack on Linux</summary>
+    <div class="command-heading"><span>Bash</span><button type="button" class="copy-button" data-copy="standalone-unpack-command" data-status="standalone-tools-copy-status" hidden>Copy commands</button></div>
+    <pre><code id="standalone-unpack-command">unpack_openjibo_tools() {
+  local archive='openjibo-preview-tools-03b4da030a59.zip' tools_dir
+  printf '%s  %s\n' '7f1397f103786ade863ac580106d5483201e3e31830c30950f6e48f03881cea5' "$archive" |
+    sha256sum --strict -c - || return
+  tools_dir=$(mktemp -d 'openjibo-preview-tools.XXXXXX') || return
+  python3 -I -B -m zipfile -e "$archive" "$tools_dir" || return
+  cd -- "$tools_dir"
+}
+unpack_openjibo_tools</code></pre>
+  </details>
+  <p>Keep that terminal open and continue to the <a href="#check">Linux setup steps</a> or the <a href="#windows-preview">Windows setup steps</a>. For a compact command reference, see the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/03b4da030a596a62197f6accd167804c424d1fd3/OpenJibo/docs/standalone-preview-tools.md">standalone setup guide</a>.</p>
+  <p>On Windows, use <code>python</code> if <code>py -3</code> is unavailable and <code>python --version</code> reports Python 3.9 or newer.</p>
+  <p id="standalone-tools-copy-status" class="copy-status" role="status" aria-live="polite"></p>
+</section>
+<section class="shell hero download-hero"><p class="crumb"><a href="index.html">Home</a> / Server preview</p><p class="eyebrow">For Linux tinkerers · Experimental preview</p><h1>Let’s get a test<br>server running.</h1><p class="lede">Try OpenJibo on your computer, without changing your robot. We’ll check your setup, verify the download, and start a separate test server.</p><div class="notice"><p><strong>A preview, not a robot installer.</strong> This guide is for a fresh native Linux x86_64 setup. Not a stable release, and not an update to an existing installation. If you’re looking for help with a physical Jibo, <a href="https://www.jiborevival.com/">start with the revival community</a>.</p></div></section>
 <div class="shell guide-layout">
 <aside class="guide-nav" aria-label="Guide contents"><strong>Your next steps</strong><ol><li><a href="#check">Check your computer</a></li><li><a href="#prepare">Prepare the preview</a></li><li><a href="#launch">Start your server</a></li><li><a href="#verify">Check that it works</a></li></ol><a href="#help">Something not working?</a><p class="small-note">Keep the same terminal window open as you work through the steps. Stop if a check fails—don’t skip ahead.</p></aside>
 <div class="guide-content">
-<section class="step" id="check"><div class="step-heading"><span class="step-number" aria-hidden="true">1</span><h2>Check your computer.</h2></div><p>These commands apply to the native Linux preview below. <a href="#setup-options">See the other setup options</a> for Windows and macOS.</p><ul class="checklist"><li><strong>Native Linux, x86_64.</strong> This guide was tested on Ubuntu. Use the computer where Docker will actually run, not a remote Docker server.</li><li><strong>Docker and Compose 2.24.4 or newer.</strong> Docker must be running and your account must be able to use it.</li><li><strong>Git, Python 3, Bash, and OpenSSL.</strong> These fetch and check the files.</li><li><strong>A recent GitHub CLI (<code>gh</code>).</strong> It must support <code>gh attestation verify</code>, which checks who published the download.</li></ul>
-<p>Open a Bash terminal and run this check. It won’t install anything or start a server. GitHub may ask you to sign in when verifying a release; no OpenJibo Cloud account is needed.</p>
+<section class="step" id="check"><div class="step-heading"><span class="step-number" aria-hidden="true">1</span><h2>Check your computer.</h2></div><p>These commands apply to the native Linux preview below. <a href="#setup-options">See the other setup options</a> for Windows and macOS.</p><ul class="checklist"><li><strong>Native Linux, x86_64.</strong> This guide was tested on Ubuntu. Use the computer where Docker will actually run, not a remote Docker server.</li><li><strong>Docker and Compose 2.24.4 or newer.</strong> This guide uses the local system Docker daemon. Your account needs permission to run Docker through sudo.</li><li><strong>Python 3.9 or newer, Bash, and OpenSSL.</strong> These fetch and check the files.</li><li><strong>A recent GitHub CLI (<code>gh</code>).</strong> It must support <code>gh attestation verify</code>, which checks who published the download.</li></ul>
+<p>Open a Bash terminal and run this check. It won’t install anything or start a server. The check may ask for your Linux password. Python and GitHub CLI run under your regular account.</p>
 <div class="command-heading"><span>Check tools · Linux terminal</span><button type="button" class="copy-button" data-copy="check-command" hidden>Copy commands</button></div>
 <pre><code id="check-command">(
 set -euo pipefail
-uname -m
-git --version
+machine=$(uname -m)
+if [[ $(uname -s) != Linux || ( $machine != x86_64 &amp;&amp; $machine != amd64 ) ]]; then
+  echo 'This guide requires Linux x86-64. Choose your platform under Choose your setup.' &gt;&amp;2
+  exit 1
+fi
+printf '%s\n' "$machine"
 python3 --version
 openssl version
-docker info &gt;/dev/null
-docker compose version
-gh attestation verify --help &gt;/dev/null
+if ! gh attestation verify --help &gt;/dev/null; then
+  echo 'Install a GitHub CLI version with gh attestation verify, then rerun this check.' &gt;&amp;2
+  exit 1
+fi
+sudo -v
+local_docker() {
+  sudo -n env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG docker "$@"
+}
+endpoint=$(local_docker context inspect --format '{{.Endpoints.docker.Host}}')
+if [[ $endpoint != unix:///?* ]]; then
+  echo 'Select a local Docker context on this computer, then rerun this check.' &gt;&amp;2
+  exit 1
+fi
+if ! compose_version=$(local_docker --host "$endpoint" compose version --short) ||
+   [[ ! $compose_version =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)([-+].*)?$ ]]; then
+  echo 'Docker Compose 2.24.4 or newer is required. Install the Compose plugin and rerun this check.' &gt;&amp;2
+  exit 1
+fi
+major=$((10#${BASH_REMATCH[1]}))
+minor=$((10#${BASH_REMATCH[2]}))
+patch=$((10#${BASH_REMATCH[3]}))
+if (( major &lt; 2 || (major == 2 &amp;&amp; (minor &lt; 24 || (minor == 24 &amp;&amp; patch &lt; 4))) )); then
+  echo 'Docker Compose 2.24.4 or newer is required. Update Compose and rerun this check.' &gt;&amp;2
+  exit 1
+fi
+printf 'Docker Compose %s\n' "$compose_version"
+local_docker --host "$endpoint" info &gt;/dev/null
 echo "Tool checks completed."
 )</code></pre>
-<div class="success-note"><p><strong>Look for:</strong> <code>x86_64</code>, your tool versions, and <code>Tool checks completed.</code> Check that Compose is at least 2.24.4. These are basic checks; the helper also checks GitHub CLI’s full verification capabilities in step 2. A missing command or a permission error means you should stop and fix that first.</p></div>
-<details class="technical"><summary>Get the project tools on this computer</summary><p>The commands below use a trusted, updated checkout at <code>~/JiboExperiments</code>. Downloading a ZIP alone does not run the guided installer.</p><p><strong>First time?</strong> If that folder does not already exist, clone the project:</p>
-<div class="command-heading"><span>First checkout only</span><button type="button" class="copy-button" data-copy="clone-command" hidden>Copy commands</button></div>
-<pre><code id="clone-command">(
-set -euo pipefail
-test ! -e "$HOME/JiboExperiments"
-git clone https://github.com/transcendentsoftware-jd/JiboExperiments.git \
-  "$HOME/JiboExperiments"
-)</code></pre><p><strong>Already have a checkout?</strong> Open that trusted repository and run <code>git pull --ff-only</code>. Don’t overwrite an existing folder. If your checkout is elsewhere, use its path instead of <code>$HOME/JiboExperiments</code> below. Inspect the preparer, verifier, and launcher before running them.</p></details>
+<div class="success-note"><p><strong>Look for:</strong> your CPU architecture, tool versions, and <code>Tool checks completed.</code> If a check fails, follow its message and rerun it before you prepare the preview.</p></div>
+<p>Before step 2, <a href="#standalone-tools">verify and unpack the tools ZIP</a>. Unpacking moves the terminal into the tools folder. If you already have a trusted JiboExperiments checkout, open Bash in its <code>OpenJibo</code> folder instead.</p>
 </section>
-<section class="step" id="prepare"><div class="step-heading"><span class="step-number" aria-hidden="true">2</span><h2>Prepare the preview.</h2></div><p>Start with <strong>portable</strong>, our default build. The helper downloads the exact release and checks its signed provenance—the evidence that the files came from the expected publisher.</p><p>This creates a new, timestamped folder so an older test is left alone, and creates Downloads if needed. Keep this terminal open: the next step uses the same folder and project name.</p>
+<section class="step" id="prepare"><div class="step-heading"><span class="step-number" aria-hidden="true">2</span><h2>Prepare the preview.</h2></div><p>Start with <strong>portable</strong>, our default build. The helper uses GitHub CLI to download the pinned archive and its attestation, then verifies the publisher before extracting any files. GitHub may ask you to sign in. The preview needs no OpenJibo Cloud account.</p><p>This creates a new, timestamped folder so an older test is left alone, and creates Downloads if needed. Keep this terminal open: the next step uses the same folder and project name.</p>
 <div class="command-heading"><span>Verify and prepare · No server starts yet</span><button type="button" class="copy-button" data-copy="prepare-command" hidden>Copy commands</button></div>
-<pre><code id="prepare-command">preview_project="openjibo-preview-$(date -u +%Y%m%d%H%M%S)"
+<pre><code id="prepare-command">preview_tools_dir="$PWD"
+preview_project="openjibo-preview-$(date -u +%Y%m%d%H%M%S)"
 preview_dir="$HOME/Downloads/$preview_project"
 (
 set -euo pipefail
-cd "$HOME/JiboExperiments"
+cd "${preview_tools_dir:?Open the preview tools folder and set preview_tools_dir first}"
 mkdir -p "$HOME/Downloads"
 gh attestation verify --help &gt;/dev/null
-python3 -B OpenJibo/scripts/cloud/prepare-published-starter.py \
+python3 -I -B scripts/cloud/prepare-published-starter.py \
   --channel preview --version runtime-preview-41768412801 \
   --destination "$preview_dir" --plan
-python3 -B OpenJibo/scripts/cloud/prepare-published-starter.py \
+python3 -I -B scripts/cloud/prepare-published-starter.py \
   --channel preview --version runtime-preview-41768412801 \
-  --destination "$preview_dir"
+  --destination "$preview_dir" --download-with-gh
 )</code></pre>
 <div class="success-note"><p><strong>Look for:</strong> <code>"provenance_verified": true</code> and <code>"docker_started": false</code>. Read the downloaded README before continuing. The <code>--plan</code> output alone does not verify the download.</p></div>
 <section class="release-grid" id="signed-preview" aria-label="Current preview files">
@@ -87,83 +162,151 @@ python3 -B OpenJibo/scripts/cloud/prepare-published-starter.py \
 <article class="release-card"><span class="badge">Experienced testers</span><h3>AVX2</h3><p>An optimized build for compatible CPUs. It needs an explicit check of the actual Docker host. See the advanced guide below.</p><details class="technical"><summary>ZIP, signature, and checksum</summary><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/starter-avx2-preview.zip">Download signed AVX2 ZIP</a> · <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/starter-avx2-attestation.json">Signature bundle</a></p><code class="digest">6124c5876c6f3fb4230ddea4c7a3129c16ede5d63bfb8fb87d255959006f9e50</code></details></article>
 </section>
 </section>
-<section class="step" id="launch"><div class="step-heading"><span class="step-number" aria-hidden="true">3</span><h2>Start your server.</h2></div><p>We’ll first check the folder, Docker access, and port. Then the <code>--start</code> command creates the test stack and its private settings. Your computer may ask for your Linux password through <code>sudo</code>.</p><p>This example uses the loopback port <strong>8093</strong>, reachable only from this computer. If it’s already in use, stop and choose another unused port in both commands.</p>
+<section class="step" id="launch"><div class="step-heading"><span class="step-number" aria-hidden="true">3</span><h2>Start your server.</h2></div><p>We’ll first check the folder, Docker access, and port. Then the <code>--start</code> command creates the test stack and its private settings. Your computer may ask for your Linux password through <code>sudo</code>.</p><p>The preview uses a loopback port, reachable only from this computer. If port <strong>8093</strong> is busy, change the first line below to an unused port. The same setting is used for the preflight, launch, and health check.</p>
 <div class="command-heading"><span>Check, then launch · Same terminal window</span><button type="button" class="copy-button" data-copy="launch-command" hidden>Copy commands</button></div>
-<pre><code id="launch-command">(
+<pre><code id="launch-command">preview_port=8093
+(
 set -euo pipefail
 : "${preview_dir:?Run step 2 in this terminal first}"
 : "${preview_project:?Run step 2 in this terminal first}"
-cd "$HOME/JiboExperiments"
+cd "${preview_tools_dir:?Open the preview tools folder and set preview_tools_dir first}"
 sudo -v
-python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
+python3 -I -B scripts/cloud/launch-published-starter.py \
   --directory "$preview_dir" \
-  --project "$preview_project" --port 8093 --sudo-docker
-python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
+  --project "$preview_project" --port "$preview_port" --sudo-docker
+python3 -I -B scripts/cloud/launch-published-starter.py \
   --directory "$preview_dir" \
-  --project "$preview_project" --port 8093 --sudo-docker --start
+  --project "$preview_project" --port "$preview_port" --sudo-docker --start
+printf 'Check this preview at http://127.0.0.1:%s/health\n' "$preview_port"
 )</code></pre>
 <div class="success-note"><p><strong>Look for:</strong> <code>"docker_started": true</code> and <code>"health_passed": true</code>. The first command is a check only; the second starts the stack. Don’t share the generated <code>.env</code> file—it contains private settings.</p></div>
 </section>
-<section class="step" id="verify"><div class="step-heading"><span class="step-number" aria-hidden="true">4</span><h2>Check that it works.</h2></div><p>Open <code>http://localhost:8093/health</code> in a browser <strong>on the Linux computer</strong>. You should see a small JSON response containing <code>"ok": true</code>. Optionally, if you have a recent <code>curl</code> with <code>--fail-with-body</code> support, check in the terminal instead:</p>
+<section class="step" id="verify"><div class="step-heading"><span class="step-number" aria-hidden="true">4</span><h2>Check that it works.</h2></div><p>Open the health URL printed in step 3 in a browser <strong>on the Linux computer</strong>. You should see a small JSON response containing <code>"ok": true</code>. You can also run this check in the same terminal:</p>
 <div class="command-heading"><span>Check the running server</span><button type="button" class="copy-button" data-copy="health-command" hidden>Copy command</button></div>
-<pre><code id="health-command">curl --fail-with-body --max-time 15 http://localhost:8093/health</code></pre>
-<p><strong>A healthy local preview confirms the server started.</strong> Try the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/published-starter-provenance-20261006.md">connection and recorded-audio tests</a>, using port 8093 and test robot IDs. These simulate the server side without changing a physical Jibo.</p><p>Keep the downloaded folder, private settings, keys, and volumes. Use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md">backup and recovery guide</a> to test restoring a separate copy. Updates to an existing installation need backups and a separate, operator-reviewed update plan.</p>
+<pre><code id="health-command">curl --fail --max-time 15 "http://127.0.0.1:${preview_port:?Run step 3 in this terminal first}/health"</code></pre>
+<p><strong>A healthy local preview confirms the server started.</strong> See the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/integration-transfer-runtime-preview-20261103.md#recorded-acceptance">connection, recorded speech, and recovery results for this signed preview</a>. Those tests used synthetic robot data.</p>
+<p>Ready to use a Jibo? <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/platform-setup-guide.md#after-the-local-server-preview">Choose your next setup step</a>.</p>
+<p>Keep the downloaded folder, private settings, keys, and volumes. Use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md#capture-a-preview-started-with-sudo-docker-access">preview backup instructions</a> to capture this installation, then <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md#rehearse-recovery-into-a-separate-installation">rehearse a restore into a separate installation</a>. Updates to an existing installation need backups and a separate, operator-reviewed update plan.</p>
 <p>If you later prepare a network-accessible server for the study or conversion workflow, use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-readiness.md">host readiness and AutoMod review guide</a>. The loopback setup above stays local to this computer. The readiness check requires the selected server address before it can export an AutoMod target for review.</p>
 </section>
 <section class="step" id="help"><div class="section-heading"><p class="eyebrow">No need to guess</p><h2>If something doesn’t work.</h2></div><div class="trouble-list">
 <article><h3>“Unknown command: attestation”</h3><p>Your GitHub CLI is too old, even if your package manager says it is current. Update from the <a href="https://github.com/cli/cli#installation">official GitHub CLI instructions</a>, then repeat step 1. Never bypass signature verification.</p></article>
-<article><h3>Docker says “permission denied”</h3><p>Docker may be running, but your user may not have access to it. Follow your Docker installation’s Linux access instructions, then open a new terminal and recheck. Docker access is powerful; don’t make the socket writable by everyone.</p></article>
-<article><h3>The folder or project already exists</h3><p>Keep it—especially its private settings and data. Step 2 chooses fresh names for a new attempt. Don’t delete an old directory, keys, or Docker volumes just to make a check pass.</p></article>
+<article><h3>Docker says “permission denied”</h3><p>Run the check again so sudo can prompt for your Linux password. If your account cannot use sudo with the local Docker daemon, follow your host’s Docker access instructions. For a rootless Docker setup, see the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-runbook.md">self-hosted runbook</a>.</p></article>
+<article><h3>The folder or project already exists</h3><p>Keep it—especially its private settings and data. To bring back this existing Linux preview, <a href="#existing-preview">use Resume</a>. Use step 2 when you want a separate installation. Don’t delete an old directory, keys, or Docker volumes just to make a check pass.</p></article>
 <article><h3>The port is busy, or the page won’t open</h3><p>Run the launch check before starting. Choose an unused port consistently, and open the browser on the same Linux computer. If startup failed, inspect that failure first; don’t keep creating more stacks.</p></article>
-<article><h3>You’re still stuck</h3><p><a href="https://jiborevived.com/">Ask the revival community</a> or <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/issues">report a tooling issue</a>. Include the failed step, software versions, and the error text. Remove secrets and personal information before posting.</p></article>
+<article><h3>You’re still stuck</h3><p><a href="https://www.jiborevival.com/">Ask the revival community</a> or <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/issues">report a tooling issue</a>. Include the failed step, software versions, and the error text. Remove secrets and personal information before posting.</p></article>
 </div></section>
 <section class="step" id="technical"><p class="eyebrow">For a closer look</p><h2>Release details &amp; next steps.</h2><p>We’ve tested fresh Linux installs, recorded speech, restarts, and separate backup restores. There’s still work ahead before this becomes a stable, everyday install.</p>
-<details class="technical"><summary>Advanced: use the AVX2 build</summary><p>Use only when Docker runs on this same native Linux host and all CPU prerequisites pass. Do not reuse the portable directory. Prepare with <code>--cpu-profile avx2</code>; launch with <code>--avx2-local-daemon</code>, which confirms locality but does not select a profile automatically.</p>
+<details class="technical"><summary>Advanced: use the AVX2 build</summary><p>Use only when Docker runs on this same native Linux host and all CPU prerequisites pass. Do not reuse the portable directory. Prepare with <code>--cpu-profile avx2</code>; launch with <code>--avx2-local-daemon</code>, which confirms locality but does not select a profile automatically.</p><p>Start in the verified tools folder and set <code>preview_tools_dir="$PWD"</code> before copying the AVX2 commands.</p>
 <pre><code>(
 set -euo pipefail
-cd "$HOME/JiboExperiments"
+cd "${preview_tools_dir:?Open the preview tools folder and set preview_tools_dir first}"
 gh attestation verify --help &gt;/dev/null
-python3 -B OpenJibo/scripts/cloud/prepare-published-starter.py \
+python3 -I -B scripts/cloud/prepare-published-starter.py \
   --channel preview --version runtime-preview-41768412801 --cpu-profile avx2 \
-  --destination "$HOME/Downloads/openjibo-guarded-avx2-site-test"
+  --destination "$HOME/Downloads/openjibo-guarded-avx2-site-test" --download-with-gh
 sudo -v
-python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
+python3 -I -B scripts/cloud/launch-published-starter.py \
   --directory "$HOME/Downloads/openjibo-guarded-avx2-site-test" \
   --project openjibo-guarded-avx2-site-test --port 8094 --sudo-docker \
   --avx2-local-daemon
-python3 -B OpenJibo/scripts/cloud/launch-published-starter.py \
+python3 -I -B scripts/cloud/launch-published-starter.py \
   --directory "$HOME/Downloads/openjibo-guarded-avx2-site-test" \
   --project openjibo-guarded-avx2-site-test --port 8094 --sudo-docker \
   --avx2-local-daemon --start
-)</code></pre><p>Use port 8094 for follow-up probes. Choose portable when host compatibility is unknown.</p></details>
-<details class="technical"><summary>What we’ve tested—and what is still open</summary><p>License/notice review and physical-robot acceptance remain open. Signed provenance is not clearance or stable readiness: it verifies publication, not every dependency’s licensing or every robot’s behavior.</p><p>The signed portable release passed native Ubuntu installation, API replacement, and recovery into a separate Compose project. The same portable release passed Windows installation and recovery. On native Ubuntu, the AVX2 profile also passed a resumed restore after resolving Docker subnet exhaustion. The speech tests used recorded audio and synthetic robot sessions.</p><p>General version upgrades and rollbacks, Windows AVX2, macOS and ARM64 acceptance, and complete notices and license review remain open.</p><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/integration-transfer-runtime-preview-20261103.md">Exact-image acceptance and recovery evidence</a></p></details>
-<details class="technical"><summary>Stopping, updates, and the installer roadmap</summary><p>Full installer still planned: download, inspect, run; stable by default once a stable release exists, explicit preview opt-in, and targeted version selection. Each selection resolves to verified immutable artifacts. Portable is the default; AVX2 needs an explicit capability check. No latest/stable selector or automatic upgrade is available today.</p><p>Updates will be separate, operator-reviewed operations with backups, migration compatibility and recovery checks. Stop this test with the same project and Compose files followed by <code>stop</code>; preserve files, keys and volumes. Do not remove volumes containing data you want to keep.</p><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/runtime-registry-publication.md">Image digests and release evidence</a> · <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-41768412801">Current experimental release files</a></p><p>For this guide’s test stack, keep the same terminal and stop without deleting data. If you closed it, reopen Bash, set <code>preview_dir</code> to the exact timestamped folder and <code>preview_project</code> to that folder’s name, then run this block. Keep both values quoted:</p><div class="command-heading"><span>Stop this test · Keep its data</span><button type="button" class="copy-button" data-copy="stop-command" hidden>Copy commands</button></div><pre><code id="stop-command">(
+)</code></pre><p>For health checks, backup, stop, or resume of this AVX2 preview, set <code>preview_dir="$HOME/Downloads/openjibo-guarded-avx2-site-test"</code>, <code>preview_project=openjibo-guarded-avx2-site-test</code>, and <code>preview_port=8094</code> in your terminal. Choose portable when host compatibility is unknown.</p></details>
+<details class="technical"><summary>What we’ve tested—and what is still open</summary><p>License/notice review and physical-robot acceptance remain open. Signed provenance is not clearance or stable readiness: it verifies publication, not every dependency’s licensing or every robot’s behavior.</p><p>The signed portable release passed native Ubuntu installation, API replacement, and <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/47271459347">recovery into a separate Compose project</a>. Recovery writes survived a restart on separate volumes, and the original data stayed unchanged in the synthetic test. The same portable release passed Windows installation and recovery. On native Ubuntu, the AVX2 profile also passed a resumed restore after resolving Docker subnet exhaustion. The speech tests used recorded audio and synthetic robot sessions.</p><p>Ubuntu ARM64 source builds passed startup, restore, and recorded speech on a hosted ARM64 runner. Physical ARM64 hardware, signed ARM64 downloads, and native macOS preview acceptance remain open. Windows Docker Desktop passed an <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/windows-portable-runtime-preview-20261103.md#opt-in-avx2-on-windows">opt-in AVX2 rehearsal</a> and <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/preview-upgrade-recovery-20261103.md#windows-portable-signed-upgrade-and-recovery">an upgrade and separate restore for one signed portable release pair</a>.</p><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/integration-transfer-runtime-preview-20261103.md">Exact-image acceptance and recovery evidence</a> · <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/integration-transfer-runtime-preview-20261103.md#source-and-inventory-downloads">Source and inventory downloads</a></p></details>
+<details class="technical" id="existing-preview"><summary>Stop or resume an existing Linux preview</summary><p>Full installer still planned: download, inspect, run; stable by default once a stable release exists, explicit preview opt-in, and targeted version selection. Each selection resolves to verified immutable artifacts. Portable is the default; AVX2 needs an explicit capability check. No latest/stable selector or automatic upgrade is available today.</p><p>Updates will be separate, operator-reviewed operations with backups, migration compatibility and recovery checks. Use <code>--status</code> to see which services are running, and <code>--stop</code> to stop this preview and keep its files and volumes.</p><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/runtime-registry-publication.md">Image digests and release evidence</a> · <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-41768412801">Current experimental release files</a></p><p>For this guide’s test stack, keep the same terminal and stop without deleting data. If you closed it, reopen Bash in the verified tools folder, set <code>preview_tools_dir="$PWD"</code>, set <code>preview_dir</code> to the exact installation folder, <code>preview_project</code> to that folder’s name, and <code>preview_port</code> to the original port. For a backup, use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md#capture-a-preview-started-with-sudo-docker-access">backup guide</a>, which keeps PostgreSQL running during capture.</p><div class="command-heading"><span>Stop this test · Keep its data</span><button type="button" class="copy-button" data-copy="stop-command" hidden>Copy commands</button></div><pre><code id="stop-command">(
 set -euo pipefail
 : "${preview_dir:?Use the terminal from this installation}"
 : "${preview_project:?Use the terminal from this installation}"
 sudo -v
-sudo -n docker compose --project-directory "$preview_dir" \
-  --env-file "$preview_dir/.env" \
-  -p "$preview_project" \
-  -f "$preview_dir/docker-compose.yml" \
-  -f "$preview_dir/preview-launch.compose.yaml" stop
-)</code></pre></details>
+cd "${preview_tools_dir:?Open the preview tools folder and set preview_tools_dir first}"
+python3 -I -B scripts/cloud/launch-published-starter.py \
+  --directory "$preview_dir" --project "$preview_project" \
+  --port "${preview_port:?Use the original preview port}" --sudo-docker --stop
+)</code></pre><p>Look for <code>"stopped": true</code> and <code>"running": false</code> for each service listed. If the command refuses, check the original installation directory, project name, and port.</p>
+<div class="command-heading"><span>Resume this test</span><button type="button" class="copy-button" data-copy="resume-command" hidden>Copy commands</button></div><pre><code id="resume-command">(
+set -euo pipefail
+sudo -v
+cd "${preview_tools_dir:?Open the preview tools folder and set preview_tools_dir first}"
+python3 -I -B scripts/cloud/launch-published-starter.py \
+  --directory "${preview_dir:?Use the original preview directory}" \
+  --project "${preview_project:?Use the original preview project}" \
+  --port "${preview_port:?Use the original preview port}" --sudo-docker --resume
+)</code></pre><p>Look for <code>"health_passed": true</code>. Resume uses the existing database and API containers after a successful original migration. For the optional AVX2 preview, add <code>--avx2-local-daemon</code> as you did at launch.</p></details>
 <details class="technical" id="previous-signed-preview"><summary>Earlier signed previews</summary><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-38165346370">Previous guarded preview</a>, <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-37540893708">First signed preview</a>, and <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-38139481435">earlier audio preview</a> remain unchanged and explicitly selectable by reviewed version. Their evidence applies only to their own digests.</p></details>
 <details class="technical" id="legacy-preview"><summary>Previous preview — checksum-only ZIPs (2026-10-01)</summary><p>Preserved for reference, not the recommended signed path. Its image provenance was verified separately; the ZIPs have no signed ZIP provenance.</p><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-36863178102/starter-portable-preview.zip">Legacy portable ZIP</a> — SHA-256:</p><code class="digest">68f7181b4c50b08c632a482efd9f0a20be3ab3a2ad1de97fe6281a5e320b6a91</code><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-36863178102/starter-avx2-preview.zip">Legacy AVX2 ZIP</a> — SHA-256:</p><code class="digest">eaab909b46e1166d08344c7582fb3833fe9bdc596a005e0ce4ee4a8c3bdb6466</code><p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/published-starter-acceptance-20261006.md">Earlier acceptance instructions and limits</a>. Do not mix versions, signatures or expected checksums.</p></details>
 </section>
 <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
-</div></div></main>
-<footer class="site-footer"><div class="shell footer-inner"><a class="brand" href="index.html"><span class="brand-eye" aria-hidden="true"></span>OpenJibo<span class="brand-dot">.</span></a><p>An independent revival. Not affiliated with Jibo, Inc.<br>Portable previews for Ubuntu and Windows x86-64. For other hosts, see the setup options above.</p><a href="https://jiborevived.com/">Find your community ↗</a></div></footer>
+</div></div>
+<section class="shell section-block step" id="windows-preview" aria-labelledby="windows-preview-title">
+  <div class="section-heading">
+    <h2 id="windows-preview-title">Try the preview on Windows</h2>
+    <p>Use an x86-64 Windows PC with Docker Desktop running Linux containers, PowerShell, Python 3.9 or newer with the <code>py</code> launcher, and GitHub CLI with <code>gh attestation verify</code>. The check requires at least 4 GiB of Docker memory, 1 GiB available on Windows, and 3 GiB free on the installation drive.</p>
+  </div>
+  <p><a href="#standalone-tools">Verify and unpack the tools ZIP in PowerShell</a>. Continue in the extracted tools folder, or open PowerShell in the <code>OpenJibo</code> folder of a trusted, current JiboExperiments checkout. Keep the window open for both steps. If port 8099 is busy, edit the port in the first block before running it.</p>
+  <h3>Prepare and check</h3>
+  <p>This verifies the pinned portable ZIP and checks the local Docker engine. Read the README in the prepared folder when both checks pass.</p>
+  <div class="command-heading"><span>Verify and check · PowerShell</span><button type="button" class="copy-button" data-copy="windows-prepare-command" data-shell="PowerShell" data-status="windows-copy-status" hidden>Copy commands</button></div>
+  <pre><code id="windows-prepare-command">. {
+    $previewChecked = $false
+    $previewPort = 8099
+    $previewProject = 'openjibo-preview-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+    $previewRoot = Join-Path $env:LOCALAPPDATA 'OpenJibo\Previews'
+    New-Item -ItemType Directory -Path $previewRoot -Force -ErrorAction Stop | Out-Null
+    $previewDir = Join-Path $previewRoot $previewProject
+    $previewArgs = @('--directory', $previewDir, '--project', $previewProject, '--port', "$previewPort")
+
+    $prepareResult = py -3 -I -B scripts/cloud/prepare-published-starter.py --channel preview --version runtime-preview-41768412801 --cpu-profile portable --destination $previewDir --download-with-gh
+    if ($LASTEXITCODE -ne 0) { throw 'Preview preparation failed. Read the error above.' }
+    $prepared = ($prepareResult -join "`n") | ConvertFrom-Json -ErrorAction Stop
+    if ($prepared.provenance_verified -ne $true -or $prepared.docker_started -ne $false) {
+        throw 'Expected verified provenance before checking the installation.'
+    }
+
+    $checkResult = py -3 -I -B scripts/cloud/launch-published-starter.py @previewArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Preview preflight failed. Read the error above.' }
+    $checked = ($checkResult -join "`n") | ConvertFrom-Json -ErrorAction Stop
+    if ($checked.checked -ne $true -or $checked.docker_started -ne $false) {
+        throw 'Expected a successful preflight before starting the preview.'
+    }
+    $previewChecked = $true
+    $checked
+}</code></pre>
+  <h3>Start and verify</h3>
+  <p>Run this after the check succeeds. Open the printed health URL on this computer and look for <code>"ok": true</code>. Save the original folder and port for later use.</p>
+  <div class="command-heading"><span>Start the local preview · PowerShell</span><button type="button" class="copy-button" data-copy="windows-start-command" data-shell="PowerShell" data-status="windows-copy-status" hidden>Copy commands</button></div>
+  <pre><code id="windows-start-command">&amp; {
+    if ($previewChecked -ne $true) { throw 'Complete Prepare and check in this window first.' }
+    py -3 -I -B scripts/cloud/launch-published-starter.py @previewArgs --start
+    if ($LASTEXITCODE -ne 0) { throw 'Startup failed. Keep the installation files and volumes.' }
+    Write-Output "Installation folder: $previewDir"
+    Write-Output "Open http://127.0.0.1:$previewPort/health on this computer."
+}</code></pre>
+  <p id="windows-copy-status" class="copy-status" role="status" aria-live="polite"></p>
+  <p><a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/windows-portable-runtime-preview-20261103.md#stop-and-resume">Stop or resume this Windows preview</a> · <a href="#preview-recovery">Back up or recover a preview</a></p>
+</section>
+<section class="shell section-block step" id="preview-recovery" aria-labelledby="preview-recovery-title">
+  <div class="section-heading"><h2 id="preview-recovery-title">Keep or recover an existing preview</h2></div>
+  <ul class="checklist">
+    <li><strong>Keep using the same installation.</strong> Keep the original folder, project name, port, and volumes. Follow <a href="#existing-preview">Linux stop and resume</a> or <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/windows-portable-runtime-preview-20261103.md#stop-and-resume">Windows stop and resume</a>.</li>
+    <li><strong>Make and check a backup.</strong> Use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md#capture">standard backup instructions</a> or the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md#capture-a-preview-started-with-sudo-docker-access">Linux instructions for a preview started with sudo</a>. Save the backup privately and <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md#verify-bytes-before-recovery">verify it before restoring</a>.</li>
+    <li><strong>Recover a previous version.</strong> Restore into a separate project on the original image. For the exact signed portable pair <code>runtime-preview-41757874916</code> and <code>runtime-preview-41768412801</code>, see the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/preview-upgrade-recovery-20261103.md#recover-the-reviewed-portable-preview-with-one-command">reviewed recovery command</a>. For other configurations, use the <a href="https://github.com/transcendentsoftware-jd/JiboExperiments/blob/main/OpenJibo/docs/self-hosted-recovery.md#rehearse-recovery-into-a-separate-installation">separate-restore guide</a> and review the original image, integration paths, and backup before proceeding.</li>
+  </ul>
+</section>
+</main>
+<footer class="site-footer"><div class="shell footer-inner"><a class="brand" href="index.html"><span class="brand-eye" aria-hidden="true"></span>OpenJibo<span class="brand-dot">.</span></a><p>An independent revival. Not affiliated with Jibo, Inc.<br>Portable previews for Ubuntu and Windows x86-64. For other hosts, see the setup options above.</p><a href="https://www.jiborevival.com/">Find your community ↗</a></div></footer>
 <script>
 if (window.isSecureContext && navigator.clipboard) {
   document.querySelectorAll('[data-copy]').forEach(function (button) {
     button.hidden = false;
     button.addEventListener('click', async function () {
-      var status = document.getElementById('copy-status');
+      var status = document.getElementById(button.dataset.status || 'copy-status');
       try {
         await navigator.clipboard.writeText(document.getElementById(button.dataset.copy).textContent);
         button.textContent = 'Copied!';
-        status.textContent = 'Commands copied. Paste them into your Linux terminal after reading this step.';
+        status.textContent = 'Commands copied. Paste them into ' + (button.dataset.shell || 'your Linux terminal') + ' after reading this step.';
         window.setTimeout(function () { button.textContent = 'Copy commands'; }, 2000);
       } catch (_) {
         status.textContent = 'Copy was not available. Select the commands and copy them manually.';

@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Well I think I'm feeling fine. But if you think there's something wrong with me, maybe you should go to the Jibo Customer Care website. The web address is support dot jibo dot com.",
+			"prompt": "I don't feel pain, but thanks for looking out for me. If something seems wrong with me, you can ask me for help.",
 			"media": "TTS",
 			"prompt_id": "OI_JBO_ShouldNotBeHurt_AN_01"
 		}

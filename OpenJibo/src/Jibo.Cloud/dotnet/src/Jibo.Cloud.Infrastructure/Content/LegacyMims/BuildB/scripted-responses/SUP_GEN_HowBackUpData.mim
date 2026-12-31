@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "That sounds a little bit out of my area of expertise. You can get info on that in the Help section of the Jibo App. Or try the website, support dot jibo dot com.",
+			"prompt": "Ask whoever runs my Open Jibo cloud what it can back up. A cloud backup can cover some of my settings and Loop data. The steps depend on how I was set up.",
 			"media": "TTS",
 			"prompt_id": "SUP_GEN_HowBackUpData_AN_01",
 			"weight": 1

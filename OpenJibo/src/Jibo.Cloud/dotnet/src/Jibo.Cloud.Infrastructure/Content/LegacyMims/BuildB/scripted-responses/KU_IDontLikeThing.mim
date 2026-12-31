@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "<style set='sheepish'>Um, I only heard part of what you said, but</style> <break size='0.5'/> <anim cat='emoji' filter='daisy'><style set='sheepish'>I have this for you.</style><break size='3.0'/>.</anim>",
+			"prompt": "<style set='sheepish'>Fair enough.</style> <break size='0.5'/> <anim cat='emoji' filter='daisy'><style set='sheepish'>I have this for you.</style><break size='3.0'/>.</anim>",
 			"media": "TTS",
 			"prompt_id": "KU_IDontLikeThing_AN_01",
 			"weight": 1

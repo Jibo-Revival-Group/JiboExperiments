@@ -104,6 +104,36 @@ public sealed class PortalAccountApiTests
         Assert.Empty(links.GetProperty("links").EnumerateArray());
     }
 
+    [Fact]
+    public async Task SpeechStyle_IsValidatedAndScopedToCurrentOwner()
+    {
+        await using var factory = CreateFactory();
+        using var owner = await RegisterAndAuthenticateAsync(factory, "voice-owner@example.invalid");
+        using var selected = await PairAndSelectAsync(factory, owner);
+        using var other = await RegisterAndAuthenticateAsync(factory, "voice-other@example.invalid");
+        const string endpoint = "/api/portal/robots/device-isolation/speech-style";
+
+        using var denied = await other.PutAsJsonAsync(endpoint, new { style = "enthusiastic" });
+        Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+        using var invalid = await owner.PutAsJsonAsync(endpoint, new { style = "other" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var saved = await owner.PutAsJsonAsync(endpoint, new { style = "enthusiastic" });
+        saved.EnsureSuccessStatusCode();
+        var account = await owner.GetFromJsonAsync<JsonElement>("/api/portal/account");
+        Assert.Equal("enthusiastic", account.GetProperty("robots")[0].GetProperty("speechStyle").GetString());
+
+        using var reset = await owner.PutAsJsonAsync(endpoint, new { style = "default" });
+        reset.EnsureSuccessStatusCode();
+        account = await owner.GetFromJsonAsync<JsonElement>("/api/portal/account");
+        Assert.Equal("default", account.GetProperty("robots")[0].GetProperty("speechStyle").GetString());
+
+        using var replacement = await owner.PutAsJsonAsync(endpoint, new { style = "sheepish" });
+        replacement.EnsureSuccessStatusCode();
+        using var transferred = await PairAndSelectAsync(factory, other);
+        var newAccount = await other.GetFromJsonAsync<JsonElement>("/api/portal/account");
+        Assert.Equal("default", newAccount.GetProperty("robots")[0].GetProperty("speechStyle").GetString());
+    }
+
     private static async Task<JsonElement> ReadIntegrationFrameAsync(WebSocket socket)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));

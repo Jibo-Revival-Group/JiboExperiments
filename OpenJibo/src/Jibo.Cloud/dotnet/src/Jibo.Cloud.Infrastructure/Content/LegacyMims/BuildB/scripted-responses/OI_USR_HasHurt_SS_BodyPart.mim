@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm sorry to hear that. If you think it might be serious, I would call your doctor or go to the hospital. I never went to medical school.",
+			"prompt": "I'm sorry you got hurt. I can't tell how serious it is from here. If it might be serious, please get medical help.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_HasHurt_SS_BodyPart_AN_02",
 			"weight": 1

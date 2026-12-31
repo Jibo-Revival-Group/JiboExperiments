@@ -155,8 +155,20 @@ public sealed class WebSocketTurnFinalizationService(
     private static readonly HashSet<string> SingleTokenUsableTranscripts = new(StringComparer.Ordinal)
     {
         "rap",
+        "wrap",
+        "lyft",
+        "taxi",
+        "uber",
+        "video",
+        "reboot",
+        "restart",
+        "shutdown",
         "sing",
         "beatbox",
+        "beatboxing",
+        "riddle",
+        "showoff",
+        "abracadabra",
         "wink",
         "meow",
         "bark",
@@ -182,6 +194,18 @@ public sealed class WebSocketTurnFinalizationService(
         "today",
         "day",
         "hello",
+        "howdy",
+        "greetings",
+        "salutations",
+        "aloha",
+        "hola",
+        "sup",
+        "goodnight",
+        "goodnite",
+        "goodbye",
+        "bye",
+        "adios",
+        "adiós",
         "hi",
         "hey",
         "twerk",
@@ -974,6 +998,43 @@ public sealed class WebSocketTurnFinalizationService(
         try
         {
             var sttResult = await strategy.TranscribeAsync(turn, cancellationToken);
+            SttHypothesis? selectedAlternative = null;
+            if (IsHotphraseLaunchTurn(turn) && HasReceivedOggEndOfStream(session.TurnState) &&
+                string.Equals(ReadAttribute(turn, "transID"), session.TurnState.TransId, StringComparison.Ordinal))
+            {
+                var primary = NormalizeBufferedAudioTranscript(turn, sttResult.Text);
+                var requestedOrder = PegasusQuipRoutes.GetGarbledBeatboxRiddleOrder(primary, sttResult.Text);
+                var probeIsCurrent = ReadProbedAudioBytes(turn, session.TurnState) == session.TurnState.BufferedAudioBytes;
+                if (probeIsCurrent && requestedOrder is { } order)
+                {
+                    selectedAlternative = sttResult.Alternatives.FirstOrDefault(alternative =>
+                        IsBeatboxAndRiddle(turn, alternative.Text, order));
+                }
+                else if (probeIsCurrent && PegasusQuipRoutes.IsGarbledStandaloneBeatbox(primary, sttResult.Text))
+                {
+                    selectedAlternative = sttResult.Alternatives.FirstOrDefault(alternative =>
+                        PegasusQuipRoutes.IsExplicitStandaloneBeatbox(
+                            NormalizeBufferedAudioTranscript(turn, alternative.Text), alternative.Text));
+                }
+
+                if (selectedAlternative is not null)
+                {
+                    logger.LogDebug("Recovered beatbox request from speech alternatives turnId={TurnId}", turn.TurnId);
+                }
+                else if (strategy is IBufferedAudioSttRetry retry &&
+                         (requestedOrder.HasValue || (sttResult.Alternatives.Count == 0 &&
+                             primary == "could you please be boss" && sttResult.Text.IndexOfAny(['"', '“', '”']) < 0)))
+                {
+                    // The first probe may have started before the final buffered audio arrived.
+                    var completedTurn = ProtocolToTurnContextMapper.MapListenMessage(envelope, session, "AUTO_FINALIZE");
+                    var secondResult = await TryRetryBeatboxAsync(retry, completedTurn, requestedOrder, cancellationToken);
+                    if (secondResult is not null)
+                    {
+                        sttResult = secondResult;
+                        turn = completedTurn;
+                    }
+                }
+            }
             session.TurnState.LastSttError = null;
             session.TurnState.LastSttErrorUtc = null;
             logger.LogDebug(
@@ -982,17 +1043,17 @@ public sealed class WebSocketTurnFinalizationService(
                 turn.TurnId,
                 sttResult.Provider,
                 sttResult.Locale ?? turn.Locale,
-                sttResult.Text);
+                selectedAlternative?.Text ?? sttResult.Text);
 
             var attributes = new Dictionary<string, object?>(turn.Attributes, StringComparer.OrdinalIgnoreCase)
             {
                 ["sttProvider"] = sttResult.Provider,
-                ["sttConfidence"] = sttResult.Confidence
+                ["sttConfidence"] = selectedAlternative?.Confidence ?? sttResult.Confidence
             };
 
             foreach (var pair in sttResult.Metadata) attributes[$"stt:{pair.Key}"] = pair.Value;
 
-            var rawTranscript = sttResult.Text.Trim();
+            var rawTranscript = (selectedAlternative?.Text ?? sttResult.Text).Trim();
             var normalizedTranscript = NormalizeBufferedAudioTranscript(turn, rawTranscript);
 
             var resolvedTurn = new TurnContext
@@ -1034,6 +1095,44 @@ public sealed class WebSocketTurnFinalizationService(
             return turn;
         }
     }
+
+    private async Task<SttResult?> TryRetryBeatboxAsync(
+        IBufferedAudioSttRetry retry, TurnContext turn, PegasusQuipRoutes.BeatboxRiddleOrder? requestedOrder,
+        CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(6));
+
+        try
+        {
+            // The standalone sound-alike can survive a wider search after gain and silence filtering.
+            var candidate = await retry.TranscribeWithWiderSearchAsync(turn, timeout.Token, applyAudioPreprocessing: requestedOrder.HasValue);
+            if (candidate is null) return null;
+            var recovered = requestedOrder is { } order
+                ? IsBeatboxAndRiddle(turn, candidate.Text, order)
+                : NormalizeBufferedAudioTranscript(turn, candidate.Text) is
+                    "could you please beatbox" or "could you please beat box";
+            if (recovered)
+            {
+                logger.LogDebug("Recovered beatbox request with a wider speech search turnId={TurnId}", turn.TurnId);
+                return candidate;
+            }
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogDebug(ex, "Wider speech search did not recover a transcript turnId={TurnId}", turn.TurnId);
+        }
+
+        return null;
+    }
+
+    private static bool IsBeatboxAndRiddle(TurnContext turn, string transcript, PegasusQuipRoutes.BeatboxRiddleOrder order) =>
+        PegasusQuipRoutes.FindCompoundRequest(NormalizeBufferedAudioTranscript(turn, transcript), transcript) switch
+        {
+            [{ Intent: "robot_beatbox" }, { Intent: "robot_tell_riddle" }] => order is PegasusQuipRoutes.BeatboxRiddleOrder.BeatboxFirst,
+            [{ Intent: "robot_tell_riddle" }, { Intent: "robot_beatbox" }] => order is PegasusQuipRoutes.BeatboxRiddleOrder.RiddleFirst,
+            _ => false
+        };
 
     private static void PersistTurnHints(CloudSession session, string? text)
     {
@@ -1136,6 +1235,7 @@ public sealed class WebSocketTurnFinalizationService(
         session.TurnState.DeferredIncompleteAudioBytes = 0;
         session.TurnState.IncompletePegasusDeferralCount = 0;
         session.TurnState.DeferredPegasusClauseTranscript = null;
+        session.TurnState.DeferredPegasusBackgroundTranscript = null;
         session.TurnState.BufferedAudioFrames.Clear();
         session.TurnState.FinalizeAttemptCount = 0;
         session.TurnState.AutoFinalizeBlockedUntilUtc = null;
@@ -1171,6 +1271,7 @@ public sealed class WebSocketTurnFinalizationService(
         turnState.DeferredIncompleteAudioBytes = 0;
         turnState.IncompletePegasusDeferralCount = 0;
         turnState.DeferredPegasusClauseTranscript = null;
+        turnState.DeferredPegasusBackgroundTranscript = null;
         turnState.ListenSosTimeout = null;
         turnState.ListenMaxSpeechTimeout = null;
         turnState.BufferedAudioChunkCount = 0;
@@ -1347,10 +1448,25 @@ public sealed class WebSocketTurnFinalizationService(
                     IsFollowUpEligible = finalizedTurn.IsFollowUpEligible,
                     Attributes = finalizedTurn.Attributes
                 };
-            else if (string.Equals(messageType, "CLIENT_ASR", StringComparison.OrdinalIgnoreCase) &&
-                     !string.Equals(usableTranscript, finalizedTurn.NormalizedTranscript ?? finalizedTurn.RawTranscript,
-                         StringComparison.Ordinal))
-                finalizedTurn = WithSanitizedTranscript(finalizedTurn, usableTranscript);
+            else if (string.Equals(messageType, "CLIENT_ASR", StringComparison.OrdinalIgnoreCase))
+            {
+                var hasDirectLaunchText = !string.IsNullOrWhiteSpace(turn.RawTranscript) &&
+                    ReadProbedAudioBytes(turn, turnState) == 0 &&
+                    ReadRules(finalizedTurn, "listenRules").Concat(ReadRules(finalizedTurn, "clientRules"))
+                        .Any(IsLaunchRule);
+                var command = hasDirectLaunchText
+                    ? TranscriptTextNormalizer.StripLeadingWakePhrase(usableTranscript)
+                    : usableTranscript;
+                if (command.Length > 0 && command != usableTranscript)
+                {
+                    // Keep the original punctuation for compound and disfluency checks.
+                    finalizedTurn = WithSanitizedTranscript(finalizedTurn, command, preserveRawTranscript: true);
+                }
+                else if (usableTranscript != (finalizedTurn.NormalizedTranscript ?? finalizedTurn.RawTranscript))
+                {
+                    finalizedTurn = WithSanitizedTranscript(finalizedTurn, usableTranscript);
+                }
+            }
 
             if (ShouldIgnoreLateHotphraseTurn(session, finalizedTurn))
             {
@@ -1680,7 +1796,8 @@ public sealed class WebSocketTurnFinalizationService(
                 allowFallbackOnMissingTranscript);
 
             if (ShouldDeferForIncompleteHotphraseLaunchCommand(finalizedTurn, turnState, messageType,
-                    allowFallbackOnMissingTranscript, audioWasStillArriving, out var incompleteCommandReason))
+                    allowFallbackOnMissingTranscript, audioWasStillArriving, out var incompleteCommandReason,
+                    out var continuedBackgroundRequest))
             {
                 turnState.AwaitingTurnCompletion = true;
                 turnState.FinalizeAttemptCount += 1;
@@ -1691,10 +1808,18 @@ public sealed class WebSocketTurnFinalizationService(
                 {
                     turnState.IncompletePegasusDeferralCount++;
                     turnState.DeferredIncompleteAudioBytes = ReadProbedAudioBytes(finalizedTurn, turnState);
+                    var transcript = finalizedTurn.NormalizedTranscript ?? finalizedTurn.RawTranscript;
+                    if (continuedBackgroundRequest is null)
+                    {
+                        turnState.DeferredPegasusBackgroundTranscript =
+                            incompleteCommandReason == "pegasus_request_incomplete" && transcript is not null
+                                ? PegasusQuipRoutes.FindClippedBackgroundRequest(NormalizeLaunchCommand(transcript),
+                                    finalizedTurn.RawTranscript ?? transcript)
+                                : null;
+                    }
                     if (incompleteCommandReason == "pegasus_clause_incomplete")
                     {
-                        turnState.DeferredPegasusClauseTranscript = finalizedTurn.NormalizedTranscript ??
-                                                                   finalizedTurn.RawTranscript;
+                        turnState.DeferredPegasusClauseTranscript = continuedBackgroundRequest ?? transcript;
                         var waitUntil = DateTimeOffset.UtcNow + PegasusClauseWait;
                         var hardLimit = turnState.FirstAudioReceivedUtc!.Value + ResolveHardBufferedAudioAge(turnState);
                         turnState.AutoFinalizeBlockedUntilUtc = waitUntil < hardLimit ? waitUntil : hardLimit;
@@ -1708,6 +1833,15 @@ public sealed class WebSocketTurnFinalizationService(
                 var turnAge = turnState.FirstAudioReceivedUtc.HasValue
                     ? DateTimeOffset.UtcNow - turnState.FirstAudioReceivedUtc.Value
                     : TimeSpan.Zero;
+                if (logger.IsEnabled(LogLevel.Debug))
+                {
+                    logger.LogDebug(
+                        "Turn auto-finalize deferred session={SessionId} transId={TransId} reason={Reason} attempt={Attempt} turnAgeMs={TurnAgeMs} probedBytes={ProbedBytes} bufferedBytes={BufferedBytes} receivedEndOfStream={ReceivedEndOfStream} contentSilence={ContentSilence} audioWasStillArriving={AudioWasStillArriving}",
+                        session.SessionId, turnState.TransId, incompleteCommandReason, turnState.FinalizeAttemptCount,
+                        (int)turnAge.TotalMilliseconds, ReadProbedAudioBytes(finalizedTurn, turnState),
+                        turnState.BufferedAudioBytes, HasReceivedOggEndOfStream(turnState),
+                        HasContentSilence(turnState, AutoFinalizeHotphraseOggSilenceWindow), audioWasStillArriving);
+                }
                 await sink.RecordTurnDiagnosticAsync("auto_finalize_deferred_for_incomplete_hotphrase_command",
                     BuildTurnDiagnosticSnapshot(session, envelope, new Dictionary<string, object?>
                     {
@@ -1724,7 +1858,14 @@ public sealed class WebSocketTurnFinalizationService(
             }
 
             if (string.Equals(messageType, "AUTO_FINALIZE", StringComparison.OrdinalIgnoreCase))
+            {
                 finalizedTurn = ResolveDeferredPegasusClause(finalizedTurn, turnState);
+                if (turnState.DeferredPegasusBackgroundTranscript is { } clipped &&
+                    (finalizedTurn.NormalizedTranscript ?? finalizedTurn.RawTranscript) is { } transcript &&
+                    PegasusQuipRoutes.RecoverClippedBackgroundRequest(clipped, NormalizeLaunchCommand(transcript),
+                        finalizedTurn.RawTranscript ?? transcript) is { } completed)
+                    finalizedTurn = CloneTurnWithTranscript(finalizedTurn, completed);
+            }
 
             if (ShouldHandleUnexpectedYesNoAutoFinalizeTranscript(finalizedTurn, turnState, messageType,
                     allowFallbackOnMissingTranscript, out var unexpectedYesNoReason, out var closeYesNoAsNoInput,
@@ -1997,6 +2138,16 @@ public sealed class WebSocketTurnFinalizationService(
                 StringComparison.OrdinalIgnoreCase));
             _metrics.TurnRepliesEmitted(replies.Length, hasEndOfStream);
 
+            if (emitSkillActions && plan.IntentName == "knowledge_search")
+            {
+                var payload = plan.Actions.OfType<InvokeNativeSkillAction>().FirstOrDefault()?.Payload;
+                var style = payload is not null && payload.TryGetValue("speechStyle", out var savedStyle)
+                    ? RobotSpeechStylePreference.Normalize(savedStyle as string)
+                    : null;
+                logger.LogInformation("Knowledge search speech style={SpeechStyle} session={SessionId}",
+                    style ?? RobotSpeechStylePreference.Default, session.SessionId);
+            }
+
             await sink.RecordTurnDiagnosticAsync(
                 "turn_reply_emitted",
                 BuildTurnDiagnosticSnapshot(session, envelope, new Dictionary<string, object?>
@@ -2172,10 +2323,13 @@ public sealed class WebSocketTurnFinalizationService(
         return turnState is
                {
                    AwaitingTurnCompletion: true, SawListen: true,
-                   BufferedAudioChunkCount: >= 1,
-                   BufferedAudioBytes: >= AutoFinalizeMinBufferedAudioBytes
+                   BufferedAudioChunkCount: >= 1
                } &&
                pageCounts.AudioBearingPageCount >= AutoFinalizeMinBufferedAudioPages &&
+               // A stock hotphrase Ogg EOS marks a complete capture even at a low bitrate.
+               // Keep the byte floor for inferred endpoints and run the usual transcript checks.
+               (turnState.BufferedAudioBytes >= AutoFinalizeMinBufferedAudioBytes ||
+                receivedEndOfStream && IsHotphraseOggProbeCandidate(turnState)) &&
                turnState.LastAudioReceivedUtc.HasValue &&
                (receivedEndOfStream || reachedHardTimeout ||
                 transcriptHintEarlyFinalize ||
@@ -3458,9 +3612,11 @@ public sealed class WebSocketTurnFinalizationService(
         string messageType,
         bool allowFallbackOnMissingTranscript,
         bool audioWasStillArriving,
-        out string reason)
+        out string reason,
+        out string? continuedBackgroundRequest)
     {
         reason = string.Empty;
+        continuedBackgroundRequest = null;
         if (!allowFallbackOnMissingTranscript ||
             !string.Equals(messageType, "AUTO_FINALIZE", StringComparison.OrdinalIgnoreCase))
             return false;
@@ -3480,35 +3636,53 @@ public sealed class WebSocketTurnFinalizationService(
         if (!string.IsNullOrWhiteSpace(commandTranscript))
             normalized = NormalizeUsableTranscript(commandTranscript);
 
-        var unfinishedClause = PegasusQuipRoutes.FindUnfinishedClause(normalized, turn.RawTranscript ?? normalized);
+        var sourceTranscript = turn.RawTranscript ?? normalized;
+        continuedBackgroundRequest = turnState.DeferredPegasusBackgroundTranscript is { } clipped &&
+                                     PegasusQuipRoutes.FindCompoundRequest(normalized, sourceTranscript) is null
+            ? PegasusQuipRoutes.FindClippedBackgroundContinuation(clipped, normalized, sourceTranscript)
+            : null;
+        var unfinishedClause = PegasusQuipRoutes.FindUnfinishedClause(continuedBackgroundRequest ?? normalized,
+            sourceTranscript);
         // Once the next probe hears words beyond the joiner, keep the turn open for the rest of that clause.
         if (unfinishedClause is { } clause && turnAge < hardAge &&
             !HasReceivedOggEndOfStream(turnState) && IsHotphraseOggProbeCandidate(turnState) &&
             (turnState.DeferredPegasusClauseTranscript is not { } previous ||
              clause.HasSecondCommandWords &&
-             PegasusQuipRoutes.FindUnfinishedClause(NormalizeLaunchCommand(previous), previous) == (clause.Request, false)))
+             PegasusQuipRoutes.FindUnfinishedClause(NormalizeLaunchCommand(previous), previous) is
+                 { HasSecondCommandWords: false } dangling && dangling.Request == clause.Request))
         {
             reason = "pegasus_clause_incomplete";
             return true;
         }
 
         var bufferedAudioGrew = turnState.BufferedAudioBytes > ReadProbedAudioBytes(turn, turnState);
-        // Both a complete two-clause prefix and a clipped third clause can come
-        // from a probe that missed audio that is already buffered.
-        if (bufferedAudioGrew && turnState.IncompletePegasusDeferralCount < 3 && turnAge < hardAge &&
-            IsHotphraseOggProbeCandidate(turnState) &&
-            (unfinishedClause is not null ||
-             PegasusQuipRoutes.FindCompoundRequest(normalized, turn.RawTranscript ?? normalized) is { Length: 2 }))
+        var awaitingBeatboxRecovery = IsHotphraseOggProbeCandidate(turnState) &&
+            (PegasusQuipRoutes.GetGarbledBeatboxRiddleOrder(normalized, sourceTranscript) is not null ||
+             PegasusQuipRoutes.IsGarbledStandaloneBeatbox(normalized, sourceTranscript));
+        // STT can finish after the capture deadline even though the rest of the
+        // command arrived before it. Retry the newer buffer without extending capture.
+        if (bufferedAudioGrew && turnState.IncompletePegasusDeferralCount < 3 &&
+            IsHotphraseOggProbeCandidate(turnState))
         {
-            reason = "pegasus_request_incomplete";
-            return true;
+            if (unfinishedClause is not null || awaitingBeatboxRecovery)
+            {
+                reason = "pegasus_request_incomplete";
+                return true;
+            }
+
+            var compound = PegasusQuipRoutes.FindCompoundRequest(continuedBackgroundRequest ?? normalized, sourceTranscript);
+            if (compound is { Length: 2 } && !HasOnlyComfortNoiseSinceProbe(turn, turnState))
+            {
+                reason = "pegasus_request_incomplete";
+                return true;
+            }
         }
 
         if (turnState.IncompletePegasusDeferralCount < 2 && turnAge < hardAge &&
             IsHotphraseOggProbeCandidate(turnState) &&
             (bufferedAudioGrew ||
              turnState.IncompletePegasusDeferralCount == 0 && !forceCloseIncomplete && audioWasStillArriving) &&
-            (unfinishedClause is not null ||
+            (unfinishedClause is not null || awaitingBeatboxRecovery ||
              PegasusQuipRoutes.LooksLikeIncompleteRequest(normalized, turn.RawTranscript ?? normalized)))
         {
             reason = "pegasus_request_incomplete";
@@ -3539,6 +3713,47 @@ public sealed class WebSocketTurnFinalizationService(
         return true;
     }
 
+    private static bool HasOnlyComfortNoiseSinceProbe(TurnContext turn, WebSocketTurnState turnState)
+    {
+        // A complete request can finish while the encoder sends its final silence.
+        // Reuse complete compounds only when every appended page contains comfort noise
+        // and the capture ended. Speech, truncated pages and continuations still require STT.
+        if (!turn.Attributes.TryGetValue("bufferedAudioFrames", out var frames) || frames is not byte[][] probedFrames ||
+            turnState.BufferedAudioFrames.Count - probedFrames.Length is < 1 or > 3 ||
+            !HasReceivedOggEndOfStream(turnState))
+            return false;
+
+        // A single EOS page already qualified by packet size. Require the known
+        // Opus DTX packet for multiple pages, where quiet speech could be longer.
+        var requireDtx = turnState.BufferedAudioFrames.Count > probedFrames.Length + 1;
+        return turnState.BufferedAudioFrames.Skip(probedFrames.Length)
+            .All(frame => IsComfortNoisePage(frame, requireDtx));
+
+        static bool IsComfortNoisePage(byte[] frame, bool requireDtx)
+        {
+            const int headerLength = 27;
+            if (frame.Length < headerLength || !frame.AsSpan(0, 4).SequenceEqual("OggS"u8) ||
+                frame[4] != 0 || frame[5] is not (0 or 4))
+                return false;
+
+            var packetCount = frame[26];
+            if (packetCount == 0 || frame.Length < headerLength + packetCount) return false;
+            var payloadOffset = headerLength + packetCount;
+            ReadOnlySpan<byte> dtxPacket = [0xf8, 0xff, 0xfe];
+            foreach (var length in frame.AsSpan(headerLength, packetCount))
+            {
+                if (length == 0 || length > OpusSpeechActivityDetector.AbsoluteSilencePacketBytes ||
+                    length > frame.Length - payloadOffset)
+                    return false;
+                if (requireDtx && !frame.AsSpan(payloadOffset, length).SequenceEqual(dtxPacket))
+                    return false;
+                payloadOffset += length;
+            }
+            return frame.Length == payloadOffset &&
+                   OggOpusAudioNormalizer.EnumerateAudioPackets([frame]).Count() == packetCount;
+        }
+    }
+
     private static int ReadProbedAudioBytes(TurnContext turn, WebSocketTurnState turnState) =>
         turn.Attributes.TryGetValue("bufferedAudioBytes", out var bytes) && bytes is int count
             ? count
@@ -3553,19 +3768,35 @@ public sealed class WebSocketTurnFinalizationService(
 
         var normalized = NormalizeLaunchCommand(transcript);
         var current = PegasusQuipRoutes.FindUnfinishedClause(normalized, turn.RawTranscript ?? transcript);
+        var sameDanglingRequest = current is { HasSecondCommandWords: false } pending &&
+                                  pending.Request == previous.Request;
         if (previous.HasSecondCommandWords)
         {
             // A later probe can lose the words already heard at the start of a second command.
-            return normalized == previous.Request || current == (previous.Request, false)
-                ? CloneTurnWithTranscript(turn, earlier)
-                : turn;
+            if (normalized == previous.Request || sameDanglingRequest)
+                return CloneTurnWithTranscript(turn, earlier);
+
+            // The later probe can also hear only the now-complete second command.
+            // Require the previously heard prefix and a valid combined request.
+            var raw = turn.RawTranscript ?? transcript;
+            if (previous.RejoinPrefix is { } prefix &&
+                PegasusQuipRoutes.MatchesClippedClauseContinuation(prefix, normalized) &&
+                TranscriptTextNormalizer.StripLeadingWakePhrase(raw) == TranscriptTextNormalizer.NormalizeLooseText(raw) &&
+                PegasusQuipRoutes.FindCompoundRequest(normalized, raw) is null)
+            {
+                var combined = $"{previous.Request} and {normalized}";
+                if (PegasusQuipRoutes.FindCompoundRequest(combined, raw) is not null)
+                    return CloneTurnWithTranscript(turn, combined);
+            }
+
+            return turn;
         }
 
         var audioEnded = HasReceivedOggEndOfStream(turnState) ||
                          HasContentSilence(turnState, AutoFinalizeHotphraseOggSilenceWindow) ||
                          turnState.LastAudioReceivedUtc is { } lastAudio &&
                          DateTimeOffset.UtcNow - lastAudio >= ResolveAutoFinalizeSilenceWindow(turnState);
-        return current == (previous.Request, false) && audioEnded &&
+        return sameDanglingRequest && audioEnded &&
                turnState.BufferedAudioBytes <= ReadProbedAudioBytes(turn, turnState)
             ? CloneTurnWithTranscript(turn, previous.Request)
             : turn;
@@ -3708,8 +3939,10 @@ public sealed class WebSocketTurnFinalizationService(
     {
         var yesNoReply = TryClassifyYesNoReply(normalizedTranscript);
         if (yesNoReply is YesNoReply.Affirmative or YesNoReply.Negative or YesNoReply.Ambiguous) return true;
-        if (WordOfDayOffer.IsSurpriseRule(ReadPrimaryYesNoRule(turn)) &&
-            WordOfDayOffer.IsTutorialReply(normalizedTranscript))
+        var localRule = ReadPrimaryYesNoRule(turn);
+        if (WordOfDayOffer.IsYesNoRule(localRule) && WordOfDayOffer.IsCancellation(normalizedTranscript))
+            return true;
+        if (WordOfDayOffer.IsSurpriseRule(localRule) && WordOfDayOffer.IsTutorialReply(normalizedTranscript))
             return true;
 
         if (!ReadRules(turn, "listenRules")
@@ -4143,7 +4376,8 @@ public sealed class WebSocketTurnFinalizationService(
         };
     }
 
-    private static TurnContext WithSanitizedTranscript(TurnContext turn, string transcript)
+    private static TurnContext WithSanitizedTranscript(
+        TurnContext turn, string transcript, bool preserveRawTranscript = false)
     {
         return new TurnContext
         {
@@ -4153,7 +4387,7 @@ public sealed class WebSocketTurnFinalizationService(
             InputMode = turn.InputMode,
             SourceKind = turn.SourceKind,
             WakePhrase = turn.WakePhrase,
-            RawTranscript = transcript,
+            RawTranscript = preserveRawTranscript ? turn.RawTranscript : transcript,
             NormalizedTranscript = transcript,
             DeviceId = turn.DeviceId,
             HostName = turn.HostName,

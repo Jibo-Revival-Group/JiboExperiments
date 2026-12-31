@@ -33,6 +33,7 @@ public sealed partial class WebSocketRequestCoordinatorTests
         stt.SetupGet(strategy => strategy.Name).Returns("paused-command-stt");
         stt.Setup(strategy => strategy.CanHandle(It.IsAny<TurnContext>())).Returns(true);
         var probeCount = 0;
+        var firstProbeBytes = 0;
         var secondProbeBytes = 0;
         stt.Setup(strategy => strategy.TranscribeAsync(It.IsAny<TurnContext>(), It.IsAny<CancellationToken>()))
             .Returns(async (TurnContext turn, CancellationToken cancellation) =>
@@ -40,6 +41,7 @@ public sealed partial class WebSocketRequestCoordinatorTests
                 var probe = Interlocked.Increment(ref probeCount);
                 if (probe == 1)
                 {
+                    firstProbeBytes = (int)turn.Attributes["bufferedAudioBytes"]!;
                     firstProbe.TrySetResult();
                     await releaseFirstProbe.Task.WaitAsync(cancellation);
                 }
@@ -66,12 +68,13 @@ public sealed partial class WebSocketRequestCoordinatorTests
             new(WebSocketMessageType.Binary, JiboWebSocketServiceTests.BuildOggFrame(0x02, "OpusHead")),
             new(WebSocketMessageType.Binary, JiboWebSocketServiceTests.BuildOggFrame(0x00, "OpusTags"))
         };
+        var audioPage = JiboWebSocketServiceTests.BuildOggFrame(0x00);
         initialFrames.AddRange(Enumerable.Range(0, 6).Select(_ =>
-            new FakeWebSocketFrame(WebSocketMessageType.Binary, JiboWebSocketServiceTests.BuildOggFrame(0x00))));
+            new FakeWebSocketFrame(WebSocketMessageType.Binary, audioPage)));
         var socket = new FakeWebSocket(
             [.. initialFrames,
-                new(WebSocketMessageType.Binary, JiboWebSocketServiceTests.BuildOggFrame(0x00)),
-                new(WebSocketMessageType.Binary, JiboWebSocketServiceTests.BuildOggFrame(0x00)),
+                new(WebSocketMessageType.Binary, audioPage),
+                new(WebSocketMessageType.Binary, audioPage),
                 new(WebSocketMessageType.Close, [])])
         {
             BeforeReceive = (number, cancellation) => number switch
@@ -89,11 +92,19 @@ public sealed partial class WebSocketRequestCoordinatorTests
         };
         var telemetry = new RecordingWebSocketTelemetrySink
         {
-            OnInbound = (envelope, session, _) =>
+            OnInbound = (envelope, session, messageType) =>
             {
+                if (messageType == "CONTEXT")
+                {
+                    // Force the first probe to originate from the idle watchdog after all initial pages.
+                    session.TurnState.AutoFinalizeBlockedUntilUtc = DateTimeOffset.MaxValue;
+                }
                 if (envelope.Binary is null) return;
                 if (session.TurnState.BufferedAudioChunkCount == 8)
+                {
                     session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddMilliseconds(-3100);
+                    session.TurnState.AutoFinalizeBlockedUntilUtc = null;
+                }
                 if (session.TurnState.BufferedAudioChunkCount == 10)
                     continuationDrained.TrySetResult();
             }
@@ -117,7 +128,8 @@ public sealed partial class WebSocketRequestCoordinatorTests
         }
 
         Assert.Equal(2, probeCount);
-        Assert.Equal(43_000, secondProbeBytes);
+        Assert.Equal(8 * audioPage.Length, firstProbeBytes);
+        Assert.Equal(10 * audioPage.Length, secondProbeBytes);
         Assert.Equal(fullTranscript, telemetry.ClosedSession?.LastTranscript);
         Assert.Equal("compound_pegasus_quips", telemetry.ClosedSession?.LastIntent);
     }

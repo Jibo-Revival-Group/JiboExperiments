@@ -20,28 +20,6 @@ internal static class ScriptedResponseDecisionBuilder
             preferredSnippets);
     }
 
-    internal static JiboInteractionDecision BuildScriptedFavoriteAnimalDecision(
-        JiboExperienceCatalog catalog,
-        IJiboRandomizer randomizer,
-        string intentName,
-        params string[] preferredSnippets)
-    {
-        var replyText = LegacyMimScriptedReplyBuilder.SelectFromBucketOrMim(
-            catalog,
-            randomizer,
-            intentName,
-            catalog.FavoriteAnimalReplies,
-            LegacyMimScriptedReplyBuilder.BuildScriptedContext(),
-            displayName: null,
-            explicitMimId: null,
-            preferredSnippets);
-
-        return new JiboInteractionDecision(
-            intentName,
-            replyText,
-            ContextUpdates: BuildScriptedResponseContextUpdates());
-    }
-
     internal static JiboInteractionDecision BuildScriptedGreetingDecision(
         JiboExperienceCatalog catalog,
         IJiboRandomizer randomizer,
@@ -80,10 +58,12 @@ internal static class ScriptedResponseDecisionBuilder
         JiboExperienceCatalog catalog,
         IJiboRandomizer randomizer,
         string intentName,
-        DateTimeOffset? referenceLocalTime,
-        params string[] preferredSnippets)
+        DateTimeOffset? referenceLocalTime)
     {
-        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime) with
+        {
+            LocalHour = referenceLocalTime?.Hour
+        };
         if (LegacyMimScriptedReplyBuilder.TrySelectMimReply(
                 catalog,
                 randomizer,
@@ -91,7 +71,7 @@ internal static class ScriptedResponseDecisionBuilder
                 context,
                 displayName: null,
                 explicitMimId: "RA_JBO_ShowSantaTracker",
-                preferredSnippets,
+                [],
                 out var selection))
         {
             var trackerPayload = BuildSantaTrackerSkillPayload(
@@ -115,7 +95,7 @@ internal static class ScriptedResponseDecisionBuilder
             context,
             displayName: null,
             explicitMimId: "RA_JBO_ShowSantaTracker",
-            preferredSnippets);
+            "let's see if i can spot him", "santa tracker", "deliveries", "north pole");
         var fallbackPayload = BuildSantaTrackerSkillPayload(selectedReply, promptId: null, referenceLocalTime);
         return new JiboInteractionDecision(
             intentName,

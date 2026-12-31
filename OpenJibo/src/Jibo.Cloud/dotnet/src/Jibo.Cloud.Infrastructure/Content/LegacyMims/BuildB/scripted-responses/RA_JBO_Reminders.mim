@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't set reminders just yet, but it's coming. I'll remind you when I can do that.",
+			"prompt": "I can't set a reminder based on when someone gets home. If you know the time, you can ask me to set an alarm.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Reminders_AN_01"
 		}

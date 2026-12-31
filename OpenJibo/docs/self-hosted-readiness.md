@@ -21,12 +21,14 @@ calendar. This initialization does not change the configuration-only scope of
 
 ## Run
 
+Run from the `OpenJibo` folder of a trusted checkout or from the root of the
+[verified standalone tools folder](standalone-preview-tools.md).
 Use a runtime with `GET /health/self-hosted`. The signed
 [`runtime-preview-41768412801` portable release](integration-transfer-runtime-preview-20261103.md)
 exposes this route. Older previews without it return an attention report.
 This command leaves the deployed runtime and image in place.
 
-Windows, from `OpenJibo`:
+Windows:
 
 ```powershell
 py -3 scripts/cloud/prepare-self-hosted-readiness.py `
@@ -41,6 +43,10 @@ python3 scripts/cloud/prepare-self-hosted-readiness.py \
   --api-origin http://192.168.50.20:8080 --hub-origin http://hub.local:8080 \
   --allow-isolated-http --output /review/new-server-observations
 ```
+
+When observing a source-built runtime from a Linux ARM64 host with a Linux ARM64
+Docker engine, add `--native-arm64-source` to select the
+[ARM64 host prerequisite check](platform-setup-guide.md#check-prerequisites-first).
 
 Replace example origins with your selected server addresses. HTTP requires the
 explicit isolated acknowledgement and a private/LAN or `.local` address; HTTPS
@@ -57,13 +63,74 @@ For local setup inspection before exposing the API to the selected LAN, add
 `--probe-origin http://127.0.0.1:8080`. This observes local configuration but
 **withholds target export** because the probed API differs from the selected
 robot-facing origin. Probe the actual selected API origin before exporting its
-target. The Hub origin is an explicit selection, not a tested socket endpoint.
+target.
+
+## Check the Hub transport
+
+Add `--check-hub-transport` to either command above to check the selected
+Hub from the computer running the report. For isolated HTTP, `tcp-connected`
+means the port accepted a TCP connection. For HTTPS, `tls-verified` also
+requires a successful TLS handshake with the selected hostname and the host's
+normal certificate trust. A failed requested check produces an attention report
+and withholds the target. Review `hubTransportStatus` in the HTML or JSON, fix
+the selected address, port or TLS configuration, and rerun with a new output
+folder.
+
+The transport probe sends no HTTP or WebSocket request and uses no robot
+credential. Use the separate issued-token and robot-network checks to verify
+the Hub routes, stock TLS trust and device connectivity.
 
 The output parent must exist and the output directory must be new. Exit 0 means
 the checked host/configuration/origin conditions passed and a target was exported.
 Exit 2 can mean either a complete attention report or an input/export refusal;
 stdout's `reportExported` and a terminal `readiness.json` distinguish them. Without
 a completed report and matching file hashes, partial output is incomplete.
+
+## Verify a copied conversion target
+
+Save `reportSha256` from the original successful export separately from the
+files you transfer. On the receiving computer, put `readiness.json` and
+`target.json` together in one folder. From the trusted checkout or extracted
+tools folder described above, verify the pair against the original hash:
+
+```bash
+python3 -B scripts/cloud/prepare-self-hosted-readiness.py --verify-target /path/to/copied-packet YOUR_REPORT_SHA256
+```
+
+On Windows, use `py -3 -B` in place of `python3 -B` and quote the packet path
+if it contains spaces. A successful result prints `targetVerified: true` and
+the target hash. From the published preview tools ZIP, use this verification
+step and then pass the verified `target.json` to the offline AutoMod planner:
+
+```bash
+python3 -I -B /path/to/AutoMod/conversion_plan.py --inventory /path/to/inventory.json --target /path/to/copied-packet/target.json --output plan.json
+```
+
+Use `py -3 -I -B` for the same planner command on Windows. If your planner's
+help lists `--target-file-sha256`, pass the reported `targetSha256` to it.
+Verification checks transfer integrity against the hash you retained. Robot
+compatibility, installation and apply readiness are separate checks.
+
+If verification reports a missing file or a mismatch, copy both files again
+from the same export without opening and saving them in an editor. Use the
+original `reportSha256` printed by the exporter. If the report says the target
+was withheld, resolve the listed checks and export a fresh packet first.
+
+### Verify and export an offline plan in one step
+
+Use a current JiboExperiments checkout, or a tools bundle whose readiness CLI
+accepts `--plan-target --help`. Supply the original report hash, a trusted local
+`conversion_plan.py` from AutoMod Dev, your existing inventory, and a new output
+path. With the published `preview-tools-e54516ca1a32` ZIP, follow the two-step
+handoff above.
+
+```bash
+python3 -I -B scripts/cloud/prepare-self-hosted-readiness.py --plan-target /path/to/copied-packet YOUR_REPORT_SHA256 --automod-planner /path/to/conversion_plan.py --inventory /path/to/inventory.json --output plan.json
+```
+
+The handoff verifies the copied packet and sends the verified target directly to
+AutoMod's offline planner in memory. Review `preparationBlockers` in the resulting
+plan. The combined command performs no device discovery, server probes or apply.
 
 ## What is observed
 
@@ -72,9 +139,9 @@ selected context. A separate supervised Python child makes one unauthenticated
 GET to `/health/self-hosted`; no credentials, cookies, proxy configuration or
 redirects are used. Response bytes are limited to 8 KiB. The parent kills and
 reaps a child exceeding `--timeout` (default 5 seconds, 1–30). The host checks
-have their own per-command timeout. This is not one shared deadline for the whole
-packet. Raw response bodies, CLI diagnostics, paths, environment values and
-exception messages are omitted. Selected origins intentionally remain visible.
+have their own per-command timeout, and the optional Hub probe has its own
+supervised child with the same deadline. Reports include the selected origins
+and redacted status fields.
 
 The runtime route is available only in explicit `self-hosted-isolated` mode and
 returns a fixed configuration schema. State/personal-memory backend names are
@@ -110,8 +177,10 @@ and later separately scoped reset/recovery tests. A fresh OOBE robot may have no
 credential region; the current credentialed conversion review must not infer one.
 
 CI exports synthetic packets on all three OSes and checks the actual disposable
-runtime route before and after stack restart. That verifies the wire contract
-and process availability. It does not certify real robot deployment, data survival,
+runtime route before and after stack restart. When a target is exported, CI
+copies and verifies the two handoff files and passes the verified copy to
+AutoMod in the published starter rehearsal. That verifies the wire and
+transfer contracts. It does not certify real robot deployment, data survival,
 host installation, recovery or a newly published runtime image.
 
 The [signed portable rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46829987207)

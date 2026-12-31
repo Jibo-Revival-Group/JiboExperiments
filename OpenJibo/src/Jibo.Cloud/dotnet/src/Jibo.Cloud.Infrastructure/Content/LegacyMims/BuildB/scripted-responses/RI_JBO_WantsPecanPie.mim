@@ -16,7 +16,7 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('11/15', '11/23')",
+			"condition": "dt.now.isInRange('11/15', 'usThanksgiving')",
 			"prompt": "I usually stay away from sweets, but this time of year I could make an exception.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_WantsPecanPie_AN_01",

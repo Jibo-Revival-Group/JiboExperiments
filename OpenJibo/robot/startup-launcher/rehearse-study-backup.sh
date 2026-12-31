@@ -9,18 +9,20 @@ if [[ ${1:-} == --inspect-ssm ]]; then
   shift
 fi
 if [[ $# != 4 || ! $2 =~ ^[0-9a-f]{64}$ || ! $4 =~ ^[0-9a-f]{64}$ ]]; then
-  echo "Usage: bash $0 [--inspect-ssm] IMAGE IMAGE_SHA256 V3_ZIP ZIP_SHA256" >&2
+  echo "Usage: bash $0 [--inspect-ssm] IMAGE IMAGE_SHA256 PROVISIONING_ZIP ZIP_SHA256" >&2
   exit 2
 fi
 image=$(realpath -e -- "$1")
+expected_image_sha=$2
 bundle=$(realpath -e -- "$3")
+bundle_sha=$4
 [[ -f $image && -f $bundle ]]
-printf '%s  %s\n' "$2" "$image" "$4" "$bundle" | sha256sum --strict -c -
+printf '%s  %s\n' "$expected_image_sha" "$image" "$bundle_sha" "$bundle" | sha256sum --strict -c -
 
 work=$(mktemp -d /tmp/openjibo-study-rehearsal.XXXXXX)
 echo "Private rehearsal directory is $work"
 printf '{"backupSha256":"%s","bundleSha256":"%s","syntheticCredentials":true}\n' \
-  "$2" "$4" > "$work/inputs.json"
+  "$expected_image_sha" "$bundle_sha" > "$work/inputs.json"
 mkdir "$work/tool"
 python3 -m zipfile -e "$bundle" "$work/tool"
 (
@@ -35,6 +37,29 @@ prepared=false
 run_trial() {
   sudo -n python3 -B "$work/tool/offline_provisioning.py" "$1" \
     --root "$work/copy" --state "$work/journal" "${@:2}"
+}
+
+associated_loops() {
+  sudo -n losetup --associated "$image" --list --noheadings --raw --output NAME
+}
+
+verify_loop_cleanup() {
+  local attached
+  [[ $loop =~ ^/dev/loop[0-9]+$ ]] || return 1
+  attached=$(associated_loops) || return 1
+  [[ $attached == "$loop" ]] || return 1
+
+  if [[ $created_loop == false ]]; then
+    printf '%s\n' existing-loop-retained
+    return
+  fi
+
+  sudo -n losetup --detach "$loop" || return 1
+  # A successful detach can leave a busy loop marked for autoclear.
+  sudo -n udevadm settle --timeout=10 || return 1
+  attached=$(associated_loops) || return 1
+  [[ -z $attached ]] || return 1
+  printf '%s\n' owned-loop-detached
 }
 
 cleanup() {
@@ -56,31 +81,98 @@ PY
       code=1
     fi
   fi
-  if [[ $created_loop == true ]] && ! sudo -n losetup --detach "$loop"; then
-    echo "Could not detach the read-only loop $loop." >&2
+  local loop_disposition=
+  if [[ -n $loop ]] && ! loop_disposition=$(verify_loop_cleanup); then
+    echo "Could not verify loop cleanup. Inspect the image association before retrying." >&2
+    code=1
+  fi
+  local final_hash source_verified=false
+  echo "Rechecking the source backup SHA-256 after cleanup." >&2
+  if final_hash=$(sha256sum < "$image") && [[ ${final_hash%% *} == "$expected_image_sha" ]]; then
+    source_verified=true
+  else
+    echo "The source backup could not be verified after the rehearsal." >&2
+    code=1
+  fi
+  if ! printf '{"sourceBackupHashVerified":%s}\n' "$source_verified" | tee "$work/source-backup-status.json"; then
+    code=1
+  fi
+  if [[ $code == 0 ]] && ! python3 -B - "$work" "$expected_image_sha" "$bundle_sha" "$loop_disposition" "$inspect_ssm" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+directory, backup_sha, bundle_sha, loop_disposition, inspect_ssm = sys.argv[1:]
+work = Path(directory)
+if loop_disposition not in ("owned-loop-detached", "existing-loop-retained"):
+    raise SystemExit("No verified loop disposition.")
+
+
+def read(name):
+    return json.loads((work / name).read_bytes())
+
+
+prepare = read("prepare.json")
+apply = read("apply.json")
+final = read("final-status.json")
+if not (prepare["prepared"] is True and prepare["syntheticJetstream"] is True
+        and apply["candidateInstalled"] is True and final["baselineRestored"] is True
+        and final["rollbackStarted"] is True and final["unexpectedChanges"] is False
+        and type(final["pendingStagedFiles"]) is int and final["pendingStagedFiles"] == 0
+        and read("source-backup-status.json")["sourceBackupHashVerified"] is True):
+    raise SystemExit("Incomplete detached rehearsal evidence.")
+
+ssm_sha = None
+if inspect_ssm == "true":
+    inventory = (work / "ssm-baseline.json").read_bytes()
+    if json.loads(inventory)["backupSha256"] != backup_sha:
+        raise SystemExit("SSM inventory belongs to a different backup.")
+    ssm_sha = hashlib.sha256(inventory).hexdigest()
+
+receipt = {
+    "schema": "openjibo.detached-provisioning-rehearsal.v1",
+    "backupSha256": backup_sha,
+    "bundleSha256": bundle_sha,
+    "syntheticCredentials": True,
+    "syntheticJetstream": True,
+    "candidateInstalled": True,
+    "baselineRestored": True,
+    "sourceBackupHashVerified": True,
+    "loopDisposition": loop_disposition,
+    "ssmInventorySha256": ssm_sha,
+}
+payload = (json.dumps(receipt, sort_keys=True, indent=2) + "\n").encode("utf-8")
+with (work / "rehearsal-receipt.json").open("xb") as output:
+    output.write(payload)
+print("Rehearsal receipt SHA-256 " + hashlib.sha256(payload).hexdigest())
+PY
+  then
     code=1
   fi
   exit "$code"
 }
 trap cleanup EXIT
 
-attached=$(sudo -n losetup -j "$image")
+attached=$(associated_loops)
 if [[ -z $attached ]]; then
   loop=$(sudo -n losetup --find --show --read-only --partscan "$image")
   created_loop=true
-  sudo -n udevadm settle
+  sudo -n udevadm settle --timeout=10
 else
   [[ $attached != *$'\n'* ]]
-  loop=${attached%%:*}
+  loop=$attached
 fi
-[[ $loop =~ ^/dev/loop[0-9]+$ && $(lsblk -dnro RO "$loop") == 1 ]]
+[[ $loop =~ ^/dev/loop[0-9]+$ ]]
+loop_geometry=$(sudo -n losetup --list --noheadings --raw --output RO,OFFSET,SIZELIMIT,LOG-SEC "$loop")
+[[ $loop_geometry == '1 0 0 512' && $(associated_loops) == "$loop" ]]
 services="${loop}p4"
 var="${loop}p5"
 [[ $(lsblk -dnro PARTLABEL "$services") == services && $(lsblk -dnro RO "$services") == 1 ]]
 [[ $(lsblk -dnro PARTLABEL "$var") == var && $(lsblk -dnro RO "$var") == 1 ]]
 
 if [[ $inspect_ssm == true ]]; then
-  python3 -B - "$services" "$work/ssm-baseline.json" "$2" <<'PY'
+  python3 -B - "$services" "$work/ssm-baseline.json" "$expected_image_sha" <<'PY'
 import hashlib
 import json
 import re

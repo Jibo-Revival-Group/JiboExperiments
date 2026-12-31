@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Well I hope you'll give me more chances to win you over, but if you really want to know about refunds, you can try the Support section on the Jibo App. It's under Tips. Or go to the website, support dot jibo dot com.  ",
+			"prompt": "If you're asking about a purchase, check with whoever sold it to you. I can't check your order or issue a refund.",
 			"media": "TTS",
 			"prompt_id": "RI_USR_CanGetRefund_AN_01",
 			"weight": 1

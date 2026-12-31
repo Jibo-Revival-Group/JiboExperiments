@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Y'know that sounds like a question for the Help section of the Jibo App. <break size='0.2'/> Or you can go to the Jibo Customer Care website, support dot jibo dot com.",
+			"prompt": "If you mean network ports, check the setup guide for this Open Jibo server. The ports depend on how it's hosted. For physical connectors, check the hardware guide for my model.",
 			"media": "TTS",
 			"prompt_id": "SUP_GEN_AN_01",
 			"weight": 1

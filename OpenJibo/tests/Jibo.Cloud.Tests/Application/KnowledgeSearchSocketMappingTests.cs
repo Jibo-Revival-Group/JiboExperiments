@@ -11,6 +11,53 @@ namespace Jibo.Cloud.Tests.Application;
 public sealed class KnowledgeSearchSocketMappingTests
 {
     [Fact]
+    public void Map_AutoFinalizedStop_LeavesTheGlobalCommandWithTheRobot()
+    {
+        var plan = new ResponsePlan
+        {
+            IntentName = "stop",
+            Actions =
+            {
+                new SpeakAction { Sequence = 0, Text = "Stopping.", Voice = "griffin" },
+                new InvokeNativeSkillAction
+                {
+                    Sequence = 1,
+                    SkillName = "@be/idle",
+                    Payload = new Dictionary<string, object?>
+                    {
+                        ["skillId"] = "@be/idle",
+                        ["globalIntent"] = "stop",
+                        ["nluDomain"] = "global_commands"
+                    }
+                }
+            }
+        };
+        var turn = new TurnContext
+        {
+            NormalizedTranscript = "stop",
+            Attributes = new Dictionary<string, object?>
+            {
+                ["transID"] = "trans-stop",
+                ["messageType"] = "AUTO_FINALIZE",
+                ["listenRules"] = new[] { "launch", "globals/global_commands_launch" }
+            }
+        };
+
+        var replies = ResponsePlanToSocketMessagesMapper.Map(plan, turn, new CloudSession(), emitSkillActions: true);
+        Assert.Equal(2, replies.Count);
+        using var listen = JsonDocument.Parse(replies[0].Text!);
+        using var eos = JsonDocument.Parse(replies[1].Text!);
+        Assert.Equal("LISTEN", listen.RootElement.GetProperty("type").GetString());
+        Assert.Equal("EOS", eos.RootElement.GetProperty("type").GetString());
+        var data = listen.RootElement.GetProperty("data");
+        Assert.Equal("stop", data.GetProperty("nlu").GetProperty("intent").GetString());
+        Assert.Equal("global_commands", data.GetProperty("nlu").GetProperty("domain").GetString());
+        var match = data.GetProperty("match");
+        Assert.Equal(JsonValueKind.Null, match.GetProperty("skillID").ValueKind);
+        Assert.Equal(JsonValueKind.Null, match.GetProperty("cloudSkill").ValueKind);
+    }
+
+    [Fact]
     public void Map_KnowledgeSearch_UsesPegasusAnswerMatchWithoutCloudSkillOnWire()
     {
         var plan = new ResponsePlan
@@ -409,6 +456,92 @@ public sealed class SearchThinkingOrderingTests
         Assert.Equal("answer", decision.SkillPayload?["cloudSkill"]?.ToString());
     }
 
+    [Theory]
+    [InlineData("enthusiastic", "0.88", "1.12", "registeredDeviceId", "device-voice")]
+    [InlineData("sheepish", "1.12", "0.92", "registeredRobotId", "robot-voice")]
+    public async Task SavedSpeechStyle_WrapsGeneratedAnswersButNeverAuthoredSpeech(
+        string style, string duration, string pitch, string registrationKey, string registrationId)
+    {
+        var store = new InMemoryCloudStateStore();
+        var memory = new InMemoryPersonalMemoryStore();
+        store.UpsertDevice(new DeviceRegistration { DeviceId = "device-voice", RobotId = "robot-voice" });
+        var owner = store.CreateUser("voice-owner@example.invalid", "test-password", null, null)!;
+        var link = store.LinkUserToDevice(owner.Id, "device-voice", "test");
+        RobotSpeechStylePreference.Save(memory, link, style);
+        var wiki = new OrderingWikipediaSummaryProvider(
+            WikipediaSummaryResult.Found("James Garfield's work included teaching."), () => 0);
+        var service = new JiboInteractionService(
+            new JiboExperienceContentCache(new InMemoryJiboExperienceContentRepository()),
+            new FirstItemRandomizer(), memory, cloudStateStore: store, wikipediaSummaryProvider: wiki);
+        var session = new CloudSession
+        {
+            DeviceId = "runtime-voice",
+            Metadata = new Dictionary<string, object?>
+            {
+                [registrationKey] = registrationId
+            }
+        };
+        session.TurnState.TransId = "trans-voice";
+        session.TurnState.ListenRules = ["launch"];
+        var turn = ProtocolToTurnContextMapper.MapListenMessage(new WebSocketMessageEnvelope
+        {
+            Text = """{"data":{"text":"Who is James Garfield"}}"""
+        }, session, "LISTEN");
+
+        var decision = await service.BuildDecisionAsync(turn);
+        Assert.Equal("knowledge_search", decision.IntentName);
+        Assert.Equal(style, decision.SkillPayload!["speechStyle"]);
+        var plan = new ResponsePlan
+        {
+            IntentName = decision.IntentName,
+            Actions =
+            {
+                new SpeakAction { Sequence = 0, Text = decision.ReplyText, Voice = "griffin" },
+                new InvokeNativeSkillAction
+                {
+                    Sequence = 1, SkillName = decision.SkillName!, Payload = decision.SkillPayload
+                }
+            }
+        };
+
+        var replies = ResponsePlanToSocketMessagesMapper.Map(plan, turn, new CloudSession(), emitSkillActions: true);
+        using var playback = JsonDocument.Parse(replies.Last(reply => reply.Text!.Contains("SKILL_ACTION")).Text!);
+        var esml = playback.RootElement.GetProperty("data").GetProperty("action").GetProperty("config")
+            .GetProperty("jcp").GetProperty("config").GetProperty("play").GetProperty("esml").GetString();
+        Assert.Contains($"<style set='{style}'><duration stretch='{duration}'><pitch mult='{pitch}'>", esml);
+        Assert.Contains("Garfield's", esml);
+
+        var preview = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "preview your sheepish voice",
+            NormalizedTranscript = "preview your sheepish voice",
+            Attributes = turn.Attributes
+        });
+        Assert.Contains("set='sheepish'", Assert.IsType<string>(preview.SkillPayload!["esml"]));
+        Assert.False(preview.SkillPayload.ContainsKey("speechStyle"));
+
+        RobotSpeechStylePreference.Save(memory, link, RobotSpeechStylePreference.Default);
+        var defaultReply = await service.BuildDecisionAsync(turn);
+        Assert.False(defaultReply.SkillPayload!.ContainsKey("speechStyle"));
+    }
+
+    [Fact]
+    public async Task StalledSearch_ReturnsTerminalAnswerBeforeNimbusTimeout()
+    {
+        var progress = new CapturingTurnProgressPublisher();
+        var service = CreateService(new StalledWikipediaSummaryProvider(), turnProgressPublisher: progress);
+
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "Who is Andrew Garfield?",
+            NormalizedTranscript = "Who is Andrew Garfield?"
+        }).WaitAsync(TimeSpan.FromSeconds(8));
+
+        Assert.Equal(1, progress.PublishCount);
+        Assert.Equal("knowledge_search_unavailable", decision.IntentName);
+        Assert.Equal("answer", decision.SkillPayload?["cloudSkill"]);
+    }
+
     private static JiboInteractionService CreateService(
         IWikipediaSummaryProvider? wikipediaSummaryProvider = null,
         IKnowledgeSearchService? knowledgeSearchService = null,
@@ -454,6 +587,13 @@ public sealed class SearchThinkingOrderingTests
             PublishCountSeenAtLookup = onLookup();
             return Task.FromResult(result);
         }
+    }
+
+    private sealed class StalledWikipediaSummaryProvider : IWikipediaSummaryProvider
+    {
+        public Task<WikipediaSummaryResult> GetSummaryAsync(
+            string subject, CancellationToken cancellationToken = default, bool bypassCache = false) =>
+            new TaskCompletionSource<WikipediaSummaryResult>(TaskCreationOptions.RunContinuationsAsynchronously).Task;
     }
 
     private sealed class FirstItemRandomizer : IJiboRandomizer

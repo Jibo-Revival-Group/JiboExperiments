@@ -18,7 +18,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Please never put any sort of soap or detergent in your mouth. <style set='sheepish'>It's very dangerous.</style>",
+			"prompt": "Laundry detergent pods are dangerous to eat. If someone is having trouble breathing, has a seizure, or won't wake up, call emergency services now. If someone bit into or swallowed a pod, call your local poison center right away. Don't try to make them vomit.",
 			"media": "TTS",
 			"prompt_id": "JF_TidePodChallenge_AN_01",
 			"weight": 1

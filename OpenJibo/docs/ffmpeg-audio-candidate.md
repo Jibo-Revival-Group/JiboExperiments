@@ -116,3 +116,33 @@ also passed. Publication remains a separate decision: a newly published preview
 needs fresh digest/provenance/inventory checks and Ubuntu install acceptance.
 Do not substitute these ephemeral image IDs for published OCI digests. No old
 preview tags/digests, stable release or deployment was changed.
+
+## Native Linux ARM64 source rehearsal
+
+The December 27 replay on hosted Ubuntu 24.04 ARM64 qualified source revision
+`ba57e4bdbd64095edfd8aca46d6415ec03af8423`. The portable audio image used
+Linux ARM64 and passed the authenticated notification, Listen, and Proactive
+socket checks for two synthetic identities. All three recorded turns matched
+the expected phrase and returned the expected cloud-version action.
+[ARM64 audio candidate run](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/52141270734).
+
+The separate source-stack image at that revision passed first and repeat
+startup and restored state, memory, and API data into separate volumes.
+The rehearsal preserved the original stack and restarted the restored stack
+using the same tested image.
+[ARM64 install and recovery run](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/52141201096).
+
+The [native ARM64 workflow run](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46851733145)
+built the portable audio candidate at `e110740471d865e0917ae4bc4358dec921543c7c`
+on GitHub-hosted Ubuntu 24.04 ARM64. Both the Docker daemon and the built image
+reported `linux/arm64`. Two synthetic identities completed authenticated
+notification, listen and proactive socket checks. All three synthetic Ogg turns
+matched the expected phrase and returned the expected cloud-version instruction.
+Local Whisper transcribed the audio with Azure Speech disabled. The archived
+model SHA-256 and MIT notice matched the pinned inputs.
+
+To repeat this source rehearsal, run the **Open Jibo Speech Build Preview**
+workflow with `architecture=arm64` and `ffmpeg_profile=audio`. It builds a local
+image on the runner and uploads test evidence. Published ARM64 binaries, native
+Raspberry Pi installation, Apple Silicon Docker and hardware compatibility each
+require separate verification.

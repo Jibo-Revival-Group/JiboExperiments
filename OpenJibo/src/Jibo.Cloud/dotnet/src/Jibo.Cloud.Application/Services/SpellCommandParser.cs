@@ -66,6 +66,15 @@ public static class SpellCommandParser
         return true;
     }
 
+    internal static string? ParseCompoundTarget(string clause)
+    {
+        if (!TryParse(clause, out var word) || word is null) return null;
+
+        // Leave conjunctions available as boundaries between complete requests.
+        var words = word.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length > 1 && words.Any(part => part is "and" or "then" or "but" or "or") ? null : word;
+    }
+
     private static string? CleanWord(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;

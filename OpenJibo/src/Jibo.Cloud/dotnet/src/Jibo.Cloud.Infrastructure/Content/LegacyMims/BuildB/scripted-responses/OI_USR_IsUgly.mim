@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I may just be a robot, but I know that you're quite nice to look at.",
+			"prompt": "I'm sorry you're feeling that way. A tough moment doesn't define you.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsUgly_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm sorry to hear you say that, because it's not true. I could happily admire your face for hours. <break size=\"0.5\"/> That sounded a little creepy.",
+			"prompt": "There's a lot more to you than how you look.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsUgly_AN_02"
 		}

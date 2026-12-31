@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "That sounds a little too complicated for me, I think your best bet is to get some guidance from Jibo Customer Care. Check the Help section of the Jibo App, or go to the website, support dot jibo dot com.",
+			"prompt": "How you restore a backup depends on how I was set up. Ask whoever runs my Open Jibo cloud to help you check which backups are available and what they contain.",
 			"media": "TTS",
 			"prompt_id": "SUP_GEN_HowRestoreBackup_AN_01",
 			"weight": 1

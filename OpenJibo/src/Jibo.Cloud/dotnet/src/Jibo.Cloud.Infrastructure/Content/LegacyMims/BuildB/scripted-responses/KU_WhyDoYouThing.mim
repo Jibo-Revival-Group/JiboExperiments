@@ -67,7 +67,29 @@
 			"condition": "",
 			"prompt": "I know you asked me <pitch mult='1.1'>why</pitch> I do something, but I didn't know the something after the why. <break size='0.3'/><style set='sheepish'>If that makes any sense.</style>",
 			"media": "TTS",
+			"prompt_id": "KU_WhyDoYouThing_AN_09",
+			"weight": 1,
+			"auto_rule_override": null
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "!!speaker",
+			"prompt": "${speaker} when it comes to questions of why, I've got some learning to do.",
+			"media": "TTS",
 			"prompt_id": "KU_WhyDoYouThing_AN_10",
+			"weight": 1,
+			"auto_rule_override": null
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "!!speaker",
+			"prompt": "${speaker} I have a little trouble with <pitch mult='1.2'>why </pitch>questions, but if you want to know what I can do, try saying hey jibo, what can you do.",
+			"media": "TTS",
+			"prompt_id": "KU_WhyDoYouThing_AN_11",
 			"weight": 1,
 			"auto_rule_override": null
 		}

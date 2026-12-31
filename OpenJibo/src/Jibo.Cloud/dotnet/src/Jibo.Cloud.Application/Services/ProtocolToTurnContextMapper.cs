@@ -23,6 +23,10 @@ public sealed class ProtocolToTurnContextMapper
         if (!string.IsNullOrWhiteSpace(turnState.TransId)) attributes["transID"] = turnState.TransId;
 
         if (!string.IsNullOrWhiteSpace(session.AccountId)) attributes["accountId"] = session.AccountId;
+        if (session.Metadata.TryGetValue("registeredDeviceId", out var registeredDeviceId) &&
+            registeredDeviceId is string registeredDeviceIdText &&
+            !string.IsNullOrWhiteSpace(registeredDeviceIdText))
+            attributes["registeredDeviceId"] = registeredDeviceIdText;
         if (session.Metadata.TryGetValue("registeredRobotId", out var registeredRobotId) &&
             registeredRobotId is string registeredRobotIdText)
             attributes["registeredRobotId"] = registeredRobotIdText;

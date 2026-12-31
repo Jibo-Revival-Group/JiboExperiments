@@ -72,6 +72,8 @@ public sealed class MathCommandParserTests
     [InlineData("tell me a joke")]
     [InlineData("what time is it")]
     [InlineData("what's your favorite color")]
+    [InlineData("solve this problem")]
+    [InlineData("five thousand thousand divided by zero")]
     public void TryParse_NonMathUtterances_ReturnFalse(string transcript)
     {
         Assert.False(MathCommandParser.TryParse(transcript, out _));

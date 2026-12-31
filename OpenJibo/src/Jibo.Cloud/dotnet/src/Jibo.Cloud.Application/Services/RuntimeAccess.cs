@@ -9,6 +9,13 @@ public interface IRuntimeAccessClient
  RuntimeAccessIdentity? ResolveIdentity(RuntimePairingCredentialEvidence credential);
  Task<DateTimeOffset?> AuthorizeAsync(RuntimePairingCredentialEvidence credential,byte[] session,string operation,CancellationToken cancellation);
 }
+
+public interface IListenPresenceClient
+{
+    bool ListenPresenceEnabled { get; }
+    Task<bool> RecordListenPresenceAsync(RuntimePairingCredentialEvidence credential, byte[] session,
+        long observationOrdinal, CancellationToken cancellation);
+}
 public sealed class UnavailableRuntimeAccessClient(bool enabled):IRuntimeAccessClient
 {
  public bool Enabled=>enabled;public bool IsReady=>false;
@@ -21,6 +28,7 @@ public sealed class RuntimeAccessClientOptions
     public const string SectionName = "OpenJibo:RuntimeAccess";
     public Dictionary<string,RuntimeAccessIdentity> Identities {get;set;}=new(StringComparer.Ordinal);
     public bool Enabled { get; set; }
+    public bool ListenPresenceEnabled { get; set; }
     
     public string ManagedOrigin { get; set; } = "";
     public string Issuer { get; set; } = "";
@@ -40,6 +48,8 @@ public sealed class RuntimeAccessIssuer : IDisposable
 {
     public const string Type = "openjibo-runtime-access+jwt";
     public const string Purpose = "openjibo-managed-runtime-access";
+    public const string ListenPresenceType = "openjibo-listen-presence+jwt";
+    public const string ListenPresencePurpose = "openjibo-managed-listen-presence";
     private readonly ECDsa _key;
     private readonly string _issuer, _audience, _keyId;
     private readonly int _lifetime;
@@ -69,17 +79,33 @@ public sealed class RuntimeAccessIssuer : IDisposable
     public RuntimeAccessAssertion? Issue(RuntimePairingCredentialEvidence credential, byte[] sessionBinding,string operation)
     {
         if (sessionBinding.Length != 32 || operation is not ("hub-token" or "hub-listen" or "hub-proactive" or "protocol-http" or "robot-socket")) return null;
+        return Sign(credential, sessionBinding, operation, Type, Purpose, null);
+    }
+
+    /// <summary>Issue one server observation for an already open, authorized Listen socket.</summary>
+    public RuntimeAccessAssertion? IssueListenPresence(RuntimePairingCredentialEvidence credential, byte[] sessionBinding,
+        long observationOrdinal)
+    {
+        if (sessionBinding.Length != 32 || observationOrdinal < 1) return null;
+        return Sign(credential, sessionBinding, "hub-listen", ListenPresenceType, ListenPresencePurpose, observationOrdinal);
+    }
+
+    private RuntimeAccessAssertion? Sign(RuntimePairingCredentialEvidence credential, byte[] sessionBinding,
+        string operation, string type, string purpose, long? observationOrdinal)
+    {
         lock (_gate)
         {
             if (_disposed) return null;
             var now = _clock.GetUtcNow(); var jti = RandomNumberGenerator.GetBytes(32);
-            var header = Encode(JsonSerializer.SerializeToUtf8Bytes(new { alg = "ES256", kid = _keyId, typ = Type }));
-            var payload = Encode(JsonSerializer.SerializeToUtf8Bytes(new
+            var header = Encode(JsonSerializer.SerializeToUtf8Bytes(new { alg = "ES256", kid = _keyId, typ = type }));
+            var fields = new Dictionary<string, object>
             {
-                version = 1, purpose = Purpose, iss = _issuer, aud = _audience,
-                credential_binding = credential.Binding, session_binding = Encode(sessionBinding), operation,
-                iat = now.ToUnixTimeSeconds(), exp = now.AddSeconds(_lifetime).ToUnixTimeSeconds(), jti = Encode(jti)
-            }));
+                ["version"] = 1, ["purpose"] = purpose, ["iss"] = _issuer, ["aud"] = _audience,
+                ["credential_binding"] = credential.Binding, ["session_binding"] = Encode(sessionBinding), ["operation"] = operation,
+                ["iat"] = now.ToUnixTimeSeconds(), ["exp"] = now.AddSeconds(_lifetime).ToUnixTimeSeconds(), ["jti"] = Encode(jti)
+            };
+            if (observationOrdinal is long ordinal) fields["observation_ordinal"] = ordinal;
+            var payload = Encode(JsonSerializer.SerializeToUtf8Bytes(fields));
             var input = header + "." + payload;
             var signature = _key.SignData(Encoding.ASCII.GetBytes(input), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
             return new(input + "." + Encode(signature), Encode(SHA256.HashData(jti)));

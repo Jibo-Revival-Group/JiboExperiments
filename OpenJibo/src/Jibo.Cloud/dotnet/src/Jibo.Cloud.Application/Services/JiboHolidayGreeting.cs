@@ -63,6 +63,7 @@ internal static class JiboHolidayGreeting
         ("april fools day", "April Fool's Day"),
         ("cinco de mayo", "Cinco de Mayo"),
         ("chinese new year", "Chinese New Year"),
+        ("lunar new year", "Chinese New Year"),
         ("mardi gras", "Mardi Gras"),
         ("columbus day", "Columbus Day"),
         ("canadian thanksgiving", "Canadian Thanksgiving"),
@@ -83,10 +84,12 @@ internal static class JiboHolidayGreeting
             ["Independence Day"] = ["July 4th", "Fourth of July"],
             ["Christmas"] = ["Christmas Day"],
             ["Thanksgiving"] = ["Thanksgiving Day"],
-            ["Hanukkah"] = ["Hannukah", "Chanukah"]
+            ["Hanukkah"] = ["Hannukah", "Chanukah"],
+            ["Chinese New Year"] = ["Lunar New Year"]
         };
 
-    internal static bool TryExtractHolidayClaim(string loweredTranscript, out string? holidayClaim)
+    internal static bool TryExtractHolidayClaim(
+        string loweredTranscript, out string? holidayClaim, bool allowEmbedded = true)
     {
         holidayClaim = null;
         if (string.IsNullOrWhiteSpace(loweredTranscript)) return false;
@@ -95,17 +98,20 @@ internal static class JiboHolidayGreeting
 
         foreach (var (phrase, claim) in ExplicitGreetingPhrases)
         {
-            if (!normalized.Contains(phrase, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!Matches(phrase)) continue;
 
             holidayClaim = claim;
             return true;
         }
 
+        if (!allowEmbedded && !GreetingPrefixes.Any(prefix => normalized.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
         foreach (var (holidayPhrase, claim) in HolidayNamePhrases)
         {
             foreach (var prefix in GreetingPrefixes)
             {
-                if (!normalized.Contains(prefix + holidayPhrase, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!Matches(prefix + holidayPhrase)) continue;
 
                 holidayClaim = claim;
                 return true;
@@ -113,6 +119,10 @@ internal static class JiboHolidayGreeting
         }
 
         return false;
+
+        bool Matches(string phrase) => allowEmbedded
+            ? normalized.Contains(phrase, StringComparison.OrdinalIgnoreCase)
+            : normalized.Equals(phrase, StringComparison.OrdinalIgnoreCase);
     }
 
     internal static IReadOnlyList<string> GetTodaysHolidayNames(
@@ -125,6 +135,33 @@ internal static class JiboHolidayGreeting
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
+
+    internal readonly record struct LoopHolidayQuestion(string Occasion, bool AsksForDate)
+    {
+        internal string Intent => AsksForDate ? "seasonal_loop_holiday_date" : "seasonal_loop_holiday";
+    }
+
+    internal static LoopHolidayQuestion? ReadLoopHolidayQuestion(string phrase)
+    {
+        var request = TranscriptTextNormalizer.StripTrailingCourtesyWords(phrase);
+        const string whenDoes = "when does ";
+        const string starts = " start";
+        var namedDate = TranscriptTextNormalizer.StripLeadingPhrases(request, "when is", "when's", "when s");
+        if (namedDate.Length > 0 && namedDate != request)
+            return new LoopHolidayQuestion(namedDate, AsksForDate: true);
+        if (request.Length > whenDoes.Length + starts.Length &&
+            request.StartsWith(whenDoes, StringComparison.Ordinal) && request.EndsWith(starts, StringComparison.Ordinal))
+            return new LoopHolidayQuestion(request[whenDoes.Length..^starts.Length], AsksForDate: true);
+
+        var occasion = TranscriptTextNormalizer.StripLeadingPhrases(request,
+            "do you celebrate", "do you observe", "are you celebrating", "will you celebrate");
+        return occasion.Length > 0 && occasion != request ? new LoopHolidayQuestion(occasion, AsksForDate: false) : null;
+    }
+
+    internal static bool MatchesCelebrationName(string occasion, string holidayName) =>
+        NamesMatch(occasion, holidayName) ||
+        TranscriptTextNormalizer.StripLeadingPhrases(occasion, "the") ==
+        TranscriptTextNormalizer.StripLeadingPhrases(TranscriptTextNormalizer.NormalizeLooseText(holidayName), "the");
 
     internal static bool IsClaimedHolidayToday(string? holidayClaim, IReadOnlyList<string> todaysHolidayNames)
     {

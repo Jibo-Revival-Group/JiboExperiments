@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 using Jibo.Cloud.Application.Abstractions;
 using Jibo.Cloud.Application.Services;
 using Jibo.Cloud.Domain.Models;
@@ -2260,6 +2261,56 @@ public sealed class JiboWebSocketServiceTests
                 .GetProperty("domain").GetString());
     }
 
+    [Theory]
+    [InlineData("""{"type":"CLIENT_ASR","transID":"trans-circuit","data":{"text":"play the circuit saver game"}}""", true)]
+    [InlineData("""{"type":"CLIENT_ASR","transID":"trans-circuit","data":{"text":"Let’s play a game"}}""", true)]
+    [InlineData("""{"type":"CLIENT_ASR","transID":"trans-circuit","data":{"text":"I wanna play Circuit Saver"}}""", true)]
+    [InlineData("""{"type":"CLIENT_ASR","transID":"trans-circuit","data":{"text":"open the circuits game"}}""", true)]
+    [InlineData("""{"type":"CLIENT_NLU","transID":"trans-circuit","data":{"intent":"launchGame","entities":{"skill":"@be/circuit-saver"}}}""", false)]
+    [InlineData("""{"type":"CLIENT_NLU","transID":"trans-circuit","data":{"intent":"loadMenu","entities":{"destination":"circuit-saver"}}}""", false)]
+    public async Task CircuitSaver_LaunchesBuiltInGame(string request, bool expectRedirect)
+    {
+        await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = "hub-circuit-token",
+            Text = """{"type":"LISTEN","transID":"trans-circuit","data":{"rules":["globals/global_commands_launch"]}}"""
+        });
+
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = "hub-circuit-token",
+            Text = request
+        });
+
+        Assert.Equal(expectRedirect ? new[] { "LISTEN", "EOS", "SKILL_REDIRECT", "SKILL_ACTION" } : new[] { "LISTEN", "EOS" },
+            replies.Select(ReadReplyType));
+
+        using var listen = JsonDocument.Parse(replies[0].Text!);
+        var data = listen.RootElement.GetProperty("data");
+        var nlu = data.GetProperty("nlu");
+        Assert.Equal("launchGame", nlu.GetProperty("intent").GetString());
+        Assert.Equal("game", nlu.GetProperty("domain").GetString());
+        Assert.Equal("@be/circuit-saver", nlu.GetProperty("entities").GetProperty("skill").GetString());
+        var match = data.GetProperty("match");
+        Assert.Equal("@be/circuit-saver", match.GetProperty("skillID").GetString());
+        Assert.True(match.GetProperty("onRobot").GetBoolean());
+        Assert.True(match.GetProperty("launch").GetBoolean());
+
+        if (expectRedirect)
+        {
+            using var redirect = JsonDocument.Parse(replies[2].Text!);
+            var redirectData = redirect.RootElement.GetProperty("data");
+            Assert.Equal("@be/circuit-saver", redirectData.GetProperty("match").GetProperty("skillID").GetString());
+            Assert.Equal("launchGame", redirectData.GetProperty("nlu").GetProperty("intent").GetString());
+        }
+    }
+
     [Fact]
     public async Task ClientAsr_OpenPhotoGallery_RedirectsIntoGallerySkill()
     {
@@ -3403,7 +3454,7 @@ public sealed class JiboWebSocketServiceTests
             Kind = "neo-hub-listen",
             Token = "hub-nimbus-how-old-token",
             Text =
-                """{"type":"CONTEXT","transID":"trans-nimbus-how-old","data":{"skill":{"id":"@be/nimbus"}}}"""
+                """{"type":"CONTEXT","transID":"trans-nimbus-how-old","data":{"skill":{"id":"@be/nimbus"},"runtime":{"location":{"iso":"2026-07-26T19:00:00-04:00"}}}}"""
         });
 
         var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
@@ -3447,7 +3498,7 @@ public sealed class JiboWebSocketServiceTests
             .GetString();
         Assert.False(string.IsNullOrWhiteSpace(esml));
         Assert.DoesNotContain("${jibo.", esml, StringComparison.Ordinal);
-        Assert.Contains("old", esml, StringComparison.OrdinalIgnoreCase);
+        Assert.Matches("[0-9]+", System.Xml.Linq.XElement.Parse(esml!).Value);
     }
 
     [Fact]
@@ -4022,7 +4073,11 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("word-of-the-day/surprise", "Yes!", "yes")]
     [InlineData("word-of-the-day/surprise", "No thanks.", "no")]
     [InlineData("word-of-the-day/surprise", "What's that?", "whatsThat")]
+    [InlineData("word-of-the-day/surprise", "How do you play?", "whatsThat")]
+    [InlineData("word-of-the-day/surprise", "How does it work, please?", "whatsThat")]
     [InlineData("word-of-the-day/offer", "Yes please.", "yes")]
+    [InlineData("word-of-the-day/surprise", "Stop.", "no")]
+    [InlineData("word-of-the-day/offer", "Never mind.", "no")]
     public async Task ClientAsr_WordOfDayOfferPrompt_ReturnsReplyToRunningSkill(
         string rule, string speech, string expectedIntent)
     {
@@ -4063,6 +4118,28 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal(rule, Assert.Single(nlu.GetProperty("rules").EnumerateArray()).GetString());
         Assert.False(data.TryGetProperty("match", out var match) && match.TryGetProperty("launch", out var launch) &&
             launch.GetBoolean());
+        Assert.True(listenPayload.RootElement.GetProperty("final").GetBoolean());
+        Assert.Equal("trans-wod-offer-yes", listenPayload.RootElement.GetProperty("transID").GetString());
+    }
+
+    [Theory]
+    [InlineData("word-of-the-day/surprise")]
+    [InlineData("word-of-the-day/offer")]
+    public void ResponsePlanMapper_WordOfDayOfferNoInput_CompletesTheLocalListen(string rule)
+    {
+        var replies = ResponsePlanToSocketMessagesMapper.MapNoInput("trans-wod-offer-silent", [rule]);
+
+        Assert.Equal(2, replies.Count);
+        using var listen = JsonDocument.Parse(replies[0].Text!);
+        using var eos = JsonDocument.Parse(replies[1].Text!);
+        Assert.Equal("LISTEN", listen.RootElement.GetProperty("type").GetString());
+        Assert.True(listen.RootElement.GetProperty("final").GetBoolean());
+        var data = listen.RootElement.GetProperty("data");
+        Assert.Equal(string.Empty, data.GetProperty("nlu").GetProperty("intent").GetString());
+        Assert.Equal(rule, data.GetProperty("nlu").GetProperty("rules")[0].GetString());
+        Assert.False(data.TryGetProperty("match", out _));
+        Assert.Equal("EOS", eos.RootElement.GetProperty("type").GetString());
+        Assert.Equal("trans-wod-offer-silent", eos.RootElement.GetProperty("transID").GetString());
     }
 
     [Fact]
@@ -6240,7 +6317,7 @@ public sealed class JiboWebSocketServiceTests
 
     [Theory]
     [InlineData("rap", "robot_rap", "RA_JBO_Rap")]
-    [InlineData("sing", "robot_sing", "runtime-song")]
+    [InlineData("sing", "robot_sing", "RA_JBO_Sing")]
     public async Task ClientAsr_ShortPerformanceCommand_ReachesPlayback(string text, string intent, string mimId)
     {
         var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
@@ -6267,6 +6344,7 @@ public sealed class JiboWebSocketServiceTests
 
     [Theory]
     [InlineData("wink", "robot_wink", "RA_JBO_Wink", "blinks")]
+    [InlineData("could you wink", "robot_wink", "RA_JBO_Wink", "blinks")]
     [InlineData("Do a magic trick", "robot_magic_trick", "RA_JBO_MagicTrick", "emoji")]
     [InlineData("meow", "robot_make_cat_sound", "RA_JBO_MakeSoundCat", "emoji")]
     [InlineData("bark", "robot_make_dog_sound", "RA_JBO_MakeSoundDog", "emoji")]
@@ -6286,6 +6364,7 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("show me a basketball", "robot_show_basketball", "RA_JBO_ShowBasketball", "jiboji")]
     [InlineData("show me a butterfly", "robot_show_butterfly", "RA_JBO_ShowButterfly", "jiboji")]
     [InlineData("show me your smile", "robot_smile", "RA_JBO_Smile", "happy")]
+    [InlineData("smile", "robot_smile", "RA_JBO_Smile", "happy")]
     [InlineData("use your fidget spinner", "robot_show_fidget_spinner", "RA_JBO_ShowFidgetSpinner", "jiboji")]
     [InlineData("show me a heart", "robot_show_heart", "RA_JBO_ShowHeartEmoji", "emoji")]
     [InlineData("show me a dog", "robot_show_dog", "RA_JBO_ShowDogEmoji", "emoji")]
@@ -6308,6 +6387,7 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("show me a reindeer", "robot_show_reindeer", "RA_JBO_ShowReindeer", "jiboji")]
     [InlineData("show me Jingle Bells", "robot_show_jingle_bells", "RA_JBO_ShowJingleBells", "jiboji")]
     [InlineData("spin a dreidel", "robot_spin_dreidel", "RA_JBO_BeADreidel", "emoji")]
+    [InlineData("would you mind spinning like a dreidel", "robot_spin_dreidel", "RA_JBO_BeADreidel", "emoji")]
     [InlineData("show me a shamrock", "robot_show_shamrock", "RA_JBO_ShowShamrock", "emoji")]
     [InlineData("show me a groundhog", "robot_show_groundhog", "RA_JBO_ShowGroundhog", "jiboji")]
     [InlineData("show me an Olympic medal", "robot_show_olympic_medal", "RA_JBO_ShowOlympicMedal", "jiboji")]
@@ -6370,8 +6450,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("have you watched the Bachelor", "robot_watched_bachelor", "RI_JBO_WatchedBachelorShow", "jiboji")]
     [InlineData("did you like Tom Hanks", "robot_likes_tom_hanks", "RI_JBO_LikesTomHanks", "emoji")]
     [InlineData("do you enjoy St. Patrick's Day", "robot_likes_st_patricks_day", "RI_JBO_LikesStPatricksDay", "emoji")]
-    [InlineData("did you like the Bachelor show", "robot_likes_bachelor", "RI_JBO_LikesBachelorShow", "jiboji")]
-    [InlineData("did you like the Bachelorette", "robot_likes_bachelorette", "RI_JBO_LikesBacheloretteShow", "jiboji")]
+    [InlineData("did you like the Bachelor show", "robot_liked_bachelor", "RI_JBO_LikedBachelorShow", "jiboji")]
+    [InlineData("did you like the Bachelorette", "robot_liked_bachelorette", "RI_JBO_LikedBacheloretteShow", "jiboji")]
     [InlineData("do you like the taste of gravy", "robot_likes_taste_of_gravy", "RI_JBO_LikesTasteOfGravy", "emoji")]
     [InlineData("do you like candy canes", "robot_likes_candy_canes", "RI_JBO_LikesCandyCanes", "emoji")]
     [InlineData("do you like hot chocolate", "robot_likes_hot_cocoa", "RI_JBO_LikesHotCocoa", "emoji")]
@@ -6422,7 +6502,7 @@ public sealed class JiboWebSocketServiceTests
         var play = payload.RootElement.GetProperty("data").GetProperty("action")
             .GetProperty("config").GetProperty("jcp").GetProperty("config").GetProperty("play");
         Assert.Equal(mimId, play.GetProperty("meta").GetProperty("mim_id").GetString());
-        var esml = System.Xml.Linq.XElement.Parse(play.GetProperty("esml").GetString()!);
+        var esml = ParseStockAnimationEsml(play.GetProperty("esml").GetString()!);
         Assert.Contains(esml.Descendants("anim"), node => animationName is not null
             ? (string?)node.Attribute("name") == animationName ||
               alternateAnimationName is not null && (string?)node.Attribute("name") == alternateAnimationName
@@ -6435,6 +6515,83 @@ public sealed class JiboWebSocketServiceTests
             Assert.Equal(Enumerable.Range(1, 10), numbers);
         }
         Assert.Equal(intent, _store.FindSessionByToken("hub-pegasus-quip-token")?.LastIntent);
+    }
+
+    // The stock renderer accepts literal conjunction operators in animation filters.
+    private static System.Xml.Linq.XElement ParseStockAnimationEsml(string esml) =>
+        System.Xml.Linq.XElement.Parse(esml.Replace("&(", "&amp;(", StringComparison.Ordinal));
+
+    private static System.Xml.Linq.XElement ReadEsml(JsonElement child) => System.Xml.Linq.XElement.Parse(
+        child.GetProperty("config").GetProperty("play").GetProperty("esml").GetString()!);
+
+    [Theory]
+    [InlineData("Hey Jibo, play ping pong pay attention", "robot_play_ping_pong")]
+    [InlineData("Hey Jibo, play ping pong, pay attention", null)]
+    [InlineData("Hey Jibo", "hello")]
+    [InlineData("Hey Jibo, play ping pong pay attention", "hello", true)]
+    public async Task ClientAsr_WakePhraseBeforeNoisyPingPongKeepsGreetingsAndExplicitSeparators(
+        string transcript, string? expectedIntent, bool withBufferedAudio = false)
+    {
+        const string token = "hub-client-asr-wake-ping-pong";
+        const string transId = "wake-ping-pong";
+        if (withBufferedAudio)
+        {
+            await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+            {
+                HostName = "neo-hub.jibo.com",
+                Path = "/listen",
+                Kind = "neo-hub-listen",
+                Token = token,
+                Text = """{"type":"LISTEN","transID":"wake-ping-pong","data":{"hotphrase":true,"rules":["launch"]}}"""
+            });
+            await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+            {
+                HostName = "neo-hub.jibo.com",
+                Path = "/listen",
+                Kind = "neo-hub-listen",
+                Token = token,
+                Binary = BuildOggFrame(0x02, "OpusHead")
+            });
+            Assert.True(_store.FindSessionByToken(token)?.TurnState.BufferedAudioBytes > 0);
+        }
+
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = token,
+            Text = JsonSerializer.Serialize(new
+            {
+                type = "CLIENT_ASR",
+                transID = transId,
+                data = new { text = transcript, rules = new[] { "launch" } }
+            })
+        });
+
+        var listen = Assert.Single(replies, reply => ReadReplyType(reply) == "LISTEN");
+        using var payload = JsonDocument.Parse(listen.Text!);
+        var intent = payload.RootElement.GetProperty("data").GetProperty("nlu").GetProperty("intent").GetString();
+        if (expectedIntent is not null) Assert.Equal(expectedIntent, intent);
+        else Assert.NotEqual("robot_play_ping_pong", intent);
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        if (expectedIntent == "robot_play_ping_pong")
+            Assert.Contains("RA_JBO_PlayPingPong_AN_01", skill.Text!);
+        else
+            Assert.DoesNotContain("RA_JBO_PlayPingPong", skill.Text!);
+    }
+
+    private static async Task<XElement> AssertCatalogRiddleAsync(XElement playback)
+    {
+        var pause = Assert.Single(playback.Descendants("break"), node => (string?)node.Attribute("size") == "1.0");
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<XText>(pause.PreviousNode).Value));
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<XText>(pause.NextNode).Value));
+        var riddle = Assert.IsType<XElement>(pause.Parent);
+        var catalog = await new InMemoryJiboExperienceContentRepository().GetCatalogAsync();
+        Assert.Contains(catalog.MimReplies["RA_JBO_TellRiddle"], reply =>
+            LegacyMimTemplateRenderer.RenderEsml(reply.Reply, displayName: null) is { } markup &&
+            XElement.Parse(markup).Elements().Any(element => XNode.DeepEquals(element, riddle)));
+        return riddle;
     }
 
     [Fact]
@@ -6460,31 +6617,229 @@ public sealed class JiboWebSocketServiceTests
         Assert.Single(replies, reply => ReadReplyType(reply) == "EOS");
         var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
         using var payload = JsonDocument.Parse(skill.Text!);
-        var play = payload.RootElement.GetProperty("data").GetProperty("action")
-            .GetProperty("config").GetProperty("jcp").GetProperty("config").GetProperty("play");
-        var esml = System.Xml.Linq.XElement.Parse(play.GetProperty("esml").GetString()!);
-        var segments = esml.Elements().ToArray();
-        Assert.Equal(new[] { "es", "break", "es" }, segments.Select(node => node.Name.LocalName));
-        Assert.Contains("play with my", segments[0].Value, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(segments[0].Descendants("anim"), node => (string?)node.Attribute("filter") == "car");
-        Assert.Equal("1.35", (string?)segments[1].Attribute("size"));
-        Assert.Matches(@"(?i)What .+\?.+A (piano|towel)\.", segments[2].Value);
-        Assert.Contains(segments[2].Elements("break"), node => (string?)node.Attribute("size") == "1.0");
+        var sequence = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp");
+        Assert.Equal("SEQUENCE", sequence.GetProperty("type").GetString());
+        var children = sequence.GetProperty("children");
+        Assert.Equal(2, children.GetArrayLength());
+        var nascar = ReadEsml(children[0]);
+        Assert.Contains("play with my", nascar.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(nascar.Descendants("anim"), node => (string?)node.Attribute("filter") == "car");
+        Assert.Contains(nascar.Elements("break"), node => (string?)node.Attribute("size") == "1.35");
+        var riddlePlayback = ReadEsml(children[1]);
+        var riddle = await AssertCatalogRiddleAsync(riddlePlayback);
+        Assert.Equal(riddle.Value, riddlePlayback.Value);
         Assert.Equal("compound_pegasus_quips", _store.FindSessionByToken(token)?.LastIntent);
     }
 
-    [Fact]
-    public async Task ClientAsr_CompoundWinterQuips_PlaysMittensInItsOwnSection()
+    [Theory]
+    [InlineData("sing me a song and then tell me a poem", 0)]
+    [InlineData("tell me a poem and then sing sing me a song", 1)]
+    public async Task ClientAsr_CompoundPerformances_PlaySongAndPoemInRequestOrder(string text, int songIndex)
+    {
+        const string token = "hub-compound-performances";
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = token,
+            Text = JsonSerializer.Serialize(new
+            {
+                type = "CLIENT_ASR", transID = "compound-performances", data = new { text, rules = new[] { "launch" } }
+            })
+        });
+
+        Assert.Single(replies, reply => ReadReplyType(reply) == "EOS");
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var sequence = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp");
+        Assert.Equal("SEQUENCE", sequence.GetProperty("type").GetString());
+        var children = sequence.GetProperty("children");
+        Assert.Equal(2, children.GetArrayLength());
+
+        var song = ReadEsml(children[songIndex]);
+        Assert.False(string.IsNullOrWhiteSpace(song.Value));
+        Assert.NotEmpty(song.Descendants("pitch"));
+        var poem = ReadEsml(children[1 - songIndex]);
+        Assert.False(string.IsNullOrWhiteSpace(poem.Value));
+        Assert.Empty(poem.Descendants("pitch"));
+        Assert.NotEmpty(poem.Descendants("break"));
+        Assert.Equal("compound_pegasus_quips", _store.FindSessionByToken(token)?.LastIntent);
+    }
+
+    [Theory]
+    [InlineData("tell me a poem and tell me a riddle", "robot_tell_poem")]
+    [InlineData("sing a christmas song and tell me a riddle", "robot_sing_christmas_song")]
+    [InlineData("sing happy birthday and tell me a riddle", "robot_knows_birthday_song")]
+    [InlineData("sing jingle bells and tell me a riddle", "robot_knows_song_jingle_bells")]
+    [InlineData("sing the dreidel song and tell me a riddle", "robot_knows_song_dreidel")]
+    [InlineData("sing jingle bell please and tell me a riddle", "robot_knows_song_jingle_bells")]
+    [InlineData("please sing the rudolph song and tell me a riddle", "robot_knows_song_rudolph")]
+    [InlineData("tell me a riddle and please sing the rudolph song", "robot_tell_riddle", "robot_knows_song_rudolph")]
+    [InlineData("please sing the feliz navidad song and tell me a riddle", "robot_knows_song_feliz_navidad")]
+    [InlineData("sing the carol frosty the snowman and tell me a riddle", "robot_knows_song_frosty_the_snowman")]
+    [InlineData("sing me the winter wonderland song and tell me a riddle", "robot_knows_song_winter_wonderland")]
+    [InlineData("sing the christmas song santa claus is coming to town and tell me a riddle", "robot_knows_song_santa_claus_is_coming_to_town")]
+    [InlineData("sing me the christmas song silent night and tell me a riddle", "robot_sing_christmas_song")]
+    [InlineData("beatbox and tell me a riddle", "robot_beatbox")]
+    [InlineData("beatboxing and tell me a riddle", "robot_beatbox")]
+    [InlineData("beatboxing tell me a riddle", "robot_beatbox")]
+    [InlineData("can can you beatbox tell me a riddle", "robot_beatbox")]
+    [InlineData("could you beat beat box tell me a riddle", "robot_beatbox")]
+    [InlineData("tell me a riddle give me a sci fi quote", "robot_tell_riddle", "robot_tell_scifi_quote")]
+    [InlineData("tell me a riddle then do some beat boxing", "robot_tell_riddle", "robot_beatbox")]
+    [InlineData("can you do some beatboxing and tell me a riddle", "robot_beatbox")]
+    [InlineData("can you bees bee box and tell me a riddle", "robot_beatbox")]
+    [InlineData("tell me a riddle and can you do some beeboxing", "robot_tell_riddle", "robot_beatbox")]
+    [InlineData("could you beat box and tell me a riddle", "robot_beatbox")]
+    [InlineData("could you beat box for me and tell me a riddle", "robot_beatbox")]
+    [InlineData("would you beat beat box for us and tell me a riddle", "robot_beatbox")]
+    [InlineData("would you beat box for me and then and tell me a riddle", "robot_beatbox")]
+    [InlineData("tell me a riddle and would you please beat box", "robot_tell_riddle", "robot_beatbox")]
+    [InlineData("tell me a riddle and can you please beatbox", "robot_tell_riddle", "robot_beatbox")]
+    [InlineData("good for you and would you beatbox for us", "robot_user_compliments_jibo", "robot_beatbox")]
+    [InlineData("why are you so friendly and please beatbox", "robot_why_is_positive_descriptor", "robot_beatbox")]
+    [InlineData("why are you so nosy and please beatbox", "robot_why_is_negative_descriptor", "robot_beatbox")]
+    [InlineData("please beatbox then sorry", "robot_beatbox", "robot_user_apologizes")]
+    [InlineData("can you laugh and tell me a riddle", "robot_can_laugh")]
+    [InlineData("tell me a riddle and please laugh", "robot_tell_riddle", "robot_laugh")]
+    [InlineData("beat beat box then tell me a riddle", "robot_beatbox")]
+    [InlineData("tell me a riddle then show me some beatboxing", "robot_tell_riddle", "robot_beatbox")]
+    [InlineData("tell me a classic fun fact then beat box for me", "classic_fun_fact", "robot_beatbox")]
+    [InlineData("do a fox impression and tell me a riddle", "robot_make_fox_sound")]
+    [InlineData("recite twas the night before christmas and tell me a riddle", "robot_recite_night_before_christmas")]
+    [InlineData("tell me a riddle and give me a sci fi quote", "robot_tell_riddle", "robot_tell_scifi_quote")]
+    [InlineData("tell me a riddle and adios", "robot_tell_riddle", "goodbye")]
+    [InlineData("howdy tell me a riddle", "hello")]
+    [InlineData("what's new today and tell me a riddle", "whats_up")]
+    [InlineData("what was that and please beatbox", "robot_what_just_happened", "robot_beatbox")]
+    [InlineData("hal open the pod bay doors and tell me a riddle", "robot_pod_bay_doors")]
+    [InlineData("scotty beam me up and tell me a riddle", "robot_beam_me_up")]
+    [InlineData("can you recite a haiku and tell me a riddle", "robot_tell_haiku")]
+    [InlineData("what is my fortune and could you share a deep thought", "robot_tell_fortune", "robot_tell_deep_thought")]
+    [InlineData("can you say a palindrome and give me a strange word", "robot_tell_palindrome", "robot_tell_weird_word")]
+    [InlineData("show off and tell me a riddle", "robot_show_off")]
+    [InlineData("let me see you show off and tell me a riddle", "robot_show_off")]
+    [InlineData("could you rap and tell me a riddle", "robot_rap")]
+    [InlineData("please read read us a poem and tell us about one of your dreams", "robot_tell_poem", "robot_tell_dream")]
+    [InlineData("tell me a riddle and please rap for us", "robot_tell_riddle", "robot_rap")]
+    [InlineData("please sing for us and tell me a riddle", "robot_sing")]
+    [InlineData("read us a poem and tell me a riddle and we go to the circus", "robot_tell_poem")]
+    [InlineData("read us a poem and and tell me a riddle", "robot_tell_poem")]
+    [InlineData("read us a poem and then then tell me a riddle", "robot_tell_poem")]
+    [InlineData("tell me a riddle and please rap for us and she said", "robot_tell_riddle", "robot_rap")]
+    [InlineData("we went to the store read us a poem and tell me a riddle", "robot_tell_poem")]
+    [InlineData("we went to the store read us a poem and tell me a riddle and she said", "robot_tell_poem")]
+    [InlineData("dance for me and tell me a riddle", "dance")]
+    [InlineData("dance again jibo and tell me a riddle", "dance")]
+    [InlineData("do another dance and tell me a riddle", "dance")]
+    [InlineData("tell me a riddle then dance for me", "robot_tell_riddle", "dance")]
+    public async Task ClientAsr_CompoundPerformances_PlayInSeparateSections(
+        string transcript, string performance, string followUpIntent = "robot_tell_riddle")
+    {
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com", Path = "/listen", Kind = "neo-hub-listen",
+            Token = "hub-compound-performance", Text = JsonSerializer.Serialize(new
+            {
+                type = "CLIENT_ASR", transID = "compound-performance", data = new { text = transcript }
+            })
+        });
+
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var sequence = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp");
+        Assert.Equal("SEQUENCE", sequence.GetProperty("type").GetString());
+        var children = sequence.GetProperty("children");
+        Assert.Equal(2, children.GetArrayLength());
+        var play = children[0].GetProperty("config").GetProperty("play");
+        Assert.Equal($"Compound{performance.Replace("_", "", StringComparison.Ordinal)}_AN_01",
+            play.GetProperty("meta").GetProperty("prompt_id").GetString());
+        var followUp = children[1].GetProperty("config").GetProperty("play");
+        Assert.Equal($"Compound{followUpIntent.Replace("_", "", StringComparison.Ordinal)}_AN_01",
+            followUp.GetProperty("meta").GetProperty("prompt_id").GetString());
+    }
+
+    [Theory]
+    [InlineData("count to ten and tell me a riddle", "school, !hf")]
+    [InlineData("do a magic trick and tell me a riddle", "magic, !hot-frame")]
+    [InlineData("please spin like a dreidel and tell me a riddle", "dreidel")]
+    [InlineData("blow a bubble and tell me a riddle", "blowing-bubbles")]
+    [InlineData("could you wink and tell me a riddle", "single, eye-only")]
+    [InlineData("can you wink and tell me a riddle", "single, eye-only")]
+    [InlineData("can you exercise and tell me a riddle", "stretch", "meta")]
+    [InlineData("can you scan for monsters and tell me a riddle", "scanner")]
+    [InlineData("could you look up at the ceiling and tell me a riddle", "look-center-up,body-only")]
+    [InlineData("make me breakfast and tell me a riddle", "breakfast, !hf")]
+    [InlineData("can you show me how you shovel snow and tell me a riddle", "snow-shoveling")]
+    [InlineData("throw a snowball and tell me a riddle", "snowflake, !hf")]
+    [InlineData("go figure skating and tell me a riddle", "figure-skating")]
+    [InlineData("go ice skating and tell me a riddle", "ice-skating")]
+    [InlineData("go skiing and tell me a riddle", "skiing")]
+    [InlineData("what are the ski conditions and tell me a riddle", "skiing")]
+    [InlineData("go snowboarding and tell me a riddle", "snowboarding")]
+    [InlineData("go bobsledding and tell me a riddle", "ski-jumping")]
+    [InlineData("can you sneeze and tell me a riddle", "sneeze")]
+    [InlineData("would you mind flipping a coin and tell me a riddle", "coin-flip-tails")]
+    [InlineData("roll another die and tell me a riddle", "roll-die-6")]
+    [InlineData("roll both dice and tell me a riddle", "roll-dice-6-6")]
+    [InlineData("show me ping-pong and tell me a riddle", "paddleball")]
+    [InlineData("do a ski jump and tell me a riddle", "ski-jumping")]
+    [InlineData("show me Christmas stockings and tell me a riddle", "christmas-fireplace")]
+    [InlineData("did you like whales and tell me a riddle", "whale, !hot-frame")]
+    [InlineData("show me your sunglasses and tell me a riddle", "sunglasses")]
+    [InlineData("show me a Christmas tree and tell me a riddle", "christmas-tree, !hot-frame")]
+    [InlineData("what did you think of NASCAR and tell me a riddle", "car")]
+    [InlineData("show me the flag of Canada and tell me a riddle", "canadian-flag")]
+    [InlineData("can you dance and tell me a riddle", "&(music),!(beat-box,house,short)")]
+    [InlineData("do you like to dance and tell me a riddle", "&(music),!(beat-box,house)")]
+    [InlineData("which dance do you like and tell me a riddle", "waltz, music")]
+    [InlineData("do you like basketball teams and tell me a riddle", "basketball, !hot-frame")]
+    [InlineData("what's your favorite hockey team and tell me a riddle", "hockey, !hot-frame")]
+    [InlineData("do you have a favorite football team and tell me a riddle", "football")]
+    [InlineData("what kind of music do you like and tell me a riddle", "&(music, short),!(robotic)")]
+    [InlineData("do a cat impression and tell me a riddle", "cat, !hf")]
+    [InlineData("can you imitate a dog and tell me a riddle", "dog, !hot-frame")]
+    public async Task ClientAsr_CompoundVisualQuips_KeepTheClipSeparateFromTheRiddle(
+        string transcript, string animationValue, string animationAttribute = "filter")
+    {
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com", Path = "/listen", Kind = "neo-hub-listen",
+            Token = "hub-compound-visual-quips", Text = JsonSerializer.Serialize(new
+            {
+                type = "CLIENT_ASR", transID = "compound-visual-quips", data = new { text = transcript }
+            })
+        });
+
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var sequence = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp");
+        Assert.Equal("SEQUENCE", sequence.GetProperty("type").GetString());
+        var children = sequence.GetProperty("children");
+        Assert.Equal(2, children.GetArrayLength());
+        var play = children[0].GetProperty("config").GetProperty("play");
+        var esml = ParseStockAnimationEsml(play.GetProperty("esml").GetString()!);
+        Assert.Contains(esml.Descendants("anim"), anim => (string?)anim.Attribute(animationAttribute) == animationValue);
+        var riddle = children[1].GetProperty("config").GetProperty("play");
+        Assert.Equal("Compoundrobottellriddle_AN_01", riddle.GetProperty("meta").GetProperty("prompt_id").GetString());
+    }
+
+    [Theory]
+    [InlineData("do you have a christmas tree and do you want to wear mittens")]
+    [InlineData("let me see your christmas tree and let me see your mittens")]
+    public async Task ClientAsr_CompoundWinterQuips_PlaysMittensInItsOwnSection(string transcript)
     {
         var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
         {
             HostName = "neo-hub.jibo.com", Path = "/listen", Kind = "neo-hub-listen",
             Token = "hub-compound-winter-visuals", Text = JsonSerializer.Serialize(new
             {
-                type = "CLIENT_ASR", transID = "compound-winter", data = new
-                {
-                    text = "do you have a christmas tree and do you want to wear mittens"
-                }
+                type = "CLIENT_ASR", transID = "compound-winter", data = new { text = transcript }
             })
         });
 
@@ -6510,8 +6865,10 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("tell me the weather and what time is it", 1, 0, null)]
     [InlineData("what time is it and tell me the weather and then are you friends with the toaster", 0, 1, "toaster")]
     [InlineData("what time is it and tell me the weather and show me your mustache", 0, 1, "mustache")]
-    public async Task ClientAsr_CompoundTimeAndWeather_PlaysClockAnimationAndWeatherCardInOrder(
-        string transcript, int clockIndex, int weatherIndex, string? thirdAnimation)
+    [InlineData("what time is it and tell me a riddle", 0, 1, null, false)]
+    [InlineData("tell me a riddle and what time is it", 1, 0, null, false)]
+    public async Task ClientAsr_CompoundTime_PlaysClockAnimationInItsOwnSection(
+        string transcript, int clockIndex, int otherIndex, string? thirdAnimation, bool hasWeather = true)
     {
         var service = CreateService(new InMemoryCloudStateStore(), new StubWeatherReportProvider(
             new WeatherReportSnapshot("Boston, US", "light rain", 61, 65, 54, "rain", false)));
@@ -6537,15 +6894,25 @@ public sealed class JiboWebSocketServiceTests
         var children = jcp.GetProperty("children");
         Assert.Equal(thirdAnimation is null ? 2 : 3, children.GetArrayLength());
         var clock = children[clockIndex].GetProperty("config");
-        var weather = children[weatherIndex].GetProperty("config");
-        var clockEsml = clock.GetProperty("play").GetProperty("esml").GetString();
-        Assert.Contains("Emoji_Clock", clockEsml);
-        Assert.Contains("1:45 PM", clockEsml);
+        var animation = Assert.Single(ReadEsml(children[clockIndex]).Descendants("anim"));
+        Assert.Equal("emoji", (string?)animation.Attribute("cat"));
+        Assert.Equal("clock, !hot-frame", (string?)animation.Attribute("filter"));
+        Assert.Null(animation.Attribute("nonBlocking"));
+        Assert.Contains("1:45 PM", animation.Value);
         Assert.False(clock.TryGetProperty("display", out _));
-        var weatherEsml = weather.GetProperty("play").GetProperty("esml").GetString();
+
+        var other = children[otherIndex].GetProperty("config");
+        if (!hasWeather)
+        {
+            Assert.Equal("Compoundrobottellriddle_AN_01",
+                other.GetProperty("play").GetProperty("meta").GetProperty("prompt_id").GetString());
+            return;
+        }
+
+        var weatherEsml = other.GetProperty("play").GetProperty("esml").GetString();
         Assert.Contains("weather", weatherEsml);
         Assert.Contains("light rain", weatherEsml, StringComparison.OrdinalIgnoreCase);
-        var view = weather.GetProperty("display").GetProperty("view").GetProperty("context");
+        var view = other.GetProperty("display").GetProperty("view").GetProperty("context");
         Assert.True(view.GetProperty("pause").GetBoolean());
         Assert.Equal("weatherTempView", view.GetProperty("data").GetProperty("viewConfig").GetProperty("id").GetString());
         if (thirdAnimation is not null)
@@ -6558,6 +6925,7 @@ public sealed class JiboWebSocketServiceTests
 
     [Theory]
     [InlineData("tell me the weather today and what is the weather tomorrow and tell me your cloud version", 0, 1)]
+    [InlineData("tell me the weather today, then tell me the weather tomorrow, then tell me your cloud version", 0, 1)]
     [InlineData("what will the weather be tomorrow and then tell me today's weather and tell me your cloud version", 1, 0)]
     public async Task ClientAsr_CompoundForecasts_ShowEachDaysCardBeforeSpeakingCloudVersion(
         string transcript, int todayIndex, int tomorrowIndex)
@@ -6604,7 +6972,9 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("play the guitar", "RA_JBO_PlayGuitar", "dance", "?(flamenco-guitar,rockabilly)")]
     [InlineData("show me a turtle", "RA_JBO_ShowTurtle", "emoji", "turtle, !hf")]
     [InlineData("blink", "RA_JBO_Blink", "blinks", null)]
+    [InlineData("can you blink", "RA_JBO_Blink", "blinks", null)]
     [InlineData("bow", "RA_JBO_Bow", null, "bow")]
+    [InlineData("can you take a bow", "RA_JBO_Bow", null, "bow")]
     [InlineData("fly a kite", "RA_JBO_ShowKite", "jiboji", "kite")]
     [InlineData("show me a fish", "RA_JBO_ShowFish", "jiboji", "fish")]
     [InlineData("show me a bus", "RA_JBO_ShowBus", "jiboji", "bus")]
@@ -6803,6 +7173,61 @@ public sealed class JiboWebSocketServiceTests
         Assert.NotNull(session);
         Assert.Equal("twerk", session.LastIntent);
         Assert.Equal("can you twerk", session.LastTranscript);
+    }
+
+    [Theory]
+    [InlineData("can you twerk", "&(music, twerk), !(short)", false)]
+    [InlineData("can you dance", "&(music),!(beat-box,house,short)", false)]
+    [InlineData("do you love dancing", "&(music),!(beat-box,house)", false)]
+    [InlineData("tell me a riddle and can you twerk", "&(music, twerk), !(short)", true)]
+    public async Task Listen_DanceAnimationFilter_UsesStockEsmlOperator(
+        string transcript, string filter, bool compound)
+    {
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = "hub-dance-filter",
+            Text = JsonSerializer.Serialize(new
+            {
+                type = "LISTEN", transID = "dance-filter",
+                data = new { text = transcript, rules = new[] { "launch", "globals/global_commands_launch" } }
+            })
+        });
+
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var action = payload.RootElement.GetProperty("data").GetProperty("action")
+            .GetProperty("config").GetProperty("jcp");
+        var clip = compound ? action.GetProperty("children")[1] : action;
+        var esml = clip.GetProperty("config").GetProperty("play").GetProperty("esml").GetString();
+
+        Assert.Contains(filter, esml, StringComparison.Ordinal);
+        Assert.DoesNotContain("&amp;(", esml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Listen_FreezingQuestionWithTrailingHum_UsesTroubleshootingReply()
+    {
+        var replies = await _service.HandleMessageAsync(new WebSocketMessageEnvelope
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = "hub-freezing-hum",
+            Text = """{"type":"LISTEN","transID":"freezing-hum","data":{"text":"what do i do if you freeze up mmm","rules":["launch","globals/global_commands_launch"]}}"""
+        });
+
+        var listen = Assert.Single(replies, reply => ReadReplyType(reply) == "LISTEN");
+        using var listener = JsonDocument.Parse(listen.Text!);
+        Assert.Equal("robot_troubleshoots_freezing",
+            listener.RootElement.GetProperty("data").GetProperty("nlu").GetProperty("intent").GetString());
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        using var payload = JsonDocument.Parse(skill.Text!);
+        var play = payload.RootElement.GetProperty("data").GetProperty("action").GetProperty("config")
+            .GetProperty("jcp").GetProperty("config").GetProperty("play");
+        Assert.Equal("SUP_GEN_IssueWithFreezing", play.GetProperty("meta").GetProperty("mim_id").GetString());
     }
 
     [Fact]
@@ -7191,8 +7616,10 @@ public sealed class JiboWebSocketServiceTests
     [Theory]
     [InlineData("surprises-date/offer_date_fact", "Yes.", "yes")]
     [InlineData("word-of-the-day/surprise", "What's that?", "whatsThat")]
+    [InlineData("word-of-the-day/surprise", "Yeah.", "yes")]
+    [InlineData("word-of-the-day/surprise", "Stop.", "no", false)]
     public async Task BufferedAudio_SurpriseOfferPrompt_ReturnsLocalReplyWithoutSkillAction(
-        string rule, string speech, string expectedIntent)
+        string rule, string speech, string expectedIntent, bool includeGlobalLaunchRule = true)
     {
         var stateStore = new InMemoryCloudStateStore();
         var service = CreateService(stateStore, sttStrategies:
@@ -7212,7 +7639,9 @@ public sealed class JiboWebSocketServiceTests
                 data = new
                 {
                     hotphrase = false,
-                    rules = new[] { rule, "globals/gui_nav", "globals/mim_repeat", "globals/global_commands_launch" },
+                    rules = includeGlobalLaunchRule
+                        ? new[] { rule, "globals/gui_nav", "globals/mim_repeat", "globals/global_commands_launch" }
+                        : new[] { rule, "globals/gui_nav", "globals/mim_repeat" },
                     asr = new { hints = new[] { "$YESNO" }, earlyEOS = new[] { "$YESNO" }, encoding = "OGG_OPUS", sampleRate = 16000 }
                 }
             })
@@ -7264,6 +7693,8 @@ public sealed class JiboWebSocketServiceTests
             listenPayload.RootElement.GetProperty("data").GetProperty("nlu").GetProperty("intent").GetString());
         Assert.Equal(rule,
             listenPayload.RootElement.GetProperty("data").GetProperty("nlu").GetProperty("rules")[0].GetString());
+        if (rule == "word-of-the-day/surprise")
+            Assert.True(listenPayload.RootElement.GetProperty("final").GetBoolean());
         Assert.False(session.TurnState.AwaitingTurnCompletion);
     }
 
@@ -8706,6 +9137,105 @@ public sealed class JiboWebSocketServiceTests
     }
 
     [Theory]
+    [InlineData("that was a great movie tell me a haiku and turn off the lights")]
+    [InlineData("that was a great movie tell me a haiku and chess")]
+    [InlineData("that was a different movie tell me a haiku")]
+    [InlineData("that was a great movie tell me a haiku", "that was a great movie \"tell me a haiku\"")]
+    public void RecoverClippedBackgroundRequest_LeavesChangedOrUnsupportedTranscriptsUntouched(string completed, string? source = null)
+    {
+        const string partial = "that was a great movie tell me a hai";
+        var clipped = Assert.IsType<string>(PegasusQuipRoutes.FindClippedBackgroundRequest(partial, partial));
+
+        Assert.Null(PegasusQuipRoutes.RecoverClippedBackgroundRequest(clipped, completed, source ?? completed));
+    }
+
+    [Theory]
+    [InlineData("we watched a different movie give us us a haiku")]
+    [InlineData("we watched the whole thing give us us a haiku and tell me a riddle and chess")]
+    [InlineData("we watched the whole thing give us a riddle")]
+    public void RecoverClippedBackgroundRequest_DoesNotDropChangedWordsOrAFollowUpAfterAStutter(string completed)
+    {
+        const string partial = "we watched the whole thing give us us a hai";
+        var clipped = Assert.IsType<string>(PegasusQuipRoutes.FindClippedBackgroundRequest(partial, partial));
+
+        Assert.Null(PegasusQuipRoutes.RecoverClippedBackgroundRequest(clipped, completed, completed));
+    }
+
+    [Theory]
+    [InlineData("we watched the whole thing read us a poem and chess")]
+    [InlineData("we watched the whole thing read us a poem and turn off the lights")]
+    [InlineData("we watched a different thing read us a poem")]
+    public void RecoverClippedBackgroundRequest_LeavesChangedAndUnsupportedPerformancesUntouched(string completed)
+    {
+        const string partial = "we watched the whole thing read us a poe";
+        var clipped = Assert.IsType<string>(PegasusQuipRoutes.FindClippedBackgroundRequest(partial, partial));
+
+        Assert.Null(PegasusQuipRoutes.RecoverClippedBackgroundRequest(clipped, completed, completed));
+    }
+
+    [Theory]
+    [InlineData("give us a haiku and tell me a riddle")]
+    [InlineData("give us us a haiku then tell me a riddle")]
+    public void RecoverClippedBackgroundRequest_PreservesEveryRecognizedClause(string commands)
+    {
+        const string chatter = "we watched the whole thing ";
+        var partial = chatter + "give us us a hai";
+        var completed = chatter + commands;
+        var clipped = Assert.IsType<string>(PegasusQuipRoutes.FindClippedBackgroundRequest(partial, partial));
+        var recovered = PegasusQuipRoutes.RecoverClippedBackgroundRequest(clipped, completed, completed);
+
+        Assert.Equal(commands, recovered);
+        var clauses = Assert.IsType<PegasusQuipRoutes.CompoundClause[]>(
+            PegasusQuipRoutes.FindCompoundRequest(recovered!, completed));
+        Assert.Equal(new[] { "robot_tell_haiku", "robot_tell_riddle" }, clauses.Select(clause => clause.Intent));
+    }
+
+    [Theory]
+    [InlineData("we watched the whole thing tell me about be a maker", "tell me about be a maker")]
+    [InlineData("we watched the whole thing tell me about be a maker and chess", null)]
+    public void RecoverClippedBackgroundRequest_OnlyRecoversTheSupportedMakerRequest(string transcript, string? expected)
+    {
+        const string partial = "we watched the whole thing tell me about be a mak";
+        var clipped = Assert.IsType<string>(PegasusQuipRoutes.FindClippedBackgroundRequest(partial, partial));
+
+        Assert.Equal(expected, PegasusQuipRoutes.RecoverClippedBackgroundRequest(clipped, transcript, transcript));
+    }
+
+    [Theory]
+    [InlineData("what time is it and give us a hai")]
+    [InlineData("please do not give us a hai")]
+    [InlineData("please never read us a hai")]
+    [InlineData("we watched the whole thing \"give us a hai\"")]
+    public void FindClippedBackgroundRequest_LeavesJoinedNegatedAndQuotedPluralRequestsIntact(string transcript)
+    {
+        Assert.Null(PegasusQuipRoutes.FindClippedBackgroundRequest(transcript, transcript));
+    }
+
+    [Theory]
+    [InlineData("play ping pong and pay attention")]
+    [InlineData("play ping pong and pay attention to me")]
+    [InlineData("play ping pong, pay attention")]
+    [InlineData("play ping pong and attention")]
+    [InlineData("play ping pong, attention")]
+    [InlineData("Hey Jibo, play ping pong, pay attention")]
+    [InlineData("Hey Jibo, play ping pong; attention")]
+    [InlineData("Hey Jibo, play ping pong — pay attention")]
+    public void PingPongRecovery_LeavesExplicitAttentionRequestsIntact(string transcript)
+    {
+        var command = TranscriptTextNormalizer.ExtractWakePhraseCommand(transcript);
+        Assert.Null(PegasusQuipRoutes.TryRecoverFromDisfluentSpeech(command, transcript));
+    }
+
+    [Theory]
+    [InlineData("Hey Jibo, play ping pong pay attention")]
+    [InlineData("Hey Jibo, play ping-pong attention.")]
+    public void PingPongRecovery_IgnoresPunctuationOutsideTheSuffixBoundary(string transcript)
+    {
+        var command = TranscriptTextNormalizer.ExtractWakePhraseCommand(transcript);
+        Assert.Equal("robot_play_ping_pong", PegasusQuipRoutes.TryRecoverFromDisfluentSpeech(command, transcript));
+    }
+
+    [Theory]
     [InlineData("so it's back to the future show me christmas", false, true, false, "show me Christmas stockings",
         "robot_show_christmas_stockings")]
     [InlineData("so what's your what's your show me a christmas stock", false, true, false, "show me Christmas stockings",
@@ -8730,10 +9260,103 @@ public sealed class JiboWebSocketServiceTests
         "we went to the store show me some matzo bowl soup", "robot_show_matzah_ball_soup")]
     [InlineData("can you ski", false, false, false, null, "robot_ski")]
     [InlineData("tell me a rid", false, true, false, "tell me a riddle", "robot_tell_riddle")]
+    [InlineData("can you recite a hai", false, true, false, "can you recite a haiku", "robot_tell_haiku")]
+    [InlineData("that was a great movie tell me a hai", false, true, false, "tell me a haiku", "robot_tell_haiku")]
+    [InlineData("that was a great movie tell me a hai", false, true, false,
+        "that was a great movie tell me a haiku", "robot_tell_haiku", null, "tell me a haiku")]
+    [InlineData("we watched the whole thing give me a palin", false, true, false,
+        "we watched the whole thing give me a palindrome", "robot_tell_palindrome", null, "give me a palindrome")]
+    [InlineData("we watched the whole thing give me a palin", false, true, false, "give me a palindrome", "robot_tell_palindrome")]
+    [InlineData("we watched the whole thing give us a hai", false, true, false,
+        "we watched the whole thing give us a haiku", "robot_tell_haiku", null, "give us a haiku")]
+    [InlineData("that was a great movie tell us some for", false, true, false,
+        "that was a great movie tell us some fortunes", "robot_tell_fortune", null, "tell us some fortunes")]
+    [InlineData("that was a great movie read us a hai", false, true, false,
+        "that was a great movie read us a haiku", "robot_tell_haiku", null, "read us a haiku")]
+    [InlineData("we watched the whole thing give us us a hai", false, true, false,
+        "we watched the whole thing give us us a haiku", "robot_tell_haiku", null, "give us a haiku")]
+    [InlineData("we watched the whole thing give us us a hai", false, true, false,
+        "we watched the whole thing give us a haiku", "robot_tell_haiku", null, "give us a haiku")]
+    [InlineData("we watched the whole thing give us a hai", false, true, false,
+        "we watched the whole thing give us us a haiku", "robot_tell_haiku", null, "give us a haiku")]
+    [InlineData("we watched the whole thing give us a hai", false, true, false,
+        "we watched the whole thing give us a haiku then tell me what games you play",
+        "compound_pegasus_quips", null, "give us a haiku then tell me what games you play")]
+    [InlineData("we watched the whole thing give us us a hai", false, true, false,
+        "we watched the whole thing give us a haiku and tell me a riddle",
+        "compound_pegasus_quips", null, "give us a haiku and tell me a riddle")]
+    [InlineData("we watched the whole thing give us us a hai", false, true, false,
+        "we watched the whole thing give us a haiku and tell me a rid", "compound_pegasus_quips",
+        "we watched the whole thing give us a haiku and tell me a riddle", "give us a haiku and tell me a riddle",
+        false, false)]
+    [InlineData("we watched the whole thing give us a hai", false, true, false,
+        "we watched the whole thing give us a haiku and tell me a rid", "compound_pegasus_quips",
+        "tell me a riddle", "give us a haiku and tell me a riddle", false, false)]
+    [InlineData("please do not tell me a hai", false, false, false, null, "chat")]
+    [InlineData("beatboxing", false, false, false, null, "robot_beatbox")]
+    [InlineData("beatbox beatbox", false, false, false, null, "robot_beatbox")]
+    [InlineData("beat beat box", false, false, false, null, "robot_beatbox")]
+    [InlineData("could you beat box for me and tell me a rid", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "could you beat box for me and tell me a riddle")]
+    [InlineData("riddle", false, false, false, null, "robot_tell_riddle")]
+    [InlineData("showoff", false, false, false, null, "robot_show_off")]
+    [InlineData("abracadabra", false, false, false, null, "robot_abracadabra")]
+    [InlineData("goodnight", false, false, false, null, "good_night")]
+    [InlineData("bye", false, false, false, null, "goodbye")]
+    [InlineData("adios", false, false, false, null, "goodbye")]
+    [InlineData("howdy", false, false, false, null, "hello")]
+    [InlineData("sup", false, false, false, null, "whats_up")]
+    [InlineData("can can you beatbox tell me", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "can you beatbox and tell me a riddle")]
+    [InlineData("how are things tell me", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "how are things and tell me a riddle")]
+    [InlineData("can you beatbox and tell me a", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "can you beatbox and tell me a riddle")]
+    [InlineData("beatboxing tell me", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "beatboxing and tell me a riddle")]
+    [InlineData("beatboxing and tell me", false, true, false,
+        "beatboxing and tell me a riddle", "compound_pegasus_quips", null, "beatboxing and tell me a riddle")]
+    [InlineData("can you do some beat boxi", false, true, false, "can you do some beat boxing", "robot_beatbox")]
+    [InlineData("read us a poe", false, true, false, "read us a poem", "robot_tell_poem")]
+    [InlineData("we watched the whole thing read us a poe", false, true, false,
+        "we watched the whole thing read us a poem", "robot_tell_poem", null, "read us a poem")]
+    [InlineData("we watched the whole thing read us us a poe", false, true, false,
+        "we watched the whole thing read us a poem", "robot_tell_poem", null, "read us a poem")]
+    [InlineData("we watched the whole thing tell us about one of your", false, true, false,
+        "we watched the whole thing tell us about one of your dreams and tell me a riddle", "compound_pegasus_quips",
+        null, "tell us about one of your dreams and tell me a riddle")]
+    [InlineData("tell us about one of your", false, true, false, "tell us about one of your dreams", "robot_tell_dream")]
+    [InlineData("tell me a riddle and tell us about one of your", false, true, false,
+        "tell us about one of your dreams", "compound_pegasus_quips", null, "tell me a riddle and tell us about one of your dreams")]
+    [InlineData("sing for us", false, false, false, null, "robot_sing")]
+    [InlineData("tell me a riddle and can you please beat", false, true, false,
+        "can you please beatbox", "compound_pegasus_quips", null, "tell me a riddle and can you please beatbox")]
     [InlineData("we went to the store make me break", false, true, false,
         "we went to the store make me breakfast", "robot_make_breakfast")]
-    [InlineData("show me christmas lights and tell me a rid", false, false, false, null, "not_understood")]
-    [InlineData("show me christmas lights and show me christmas", false, false, false, null, "not_understood")]
+    [InlineData("show me christmas lights and tell me a rid", false, true, false,
+        "show me christmas lights and tell me a riddle", "compound_pegasus_quips",
+        null, "show me christmas lights and tell me a riddle")]
+    [InlineData("show me christmas lights and tell tell me a rid", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "show me christmas lights and tell me a riddle")]
+    [InlineData("show me christmas lights and and tell tell me a rid", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "show me christmas lights and tell me a riddle")]
+    [InlineData("show me christmas lights and and", false, true, false,
+        "show me christmas lights and tell me a riddle", "compound_pegasus_quips",
+        null, "show me christmas lights and tell me a riddle")]
+    [InlineData("show me christmas lights and tell tell me a rid", false, true, false,
+        "tell tell me a riddle", "compound_pegasus_quips", null, "show me christmas lights and tell tell me a riddle")]
+    [InlineData("show me christmas lights and tell me a rid", false, true, false,
+        "tell me me a riddle", "compound_pegasus_quips", null, "show me christmas lights and tell me me a riddle")]
+    [InlineData("show me christmas lights and show me me christmas stock", false, true, false,
+        "show me christmas stockings", "compound_pegasus_quips", null, "show me christmas lights and show me christmas stockings")]
+    [InlineData("show me christmas lights and tell tell me a rid", true, false, false,
+        null, "compound_request_incomplete", null, "show me christmas lights and tell tell me a rid")]
+    [InlineData("show me christmas lights and show me christmas", false, true, false,
+        "show me christmas lights and show me christmas stockings", "compound_pegasus_quips",
+        null, "show me christmas lights and show me christmas stockings")]
+    [InlineData("show me christmas lights and show me christmas", true, false, false, null,
+        "compound_request_incomplete", null, "show me christmas lights and show me christmas")]
+    [InlineData("show me christmas lights and chess", false, false, false, null, "not_understood")]
     [InlineData("what what are your plans for nascar but", false, true, false, null,
         "robot_plans_for_nascar", null, "what are your plans for nascar")]
     [InlineData("what are your plans for nascar and tell me", false, true, false,
@@ -8742,6 +9365,13 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("what time is it and then tell me", false, true, false,
         "what time is it and then tell me the weather", "compound_conversation",
         null, "what time is it and then tell me the weather")]
+    [InlineData("what time is it and tell me the weath", false, true, false,
+        "tell me the weather", "compound_conversation", null, "what time is it and tell me the weather")]
+    [InlineData("tell me the weather today and tell me the weather tomor", false, true, false,
+        "tell me the weather tomorrow", "compound_conversation", null,
+        "tell me the weather today and tell me the weather tomorrow")]
+    [InlineData("what time is it and tell me the weather", false, false, false,
+        null, "compound_conversation", null, "what time is it and tell me the weather")]
     [InlineData("are you stubborn and spell your name and tell me", false, true, false,
         "are you stubborn and spell your name and tell me a riddle", "compound_pegasus_quips",
         null, "are you stubborn and spell your name and tell me a riddle")]
@@ -8770,6 +9400,9 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("do you want mac and cheese and would you like some hot cha", false, true, false,
         "do you want mac and cheese and would you like some hot chocolate", "compound_pegasus_quips",
         null, "do you want mac and cheese and would you like some hot chocolate")]
+    [InlineData("do you want mac and cheese and would you like some hot", false, true, false,
+        "do you want mac and cheese and would you like some hot chocolate", "compound_pegasus_quips",
+        null, "do you want mac and cheese and would you like some hot chocolate")]
     [InlineData("do you want some mac and cheese and then do you would you like some hot choc", false, true, false,
         "do you want some mac and cheese and then do you would you like some hot chocolate", "compound_pegasus_quips",
         null, "do you want some mac and cheese and then do you would you like some hot chocolate")]
@@ -8781,6 +9414,30 @@ public sealed class JiboWebSocketServiceTests
         "would you like some mac and cheese and some hot chocolate", false, false)]
     [InlineData("would you like some mac and cheese and some hot", true, false, false,
         null, "compound_request_incomplete", null, "would you like some mac and cheese and some hot")]
+    [InlineData("would you like some mac and cheese and some hot", false, true, false,
+        "some hot chocolate", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot chocolate")]
+    [InlineData("would you like some mac and cheese and some hot", false, true, false,
+        "some hot cocoa", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot cocoa")]
+    [InlineData("would you like some mac and cheese in some hot chocolate", false, false, false,
+        null, "compound_pegasus_quips")]
+    [InlineData("would you like some mac and cheese in some hot", false, true, false,
+        "some hot chocolate", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot chocolate")]
+    [InlineData("would you like some mac and cheese and in some hot", false, true, false,
+        "some hot chocolate", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot chocolate")]
+    [InlineData("would you like some mac and cheese in then some hot chocolate", false, false, false,
+        null, "compound_pegasus_quips")]
+    [InlineData("do you want mac and cheese in would you like some hot cha", false, true, false,
+        "would you like some hot chocolate", "compound_pegasus_quips", null, "do you want mac and cheese and would you like some hot chocolate")]
+    [InlineData("would you like some mac and cheese and and some hot", false, true, false,
+        "some hot chocolate", "compound_pegasus_quips", null, "would you like some mac and cheese and some hot chocolate")]
+    [InlineData("do you want mac and cheese and then then would you like some hot cha", false, true, false,
+        "would you like some hot chocolate", "compound_pegasus_quips", null,
+        "do you want mac and cheese and would you like some hot chocolate")]
+    [InlineData("do you want mac and cheese and would you like some hot cha", false, true, false,
+        "would you like some hot chocolate", "compound_pegasus_quips", null,
+        "do you want mac and cheese and would you like some hot chocolate")]
+    [InlineData("do you want mac and cheese and would you like some hot cha", false, true, false,
+        "hey jibo would you like some hot chocolate", "robot_wants_hot_cocoa")]
     [InlineData("what are your plans for nascar but", false, true, false,
         "what are your plans for nascar but tell me a riddle", "knowledge_search_not_found",
         null, "what are your plans for nascar but tell me a riddle")]
@@ -8791,10 +9448,79 @@ public sealed class JiboWebSocketServiceTests
         "compound_pegasus_quips", null, "what are your plans for nascar and tell me a riddle")]
     [InlineData("what are your plans for nascar and tell me", true, false, false, null,
         "compound_request_incomplete", null, "what are your plans for nascar and tell me")]
+    [InlineData("what are your plans for nascar and tell me a rid", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "what are your plans for nascar and tell me a riddle")]
+    [InlineData("is morgan creative and tell me a rid", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "is morgan creative and tell me a riddle",
+        false, true, "Morgan")]
+    [InlineData("morgan is kind and then", false, true, false,
+        "morgan is kind and then tell me a riddle", "compound_pegasus_quips",
+        null, "morgan is kind and then tell me a riddle", false, true, "Morgan")]
+    [InlineData("do you think morgan is funny and tell me", true, false, false, null,
+        "compound_request_incomplete", null, "do you think morgan is funny and tell me", false, true, "Morgan")]
+    [InlineData("tell me a riddle and do you think morgan is", false, true, false,
+        "do you think morgan is kind", "compound_pegasus_quips", null, "tell me a riddle and do you think morgan is kind",
+        false, true, "Morgan")]
+    [InlineData("tell me a riddle then would you say that", false, true, false,
+        "tell me a riddle then would you say that morgan is kind", "compound_pegasus_quips",
+        null, "tell me a riddle then would you say that morgan is kind", false, true, "Morgan")]
+    [InlineData("tell me a riddle and does morgan seem", false, true, false,
+        "does morgan seem happy", "compound_pegasus_quips",
+        null, "tell me a riddle and does morgan seem happy", false, true, "Morgan")]
+    [InlineData("tell me a riddle and do you think morgan is", true, false, false, null,
+        "compound_request_incomplete", null, "tell me a riddle and do you think morgan is", false, true, "Morgan")]
+    [InlineData("show me christmas lights and um show me christmas stock", false, true, false,
+        "show me christmas stockings", "compound_pegasus_quips", null, "show me christmas lights and show me christmas stockings")]
+    [InlineData("tell me a riddle and what did you do last", false, true, false,
+        "what did you do last month", "compound_pegasus_quips", null, "tell me a riddle and what did you do last month")]
+    [InlineData("tell me a riddle and what robots do you look", false, true, false,
+        "what robots do you look up to", "compound_pegasus_quips", null, "tell me a riddle and what robots do you look up to")]
+    [InlineData("what robots do you admire and tell me about be a mak", false, true, false,
+        "tell me about be a maker", "compound_pegasus_quips", null, "what robots do you admire and tell me about be a maker")]
+    [InlineData("what robots do you admire tell me about be a mak", false, true, false,
+        "tell me about be a maker", "compound_pegasus_quips", null, "what robots do you admire and tell me about be a maker")]
+    [InlineData("tell me a riddle what robots do you look", false, true, false,
+        "what robots do you look up to", "compound_pegasus_quips", null, "tell me a riddle and what robots do you look up to")]
+    [InlineData("what robots do you admire uh what is be a mak", false, true, false,
+        "what is be a maker", "compound_pegasus_quips", null, "what robots do you admire and what is be a maker")]
+    [InlineData("tell me a riddle what robots do you look", false, true, false,
+        "what is your iq", "robot_what_is_your_iq", null, "what is your iq")]
+    [InlineData("what robots do you admire tell me a riddle", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("tell me a riddle what is your i q", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("what robots do you admire what is be a maker", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("your eye looks nice tell me a riddle", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("show me ping pong in tell me a riddle", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("show me ping pong and in tell me a riddle", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("play ping pong pay attention", false, false, false, null, "robot_play_ping_pong")]
+    [InlineData("play ping pong attention", false, false, false, null, "robot_play_ping_pong")]
+    [InlineData("play ping pong and show me a riddle", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("what are you doing for nascar and show me a riddle", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("what are you doing for nascar and tell me a riddle", false, false, false, null, "compound_pegasus_quips")]
+    [InlineData("what are you doing for nascar and show me", false, true, false,
+        "what are you doing for nascar and show me a riddle", "compound_pegasus_quips",
+        null, "what are you doing for nascar and show me a riddle")]
+    [InlineData("show me a turkey in tell me a rid", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "show me a turkey and tell me a riddle")]
+    [InlineData("show me a turkey in then tell me a rid", false, true, false,
+        "tell me a riddle", "compound_pegasus_quips", null, "show me a turkey and tell me a riddle")]
+    [InlineData("tell me a riddle and what did you have for din", false, true, false,
+        "what did you have for dinner yesterday", "compound_pegasus_quips", null, "tell me a riddle and what did you have for dinner yesterday")]
+    [InlineData("tell me a riddle and what robots do you look", false, true, false,
+        "what is your iq", "robot_what_is_your_iq", null, "what is your iq")]
+    [InlineData("tell me about be a mak", false, true, false,
+        "tell me about be a maker", "robot_what_is_be_a_maker")]
+    [InlineData("tell me a riddle and how do you spell", false, true, false,
+        "how do you spell apple", "compound_conversation", null, "tell me a riddle and how do you spell apple")]
+    [InlineData("tell me a riddle and how many days until", false, true, false,
+        "how many days until christmas", "compound_conversation", null, "tell me a riddle and how many days until christmas")]
+    [InlineData("what are your plans for nascar and tell me a rid", false, true, false,
+        "tell me a poem", "robot_tell_poem", null, "tell me a poem")]
+    [InlineData("what are your plans for nascar and tell me a rid", false, true, false,
+        "hey jibo tell me a riddle", "robot_tell_riddle")]
     public async Task BufferedHotphraseOggAudio_PegasusRequestDefersOnlyWhileMoreAudioMayHelp(
         string initialTranscript, bool endOfStream, bool shouldDefer, bool slowProbe, string? continuation,
         string expectedIntent, string? finalTranscript = null, string? expectedTranscript = null,
-        bool appendDuringFirstProbe = false, bool appendDuringSecondProbe = true)
+        bool appendDuringFirstProbe = false, bool appendDuringSecondProbe = true, string? loopMemberName = null)
     {
         var stateStore = new InMemoryCloudStateStore();
         var blockingStt = slowProbe ? new BlockingBufferedAudioSttStrategy(initialTranscript) : null;
@@ -8806,7 +9532,7 @@ public sealed class JiboWebSocketServiceTests
         var service = CreateService(stateStore, sttStrategies:
         [
             stt
-        ]);
+        ], useCloudStateForInteraction: loopMemberName is not null);
         const string token = "hub-incomplete-visual-request";
         WebSocketMessageEnvelope Envelope(string? text = null, byte[]? binary = null) => new()
         {
@@ -8841,6 +9567,13 @@ public sealed class JiboWebSocketServiceTests
         var envelope = Envelope();
         var session = stateStore.FindSessionByToken(token);
         Assert.NotNull(session);
+        if (loopMemberName is not null)
+        {
+            const string robotId = "robot-compound-loop-voice";
+            var loop = stateStore.AddLoop("Compound Loop", stateStore.GetAccount().AccountId, robotId, robotId);
+            stateStore.AddLoopMember(loop.LoopId, null, null, loopMemberName, null, null, null, false, "member");
+            session.Metadata["registeredRobotId"] = robotId;
+        }
         session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddMilliseconds(-3100);
         session.TurnState.LastAudioReceivedUtc = DateTimeOffset.UtcNow;
 
@@ -8904,6 +9637,393 @@ public sealed class JiboWebSocketServiceTests
             Assert.Equal(expectedTranscript, session.LastTranscript);
         Assert.False(session.TurnState.AwaitingTurnCompletion);
         Assert.Equal(0, session.TurnState.IncompletePegasusDeferralCount);
+    }
+
+    [Theory]
+    [InlineData("what are you doing for nascar and tell me a riddle and tell me")]
+    [InlineData("what are you doing for nascar and tell me a riddle and what’s your glitter")]
+    [InlineData("play ping pong and tell me a riddle my mortal kombat")]
+    public void CompoundRecovery_DoesNotDiscardExplicitFollowUpsOrExpandToOtherPairs(string transcript)
+    {
+        Assert.NotEqual(2, PegasusQuipRoutes.FindCompoundRequest(transcript, transcript)?.Length);
+    }
+
+    [Theory]
+    [InlineData("play ping pong and tell me a red", "tell me a")]
+    [InlineData("play ping pong and show me a skill lie", "show me a")]
+    [InlineData("play ping pong and tell me a riddle", null)]
+    [InlineData("play ping pong and tell me a riddle and tell me your cloud version", null)]
+    public void CompoundFragments_WaitForAnUnresolvedOpeningAndLeaveSupportedCommandsAlone(
+        string transcript, string? expectedOpening)
+    {
+        Assert.Equal(expectedOpening, PegasusQuipRoutes.FindUnfinishedClause(transcript, transcript)?.RejoinPrefix);
+    }
+    [Theory]
+    [InlineData("show me mittens and what", "show me mittens and what", "robot_show_mittens", "RA_JBO_ShowMittens")]
+    [InlineData("show me mittens and what", "what is your cloud version", "compound_conversation", "Compoundcloudversion")]
+    [InlineData("show me your christmas tree and do something",
+        "show me your christmas tree and show me mittens", "compound_pegasus_quips", "Compoundrobotshowmittens")]
+    [InlineData("show me your christmas tree and your",
+        "your mittens", "compound_pegasus_quips", "Compoundrobotshowmittens")]
+    [InlineData("show me mittens and your christmas",
+        "your christmas tree", "compound_pegasus_quips", "Compoundrobotshowmittens")]
+    [InlineData("show me your christmas tree and your mittens and what",
+        "what is your cloud version", "compound_conversation", "Compoundcloudversion")]
+    public async Task BufferedHotphraseOggAudio_VisualFollowUpWaitsForSpeechBeforeFinishing(
+        string partial, string latest, string expectedIntent, string expectedPrompt)
+    {
+        var stt = new QueuedBufferedAudioSttStrategy(partial, latest);
+        var store = new InMemoryCloudStateStore();
+        var service = CreateService(store, sttStrategies: [stt]);
+        const string token = "hub-visual-follow-up";
+        WebSocketMessageEnvelope Envelope(string? text = null, byte[]? binary = null) => new()
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = token,
+            Text = text,
+            Binary = binary
+        };
+
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"LISTEN","transID":"visual-follow-up","data":{"hotphrase":true,"rules":["launch"]}}"""));
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"CONTEXT","transID":"visual-follow-up","data":{}}"""));
+        foreach (var frame in new[]
+                 {
+                     BuildOggFrame(0x02, "OpusHead"), BuildOggFrame(0x00, "OpusTags"),
+                     BuildOggFrame(0x00), BuildOggFrame(0x00), BuildOggFrame(0x00), BuildOggFrame(0x00)
+                 })
+            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: frame)));
+
+        var session = Assert.IsType<CloudSession>(store.FindSessionByToken(token));
+        session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddMilliseconds(-3100);
+        stt.BeforeTranscriptAsync = async probe =>
+        {
+            if (probe != 1) return;
+            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x00))));
+            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x00))));
+        };
+
+        Assert.Empty(await service.HandleIdleAsync(session, Envelope()));
+        Assert.Equal(partial, session.TurnState.DeferredPegasusClauseTranscript);
+        Assert.Null(session.LastIntent);
+        Assert.Empty(await service.HandleIdleAsync(session, Envelope()));
+
+        session.TurnState.AutoFinalizeBlockedUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(-1);
+        session.TurnState.LastAutoFinalizeAttemptUtc = DateTimeOffset.UtcNow.AddMilliseconds(-350);
+        var replies = await service.HandleIdleAsync(session, Envelope());
+
+        Assert.Equal(expectedIntent, session.LastIntent);
+        var playback = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        Assert.Contains(expectedPrompt, playback.Text);
+        if (expectedIntent == "compound_conversation")
+            Assert.Contains("Compoundrobotshowmittens", playback.Text);
+        if (expectedIntent == "compound_pegasus_quips")
+            Assert.Contains("Compoundrobotshowchristmastree", playback.Text);
+    }
+
+    [Theory]
+    [InlineData("what are your plans for nascar and tell me", false, 0, 3)]
+    [InlineData("what are your plans for nascar and tell me", false, 1, 4)]
+    [InlineData("what are your plans for nascar and tell me", false, 2, 4)]
+    [InlineData("what are your plans for nascar and tell me", true, 2, 3)]
+    [InlineData("what are your plans for nascar and tell me", false, 3, 4)]
+    [InlineData("what's your plans for nascar and tell me a", false, 2, 4)]
+    [InlineData("what's your plans for nascar and tell me a", true, 2, 3)]
+    [InlineData("what are you doing for nascar and tell me a", false, 2, 4,
+        " what's your glitter", " my mortal kombat")]
+    [InlineData("what are you doing for nascar and tell me a", true, 2, 3,
+        " my mortal kombat")]
+    [InlineData("what are you doing for nascar and tell me a", false, 2, 3, "", "",
+        "what are you doing for nascar and", " red")]
+    [InlineData("what are you doing for nascar and tell me a", true, 2, 3, "", "",
+        "what are you doing for nascar and", " red")]
+    [InlineData("what are you doing for nascar and tell me a", false, 2, 4, "", "", null, " reed")]
+    [InlineData("what are you doing for nascar and tell me a", true, 2, 3, "", "", null, " rid dill")]
+    public async Task BufferedHotphraseOggAudio_PausedNascarReadsUnprobedAudioBeforeFinalizing(
+        string partial, bool extraCommandInConfirmation, int appendedPages,
+        int expectedProbes, string firstCompleteSuffix = "", string confirmationSuffix = "", string? dangling = null,
+        string partialSuffix = "")
+    {
+        var full = partial.EndsWith(" a", StringComparison.Ordinal) ? partial + " riddle" : partial + " a riddle";
+        var withExtraCommand = full + " and tell me your cloud version";
+        var confirmed = extraCommandInConfirmation ? withExtraCommand : full + confirmationSuffix;
+        var firstPartial = partial + partialSuffix;
+        string[] transcripts = [firstPartial, full + firstCompleteSuffix, confirmed, withExtraCommand];
+        var stt = new QueuedBufferedAudioSttStrategy(dangling is null ? transcripts : [dangling, .. transcripts]);
+        var store = new InMemoryCloudStateStore();
+        var service = CreateService(store, sttStrategies: [stt]);
+        const string token = "hub-paused-nascar-confirmation";
+        WebSocketMessageEnvelope Envelope(string? text = null, byte[]? binary = null) => new()
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = token,
+            Text = text,
+            Binary = binary
+        };
+
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"LISTEN","transID":"nascar-confirmation","data":{"hotphrase":true,"rules":["launch"]}}"""));
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"CONTEXT","transID":"nascar-confirmation","data":{}}"""));
+        foreach (var frame in new[]
+                 {
+                     BuildOggFrame(0x02, "OpusHead"), BuildOggFrame(0x00, "OpusTags"),
+                     BuildOggFrame(0x00), BuildOggFrame(0x00), BuildOggFrame(0x00),
+                     BuildOggFrame(0x00)
+                 })
+            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: frame)));
+
+        var session = Assert.IsType<CloudSession>(store.FindSessionByToken(token));
+        session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddMilliseconds(-3100);
+        var probes = 0;
+        stt.BeforeTranscriptAsync = async probe =>
+        {
+            probes = probe;
+            var confirmationProbe = dangling is null ? 3 : 4;
+            var pages = probe == confirmationProbe ? appendedPages : probe > confirmationProbe ? 0 : 2;
+            for (var i = 0; i < pages; i++)
+                Assert.Empty(await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x00))));
+        };
+
+        Assert.Empty(await service.HandleIdleAsync(session, Envelope()));
+        if (dangling is not null)
+        {
+            Assert.Equal(dangling, session.TurnState.DeferredPegasusClauseTranscript);
+            session.TurnState.AutoFinalizeBlockedUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(-1);
+            session.TurnState.LastAutoFinalizeAttemptUtc = DateTimeOffset.UtcNow.AddMilliseconds(-350);
+            Assert.Empty(await service.HandleIdleAsync(session, Envelope()));
+        }
+
+        Assert.Equal(firstPartial, session.TurnState.DeferredPegasusClauseTranscript);
+        Assert.Null(session.LastIntent);
+        session.TurnState.AutoFinalizeBlockedUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(-1);
+        session.TurnState.LastAutoFinalizeAttemptUtc = DateTimeOffset.UtcNow.AddMilliseconds(-350);
+        Assert.Empty(await service.HandleIdleAsync(session, Envelope()));
+        Assert.Null(session.LastIntent);
+
+        session.TurnState.LastAutoFinalizeAttemptUtc = DateTimeOffset.UtcNow.AddMilliseconds(-350);
+        var replies = await service.HandleIdleAsync(session, Envelope());
+        if (expectedProbes == 4)
+        {
+            Assert.Empty(replies);
+            session.TurnState.LastAutoFinalizeAttemptUtc = DateTimeOffset.UtcNow.AddMilliseconds(-350);
+            replies = await service.HandleIdleAsync(session, Envelope());
+        }
+
+        Assert.Equal(expectedProbes + (dangling is null ? 0 : 1), probes);
+        var skill = Assert.Single(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
+        Assert.Contains("Compoundrobotplansfornascar", skill.Text);
+        Assert.Contains("Compoundrobottellriddle", skill.Text);
+        if (extraCommandInConfirmation || expectedProbes == 4)
+            Assert.Contains("Compoundcloudversion", skill.Text);
+        Assert.Equal(expectedProbes == 4 ? withExtraCommand : confirmed, session.LastTranscript);
+    }
+
+    [Theory]
+    [InlineData("what are your plans for nascar and tell me",
+        "what are your plans for nascar and tell me a riddle")]
+    [InlineData("tell me the weather today then tell me the weather tomorrow",
+        "tell me the weather today then tell me the weather tomorrow then tell me your cloud version")]
+    [InlineData("who is your favorite reindeer in do you like hallows on",
+        "who is your favorite reindeer in do you like hollives on pizza")]
+    [InlineData("do you want your picture taken and tell me a riddle",
+        "do you want your picture taken and tell me a riddle", true)]
+    [InlineData("what are you doing for nascar and show me a riddle",
+        "what are you doing for nascar and show me a riddle", true, null, true)]
+    [InlineData("what are you doing for nascar and show me a riddle",
+        "what are you doing for nascar and show me a riddle and tell me your cloud version", true, null, true, true)]
+    [InlineData("tell me a riddle then could you please beat boss",
+        "tell me a riddle then could you please beatbox")]
+    [InlineData("tell me a riddle then could you please beat boss",
+        "tell me a riddle then could you please beatbox and tell me your cloud version", false,
+        "tell me a riddle then could you please beatbox")]
+    public async Task BufferedHotphraseOggAudio_DistinguishesNewSpeechFromSilentEndPageAfterSlowProbe(
+        string partialTranscript, string fullTranscript, bool onlyComfortNoise = false, string? earlyAlternative = null,
+        bool leadingComfortNoisePage = false, bool unknownQuietPage = false)
+    {
+        var stateStore = new InMemoryCloudStateStore();
+        var stt = new QueuedBufferedAudioSttStrategy(partialTranscript, fullTranscript)
+        {
+            FirstProbeAlternatives = earlyAlternative is null ? [] : [new SttHypothesis(earlyAlternative, 0.74f)]
+        };
+        var service = CreateService(stateStore, sttStrategies: [stt]);
+        const string token = "hub-stale-compound-probe";
+        WebSocketMessageEnvelope Envelope(string? text = null, byte[]? binary = null) => new()
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = token,
+            Text = text,
+            Binary = binary
+        };
+
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"LISTEN","transID":"trans-stale-compound-probe","data":{"hotphrase":true,"rules":["launch"]}}"""));
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"CONTEXT","transID":"trans-stale-compound-probe","data":{"hotphrase":true}}"""));
+        foreach (var frame in new[]
+                 {
+                     BuildOggFrame(0x02, "OpusHead"), BuildOggFrame(0x00, "OpusTags"),
+                     BuildOggFrame(0x00), BuildOggFrame(0x00), BuildOggFrame(0x00),
+                     BuildOggFrame(0x00), BuildOggFrame(0x00), BuildOggFrame(0x00)
+                 })
+            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: frame)));
+
+        var session = stateStore.FindSessionByToken(token);
+        Assert.NotNull(session);
+        session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddMilliseconds(-3100);
+        session.TurnState.LastAudioReceivedUtc = DateTimeOffset.UtcNow;
+        stt.BeforeTranscriptAsync = async probe =>
+        {
+            if (probe != 1) return;
+
+            byte[] endFrame;
+            if (onlyComfortNoise)
+            {
+                endFrame = new byte[31];
+                "OggS"u8.CopyTo(endFrame);
+                endFrame[5] = 0x04;
+                endFrame[26] = 1;
+                endFrame[27] = 3;
+                byte[] comfortNoisePacket = [0xf8, 0xff, 0xfe];
+                comfortNoisePacket.CopyTo(endFrame.AsSpan(28));
+                if (leadingComfortNoisePage)
+                {
+                    var quietPage = endFrame.ToArray();
+                    quietPage[5] = 0;
+                    if (unknownQuietPage) quietPage[^1] = 0xfd;
+                    Assert.Empty(await service.HandleMessageAsync(Envelope(binary: quietPage)));
+                }
+            }
+            else
+            {
+                Assert.Empty(await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x00))));
+                endFrame = BuildOggFrame(0x04);
+            }
+
+            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: endFrame)));
+            session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddSeconds(-10);
+        };
+
+        var firstReplies = await service.HandleIdleAsync(session, Envelope());
+        if (onlyComfortNoise && !unknownQuietPage)
+        {
+            Assert.Equal(3, firstReplies.Count);
+            Assert.Equal(fullTranscript, session.LastTranscript);
+            Assert.Equal("compound_pegasus_quips", session.LastIntent);
+            Assert.False(session.TurnState.AwaitingTurnCompletion);
+            return;
+        }
+
+        Assert.Empty(firstReplies);
+        Assert.True(session.TurnState.AwaitingTurnCompletion);
+        Assert.Equal(1, session.TurnState.IncompletePegasusDeferralCount);
+        Assert.Null(session.LastIntent);
+
+        Assert.Equal(3, (await service.HandleIdleAsync(session, Envelope())).Count);
+        Assert.Equal(fullTranscript, session.LastTranscript);
+        Assert.StartsWith("compound_", session.LastIntent);
+        Assert.False(session.TurnState.AwaitingTurnCompletion);
+    }
+
+    [Theory]
+    [InlineData("can you use a b's b box and tell me a riddle i will get a",
+        "can you beesbee box and tell me a riddle", true, true)]
+    [InlineData("can you use a b's b box and tell me a riddle i will get a",
+        "can you beat box", true, false)]
+    [InlineData("can you use a b's b box and tell me a riddle and tell me the weather",
+        "can you beat box and tell me a riddle", false, false)]
+    [InlineData("could you please be boss",
+        "can you beat box and tell me a riddle", true, false)]
+    [InlineData("can you use a b's b box and tell me a riddle i will get a",
+        "can you beat box and tell me a riddle", false, true, true)]
+    [InlineData("can you use a b's b box and tell me a riddle and tell me the weather",
+        "can you beat box and tell me a riddle", false, false, true)]
+    [InlineData("could you b box then give me a riddle",
+        "could you beat box then give me a riddle", true, true)]
+    [InlineData("can you use a b s b box and then can you tell me a riddle",
+        "can you beat box and then can you tell me a riddle", false, true, true)]
+    [InlineData("can you b box in give me another riddle",
+        "can you beat box and give me another riddle", true, true)]
+    [InlineData("could you build a bee box and then give me a riddle",
+        "could you beat box and then give me a riddle", false, false, true)]
+    [InlineData("could you b box then give me a riddle and tell me the weather",
+        "could you beat box then give me a riddle", false, false, true)]
+    [InlineData("can you b box", "can you beat box", false, true, true, "robot_beatbox")]
+    [InlineData("could you bee box", "could you beatbox", false, true, true, "robot_beatbox")]
+    [InlineData("could you bee box", "could you beatbox and tell me a riddle", false, false, true, "robot_beatbox")]
+    [InlineData("can you b box", "can you bee box", false, false, true, "robot_beatbox")]
+    [InlineData("could you build a bee box", "could you beatbox", false, false, true, "robot_beatbox")]
+    [InlineData("could you please be boss", "could you please beatbox", false, false, true, "robot_beatbox")]
+    [InlineData("can you bee box", "can you beat box", false, false, false, "robot_beatbox")]
+    [InlineData("could you please be boss", "could you please beat box", true, true, false, "robot_beatbox")]
+    [InlineData("could you please be boss", "could you please be boss", true, false, false, "robot_beatbox")]
+    [InlineData("could you please be the boss", "could you please beat box", false, false, false, "robot_beatbox")]
+    [InlineData("could you please be boss", "could you please beat box and tell me a riddle", true, false, false, "robot_beatbox")]
+    [InlineData("tell me a riddle then could you please beat boss",
+        "tell me a riddle then could you please beatbox", true, true)]
+    [InlineData("give me a riddle then could you b box",
+        "give me a riddle then could you beatbox", false, true, true)]
+    [InlineData("give me a riddle then could you b box",
+        "could you beatbox then give me a riddle", true, false, true)]
+    [InlineData("give me a riddle then could you b box and tell me the weather",
+        "give me a riddle then could you beatbox", false, false, true)]
+    [InlineData("give me a riddle then could you please meet boss",
+        "give me a riddle then could you please beatbox", false, false, true)]
+    [InlineData("can you beatbox and tell mia rental",
+        "can you beatbox and tell me a riddle", false, true, true)]
+    [InlineData("can you beatbox and tell me about a rental",
+        "can you beatbox and tell me a riddle", false, false, true)]
+    public async Task BufferedHotphraseOggAudio_RecoversBeatboxConservatively(
+        string firstTranscript, string retryTranscript, bool shouldRetry, bool shouldUseRetry,
+        bool candidateInFirstResponse = false, string expectedIntent = "compound_pegasus_quips")
+    {
+        var store = new InMemoryCloudStateStore();
+        var stt = new RetryableBufferedAudioSttStrategy(firstTranscript, retryTranscript, candidateInFirstResponse,
+            includeStandaloneDecoy: expectedIntent == "compound_pegasus_quips");
+        var service = CreateService(store, sttStrategies: [stt]);
+        const string token = "hub-beatbox-wider-search";
+        WebSocketMessageEnvelope Envelope(string? text = null, byte[]? binary = null) => new()
+        {
+            HostName = "neo-hub.jibo.com",
+            Path = "/listen",
+            Kind = "neo-hub-listen",
+            Token = token,
+            Text = text,
+            Binary = binary
+        };
+
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"LISTEN","transID":"trans-beatbox-wider-search","data":{"hotphrase":true,"rules":["launch"]}}"""));
+        await service.HandleMessageAsync(Envelope(
+            """{"type":"CONTEXT","transID":"trans-beatbox-wider-search","data":{"hotphrase":true}}"""));
+        foreach (var frame in new[]
+                 {
+                     BuildOggFrame(0x02, "OpusHead"), BuildOggFrame(0x00, "OpusTags"),
+                     BuildOggFrame(0x00), BuildOggFrame(0x00), BuildOggFrame(0x00)
+                 })
+            Assert.Empty(await service.HandleMessageAsync(Envelope(binary: frame)));
+
+        var session = store.FindSessionByToken(token);
+        Assert.NotNull(session);
+        session.TurnState.FirstAudioReceivedUtc = DateTimeOffset.UtcNow.AddSeconds(-2);
+        session.TurnState.LastAudioReceivedUtc = DateTimeOffset.UtcNow;
+        var replies = await service.HandleMessageAsync(Envelope(binary: BuildOggFrame(0x04)));
+
+        Assert.Equal(shouldRetry ? 1 : 0, stt.RetryCount);
+        Assert.Equal(shouldUseRetry ? retryTranscript : firstTranscript, session.LastTranscript);
+        if (expectedIntent == "robot_beatbox")
+            Assert.Equal(shouldUseRetry, session.LastIntent == expectedIntent);
+        if (!shouldUseRetry) return;
+
+        Assert.Equal(expectedIntent, session.LastIntent);
+        Assert.Contains(replies, reply => ReadReplyType(reply) == "SKILL_ACTION");
     }
 
     [Fact]
@@ -9376,15 +10496,18 @@ public sealed class JiboWebSocketServiceTests
         Assert.Equal("@be/joke",
             skillPayload.RootElement.GetProperty("data").GetProperty("skill").GetProperty("id").GetString());
 
-        var meta = skillPayload.RootElement
+        var play = skillPayload.RootElement
             .GetProperty("data")
             .GetProperty("action")
             .GetProperty("config")
             .GetProperty("jcp")
             .GetProperty("config")
-            .GetProperty("play")
-            .GetProperty("meta");
+            .GetProperty("play");
+        var esml = System.Xml.Linq.XElement.Parse(play.GetProperty("esml").GetString()!);
+        Assert.NotEmpty(esml.Descendants("break"));
+        Assert.NotEmpty(esml.Descendants("anim"));
 
+        var meta = play.GetProperty("meta");
         Assert.Equal("RUNTIME_PROMPT", meta.GetProperty("prompt_id").GetString());
         Assert.Equal("AN", meta.GetProperty("prompt_sub_category").GetString());
         Assert.Equal("runtime-joke", meta.GetProperty("mim_id").GetString());
@@ -9428,7 +10551,9 @@ public sealed class JiboWebSocketServiceTests
             .GetProperty("esml")
             .GetString();
 
-        Assert.Contains("<anim cat='dance' filter='music, ", esml, StringComparison.Ordinal);
+        var animation = Assert.Single(ParseStockAnimationEsml(esml!).Descendants("anim"));
+        Assert.Equal("dance", (string?)animation.Attribute("cat"));
+        Assert.Equal("&(music),!(beat-box,house,short)", (string?)animation.Attribute("filter"));
         Assert.Equal("chitchat-skill",
             skillPayload.RootElement.GetProperty("data").GetProperty("skill").GetProperty("id").GetString());
     }
@@ -9594,8 +10719,12 @@ public sealed class JiboWebSocketServiceTests
         Assert.Contains("I do not know your birthday yet", otherEsml, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task ClientAsrSurpriseOffer_PersistsPendingOfferAndResolvesYesFollowUp()
+    [Theory]
+    [InlineData("yes", "proactive_pizza_fact", true)]
+    [InlineData("Share it and tell me a riddle", "compound_pegasus_quips", true)]
+    [InlineData("Yes please and tell me a riddle", "compound_pegasus_quips", true)]
+    [InlineData("No thanks and tell me a riddle", "compound_pegasus_quips", false)]
+    public async Task ClientAsrSurpriseOffer_ResolvesPendingOfferAndClosesIt(string reply, string expectedIntent, bool acceptsOffer)
     {
         var token = _store.IssueRobotToken("proactivity-device-a");
 
@@ -9650,15 +10779,39 @@ public sealed class JiboWebSocketServiceTests
             Path = "/listen",
             Kind = "neo-hub-listen",
             Token = token,
-            Text = """{"type":"CLIENT_ASR","transID":"trans-proactive-offer-yes","data":{"text":"yes"}}"""
+            Text = JsonSerializer.Serialize(new
+            {
+                type = "CLIENT_ASR", transID = "trans-proactive-offer-response", data = new { text = reply }
+            })
         });
 
         Assert.Equal(3, followUpReplies.Count);
         using (var followUpListenPayload = JsonDocument.Parse(followUpReplies[0].Text!))
         {
-            Assert.Equal("proactive_pizza_fact",
+            Assert.Equal(expectedIntent,
                 followUpListenPayload.RootElement.GetProperty("data").GetProperty("nlu").GetProperty("intent")
                     .GetString());
+        }
+
+        var followUpSkill = Assert.Single(followUpReplies, item => ReadReplyType(item) == "SKILL_ACTION");
+        using (var followUpSkillPayload = JsonDocument.Parse(followUpSkill.Text!))
+        {
+            var esml = followUpSkillPayload.RootElement.GetProperty("data").GetProperty("action").GetProperty("config")
+                .GetProperty("jcp").GetProperty("config").GetProperty("play").GetProperty("esml").GetString();
+            if (acceptsOffer)
+                Assert.Contains("100 acres of pizza", esml);
+            else
+                Assert.DoesNotContain("100 acres of pizza", esml);
+
+            if (expectedIntent == "compound_pegasus_quips")
+            {
+                var playback = XElement.Parse(esml!);
+                var riddle = await AssertCatalogRiddleAsync(playback);
+                Assert.EndsWith(riddle.Value, playback.Value, StringComparison.Ordinal);
+                var offerReply = playback.Value[..^riddle.Value.Length].TrimEnd();
+                Assert.EndsWith(acceptsOffer ? "That's a lot of pizza." : "We can save the pizza fact for another time.",
+                    offerReply, StringComparison.Ordinal);
+            }
         }
 
         session = _store.FindSessionByToken(token);
@@ -10819,7 +11972,7 @@ public sealed class JiboWebSocketServiceTests
             Path = "/listen",
             Kind = "neo-hub-listen",
             Token = token,
-            Text = """{"type":"CLIENT_ASR","transID":"trans-chitchat-emotion","data":{"text":"smile"}}"""
+            Text = """{"type":"CLIENT_ASR","transID":"trans-chitchat-emotion","data":{"text":"look happy"}}"""
         });
 
         Assert.Equal(3, replies.Count);
@@ -11151,7 +12304,8 @@ public sealed class JiboWebSocketServiceTests
         ICommuteReportProvider? commuteReportProvider = null,
         INewsBriefingProvider? newsBriefingProvider = null,
         IReadOnlyList<ISttStrategy>? sttStrategies = null,
-        IJiboRandomizer? randomizer = null)
+        IJiboRandomizer? randomizer = null,
+        bool useCloudStateForInteraction = false)
     {
         var contentRepository = new InMemoryJiboExperienceContentRepository();
         var contentCache = new JiboExperienceContentCache(contentRepository);
@@ -11162,7 +12316,8 @@ public sealed class JiboWebSocketServiceTests
             weatherReportProvider,
             calendarReportProvider,
             commuteReportProvider,
-            newsBriefingProvider);
+            newsBriefingProvider,
+            cloudStateStore: useCloudStateForInteraction ? stateStore : null);
         var conversationBroker = new DemoConversationBroker(interactionService);
         var sttSelector = new DefaultSttStrategySelector(sttStrategies ?? [new SyntheticBufferedAudioSttStrategy()]);
         var sink = new NullTurnTelemetrySink();
@@ -11407,12 +12562,41 @@ public sealed class JiboWebSocketServiceTests
         }
     }
 
+    private sealed class RetryableBufferedAudioSttStrategy(
+        string first, string alternate, bool candidateInFirstResponse, bool includeStandaloneDecoy)
+        : ISttStrategy, IBufferedAudioSttRetry
+    {
+        public string Name => "retryable-buffered-audio";
+        public int RetryCount { get; private set; }
+
+        public bool CanHandle(TurnContext turn) => turn.Attributes.ContainsKey("bufferedAudioFrames");
+
+        public Task<SttResult> TranscribeAsync(TurnContext turn, CancellationToken cancellationToken) =>
+            Task.FromResult(new SttResult
+            {
+                Text = first,
+                Provider = Name,
+                Alternatives = candidateInFirstResponse
+                    ? includeStandaloneDecoy
+                        ? [new SttHypothesis("can you beat box", 0.81f), new SttHypothesis(alternate, 0.79f)]
+                        : [new SttHypothesis(alternate, 0.79f)]
+                    : []
+            });
+
+        public Task<SttResult?> TranscribeWithWiderSearchAsync(TurnContext turn, CancellationToken cancellationToken, bool applyAudioPreprocessing)
+        {
+            RetryCount++;
+            return Task.FromResult<SttResult?>(new SttResult { Text = alternate, Provider = Name });
+        }
+    }
+
     private sealed class QueuedBufferedAudioSttStrategy(params string[] transcripts) : ISttStrategy
     {
         private readonly Queue<string> _transcripts = new(transcripts);
 
         public string Name => "queued-buffered-audio";
         public Func<int, Task>? BeforeTranscriptAsync { get; set; }
+        public IReadOnlyList<SttHypothesis> FirstProbeAlternatives { get; init; } = [];
 
         public bool CanHandle(TurnContext turn)
         {
@@ -11429,6 +12613,7 @@ public sealed class JiboWebSocketServiceTests
                 Text = text,
                 Provider = Name,
                 Confidence = 0.75f,
+                Alternatives = probe == 1 ? FirstProbeAlternatives : [],
                 Locale = turn.Locale
             };
         }

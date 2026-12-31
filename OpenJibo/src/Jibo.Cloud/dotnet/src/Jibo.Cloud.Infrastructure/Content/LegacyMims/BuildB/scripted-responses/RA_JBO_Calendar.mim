@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't keep a personal calendar yet, but one of these days I'll learn how to do that.",
+			"prompt": "I can read your appointments in your personal report once you connect your calendar in the Open Jibo portal. To hear it, say Hey Jibo, personal report.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Calendar_AN_01"
 		}

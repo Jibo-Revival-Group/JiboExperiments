@@ -15,7 +15,7 @@ internal static class PartOfDayCorrectionReplyBuilder
         var context = new LegacyMimConditionEvaluator.Context(
             HolidayClaim: null,
             Holiday: null,
-            CurrentDate: DateOnly.FromDateTime(localTime.LocalDateTime),
+            CurrentDate: DateOnly.FromDateTime(localTime.DateTime),
             PodClaim: claimed.ToClaimToken(),
             Pod: JiboPartOfDayExtensions.GetPartOfDay(localTime).ToPodToken(),
             HasSpeaker: !string.IsNullOrWhiteSpace(displayName));

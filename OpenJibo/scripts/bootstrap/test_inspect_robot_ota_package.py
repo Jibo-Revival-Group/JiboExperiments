@@ -1,3 +1,5 @@
+import contextlib
+import json
 import hashlib
 import importlib.util
 import io
@@ -76,6 +78,39 @@ class OuterOtaPackageInspectorTests(unittest.TestCase):
         self.assertIn("executable-hooks-require-manual-review", result["Blockers"])
         self.assertIn("nested-filesystem-archive-not-inspected", result["Blockers"])
         self.assertNotIn("memberSha1CompatibilityOnly", result["Members"]["preinstall"])
+
+    def test_package_pin_is_checked_before_tar_parsing(self) -> None:
+        path = self.root / "release.tar"
+        make_tar(path, [(tarfile.TarInfo("filesystem.tar.bz2"), b"payload")])
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        report = inspector.inspect_package(str(path), expected_sha256=digest.upper())
+        self.assertTrue(report["ExpectedArchiveSha256Verified"])
+        self.assertEqual(report["ArchiveDigests"]["sha256"], digest)
+        self.assertFalse(report["CanOfferUpdates"])
+
+        with patch.object(inspector, "_preflight_raw_tar", side_effect=AssertionError("tar parser ran")):
+            for expected, reason in (("0" * 64, "expected-archive-sha256-mismatch"),
+                                     ("bad-pin", "invalid-expected-archive-sha256")):
+                with self.subTest(expected=expected), self.assertRaisesRegex(inspector.InspectionError, reason):
+                    inspector.inspect_package(str(path), expected_sha256=expected)
+
+    def test_package_changes_or_growth_are_refused_during_inspection(self) -> None:
+        path = self.root / "changing-package.tar"
+        original_preflight = inspector._preflight_raw_tar
+        for grow in (False, True):
+            make_tar(path, [(tarfile.TarInfo("filesystem.tar.bz2"), b"unique payload bytes")])
+            raw = path.read_bytes()
+            digest = hashlib.sha256(raw).hexdigest()
+
+            def change_after_preflight(source, size):
+                original_preflight(source, size)
+                with path.open("r+b") as changing:
+                    changing.seek(size if grow else raw.index(b"unique payload bytes"))
+                    changing.write(b"\0" if grow else b"B")
+
+            with self.subTest(grow=grow), patch.object(inspector, "_preflight_raw_tar", change_after_preflight):
+                with self.assertRaisesRegex(inspector.InspectionError, "archive(-size)?-changed-during-inspection"):
+                    inspector.inspect_package(str(path), expected_sha256=digest)
 
     def test_optional_sha1_is_labeled_as_compatibility_only(self) -> None:
         content = b"synthetic archive content"
@@ -275,6 +310,28 @@ class OuterOtaPackageInspectorTests(unittest.TestCase):
         with self.assertRaises(inspector.InspectionError):
             inspector.inspect_package(str(path))
 
+    def test_cli_verifies_transferred_artifact_against_independent_pin(self) -> None:
+        import contextlib
+        import json
+
+        path = self.root / "retained.tar"
+        nested = make_nested_tar([(tarfile.TarInfo("etc/fixture-config"), b"fixture")])
+        make_tar(path, [(tarfile.TarInfo("filesystem.tar.bz2"), bz2.compress(nested))])
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        copied = self.root / "transferred.tar"
+        copied.write_bytes(path.read_bytes())
+        for expected, exit_code in ((digest, 0), ("0" * 64, 2)):
+            with self.subTest(exit_code=exit_code), contextlib.redirect_stdout(io.StringIO()) as output:
+                result = inspector.main([str(copied), "--inspect-filesystem", "--expected-sha256", expected])
+                report = json.loads(output.getvalue())
+                self.assertEqual(result, exit_code)
+                self.assertFalse(report["CanOfferUpdates"])
+                if exit_code == 0:
+                    self.assertTrue(report["ExpectedArchiveSha256Verified"])
+                    self.assertTrue(report["NestedFilesystemInspection"]["Performed"])
+                else:
+                    self.assertEqual(report["Errors"], ["expected-archive-sha256-mismatch"])
+
     def test_cli_failure_never_authorizes_offers(self) -> None:
         import contextlib
         import json
@@ -283,6 +340,97 @@ class OuterOtaPackageInspectorTests(unittest.TestCase):
             result = inspector.main([str(self.root / "missing.tar")])
         self.assertEqual(result, 2)
         self.assertFalse(json.loads(output.getvalue())["CanOfferUpdates"])
+
+
+class DetachedBackupInspectorTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.archive = Path(self.temp.name) / "private-archive.tar.bz2"
+
+    def fixture(self, paths=("private-dir/private-data",), *, kind=tarfile.REGTYPE, tar_format=tarfile.USTAR_FORMAT):
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w", format=tar_format) as archive:
+            for name in paths:
+                entry = tarfile.TarInfo(name)
+                entry.type = kind
+                contents = b"synthetic settings" if kind == tarfile.REGTYPE else b""
+                entry.size = len(contents)
+                if entry.issym():
+                    entry.linkname = "other"
+                archive.addfile(entry, io.BytesIO(contents))
+        self.archive.write_bytes(bz2.compress(out.getvalue()))
+        return self.archive.read_bytes()
+
+    def inspect(self, data):
+        return inspector.inspect_backup_archive(str(self.archive), expected_bytes=len(data),
+                                                expected_sha256=hashlib.sha256(data).hexdigest())
+
+    def test_receipt_bound_summary_never_exposes_names_or_extracts(self):
+        data = self.fixture()
+        stdout = io.StringIO()
+        args = [str(self.archive), "--inspect-backup", "--expected-bytes", str(len(data)),
+                "--expected-sha256", hashlib.sha256(data).hexdigest()]
+        with contextlib.redirect_stdout(stdout):
+            self.assertEqual(inspector.main(args), 0)
+        report = json.loads(stdout.getvalue())
+        self.assertEqual(report["RegularFileCount"], 1)
+        self.assertEqual(report["DeclaredRegularFileBytes"], len(b"synthetic settings"))
+        self.assertTrue(report["ExpectedArchiveSha256Verified"])
+        self.assertFalse(report["PhysicalRestoreVerified"])
+        self.assertFalse(report["FilesystemExtractionPerformed"])
+        self.assertNotIn("private-", stdout.getvalue())
+        self.assertEqual(sorted(path.name for path in self.archive.parent.iterdir()), [self.archive.name])
+
+    def test_requires_the_exact_receipt(self):
+        data = self.fixture()
+        for size, digest, message in (
+            (len(data) - 1, hashlib.sha256(data).hexdigest(), "byte-count-mismatch"),
+            (len(data), "0" * 64, "sha256-mismatch"),
+            (len(data), None, "sha256-required"),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(inspector.InspectionError, message):
+                inspector.inspect_backup_archive(str(self.archive), expected_bytes=size, expected_sha256=digest)
+
+    def test_unsupported_members_and_paths_fail_closed(self):
+        for paths, kind, message in (
+            (("../outside",), tarfile.REGTYPE, "traversal-nested-path"),
+            (("a", "./a"), tarfile.REGTYPE, "duplicate-normalized"),
+            (("link",), tarfile.SYMTYPE, "nested-links"),
+        ):
+            data = self.fixture(paths, kind=kind)
+            with self.subTest(message=message), self.assertRaisesRegex(inspector.InspectionError, message):
+                self.inspect(data)
+
+    def test_gnu_tar_and_non_bzip2_inputs_are_refused(self):
+        data = self.fixture(tar_format=tarfile.GNU_FORMAT)
+        with self.assertRaisesRegex(inspector.InspectionError, "not-ustar"):
+            self.inspect(data)
+        data = b"opaque non-archive"
+        self.archive.write_bytes(data)
+        with self.assertRaisesRegex(inspector.InspectionError, "malformed-bzip2"):
+            self.inspect(data)
+
+    def test_compressed_expanded_and_entry_limits_apply(self):
+        data = self.fixture(("first", "second"))
+        for key, limit, message in (
+            ("MAX_NESTED_COMPRESSED_BYTES", len(data) - 1, "bytes-outside-inspection-limit"),
+            ("MAX_NESTED_DECOMPRESSED_BYTES", 1024, "nested-decompressed-byte-limit"),
+            ("MAX_NESTED_ENTRIES", 1, "nested-entry-count-limit"),
+        ):
+            with self.subTest(limit=key), patch.object(inspector, key, limit):
+                with self.assertRaisesRegex(inspector.InspectionError, message):
+                    self.inspect(data)
+
+    def test_matching_receipt_cannot_excuse_a_truncated_or_appended_stream(self):
+        original = self.fixture()
+        for data, message in (
+            (original[:-10], "truncated-bzip2"),
+            (original + bz2.compress(b"extra"), "trailing-data-after-bzip2"),
+        ):
+            self.archive.write_bytes(data)
+            with self.subTest(message=message), self.assertRaisesRegex(inspector.InspectionError, message):
+                self.inspect(data)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,11 @@ name: openjibo-runtime-preview-verify
 on:
   workflow_dispatch:
     inputs:
+      architecture:
+        description: Native platform to verify
+        type: choice
+        options: [amd64, arm64]
+        default: amd64
       source_commit:
         description: Published source commit (40 lowercase hex characters)
         required: true
@@ -12,17 +17,22 @@ on:
         required: true
         type: string
       avx2_digest:
-        description: AVX2 sha256 registry digest
-        required: true
+        description: AVX2 sha256 registry digest (required for AMD64 only)
+        required: false
         type: string
       publication_run_id:
-        description: Optional successful publisher run to independently verify both starter ZIPs
+        description: Successful publisher run (required for ARM64)
         required: false
         type: string
       ffmpeg_profile:
         description: Expected new FFmpeg label; legacy skips this added check
         type: choice
         options: [legacy, distro, audio]
+        default: legacy
+      application_publish:
+        description: Expected application publish mode; legacy skips this check
+        type: choice
+        options: [legacy, portable, linux-x64]
         default: legacy
 
 permissions:
@@ -32,7 +42,7 @@ jobs:
   verify:
     if: github.repository == 'transcendentsoftware-jd/JiboExperiments' && github.ref == 'refs/heads/main'
     environment: openjibo-runtime-release
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -45,6 +55,9 @@ jobs:
       AVX2_DIGEST: ${{ inputs.avx2_digest }}
       PUBLICATION_RUN_ID: ${{ inputs.publication_run_id }}
       FFMPEG_PROFILE: ${{ inputs.ffmpeg_profile }}
+      APP_PUBLISH: ${{ inputs.application_publish || 'legacy' }}
+      TARGET_ARCH: ${{ inputs.architecture || 'amd64' }}
+      PROFILE_SET: ${{ inputs.architecture == 'arm64' && 'portable' || 'portable avx2' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -52,9 +65,24 @@ jobs:
         run: |
           [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           [[ "$PORTABLE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          [[ "$AVX2_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          test "$PORTABLE_DIGEST" != "$AVX2_DIGEST"
+          case "$TARGET_ARCH:$(uname -m)" in
+            amd64:x86_64)
+              [[ "$AVX2_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+              test "$PORTABLE_DIGEST" != "$AVX2_DIGEST"
+              ;;
+            arm64:aarch64)
+              test -z "$AVX2_DIGEST"
+              test -n "$PUBLICATION_RUN_ID"
+              test "$FFMPEG_PROFILE" = audio
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = "linux/$TARGET_ARCH"
           case "$FFMPEG_PROFILE" in legacy|distro|audio) ;; *) exit 1 ;; esac
+          case "$APP_PUBLISH:$TARGET_ARCH" in
+            legacy:*|portable:amd64|portable:arm64|linux-x64:amd64) ;;
+            *) echo 'Linux x64 application verification requires AMD64.' >&2; exit 1 ;;
+          esac
           if [ -n "$PUBLICATION_RUN_ID" ]; then
             [[ "$PUBLICATION_RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]]
           fi
@@ -74,14 +102,19 @@ jobs:
             --jq '{name,visibility,owner:.owner.login,html_url}' > verification/package.json
           jq -e '.owner == "Transcendent-Software-LLC" and .name == "openjibo-runtime"' verification/package.json
 
-      - name: Pull and verify both published image attestations
+      - name: Pull and verify the selected published image attestations
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          for profile in portable avx2; do
+          read -ra profiles <<< "$PROFILE_SET"
+          for profile in "${profiles[@]}"; do
             digest="$PORTABLE_DIGEST"
             if [ "$profile" = avx2 ]; then digest="$AVX2_DIGEST"; fi
-            docker pull "$IMAGE@$digest"
+            docker pull --platform "linux/$TARGET_ARCH" "$IMAGE@$digest"
+            platform=$(docker image inspect "$IMAGE@$digest" --format '{{.Os}}/{{.Architecture}}')
+            test "$platform" = "linux/$TARGET_ARCH"
+            printf '%s\n' "$platform" > "verification/$profile-platform.txt"
             gh attestation verify "oci://$IMAGE@$digest" \
               --repo transcendentsoftware-jd/JiboExperiments \
               --signer-workflow transcendentsoftware-jd/JiboExperiments/.github/workflows/openjibo-runtime-preview-publish.yml \
@@ -101,6 +134,10 @@ jobs:
                 --predicate-type https://spdx.dev/Document/v2.3 --format json \
                 > "verification/$profile-sbom-provenance.json"
             fi
+            if [ "$APP_PUBLISH" != legacy ]; then
+              bash OpenJibo/scripts/cloud/verify-runtime-app-publish.sh "$IMAGE@$digest" "$APP_PUBLISH" \
+                > "verification/$profile-application-publish.json"
+            fi
             if [ "$FFMPEG_PROFILE" = audio ]; then
               container=$(docker create --network none "$IMAGE@$digest")
               docker cp "$container:/usr/share/openjibo-ffmpeg" "verification/$profile-ffmpeg-source"
@@ -115,6 +152,7 @@ jobs:
         if: inputs.publication_run_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           gh run view "$PUBLICATION_RUN_ID" --repo "$GITHUB_REPOSITORY" \
             --json conclusion,headSha,headBranch,event,workflowName > verification/publisher-run.json
@@ -128,10 +166,16 @@ jobs:
           if any(run.get(key) != value for key, value in expected.items()):
               raise SystemExit('Publisher run identity or completion does not match')
           PY
-          for profile in portable avx2; do
+          read -ra profiles <<< "$PROFILE_SET"
+          for profile in "${profiles[@]}"; do
             directory="downloaded-$profile"
+            variant="$profile"
+            if [ "$TARGET_ARCH" = arm64 ]; then variant="arm64-$profile"; fi
             gh run download "$PUBLICATION_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-              --name "runtime-preview-$profile-$SOURCE_COMMIT" --dir "$directory"
+              --name "runtime-preview-$variant-$SOURCE_COMMIT" --dir "$directory"
+            if [ "$APP_PUBLISH" != legacy ]; then
+              cmp "$directory/application-publish.json" "verification/$profile-application-publish.json"
+            fi
             CPU_PROFILE="$profile" python3 - <<'PY'
           import json, os, re
           from pathlib import Path
@@ -150,6 +194,8 @@ jobs:
           expected_image = os.environ['IMAGE'] + '@' + digest
           if (root / 'runtime-image.txt').read_text().strip() != expected_image:
               raise SystemExit('Artifact image mismatch')
+          if os.environ['TARGET_ARCH'] == 'arm64' and (root / 'runtime-platform.txt').read_text().strip() != 'linux/arm64':
+              raise SystemExit('Artifact platform mismatch')
           (Path('verification') / (profile + '-zip-sha256.txt')).write_text(fields[0])
           PY
             archive_sha=$(cat "verification/$profile-zip-sha256.txt")
@@ -163,12 +209,88 @@ jobs:
           profile = os.environ['CPU_PROFILE']
           report = json.loads((Path('verification') / (profile + '-starter-provenance.json')).read_text())
           digest = os.environ['PORTABLE_DIGEST' if profile == 'portable' else 'AVX2_DIGEST']
+          declared_platform = 'linux/arm64' if os.environ['TARGET_ARCH'] == 'arm64' else None
           if (report.get('provenance_verified') is not True or
               report.get('declared_cpu_profile') != profile or
+              report.get('declared_runtime_platform') != declared_platform or
               report.get('runtime_image') != os.environ['IMAGE'] + '@' + digest):
               raise SystemExit('Verified ZIP identity mismatch')
           PY
           done
+
+      - name: Rehearse the verified ARM64 starter on a disposable native stack
+        if: inputs.architecture == 'arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          archive="$PWD/downloaded-portable/starter-portable-preview.zip"
+          sha=$(cat verification/portable-zip-sha256.txt)
+          printf '%s  %s\n' "$sha" "$archive" | sha256sum --check --status
+          receipt="$PWD/verification/arm64-starter-install.json"
+          work=$(mktemp -d "$RUNNER_TEMP/openjibo-arm64-starter.XXXXXX")
+          python3 -m zipfile -e "$archive" "$work"
+          cd "$work"
+          export COMPOSE_PROJECT_NAME="openjibo-arm64-starter-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          export COMPOSE_PROFILES=self-hosted
+          project_label="label=com.docker.compose.project=$COMPOSE_PROJECT_NAME"
+          existing_containers=$(docker container ls --all --quiet --filter "$project_label")
+          existing_networks=$(docker network ls --quiet --filter "$project_label")
+          existing_volumes=$(docker volume ls --quiet --filter "$project_label")
+          test -z "$existing_containers$existing_networks$existing_volumes"
+
+          chmod 755 scripts/cloud/postgres-init scripts/cloud/postgres-init/01-create-databases.sh
+
+          cleanup() {
+            result=$?
+            if [ -f .env ]; then
+              docker compose down --volumes --remove-orphans || result=1
+            fi
+            exit "$result"
+          }
+          trap cleanup EXIT
+
+          expected_image=$(docker image inspect "$IMAGE@$PORTABLE_DIGEST" --format '{{.Id}}')
+          assert_running() {
+            api=$(docker compose ps -q api)
+            migration=$(docker compose ps -aq migrate)
+            test -n "$api"
+            test -n "$migration"
+            test "$(docker inspect "$api" --format '{{.Image}}')" = "$expected_image"
+            test "$(docker inspect "$migration" --format '{{.Image}}/{{.State.Status}}/{{.State.ExitCode}}')" = "$expected_image/exited/0"
+            test "$(docker compose port api 8080)" = '127.0.0.1:8080'
+            curl --fail --silent --show-error --max-time 5 --retry 15 --retry-delay 2 \
+              --retry-all-errors --retry-max-time 45 --noproxy '*' http://127.0.0.1:8080/health >/dev/null
+          }
+
+          database() {
+            docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U openjibo -d "$1" -c "$2"
+          }
+
+          OPENJIBO_POSTGRES_PASSWORD="$(openssl rand -hex 24)" bash start.sh
+          assert_running
+          initial_api="$api"
+          env_sha=$(sha256sum .env)
+          docker compose exec -T api sh -ec 'printf %s openjibo-arm64-smoke > /data/published-starter-smoke.txt'
+          for db in openjibo_state openjibo_memory; do
+            database "$db" "CREATE TABLE public.openjibo_published_starter_smoke (marker text PRIMARY KEY); INSERT INTO public.openjibo_published_starter_smoke VALUES ('$db');"
+          done
+          docker compose down
+          bash start.sh
+          assert_running
+          test "$api" != "$initial_api"
+          test "$(sha256sum .env)" = "$env_sha"
+          test "$(docker compose exec -T api cat /data/published-starter-smoke.txt)" = openjibo-arm64-smoke
+          for db in openjibo_state openjibo_memory; do
+            test "$(database "$db" 'SELECT marker FROM public.openjibo_published_starter_smoke;')" = "$db"
+          done
+
+          jq -n --arg archiveSha256 "$sha" --arg sourceCommit "$SOURCE_COMMIT" \
+            --arg runtimeImage "$IMAGE@$PORTABLE_DIGEST" \
+            '{archiveSha256:$archiveSha256, sourceCommit:$sourceCommit, runtimeImage:$runtimeImage,
+              platform:"linux/arm64", freshInstall:true, migrationSucceeded:true, loopbackHealth:true,
+              repeatStart:true, environmentPreserved:true, dataRetained:true,
+              stateDatabaseRetained:true, memoryDatabaseRetained:true}' > "$receipt"
 
       - uses: actions/upload-artifact@v7
         with:

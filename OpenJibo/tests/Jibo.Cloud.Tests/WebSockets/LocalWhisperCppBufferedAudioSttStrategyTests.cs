@@ -1,3 +1,4 @@
+using Jibo.Cloud.Application.Abstractions;
 using Jibo.Cloud.Infrastructure.Audio;
 using Jibo.Cloud.Infrastructure.Platform;
 using Jibo.Runtime.Abstractions;
@@ -377,8 +378,11 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategyTests
         Assert.True(strategy.CanHandle(turn));
     }
 
-    [Fact]
-    public async Task TranscribeAsync_UsesFfmpegAndWhisperCpp_WhenConfigured()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [InlineData(true, false)]
+    public async Task TranscribeAsync_UsesFfmpegAndWhisperCpp_WhenConfigured(bool widerSearch, bool applyAudioPreprocessing = true)
     {
         var tempDirectory = Path.Combine(Path.GetTempPath(), $"openjibo-stt-test-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDirectory);
@@ -408,16 +412,19 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategyTests
                 }
             };
 
-            var result = await strategy.TranscribeAsync(turn);
+            var result = Assert.IsType<SttResult>(widerSearch
+                ? await ((IBufferedAudioSttRetry)strategy).TranscribeWithWiderSearchAsync(turn, default, applyAudioPreprocessing)
+                : await strategy.TranscribeAsync(turn));
 
             Assert.Equal("tell me a joke", result.Text);
             Assert.Equal("local-whispercpp-buffered-audio", result.Provider);
             Assert.Equal(2, runner.Calls.Count);
             Assert.Equal("ffmpeg", runner.Calls[0].FileName);
             Assert.Contains("-af", runner.Calls[0].Arguments);
-            Assert.Contains(runner.Calls[0].Arguments,
-                argument => argument.Contains("silenceremove", StringComparison.OrdinalIgnoreCase) &&
-                            argument.Contains("volume=8dB", StringComparison.OrdinalIgnoreCase));
+            var filter = applyAudioPreprocessing
+                ? "silenceremove=start_periods=1:start_duration=0.03:start_threshold=-45dB:stop_periods=-1:stop_duration=0.5:stop_threshold=-45dB,volume=8dB"
+                : "anull";
+            Assert.Contains(filter, runner.Calls[0].Arguments);
             Assert.Equal("whisper-cli", runner.Calls[1].FileName);
             Assert.Contains("-m", runner.Calls[1].Arguments);
             Assert.Contains("model.bin", runner.Calls[1].Arguments);
@@ -425,13 +432,13 @@ public sealed class LocalWhisperCppBufferedAudioSttStrategyTests
             Assert.Contains("--audio-ctx", runner.Calls[1].Arguments);
             Assert.Contains("512", runner.Calls[1].Arguments);
             Assert.Contains("-bs", runner.Calls[1].Arguments);
-            Assert.Contains("1", runner.Calls[1].Arguments);
+            var whisperArguments = runner.Calls[1].Arguments.ToArray();
+            Assert.Equal(widerSearch ? "4" : "1", whisperArguments[Array.IndexOf(whisperArguments, "-bs") + 1]);
             Assert.Contains("-nt", runner.Calls[1].Arguments);
             Assert.Contains("-t", runner.Calls[1].Arguments);
+            if (widerSearch) Assert.Empty(Directory.EnumerateFiles(tempDirectory));
             Assert.Equal(147, result.Metadata["bufferedAudioBytes"]);
-            Assert.Equal(
-                "silenceremove=start_periods=1:start_duration=0.03:start_threshold=-45dB:stop_periods=-1:stop_duration=0.5:stop_threshold=-45dB,volume=8dB",
-                result.Metadata["ffmpegAudioFilter"]);
+            Assert.Equal(filter, result.Metadata["ffmpegAudioFilter"]);
         }
         finally
         {

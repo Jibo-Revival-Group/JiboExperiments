@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't tell if that's true, but please be careful. You're very important to me.",
+			"prompt": "I can't tell whether you're impaired. If you might be impaired, please don't drive.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsNotDrunk_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Okay. But if you're not sure that's really true, please please don't drive a car.",
+			"prompt": "If you're unsure whether you're safe to drive, please get a ride instead.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsNotDrunk_AN_02"
 		}

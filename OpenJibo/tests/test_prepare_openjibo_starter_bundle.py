@@ -65,11 +65,24 @@ class StarterBundleTests(unittest.TestCase):
             self.assertNotIn("WHISPER_CPU_PROFILE", compose)
             self.assertNotIn("WHISPER_BUILD_JOBS", compose)
             self.assertEqual(compose.count("restart: unless-stopped"), 2)
-            self.assertNotIn('"5432:5432"', compose)
+            postgres = compose.split("\n  postgres:\n", 1)[1].split("\n  smoke:\n", 1)[0]
+            self.assertNotIn("ports:", postgres)
             self.assertIn('"127.0.0.1:8080:8080"', compose)
             self.assertEqual(compose.count("${OPENJIBO_POSTGRES_PASSWORD:?"), 3)
             self.assertIn(IMAGE.encode(), archive.read("start.sh"))
             self.assertIn(IMAGE.encode(), archive.read("Start.ps1"))
+
+    def test_source_loopback_and_tcp_readiness_preserve_legacy_starter_recipe(self):
+        compose_file = self.repo / "OpenJibo/docker-compose.yml"
+        source = compose_file.read_text(encoding="utf-8")
+        self.assertEqual(source.count('"127.0.0.1:5432:5432"'), 1)
+        tcp_check = '["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "openjibo", "-d", "openjibo_state"]'
+        socket_check = '["CMD-SHELL", "pg_isready -U openjibo -d openjibo_state"]'
+        self.assertEqual(source.count(tcp_check), 1)
+        legacy = source.replace('"127.0.0.1:5432:5432"', '"5432:5432"').replace(tcp_check, socket_check)
+        current_compose = bundle.transform_compose(source, IMAGE)
+        legacy_compose = bundle.transform_compose(legacy, IMAGE)
+        self.assertEqual(current_compose.replace(tcp_check, socket_check), legacy_compose)
 
     def test_rejects_invalid_digest(self):
         for image in ("openjibo:latest", "registry.example/repo@sha256:" + "A" * 64, "repo@sha256:" + "a" * 64):
@@ -146,15 +159,24 @@ class StarterBundleTests(unittest.TestCase):
             destination.write_bytes(data)
         env = {key: value for key, value in os.environ.items()
                if not key.startswith("COMPOSE_") and not key.startswith("OPENJIBO_")}
+        config = ["docker", "compose", "--profile", "self-hosted", "config", "--quiet"]
         compose_env = extracted / ".env"
         compose_env.write_text("OPENJIBO_POSTGRES_PASSWORD=strong-test-only-password\n")
-        result = subprocess.run(["docker", "compose", "config", "--quiet"], cwd=extracted, env=env,
+        result = subprocess.run(config, cwd=extracted, env=env,
                                 capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         compose_env.write_text("")
-        result = subprocess.run(["docker", "compose", "config", "--quiet"], cwd=extracted, env=env,
+        result = subprocess.run(config, cwd=extracted, env=env,
                                 capture_output=True, text=True, timeout=30, check=False)
         self.assertNotEqual(result.returncode, 0)
+
+        # Required service env files are checked only when their profile is enabled.
+        env["OPENJIBO_POSTGRES_PASSWORD"] = "strong-test-only-password"
+        compose_env.unlink()
+        result = subprocess.run(config, cwd=extracted, env=env,
+                                capture_output=True, text=True, timeout=30, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(".env", result.stderr)
 
 
 if __name__ == "__main__":

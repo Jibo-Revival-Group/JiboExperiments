@@ -19,6 +19,7 @@ public static class SessionRobotIdentityBinder
         var hasContextIdentity = TryReadGeneralRobotIdentity(contextPayloadOrEnvelopeText, out var robotId,
             out var accountId);
         if (!hasContextIdentity) robotId = session.DeviceId ?? string.Empty;
+        string? placeholderDeviceId = null;
         if (JiboIdentityResolver.IsStockOwnerPlaceholder(robotId))
         {
             var canonical = cloudStateStore is null
@@ -26,10 +27,20 @@ public static class SessionRobotIdentityBinder
                 : JiboIdentityResolver.FindRobotForStockOwnerPlaceholder(robotId, cloudStateStore);
             if (canonical is null) return false;
             robotId = canonical.RobotId;
+            placeholderDeviceId = canonical.DeviceId;
         }
         else if (!hasContextIdentity) return false;
 
-        session.DeviceId = robotId;
+        // Registration refresh looks up the observed device key. A matching
+        // CONTEXT alias must not replace the key of an existing verified binding.
+        var registeredDeviceId = ReadMetadataString(session, "registeredDeviceId");
+        var keepsBinding = !string.IsNullOrWhiteSpace(session.DeviceId) &&
+                           !string.IsNullOrWhiteSpace(registeredDeviceId) &&
+                           string.Equals(ReadMetadataString(session, "registeredRobotId"), robotId,
+                               StringComparison.OrdinalIgnoreCase) &&
+                           (placeholderDeviceId is null || string.Equals(registeredDeviceId, placeholderDeviceId,
+                               StringComparison.OrdinalIgnoreCase));
+        if (!keepsBinding) session.DeviceId = robotId;
         session.Metadata["robotID"] = robotId;
         session.Metadata["robotId"] = robotId;
         session.Metadata["friendlyId"] = robotId;

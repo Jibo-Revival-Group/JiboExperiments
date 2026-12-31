@@ -70,6 +70,13 @@ public static class LegacyMimCatalogImporter
                 var isCalendarEvent = mimId is "CalendarEventToday" or "CalendarEventTodayFullDay"
                     or "CalendarEventTomorrow" or "CalendarEventTomorrowFullDay";
                 var template = prompt.Prompt;
+                // Keep the authored acknowledgement and omit instructions for the retired mobile app.
+                if (mimId.StartsWith("OI_USR_Celebrates", StringComparison.Ordinal) &&
+                    template is not null && template.StartsWith("I'm always up for ", StringComparison.Ordinal) &&
+                    template.EndsWith("settings in the Jibo app.", StringComparison.OrdinalIgnoreCase))
+                {
+                    template = template[..(template.IndexOf('.') + 1)];
+                }
                 if (isWeatherComment)
                 {
                     // OpenJibo already supplies the current weather summary and icon.
@@ -86,10 +93,15 @@ public static class LegacyMimCatalogImporter
                     template,
                     preservePlaceholders || isChanceGame || isCalendarEvent || PegasusQuipRoutes.UsesRecognizedSpeaker(mimId) ||
                     PegasusQuipRoutes.UsesLoopBirthdayReferent(mimId) || PegasusQuipRoutes.UsesLoopPersonReferent(mimId) ||
-                    mimId is "JBO_WhenIsJiboBirthday" or "RN_TodayIsMyBirthday" or "RN_HappyHolidays" or "USR_HowOldAmI"
-                         or "RI_JBO_KnowsHappyBirthdaySong" or "JBO_WhatIsYourSign" or "RN_WhatCityTownIsThis"
+                    PegasusQuipRoutes.UsesLocationCity(mimId) ||
+                    mimId is "JBO_WhenIsJiboBirthday" or "JBO_WhenWereYouBorn" or "RN_TodayIsMyBirthday" or "RN_HappyHolidays"
+                         or "USR_HowOldAmI"
+                         or "USR_HowOldAmIMinutes" or "USR_HowOldAmISeconds"
+                         or "RI_JBO_KnowsHappyBirthdaySong" or "JBO_WhatIsYourSign" or "RN_WhatCityTownIsThis" or "USR_WhatIsCurrentLocation"
                          or "OI_USR_Is_SS_Zodiac" or "RI_JBO_Is_SS_Zodiac" or "SUP_LOOP_ListMembers" or "SUP_LOOP_WhoIsYourOwner"
-                         or "RA_JBO_MeetNonLM" or "JBO_HowManyPeopleDoYouKnow" or "JBO_WhatIsTheLoop",
+                         or "RA_JBO_MeetNonLM" or "CCWhoAreYou" or "JBO_HowManyPeopleDoYouKnow" or "JBO_WhatIsTheLoop"
+                         or "RI_JBO_HasFamily"
+                         or "RI_JBO_HasFavoriteHuman" or "RI_JBO_HasFavoriteSuperhero",
                     preserveTtsMarkup,
                     preserveAnimation: PegasusQuipRoutes.PreservesAnimation(mimId),
                     preservePitch: PegasusQuipRoutes.PreservesPitch(mimId));

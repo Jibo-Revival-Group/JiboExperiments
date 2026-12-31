@@ -29,7 +29,8 @@ public sealed partial class JiboInteractionService
         "skill_listen",
         "trigger_ignored",
         "yes_no_clarify",
-        "ha_climate_clarify"
+        "ha_climate_clarify",
+        "compound_request_incomplete"
     ];
 
     private async Task<JiboInteractionDecision> BuildRepeatLastCommandDecisionAsync(TurnContext turn,

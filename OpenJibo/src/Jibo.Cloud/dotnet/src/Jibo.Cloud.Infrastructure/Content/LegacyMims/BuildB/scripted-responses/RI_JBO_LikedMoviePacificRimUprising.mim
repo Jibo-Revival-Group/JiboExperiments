@@ -21,6 +21,16 @@
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LikedMoviePacificRimUprising_AN_03_FnL",
 			"weight": 0.1
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "",
+			"prompt": "I think Pacific Rim Uprising is pretty loud. And those are some serious and big robots.",
+			"media": "TTS",
+			"prompt_id": "RI_JBO_LikedMoviePacificRimUprising_AN_02_FnL",
+			"weight": 2
 		}
 	],
 	"hint_phrases": "",

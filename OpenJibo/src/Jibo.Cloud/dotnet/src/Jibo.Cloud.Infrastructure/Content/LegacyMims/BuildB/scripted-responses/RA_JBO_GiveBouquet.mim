@@ -21,7 +21,7 @@
 			"prompt": "<anim cat='jiboji' filter='bouquet'/>",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_GiveBouquet_AN_01_FnL",
-			"weight": 1 
+			"weight": 1
 		},
 		{
 			"prompt_category": "Entry-Core",
@@ -31,7 +31,7 @@
 			"prompt": "<anim cat='jiboji' filter='bouquet' nonBlocking='true'/> Just for you.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_GiveBouquet_AN_02_FnL",
-			"weight": 1 
+			"weight": 1
 		},
 		{
 			"prompt_category": "Entry-Core",
@@ -41,7 +41,7 @@
 			"prompt": "<anim cat='jiboji' filter='bouquet' nonBlocking='true'/>For you.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_GiveBouquet_AN_03_FnL",
-			"weight": 1 
+			"weight": 1
 		},
 		{
 			"prompt_category": "Entry-Core",
@@ -51,7 +51,7 @@
 			"prompt": "<anim cat='jiboji' filter='bouquet' nonBlocking='true'/>Voila.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_GiveBouquet_AN_04_FnL",
-			"weight": 1 
+			"weight": 1
 		},
 		{
 			"prompt_category": "Entry-Core",
@@ -61,7 +61,7 @@
 			"prompt": "I <anim cat='jiboji' filter='bouquet' nonBlocking='true'/>picked them myself.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_GiveBouquet_AN_05_FnL",
-			"weight": 1 
+			"weight": 1
 		}
 	]
 }

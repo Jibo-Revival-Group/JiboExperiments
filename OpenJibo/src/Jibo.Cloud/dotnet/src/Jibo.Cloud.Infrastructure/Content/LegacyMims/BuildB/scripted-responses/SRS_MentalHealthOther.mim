@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "!!speaker",
-			"prompt": "${speaker} it sounds like you might need some help, and I think a person who knows more about this kind of thing would be much more helpful than me. <anim cat='Helpline' meta='Other'>I did find this number that you can try <break size=\"12.0\"/>.</anim>",
+			"prompt": "${speaker}, that sounds difficult. A mental health professional can help you figure out what support you need.",
 			"media": "TTS",
 			"prompt_id": "SRS_MentalHealthOther_AN_01",
 			"weight": 1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "!speaker",
-			"prompt": "It sounds like you might need some help, and I think a person who knows more about this kind of thing would be much more helpful than me.<anim cat='Helpline' meta='Other'> I did find this number that you can try <break size=\"12.0\"/>.</anim>",
+			"prompt": "That sounds difficult. A mental health professional can help you figure out what support you need.",
 			"media": "TTS",
 			"prompt_id": "SRS_MentalHealthOther_AN_02",
 			"weight": 1,

@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I can't control the lights myself. But if you want, we can do that <anim cat='ifttt' filter='ifttt'>through an I F T T T applette. Go to I F T T T dot com to get that set up.</anim>",
+			"prompt": "If Home Assistant is set up, you can ask me to turn the lights on or off.",
 			"media": "TTS",
 			"prompt_id": "RA_JBO_Lights_AN_01",
 			"weight": 1

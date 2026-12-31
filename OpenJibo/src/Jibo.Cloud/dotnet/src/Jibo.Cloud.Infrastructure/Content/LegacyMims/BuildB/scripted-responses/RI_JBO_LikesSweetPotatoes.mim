@@ -27,7 +27,7 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('11/15', '11/22')",
+			"condition": "dt.now.isInRange('11/15', 'usThanksgiving-1')",
 			"prompt": "I do, because I know that lots of people like them, especially on the Thanksgiving table.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LikesSweetPotatoes_AN_02",

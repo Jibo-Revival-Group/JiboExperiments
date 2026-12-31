@@ -34,6 +34,7 @@ public sealed class WebSocketTurnState
     public int DeferredIncompleteAudioBytes { get; set; }
     public int IncompletePegasusDeferralCount { get; set; }
     public string? DeferredPegasusClauseTranscript { get; set; }
+    public string? DeferredPegasusBackgroundTranscript { get; set; }
     public List<byte[]> BufferedAudioFrames { get; } = [];
     public int FinalizeAttemptCount { get; set; }
     public string? LastLocalNoInputRule { get; set; }

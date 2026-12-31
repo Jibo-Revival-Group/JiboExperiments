@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I really hope not. If that's a serious question, I hope you can find a way to talk to a person about that.",
+			"prompt": "I can't judge that from a conversation. If it's something you're worried about, it might help to talk to someone you trust.",
 			"media": "TTS",
 			"prompt_id": "RI_USR_IsViolent_AN_01"
 		},
@@ -22,7 +22,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I hope not. I know a quote from Martin Luther King Junior, where he said, returning violence for violence multiplies violence, adding deeper darkness to a night already devoid of stars.",
+			"prompt": "I can't judge that from a question. If something made you worry about it, talking it over with someone you trust could help.",
 			"media": "TTS",
 			"prompt_id": "RI_USR_IsViolent_AN_02"
 		}

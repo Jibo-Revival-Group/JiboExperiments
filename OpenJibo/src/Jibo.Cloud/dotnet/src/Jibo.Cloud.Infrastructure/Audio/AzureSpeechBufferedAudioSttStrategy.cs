@@ -198,7 +198,8 @@ public sealed class AzureSpeechBufferedAudioSttStrategy(
                     ffmpegResult,
                     azureResult.RawResponse,
                     azureResult.Status,
-                    pageCounts);
+                    pageCounts,
+                    azureResult.Alternatives);
 
             if (_options.CleanupTempFiles)
                 return BuildResult(
@@ -286,7 +287,7 @@ public sealed class AzureSpeechBufferedAudioSttStrategy(
             }
 
             if (string.IsNullOrWhiteSpace(rawResponse))
-                return new AzureSpeechResult(string.Empty, "empty-response", rawResponse);
+                return new AzureSpeechResult(string.Empty, "empty-response", rawResponse, []);
 
             using var document = JsonDocument.Parse(rawResponse);
             var root = document.RootElement;
@@ -309,8 +310,45 @@ public sealed class AzureSpeechBufferedAudioSttStrategy(
                     endpoint,
                     TruncateForLog(rawResponse));
 
-            return new AzureSpeechResult(transcript, status, rawResponse);
+            if (string.Equals(status, "Success", StringComparison.OrdinalIgnoreCase) &&
+                root.TryGetProperty("NBest", out var nBest) && nBest.ValueKind == JsonValueKind.Array)
+            {
+                var hypotheses = nBest.EnumerateArray().Take(6)
+                    .Select(ReadDisplayHypothesis).OfType<SttHypothesis>()
+                    .DistinctBy(hypothesis => hypothesis.Text, StringComparer.OrdinalIgnoreCase).ToArray();
+                if (transcript.Length == 0 && hypotheses.Length > 0)
+                    transcript = hypotheses[0].Text;
+
+                var alternatives = hypotheses
+                    .Where(hypothesis => !string.Equals(hypothesis.Text, transcript, StringComparison.OrdinalIgnoreCase))
+                    .Select(hypothesis => hypothesis with
+                    {
+                        Text = AudioTranscriptNormalizer.NormalizeLooseTranscript(hypothesis.Text)
+                    })
+                    .Where(hypothesis => hypothesis.Text.Length > 0)
+                    .ToArray();
+
+                // Keep the existing diagnostic shape without storing alternative utterances in turn metadata.
+                var summary = JsonSerializer.Serialize(new { RecognitionStatus = status, DisplayText = transcript });
+                return new AzureSpeechResult(transcript, status, summary, alternatives);
+            }
+
+            return new AzureSpeechResult(transcript, status, rawResponse, []);
         }
+    }
+
+    private static SttHypothesis? ReadDisplayHypothesis(JsonElement entry)
+    {
+        if (entry.ValueKind != JsonValueKind.Object ||
+            !entry.TryGetProperty("Display", out var value) ||
+            value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(value.GetString()))
+            return null;
+
+        float? confidence = entry.TryGetProperty("Confidence", out var score) &&
+                            score.ValueKind == JsonValueKind.Number && score.TryGetSingle(out var parsed)
+            ? parsed
+            : null;
+        return new SttHypothesis(value.GetString()!, confidence);
     }
 
     private static string TruncateForLog(string value)
@@ -326,7 +364,7 @@ public sealed class AzureSpeechBufferedAudioSttStrategy(
 
         var region = _options.AzureSpeechRegion?.Trim();
         var language = string.IsNullOrWhiteSpace(locale) ? _options.WhisperLanguage : locale!;
-        return $"https://{region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language={Uri.EscapeDataString(language)}";
+        return $"https://{region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language={Uri.EscapeDataString(language)}&format=detailed";
     }
 
     private static string? ReadTranscriptHint(TurnContext turn)
@@ -429,13 +467,15 @@ public sealed class AzureSpeechBufferedAudioSttStrategy(
         ExternalProcessResult ffmpegResult,
         string azureRawResponse,
         string azureStatus,
-        BufferedAudioPageCounts pageCounts)
+        BufferedAudioPageCounts pageCounts,
+        IReadOnlyList<SttHypothesis>? alternatives = null)
     {
         return new SttResult
         {
             Text = transcript,
             Provider = Name,
             Locale = turn.Locale,
+            Alternatives = alternatives ?? [],
             Metadata = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
             {
                 ["bufferedAudioBytes"] = ReadBufferedAudioBytes(turn),
@@ -477,5 +517,6 @@ public sealed class AzureSpeechBufferedAudioSttStrategy(
         return !checkFileExists || File.Exists(path);
     }
 
-    private sealed record AzureSpeechResult(string Transcript, string Status, string RawResponse);
+    private sealed record AzureSpeechResult(
+        string Transcript, string Status, string RawResponse, IReadOnlyList<SttHypothesis> Alternatives);
 }

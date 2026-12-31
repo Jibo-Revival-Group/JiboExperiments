@@ -7,28 +7,30 @@ namespace Jibo.Cloud.Application.Services;
 public sealed partial class JiboInteractionService
 {
     private JiboInteractionDecision BuildCurrentLocationDecision(
-        TurnContext turn, JiboExperienceCatalog catalog, DateTimeOffset? referenceLocalTime)
+        TurnContext turn, JiboExperienceCatalog catalog, DateTimeOffset? referenceLocalTime, bool asksForCity)
     {
         const string intent = "current_location";
-        const string mimId = "RN_WhatCityTownIsThis";
-        if (catalog.MimReplies.ContainsKey(mimId) &&
-            TryGetContextRuntime(turn, out var runtime) &&
-            runtime.TryGetProperty("location", out var location) && location.ValueKind == JsonValueKind.Object &&
-            TryReadStringProperty(location, "city") is { } city)
+        var mimId = asksForCity ? "RN_WhatCityTownIsThis" : "USR_WhatIsCurrentLocation";
+        if (catalog.MimReplies.ContainsKey(mimId) && TryResolveCurrentCity(turn) is { } city)
         {
             var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime) with
             {
                 LocationCity = NormalizeLocationForSpeech(city)
             };
             return LegacyMimScriptedReplyBuilder.BuildScriptedDecision(catalog, randomizer, intent, context,
-                displayName: null, explicitMimId: mimId);
+                displayName: null, explicitMimId: mimId, "${location.city}");
         }
 
         var locationName = TryResolveCurrentLocationName(turn);
         if (string.IsNullOrWhiteSpace(locationName))
-            return new JiboInteractionDecision(
-                intent,
-                "I'm not sure where we are right now.");
+        {
+            if (!asksForCity && catalog.MimReplies.ContainsKey(mimId))
+                return LegacyMimScriptedReplyBuilder.BuildScriptedDecision(
+                    catalog, randomizer, intent, LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime),
+                    displayName: null, explicitMimId: mimId);
+
+            return new JiboInteractionDecision(intent, "I'm not sure where we are right now.");
+        }
 
         return new JiboInteractionDecision(
             intent,
@@ -53,29 +55,55 @@ public sealed partial class JiboInteractionService
             });
     }
 
-    private JiboInteractionDecision BuildJokeDecision(JiboExperienceCatalog catalog)
+    private JiboInteractionDecision BuildJokeDecision(JiboExperienceCatalog catalog, DateTimeOffset? referenceLocalTime)
     {
-        var joke = randomizer.Choose(catalog.Jokes);
-        return new JiboInteractionDecision(
-            "joke",
-            joke,
-            "@be/joke",
-            new Dictionary<string, object?>
-            {
-                ["replyType"] = "joke"
-            });
+        const string mimId = "RA_JBO_TellAJoke";
+        var context = LegacyMimScriptedReplyBuilder.BuildScriptedContext(referenceLocalTime);
+        var authoredJokes = (catalog.MimReplies.GetValueOrDefault(mimId) ?? [])
+            .ToLookup(reply => LegacyMimPromptNormalizer.Normalize(reply.Reply, preservePlaceholders: false).Text,
+                StringComparer.OrdinalIgnoreCase);
+        var eligibleJokes = catalog.Jokes
+            .Where(joke => !authoredJokes.Contains(joke) || authoredJokes[joke].Any(IsAvailable))
+            .ToArray();
+
+        var joke = eligibleJokes.Length > 0
+            ? randomizer.Choose(eligibleJokes)
+            : "I don't have a joke ready right now.";
+        var authored = authoredJokes[joke].Where(IsAvailable).ToArray();
+        var selection = authored.Length > 0
+            ? LegacyMimReplySelector.Select(authored, randomizer, context, null, joke, mimId)
+            : null;
+        var payload = LegacyMimDecisionMetadata.BuildSkillPayload(selection, mimId);
+        payload["replyType"] = "joke";
+        return new JiboInteractionDecision("joke", selection?.ReplyText ?? joke, "@be/joke", payload);
+
+        bool IsAvailable(JiboConditionedReply reply) => string.IsNullOrWhiteSpace(reply.Condition) ||
+            context.HasLocalDate && LegacyMimConditionEvaluator.Matches(reply.Condition, context);
     }
 
-    private JiboInteractionDecision BuildRandomDanceDecision(JiboExperienceCatalog catalog)
+    private JiboInteractionDecision BuildRequestedDanceDecision(JiboExperienceCatalog catalog, string intent)
     {
+        var mimId = intent == "twerk" ? "RA_JBO_Twerk" : "RA_JBO_Dance";
+        var authored = BuildPerformanceDecision(catalog, intent, string.Empty, mimId);
+        if (authored.SkillPayload?.TryGetValue("esml", out var markup) == true && markup is string)
+            return authored with { SkillName = "chitchat-skill" };
+
+        if (intent == "twerk")
+            return BuildDanceDecision(intent, "rom-twerk", "Watch me twerk.");
+
         var dance = randomizer.Choose(catalog.DanceAnimations);
         var replyText = randomizer.Choose(catalog.DanceReplies);
         return BuildDanceDecision("dance", dance, replyText);
     }
 
-    private JiboInteractionDecision BuildDanceQuestionDecision(JiboExperienceCatalog catalog)
+    private JiboInteractionDecision BuildDanceQuestionDecision(JiboExperienceCatalog catalog, bool asksAboutDancing)
     {
-        return new JiboInteractionDecision("dance_question", randomizer.Choose(catalog.DanceQuestionReplies));
+        const string intent = "dance_question";
+        var mimId = asksAboutDancing ? "RI_JBO_LikesDancing" : "RI_JBO_HasFavoriteDance";
+        var authored = BuildPerformanceDecision(catalog, intent, string.Empty, mimId);
+        return authored.SkillPayload?.ContainsKey("esml") == true
+            ? authored with { SkillName = "chitchat-skill" }
+            : new JiboInteractionDecision(intent, randomizer.Choose(catalog.DanceQuestionReplies));
     }
 
     private static JiboInteractionDecision BuildDanceDecision(string intentName, string dance, string replyText)

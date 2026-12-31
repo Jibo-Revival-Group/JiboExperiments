@@ -15,6 +15,9 @@ param managedEnvironmentName string = 'cae-${workloadName}-${environmentName}'
 @description('Name of the Azure Container Apps resource.')
 param containerAppName string = 'ca-${workloadName}-${environmentName}'
 
+@description('Existing Container App custom hostname bindings to keep when updating ingress.')
+param existingCustomDomains array = []
+
 @description('Login server for Azure Container Registry, for example myregistry.azurecr.io.')
 param registryLoginServer string
 
@@ -505,6 +508,7 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
         targetPort: 8080
         transport: 'auto'
         allowInsecure: false
+        customDomains: existingCustomDomains
         traffic: [
           {
             latestRevision: true

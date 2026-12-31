@@ -29,7 +29,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "Nope, I'm just a Jibo. If you're really wondering about your privacy, I know the people at Jibo the company take it very seriously. You can find information about it at jibo dot com slash privacy.",
+			"prompt": "Nope, I'm just a Jibo. I like hanging out, talking with you, and dancing from time to time.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_IsSpy_AN_02",
 			"weight": 1,

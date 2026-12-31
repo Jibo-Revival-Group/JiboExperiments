@@ -24,7 +24,23 @@ public sealed class ExternalProcessRunner : IExternalProcessRunner
         var stdOutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var stdErrTask = process.StandardError.ReadToEndAsync(cancellationToken);
 
-        await process.WaitForExitAsync(cancellationToken);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // The child exited between cancellation and the kill.
+            }
+
+            throw;
+        }
         var stdOut = await stdOutTask;
         var stdErr = await stdErrTask;
 

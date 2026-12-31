@@ -1,0 +1,8 @@
+{
+  "defaultVoice": "griffin",
+  "testVoices": {
+    "coral": { "speed": 1.1, "instructions": "Speak warmly and clearly with a slightly brisk conversational delivery." },
+    "onyx": { "speed": 1.1, "instructions": "Speak warmly and clearly with a slightly brisk conversational delivery." },
+    "sage": { "speed": 1.1, "instructions": "Speak clearly with a calm, neutral, conversational delivery." }
+  }
+}

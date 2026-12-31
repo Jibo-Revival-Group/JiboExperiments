@@ -87,19 +87,36 @@ jobs:
           path: ${{ runner.temp }}/credential-delivery
           if-no-files-found: error
 
+  scheduled-backup-client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['6.9.2', '24']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Test detached backup capture and upload receipt
+        run: |
+          node OpenJibo/scripts/bootstrap/test-scheduled-backup-client.cjs
+          node OpenJibo/scripts/bootstrap/test-scheduled-backup-transport.cjs
+
   host-prerequisites:
     strategy:
       fail-fast: false
       matrix:
-        # Python 3.9 compatibility needs an image with published interpreter builds.
-        # The Intel macOS runner avoids the Arm runner queue while the tests still exercise Arm fixtures.
-        os: [ubuntu-24.04, windows-latest, macos-15-intel]
+        # Reserve the native Apple Silicon runner for manual rehearsals.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-24.04","windows-latest","macos-15-intel","macos-15"]' || '["ubuntu-24.04","windows-latest","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.9'
+          python-version: ${{ matrix.os == 'macos-15' && '3.12' || '3.9' }}
       - name: Validate read-only host prerequisites without Docker or credentials
         working-directory: OpenJibo
         shell: pwsh
@@ -110,6 +127,65 @@ jobs:
           }
           python -I -B tests/check_self_hosted_readiness.py --output "$env:RUNNER_TEMP/self-hosted-readiness" --source-revision '${{ github.sha }}'
           if ($LASTEXITCODE -ne 0) { throw 'Readiness packet export failed.' }
+      - name: Check source stack launchers with a Docker stub
+        working-directory: OpenJibo
+        run: python -B -m unittest discover -s tests -p test_self_hosted_stack_launchers.py
+      - name: Validate restore isolation with synthetic fixtures
+        working-directory: OpenJibo
+        run: python -I -B -m unittest discover -s tests -p test_published_linux_rehearsal.py
+      - name: Rehearse the published conversion guide on macOS
+        if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          trial=$(mktemp -d "${RUNNER_TEMP}/conversion-guide.XXXXXX")
+          archive=JiboRevival-Offline-Review.zip
+          mkdir "$trial/valid" "$trial/bad"
+          curl --fail --silent --show-error --location --proto '=https' \
+            --proto-redir '=https' --retry 3 --max-time 45 --max-filesize 5242880 \
+            --output "$trial/valid/$archive" \
+            "https://github.com/Jibo-Revival-Group/JiboAutoMod/releases/download/offline-review-2026.11.05-preview.2/$archive"
+          printf '%s' 'invalid archive' > "$trial/bad/$archive"
+          python3 -I -B - "$trial" <<'PY'
+          import hashlib
+          import json
+          import os
+          import platform
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          expected_machine = {"ARM64": "arm64", "X64": "x86_64"}[os.environ["RUNNER_ARCH"]]
+          assert platform.system() == "Darwin" and platform.machine() == expected_machine
+          guide = Path("OpenJibo/docs/offline-conversion-review-preview-20261104.md")
+          command, = re.findall(r"```bash\n(# Linux or macOS\n.*?)\n```", guide.read_text(encoding="utf-8"), re.S)
+          trial = Path(sys.argv[1])
+          valid = subprocess.run(["bash", "-c", command], cwd=trial / "valid", check=True,
+                                 capture_output=True, text=True, timeout=45)
+          report = json.loads(valid.stdout)
+          reviews = list((trial / "valid").glob("openjibo-conversion-demo.*/demo-review-*/review.html"))
+          assert len(reviews) == 1 and reviews[0].resolve() == Path(report["reviewFile"]).resolve()
+          assert report["syntheticDemo"] is True and report["readyForApply"] is False
+          bad = subprocess.run(["bash", "-c", command], cwd=trial / "bad", capture_output=True,
+                               text=True, timeout=15)
+          assert bad.returncode == 1 and "Archive checksum mismatch" in bad.stderr
+          assert not list((trial / "bad").glob("openjibo-conversion-demo.*"))
+          archive = trial / "valid" / "JiboRevival-Offline-Review.zip"
+          receipt = {
+              "sourceRevision": os.environ["GITHUB_SHA"],
+              "host": platform.system(),
+              "architecture": platform.machine(),
+              "pythonVersion": platform.python_version(),
+              "archiveSha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+              "syntheticDemo": True,
+              "readyForApply": False,
+              "corruptArchiveRejectedBeforeExtraction": True,
+          }
+          output = Path(os.environ["RUNNER_TEMP"]) / "self-hosted-readiness" / "conversion-guide.json"
+          output.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+          print("Published ZIP generated a synthetic local review. Corrupt ZIP was refused before extraction.")
+          PY
       - name: Validate the published Windows preparer and launcher
         if: runner.os == 'Windows'
         working-directory: OpenJibo
@@ -117,10 +193,12 @@ jobs:
         run: |
           python -B -m unittest discover -s tests -p 'test_*published_starter.py'
           if ($LASTEXITCODE -ne 0) { throw 'Published Windows starter fixture failed.' }
+          python -B -m unittest discover -s tests -p test_build_standalone_preview_tools.py
+          if ($LASTEXITCODE -ne 0) { throw 'Standalone Windows preview tools fixture failed.' }
       - name: Retain synthetic self-hosted setup evidence
         uses: actions/upload-artifact@v4
         with:
-          name: SelfHostedReadiness-${{ runner.os }}-${{ github.sha }}
+          name: SelfHostedReadiness-${{ runner.os }}${{ matrix.os == 'macos-15' && '-ARM64' || '' }}-${{ github.sha }}
           path: ${{ runner.temp }}/self-hosted-readiness
           if-no-files-found: error
 
@@ -178,8 +256,14 @@ jobs:
       - name: Validate offline robot OTA envelope inspector
         run: python3 -B -m unittest discover -s scripts/bootstrap -p test_inspect_robot_ota_package.py
 
+      - name: Validate detached provisioning recovery and receipts
+        run: python3 -B -m unittest discover -s robot/startup-launcher -p 'test_*provisioning*.py'
+
       - name: Validate offline standalone starter packaging
         run: python3 -B -m unittest discover -s tests -p test_prepare_openjibo_starter_bundle.py
+
+      - name: Validate standalone preview tools from committed source
+        run: python3 -B -m unittest discover -s tests -p test_build_standalone_preview_tools.py
 
       - name: Validate neutral public site contract
         run: python3 -B -m unittest discover -s tests -p test_public_site.py
@@ -191,6 +275,9 @@ jobs:
         run: python3 -B -m unittest discover -s tests -p test_launch_published_starter.py
         env:
           OPENJIBO_TEST_COMPOSE_CONFIG: "1"
+
+      - name: Validate self-hosted watchdog with local command stubs
+        run: python3 -B -m unittest discover -s tests -p test_self_hosted_watchdog.py
 
       - name: Validate offline standalone starter verification
         run: python3 -B -m unittest discover -s tests -p test_verify_openjibo_starter_bundle.py
@@ -207,7 +294,7 @@ jobs:
         run: python3 -B -m unittest discover -s tests -p test_runtime_nuget_metadata.py
       - name: Validate bounded NuGet archive notices
         run: |
-          dotnet build scripts/cloud/nuget-content-verifier/NugetContentVerifier.csproj --nologo
+          (cd scripts/cloud/nuget-content-verifier && dotnet build --nologo)
           python3 -B -m unittest discover -s tests -p test_runtime_nuget_notices.py
       - name: Validate bounded FFmpeg source evidence
         run: python3 -B -m unittest discover -s tests -p test_runtime_ffmpeg_source.py
@@ -215,6 +302,12 @@ jobs:
         run: python3 -B -m unittest discover -s tests -p test_runtime_ffmpeg_build.py
       - name: Validate nonexecuting speech model evidence
         run: python3 -B -m unittest discover -s tests -p test_runtime_model_evidence.py
+      - name: Validate preview migration upgrade guard
+        run: python3 -B -m unittest discover -s tests -p test_runtime_migration_upgrade.py
+      - name: Validate staging from a verified preview backup
+        run: python3 -B -m unittest discover -s tests -p test_stage_published_starter.py
+      - name: Validate separate preview recovery
+        run: python3 -B -m unittest discover -s tests -p test_restore_published_starter.py
       - name: Validate nonexecuting framework file comparison
         run: python3 -B -m unittest discover -s tests -p test_runtime_framework_files.py
       - name: Validate opt-in audio FFmpeg candidate
@@ -249,6 +342,30 @@ jobs:
           name: RuntimeAccessCandidate-${{ github.sha }}
           path: ${{ runner.temp }}/runtime-access-candidate
           if-no-files-found: error
+
+      - name: Build standalone preview tools candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/standalone-preview-tools"
+          mkdir -m 700 "$output"
+          archive="openjibo-preview-tools-${GITHUB_SHA:0:12}.zip"
+          python3 -I -B scripts/cloud/build-published-preview-tools.py \
+            --commit "$GITHUB_SHA" --output "$output/$archive" > "$output/build-receipt.json"
+          (
+            cd "$output"
+            sha256sum "$archive" > "$archive.sha256"
+            sha256sum --strict -c "$archive.sha256"
+          )
+
+      - name: Retain standalone preview tools candidate from main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: StandalonePreviewTools-${{ github.sha }}
+          path: ${{ runner.temp }}/standalone-preview-tools
+          if-no-files-found: error
+          retention-days: 14
 
   smoke:
     runs-on: ubuntu-latest
@@ -285,7 +402,7 @@ jobs:
         shell: bash
         run: |
           bash ./scripts/cloud/initialize-openjibo-compose-env.sh
-          docker compose build --build-arg USE_AZURE_APT_MIRROR=true api
+          docker compose build --build-arg USE_UBUNTU_HTTPS=true api
           bash ./scripts/cloud/invoke-openjibo-self-hosted-stack.sh --run-migration --skip-build
         env:
           OPENJIBO_POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
@@ -318,7 +435,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Jibo-Revival-Group/JiboAutoMod
-          ref: e0053aa8977bb27001f38045be47ce37749a8e01
+          ref: cf46e233cb97d003ddaac33440960a366361b45a
           path: .automod-compat
           persist-credentials: false
 

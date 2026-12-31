@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "<anim cat=\"happy\" filter=\"medium\" layer=\"!screen\" nonBlocking=\"true\"/> <anim cat=\"emoji\" filter=\"red-heart, !hot-frame\"/>",
+			"prompt": "<anim cat=\"happy\" filter=\"medium\" layer=\"!screen\" nonBlocking=\"true\"/> <anim cat=\"emoji\" filter=\"red-heart, !hot-frame\"/>Thanks. I'm glad we're friends.",
 			"media": "TTS",
 			"prompt_id": "OI_USR_IsFriendsWithJibo_AN_01",
 			"weight": 1

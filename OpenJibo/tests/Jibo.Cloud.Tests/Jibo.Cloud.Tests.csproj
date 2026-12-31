@@ -19,6 +19,7 @@
 		<ProjectReference Include="..\..\src\Jibo.Cloud\dotnet\src\Jibo.Cloud.Api\Jibo.Cloud.Api.csproj" />
 		<ProjectReference Include="..\..\src\Jibo.Cloud\dotnet\src\Jibo.Cloud.Application\Jibo.Cloud.Application.csproj" />
 		<ProjectReference Include="..\..\src\Jibo.Cloud\dotnet\src\Jibo.Cloud.Infrastructure\Jibo.Cloud.Infrastructure.csproj" />
+		<ProjectReference Include="..\..\src\Jibo.Cloud\dotnet\src\Jibo.Cloud.Migrations\Jibo.Cloud.Migrations.csproj" Aliases="MigrationRunner" />
 		<ProjectReference Include="..\..\src\Jibo.Runtime.Abstractions\Jibo.Runtime.Abstractions.csproj" />
 	</ItemGroup>
 

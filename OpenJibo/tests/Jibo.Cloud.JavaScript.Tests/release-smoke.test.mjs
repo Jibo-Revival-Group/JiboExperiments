@@ -138,6 +138,22 @@ class FakeWebSocket {
     }
 
     if (message.type === "CLIENT_ASR") {
+      const beatbox = "Compoundrobotbeatbox_AN_01";
+      const riddle = "Compoundrobottellriddle_AN_01";
+      const prompts = {
+        "Can you beatbox and tell me a riddle?": [beatbox, riddle],
+        "Tell me a riddle, then do some beatboxing.": [riddle, beatbox],
+      }[message.data.text];
+
+      if (prompts) {
+        this.reply({ type: "LISTEN", data: { nlu: { intent: "compound_pegasus_quips" } } });
+        this.reply({ type: "EOS" });
+        const children = prompts.map((prompt_id) => ({ config: { play: { meta: { prompt_id } } } }));
+        this.reply({ type: "SKILL_ACTION", data: { action: { config: { jcp: { type: "SEQUENCE", children } } } } });
+        return;
+      }
+
+
       this.reply({ type: "LISTEN" });
       this.reply({ type: "EOS" });
       this.reply({ type: "SKILL_ACTION", data: { skill: { id: "@be/joke" } } });
@@ -423,6 +439,23 @@ test("managed release smoke requires a deployment-scoped secret", () => {
   assert.match(result.stderr, /OPENJIBO_RELEASE_SMOKE_SECRET/);
 });
 
+test("runReleaseSmoke rejects reversed Pegasus playback order", async () => {
+  class ReversedPlaybackSocket extends FakeWebSocket {
+    reply(payload) {
+      payload.data?.action?.config?.jcp?.children?.reverse();
+      super.reply(payload);
+    }
+  }
+
+  await assert.rejects(runReleaseSmoke({
+    baseUrl: "http://localhost:8080",
+    protocolCall: async (_service, operation) => ({ token: operation === "NewRobotToken" ? "robot-token" : "hub-token" }),
+    WebSocketImpl: ReversedPlaybackSocket,
+    robotPrefix: "test-reversed-playback",
+    timeoutMs: 500,
+  }), /beatbox-first did not return the requested playback order/);
+});
+
 test("runReleaseSmoke proves cross-replica persistence and rotating concurrent turns", async () => {
   FakeWebSocket.openedUrls.length = 0;
   const hubIssueCounts = new Map();
@@ -487,7 +520,7 @@ test("runReleaseSmoke proves cross-replica persistence and rotating concurrent t
   const primaryListenUrls = FakeWebSocket.openedUrls.filter((url) =>
     new URL(url).pathname.startsWith("/v1/listen/hub-test-load-primary-"));
   assert.equal(hubIssueCounts.get("test-load-primary"), 3);
-  assert.equal(primaryListenUrls.length, 2);
+  assert.equal(primaryListenUrls.length, 3);
   assert(primaryListenUrls.every((url) => new URL(url).pathname.endsWith("hub-test-load-primary-2")),
     "socket checks must use the final Hub token issued by the cross-replica read");
   assert.equal(result.load.robotCount, 4);
@@ -495,5 +528,6 @@ test("runReleaseSmoke proves cross-replica persistence and rotating concurrent t
   assert.equal(result.load.activeTurnsPerRound, 2);
   assert.equal(result.load.completedTurns, 4);
   assert.equal(result.results.find((step) => step.name.includes("connected fake robots"))?.status, "passed");
-  assert.equal(result.results.length, 9);
+  assert.equal(result.results.find((step) => step.name.includes("beatbox and riddle"))?.status, "passed");
+  assert.equal(result.results.length, 10);
 });

@@ -51,6 +51,7 @@ public sealed class HomeAssistantLightCommandParserTests
     [InlineData("turn the bedroom lights on", "bedroom")]
     [InlineData("lights off in bedroom", "bedroom")]
     [InlineData("lights on in living room", "living room")]
+    [InlineData("turn on the heat lamp", "heat")]
     [InlineData("turn lights off in bedroom", "bedroom")]
     public void TryParse_NamedCommands_ReturnTarget(string transcript, string expectedTarget)
     {
@@ -67,6 +68,15 @@ public sealed class HomeAssistantLightCommandParserTests
     [InlineData("switch off Jibo's eye")]
     [InlineData("turn on your eyes")]
     public void TryParse_RobotEyeIsNotAHomeAssistantLight(string transcript)
+    {
+        Assert.False(HomeAssistantLightCommandParser.TryParse(transcript, out _));
+    }
+
+    [Theory]
+    [InlineData("Can you turn on the heat?")]
+    [InlineData("Hey Jibo, please switch off the air conditioning")]
+    [InlineData("turn off the thermostat")]
+    public void TryParse_ClimateModeCommandsAreNotNamedLights(string transcript)
     {
         Assert.False(HomeAssistantLightCommandParser.TryParse(transcript, out _));
     }

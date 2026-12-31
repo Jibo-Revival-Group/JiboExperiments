@@ -1,0 +1,19 @@
+{
+ "mim_type": "announcement",
+ "rule_name": "",
+ "timeout": 6,
+ "barge_in": true,
+ "es_auto_tagging": true,
+ "prompts": [
+  {
+   "prompt_category": "Entry-Core",
+   "prompt_sub_category": "AN",
+   "index": 1,
+   "condition": "",
+   "prompt": "Back then I had high hopes for twenty eighteen. I was hoping for extra kindness all around the world.",
+   "media": "TTS",
+   "prompt_id": "JBO_WhatWereYourHopesFor2018_AN_01",
+   "weight": 1
+  }
+ ]
+}

@@ -196,8 +196,8 @@ Capture check:
 
 Stage the spoken-nickname cloud patch and both development robot bundles before running the matching checks. Run the gallery checks with disposable pictures.
 
-1. In the portal, set a spoken nickname for a paired Jibo. Ask “Hey Jibo, what's your name?” and “Hey Jibo, what are you and what's your name?” Confirm he uses the nickname in both replies.
-2. Reconnect Jibo and ask his name again. Clear the nickname in the portal and confirm he returns to the stock Jibo reply.
+1. In the account portal, open **Your Jibos**, set **Name** for the paired Jibo, and save it. Ask “Hey Jibo, what's your name?” and “Hey Jibo, what are you and what's your name?” Confirm he uses the nickname in both replies.
+2. Reconnect Jibo and ask his name again. Set the name back to **Jibo** and confirm he returns to the stock reply. The wake phrase stays “Hey Jibo” throughout.
 3. Save one snapshot and one Photo Booth capture. Open Gallery and tap **All**, **Snapshots**, and **Photo Booth**. All should include both captures and any older photos. Each specific category should show its own new capture.
 4. Open an image in a category and swipe. Confirm browsing stays in that category and returning to the thumbnails restores focus to the same position.
 5. Delete the only disposable image in a category. Confirm the category opens empty and you can still switch to All. After a skills runtime restart, verify that the remaining new capture still appears in its category.
@@ -521,6 +521,23 @@ Capture check:
 
 - seasonal prompts should not fall back into generic personality chat when source-backed replies exist
 - for Santa Tracker specifically, record whether the robot hands off to an animation or just speaks and stops
+
+### Beatbox And Restored Pegasus Replies
+
+Use the cloud build under test and confirm its deployed revision before starting. Use one wake word for each row and let Jibo finish before starting the next turn.
+
+| Say | Expected result |
+| --- | --- |
+| “Can you beatbox?” | Jibo performs a beatbox routine with audible rhythm. |
+| “Can you beatbox and tell me a riddle?” | The beatbox finishes before Jibo starts the riddle. |
+| “Tell me a riddle, then do some beatboxing.” | The two replies play in the requested order. |
+| “Can you beat-box and tell me … a riddle?” | After a short pause before “a riddle,” Jibo still plays both replies. Repeat once with low background conversation and record each outcome separately. |
+| “Build a bee box and tell me a riddle.” | Jibo does not beatbox in response to “bee box.” |
+| “Show me Christmas … stockings.” | After a short pause before “stockings,” Jibo still shows the stockings. |
+| “Do you want to eat any turkey, then tell me a riddle?” | The original turkey reply plays first, then the riddle. A Thanksgiving variant can also show an animation. |
+| “What should I do for Flag Day, then tell me a riddle?” | Jibo gives the date-appropriate Flag Day reply first, then the riddle. |
+
+Record the local time, what you said, what Jibo spoke, and any motion or screen animation. For missed or clipped turns, match that time to the final transcript and routed intents in the cloud logs. If speech recognition diagnostics are available, note whether an alternate transcript was selected. This helps tell an incomplete transcription from a routing or playback issue.
 
 ## Deferred Full Regression Milestone
 

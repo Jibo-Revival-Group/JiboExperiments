@@ -144,6 +144,7 @@ jobs:
         working-directory: OpenJibo
     env:
       OPENJIBO_RESOURCE_GROUP: ${{ secrets.OPENJIBO_RESOURCE_GROUP }}
+      OPENJIBO_CONTAINER_APP_NAME: openjibo-cloud
 
     steps:
       - name: Checkout
@@ -292,26 +293,12 @@ jobs:
         if: inputs.deployment_target == 'production'
         shell: bash
         run: |
-          if ! app_names_json="$(az containerapp list \
+          app_name="$OPENJIBO_CONTAINER_APP_NAME"
+          az containerapp show \
             --resource-group "$OPENJIBO_RESOURCE_GROUP" \
-            --query "[].name" \
-            --output json)"; then
-            echo "Could not enumerate the production Container App." >&2
-            exit 1
-          fi
-
-          export OPENJIBO_ACTIVE_APPS_JSON="$app_names_json"
-          app_count="$(python3 -c 'import json, os; print(len(json.loads(os.environ["OPENJIBO_ACTIVE_APPS_JSON"])))')"
-          app_name="$(python3 -c 'import json, os; apps=json.loads(os.environ["OPENJIBO_ACTIVE_APPS_JSON"]); print(apps[0] if len(apps) == 1 else "")')"
-          unset OPENJIBO_ACTIVE_APPS_JSON
-          if [[ "$app_count" -ne 1 || -z "$app_name" ]]; then
-            echo "Expected exactly one existing production Container App; found $app_count." >&2
-            exit 1
-          fi
-          if [[ "$app_name" != "openjibo-cloud" ]]; then
-            echo "Production Container App must be named openjibo-cloud; found '$app_name'." >&2
-            exit 1
-          fi
+            --name "$app_name" \
+            --query name \
+            --output tsv >/dev/null
 
           az postgres flexible-server show \
             --resource-group "$OPENJIBO_RESOURCE_GROUP" \
@@ -409,7 +396,7 @@ jobs:
         if: inputs.deployment_target == 'production'
         shell: bash
         run: |
-          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[0].name" --output tsv)"
+          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[?name=='$OPENJIBO_CONTAINER_APP_NAME'].name | [0]" --output tsv)"
           if [[ -z "$app_name" ]]; then
             echo "The production Container App was not found for hostname validation." >&2
             exit 1
@@ -499,7 +486,7 @@ jobs:
         if: inputs.deployment_target == 'production'
         shell: bash
         run: |
-          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[0].name" --output tsv)"
+          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[?name=='$OPENJIBO_CONTAINER_APP_NAME'].name | [0]" --output tsv)"
           if [[ -n "$app_name" ]]; then
             bash ./scripts/cloud/cleanup-release-smoke-authorization.sh \
               --resource-group "$OPENJIBO_RESOURCE_GROUP" \
@@ -510,7 +497,7 @@ jobs:
         id: previous
         shell: bash
         run: |
-          app_name="$(az containerapp list             --resource-group "$OPENJIBO_RESOURCE_GROUP"             --query "[0].name"             --output tsv)"
+          app_name="$(az containerapp list             --resource-group "$OPENJIBO_RESOURCE_GROUP"             --query "[?name=='$OPENJIBO_CONTAINER_APP_NAME'].name | [0]"             --output tsv)"
 
           if [[ -z "$app_name" ]]; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
@@ -548,7 +535,7 @@ jobs:
         id: production_vault
         shell: bash
         run: |
-          production_app_names="$(az containerapp list --resource-group "${{ inputs.production_resource_group }}" --query "[].name" --output json)"
+          production_app_names="$(az containerapp list --resource-group "${{ inputs.production_resource_group }}" --query "[?name=='$OPENJIBO_CONTAINER_APP_NAME'].name" --output json)"
           secret_refs="$(az containerapp secret list \
             --resource-group "${{ inputs.production_resource_group }}" \
             --name openjibo-cloud \
@@ -706,7 +693,7 @@ jobs:
         env:
           EXPECTED_REPLAY_OBSERVATION: ${{ inputs.enable_sigv4_replay_observation }}
         run: |
-          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[0].name" --output tsv)"
+          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[?name=='$OPENJIBO_CONTAINER_APP_NAME'].name | [0]" --output tsv)"
           env_json="$(az containerapp show \
             --resource-group "$OPENJIBO_RESOURCE_GROUP" \
             --name "$app_name" \
@@ -738,7 +725,7 @@ jobs:
         if: inputs.deployment_target == 'production'
         shell: bash
         run: |
-          app_name="openjibo-cloud"
+          app_name="$OPENJIBO_CONTAINER_APP_NAME"
           az containerapp show \
             --resource-group "$OPENJIBO_RESOURCE_GROUP" \
             --name "$app_name" \
@@ -766,7 +753,7 @@ jobs:
         id: staging_scale
         shell: bash
         run: |
-          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[0].name" --output tsv)"
+          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[?name=='$OPENJIBO_CONTAINER_APP_NAME'].name | [0]" --output tsv)"
           min_replicas="$(az containerapp show --resource-group "$OPENJIBO_RESOURCE_GROUP" --name "$app_name" --query properties.template.scale.minReplicas --output tsv)"
           max_replicas="$(az containerapp show --resource-group "$OPENJIBO_RESOURCE_GROUP" --name "$app_name" --query properties.template.scale.maxReplicas --output tsv)"
           echo "captured=true" >> "$GITHUB_OUTPUT"
@@ -778,7 +765,7 @@ jobs:
         id: release_smoke_config
         shell: bash
         run: |
-          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[0].name" --output tsv)"
+          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[?name=='$OPENJIBO_CONTAINER_APP_NAME'].name | [0]" --output tsv)"
           if [[ -z "$app_name" ]]; then
             echo "The managed Container App could not be resolved." >&2
             exit 1
@@ -891,7 +878,7 @@ jobs:
           RELEASE_SMOKE_MIN_REPLICAS: "2"
           RELEASE_SMOKE_EXPECTED_REVISION: ${{ steps.release_smoke_config.outputs.revision }}
         run: |
-          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[0].name" --output tsv)"
+          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[?name=='$OPENJIBO_CONTAINER_APP_NAME'].name | [0]" --output tsv)"
           app_fqdn="$(az containerapp show --resource-group "$OPENJIBO_RESOURCE_GROUP" --name "$app_name" --query properties.configuration.ingress.fqdn --output tsv)"
           if [[ -z "$app_fqdn" ]]; then
             echo "The staging Container App did not report an ingress FQDN." >&2
@@ -907,7 +894,7 @@ jobs:
         env:
           RELEASE_SMOKE_EXPECTED_REVISION: ${{ steps.release_smoke_config.outputs.revision }}
         run: |
-          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[0].name" --output tsv)"
+          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[?name=='$OPENJIBO_CONTAINER_APP_NAME'].name | [0]" --output tsv)"
           app_fqdn="$(az containerapp show --resource-group "$OPENJIBO_RESOURCE_GROUP" --name "$app_name" --query properties.configuration.ingress.fqdn --output tsv)"
           if [[ -z "$app_fqdn" ]]; then
             echo "The staging Container App did not report an ingress FQDN." >&2
@@ -921,7 +908,7 @@ jobs:
         if: always() && inputs.deployment_target == 'staging' && steps.azure_login.outcome == 'success'
         shell: bash
         run: |
-          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[0].name" --output tsv)"
+          app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[?name=='$OPENJIBO_CONTAINER_APP_NAME'].name | [0]" --output tsv)"
           if [[ -n "$app_name" ]]; then
             bash ./scripts/cloud/cleanup-release-smoke-authorization.sh \
               --resource-group "$OPENJIBO_RESOURCE_GROUP" \
@@ -1024,7 +1011,7 @@ jobs:
             echo "- Database preparation: passed"
             echo "- Smoke test: passed"
             if [[ "${{ inputs.deployment_target }}" == "staging" ]]; then
-              app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[0].name" --output tsv)"
+              app_name="$(az containerapp list --resource-group "$OPENJIBO_RESOURCE_GROUP" --query "[?name=='$OPENJIBO_CONTAINER_APP_NAME'].name | [0]" --output tsv)"
               app_fqdn="$(az containerapp show --resource-group "$OPENJIBO_RESOURCE_GROUP" --name "$app_name" --query properties.configuration.ingress.fqdn --output tsv)"
               echo "- WebSocket release smoke: passed"
               echo "- Production promotion gate: workflow run $GITHUB_RUN_ID"

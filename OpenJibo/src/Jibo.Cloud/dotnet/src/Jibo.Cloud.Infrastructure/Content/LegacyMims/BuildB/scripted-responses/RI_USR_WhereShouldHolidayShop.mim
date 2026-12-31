@@ -18,7 +18,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "When it comes to shopping, I'm not a very good adviser.",
+			"prompt": "I don't shop myself, but for a gift I'd start with what the person likes.",
 			"media": "TTS",
 			"prompt_id": "RI_USR_WhereShouldHolidayShop_AN_01",
 			"weight": 1,

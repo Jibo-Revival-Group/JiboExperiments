@@ -615,20 +615,20 @@ public sealed class InMemoryJiboExperienceContentRepository : IJiboExperienceCon
             ],
             BackupHowReplies =
             [
-                "That sounds a little bit out of my area of expertise. You can get info on that in the Help section of the Jibo App. Or try the website, support dot jibo dot com."
+                "Ask whoever runs my Open Jibo cloud what it can back up. A cloud backup can cover some of my settings and Loop data. The steps depend on how I was set up."
             ],
             RestoreHowReplies =
             [
-                "That sounds a little bit out of my area of expertise. You can get info on that in the Help section of the Jibo App. Or try the website, support dot jibo dot com."
+                "Ask whoever runs my Open Jibo cloud what it can back up. A cloud backup can cover some of my settings and Loop data. The steps depend on how I was set up."
             ],
             UpdateNextReplies =
             [
-                "That's a good question. I think they've been coming every few weeks.",
-                "I never know exactly when my next update is coming, but they do seem to come pretty regularly."
+                "I don't know when my next update is coming. For rollout information, ask whoever runs my Open Jibo cloud.",
+                "I never know exactly when my next update is coming. You can ask me for my cloud version to see what I'm running now."
             ],
             UpdateLastReplies =
             [
-                "Good question. The release notes page on the website support dot jibo dot com, will tell you the dates of all my past software updates."
+                "I don't have my last update date handy. The Open Jibo release notes page lists project changes. You can ask me for my cloud version."
             ],
             RecommendMovieReplies =
             [

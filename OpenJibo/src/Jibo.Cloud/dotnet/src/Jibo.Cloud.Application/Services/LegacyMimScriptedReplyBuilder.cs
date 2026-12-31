@@ -13,7 +13,19 @@ internal static class LegacyMimScriptedReplyBuilder
         LegacyMimConditionEvaluator.Context context,
         string? displayName,
         string? explicitMimId = null,
-        params string[] legacySnippets)
+        params string[] legacySnippets) =>
+        BuildScriptedDecision(catalog, randomizer, intentName, context, displayName, explicitMimId,
+            legacySnippets, preferSnippets: false);
+
+    internal static JiboInteractionDecision BuildScriptedDecision(
+        JiboExperienceCatalog catalog,
+        IJiboRandomizer randomizer,
+        string intentName,
+        LegacyMimConditionEvaluator.Context context,
+        string? displayName,
+        string? explicitMimId,
+        string[] legacySnippets,
+        bool preferSnippets)
     {
         if (TrySelectMimReply(
                 catalog,
@@ -23,7 +35,8 @@ internal static class LegacyMimScriptedReplyBuilder
                 displayName,
                 explicitMimId,
                 legacySnippets,
-                out var selection))
+                out var selection,
+                preferSnippets))
         {
             return new JiboInteractionDecision(
                 intentName,
@@ -75,7 +88,8 @@ internal static class LegacyMimScriptedReplyBuilder
         string? displayName,
         string? explicitMimId,
         string[] legacySnippets,
-        out LegacyMimSelection? selection)
+        out LegacyMimSelection? selection,
+        bool preferSnippets = false)
     {
         selection = null;
         var mimReplies = LegacyMimIntentResolver.TryResolveReplies(catalog, intentName, explicitMimId);
@@ -105,6 +119,7 @@ internal static class LegacyMimScriptedReplyBuilder
                     context,
                     primarySnippet);
                 if (primaryMatches.Length == 0) return false;
+                if (preferSnippets) conditionedMatches = primaryMatches;
             }
         }
 
@@ -129,6 +144,8 @@ internal static class LegacyMimScriptedReplyBuilder
         return new LegacyMimConditionEvaluator.Context(
             HolidayClaim: null,
             Holiday: null,
-            CurrentDate: DateOnly.FromDateTime(localTime.DateTime));
+            CurrentDate: DateOnly.FromDateTime(localTime.DateTime),
+            HasLocalDate: referenceLocalTime.HasValue,
+            ReferenceMoment: localTime);
     }
 }

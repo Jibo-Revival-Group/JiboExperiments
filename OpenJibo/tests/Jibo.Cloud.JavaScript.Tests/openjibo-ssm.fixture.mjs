@@ -122,4 +122,3 @@ export function selectStartup(service, options) {
     service.request('POST', '/skill/launch', { name: selected.name, context: '{}' });
     return true;
 }
-

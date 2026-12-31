@@ -18,9 +18,18 @@ to export configuration observations and a selected conversion target. For new
 OOBE hardware and repeat deployment, use the [separate test plan](oobe-and-repeat-deployment-test-plan.md).
 
 Check the [OS/architecture matrix and read-only host checker](platform-setup-guide.md#check-prerequisites-first)
-before installation. Windows and macOS have Compose script paths, but still
-need complete host acceptance; the published-preview Python launcher is native
-Linux only. Current preview image evidence is Linux/amd64.
+before installation. Choose the setup path for your host and installation:
+
+| Host | Setup path |
+| --- | --- |
+| Windows x86-64 with Docker Desktop | Use the [signed portable preview guide](windows-portable-runtime-preview-20261103.md) for a fresh setup on the local Linux engine. Use the [version-pair guide](preview-upgrade-recovery-20261103.md#windows-portable-signed-upgrade-and-recovery) to check whether an existing installation qualifies for the rehearsed upgrade. |
+| Native Linux x86-64 | Follow the [signed preview guide](integration-transfer-runtime-preview-20261103.md#prepare-and-launch) for a fresh setup with a local Linux/amd64 engine. Choose portable unless the separate AVX2 check passes. |
+| Native Ubuntu ARM64 | Follow the [ARM64 source setup](platform-setup-guide.md#linux-arm64-setup). |
+| macOS | Check the [Intel and Apple Silicon paths](platform-setup-guide.md#macos-setup) for the current source and offline options. |
+
+The remaining steps in this runbook apply to the source checkout and its
+Compose files. The signed-preview guides include their own preparation,
+launch, and recovery commands.
 
 Install:
 
@@ -70,7 +79,7 @@ follow the [credential-preservation procedure](self-hosted-recovery.md#preserve-
 while the old API container still exists; copying a new template can strand
 its existing file and change its encryption keys.
 
-Speech-to-text options (see [section 4](#4-speech-to-text-local-whisper-vs-azure-speech) below):
+See [speech-to-text setup](#5-speech-to-text-local-whisper-vs-azure-speech) for the available recognizers. Set these values in `.env`.
 
 - `OPENJIBO_ENABLE_LOCAL_WHISPER` — defaults to `true`. Set to `false` if you only plan to use Azure Speech.
 - `OPENJIBO_WHISPER_MODEL` — defaults to `base.en`. Any model name accepted by whisper.cpp's `download-ggml-model.sh`.
@@ -85,10 +94,10 @@ Speech-to-text options (see [section 4](#4-speech-to-text-local-whisper-vs-azure
 ./scripts/cloud/invoke-openjibo-self-hosted-stack.sh --run-migration
 ```
 
-This builds the `api`/`migrate` image (installing whisper.cpp and its model as part of the build, unless disabled), starts PostgreSQL, applies migrations, and starts the API on port `8080`.
+This builds the `api`/`migrate` image (installing whisper.cpp and its model as part of the build, unless disabled), starts PostgreSQL, applies migrations, and starts the API on port `8080`. On macOS, the Bash launcher uses Python 3 to install the first `.env` without replacing an existing destination.
 
 Before startup, both launchers initialize the local `.env` and run
-`docker compose config --quiet` from the checkout root. A configuration failure
+`docker compose --profile self-hosted config --quiet` from the checkout root. A configuration failure
 stops the launcher before its `compose up` call, so that invocation does not
 build/pull images, start containers or run migrations. Initialization may already
 have created or updated `.env`; this is not a side-effect-free dry run. The quiet
@@ -101,7 +110,7 @@ Existing containers are not stopped by a failed check. Keep the backup and
 release-verification steps below even when preflight succeeds.
 
 The launcher suppresses Compose diagnostics during this check as well as its
-resolved output. For local troubleshooting, run `docker compose config --quiet`
+resolved output. For local troubleshooting, run `docker compose --profile self-hosted config --quiet`
 from the same checkout with the same environment, and review errors privately.
 Check Docker/Compose availability, YAML syntax, referenced files and required
 variables first. Redact credentials before sharing any diagnostics.
@@ -114,7 +123,29 @@ the service containers while retaining volumes. Without an active profile,
 Compose can leave these services running. The launchers start named services
 explicitly; merely rerunning a launcher does not prove the API was replaced.
 - Migrations are a required, idempotent startup dependency: Compose runs `migrate` before `api` on every stack startup, and already-applied migration scripts are skipped by the migration ledger.
-- `-RunMigration` / `--run-migration` explicitly targets the migration service for visibility and compatibility with the initial bring-up/retry procedure; it is not a switch that disables migrations. Use `-SkipBuild` / `--skip-build` for repeat starts when the image does not need rebuilding.
+- `-RunMigration` / `--run-migration` explicitly targets the migration service for visibility. Source startup builds one image for the API and migrator. For repeat starts, `-SkipBuild` / `--skip-build` uses the existing local source image and stops if the image is missing.
+
+The Windows x86-64 PowerShell source path was rehearsed with Docker Desktop's
+Linux engine at commit `7fea3e3d`, with loopback ports and local Whisper
+disabled. From fresh volumes, the migrator applied 19 state and three memory
+migrations before the API started. A second launch with
+`-SkipBuild -RunMigration` replaced the API and migrator and preserved the
+configuration file, both migration ledgers and synthetic rows in both
+databases. The [hosted CI run](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46847281483)
+covers the same source revision. Speech, physical robot use and cross-version
+upgrades require their own acceptance checks.
+
+The [native Ubuntu 24.04 ARM64 rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46853989172)
+used the Bash source launcher at `cf3ca7f9` with portable Whisper enabled and
+the API bound to loopback. The fresh startup built one `linux/arm64` image for
+both the API and migrator. After `docker compose down`, the second launch with
+`--run-migration --skip-build` created new API and PostgreSQL containers using
+the original application image. It preserved `.env`, 19 state and three memory
+migration rows, and a synthetic marker in each database. This rehearsal covers
+startup and restart on a hosted Ubuntu ARM64 runner. The
+[ARM64 recovery rehearsal](self-hosted-recovery.md#rehearse-recovery-into-a-separate-installation)
+also verified restoration into separate volumes. Raspberry Pi and a signed
+ARM64 download have separate acceptance checks.
 
 Rebuild is required any time you change `OPENJIBO_ENABLE_LOCAL_WHISPER` or `OPENJIBO_WHISPER_MODEL`, since those are Docker build arguments, not just runtime environment variables.
 
@@ -197,10 +228,15 @@ docker compose exec -T postgres pg_dump -U openjibo -d openjibo_memory > "backup
 
 Protect these files as production data. Do not commit them or leave them in a shared directory.
 
-For a migration review, the existing wrappers support a non-mutating preview. Run them from the repository root with the PostgreSQL connection environment set to the exposed Compose database (`localhost:5432`) and the same credentials as `.env`:
+For a migration review, the existing wrappers support a non-mutating preview.
+Run them from the repository root with the PostgreSQL connection set to the
+Compose host's loopback address (`127.0.0.1:5432`) and the credentials from
+`.env`. API and migration containers connect to PostgreSQL by its Compose
+service name. Compose waits for PostgreSQL to accept TCP connections before
+starting migrations.
 
 ```powershell
-$env:OPENJIBO_POSTGRES_HOST = "localhost"
+$env:OPENJIBO_POSTGRES_HOST = "127.0.0.1"
 $env:OPENJIBO_POSTGRES_PORT = "5432"
 $env:OPENJIBO_POSTGRES_USER = "openjibo"
 $env:OPENJIBO_POSTGRES_PASSWORD = "<the value from .env>"
@@ -209,7 +245,7 @@ $env:OPENJIBO_POSTGRES_PASSWORD = "<the value from .env>"
 ```
 
 ```bash
-export OPENJIBO_POSTGRES_HOST=localhost
+export OPENJIBO_POSTGRES_HOST=127.0.0.1
 export OPENJIBO_POSTGRES_PORT=5432
 export OPENJIBO_POSTGRES_USER=openjibo
 export OPENJIBO_POSTGRES_PASSWORD='<the value from .env>'
@@ -244,7 +280,15 @@ docker compose exec postgres psql -U openjibo -d openjibo_state
 
 After `\password` succeeds, update `OPENJIBO_POSTGRES_PASSWORD` in `.env` to the same value, then recreate the API with the documented launcher (`-SkipBuild` / `--skip-build`). Test `/health` before reconnecting robots. If the old role password is unavailable, restore from a known-good backup or use an administrative PostgreSQL role; do not destroy `postgres-data` as a password-recovery shortcut.
 
-> **Data-loss warning:** `docker compose down -v` removes the persistent `postgres-data` and `api-data` volumes. Use ordinary `docker compose down` when stopping the stack. Use `down -v` only when intentionally resetting the entire self-hosted installation and after confirming backups.
+Use `docker compose --profile self-hosted down` to stop and remove the
+stack containers while preserving the named volumes. The explicit profile
+includes the API, migrator and database even when they were started by
+service name.
+
+> **Data-loss warning**
+>
+> Adding `--volumes` removes `postgres-data` and `api-data`. Use it only for
+> an intentional reset after confirming your backups.
 
 ## 5. Speech-to-text: local Whisper vs Azure Speech
 
@@ -289,6 +333,23 @@ Or just hit the health check directly:
 ```powershell
 Invoke-RestMethod http://localhost:8080/health
 ```
+
+### Optional Linux watchdog for the source Compose project
+
+On the Linux Docker host, run the watchdog from the `OpenJibo` source checkout:
+
+```bash
+bash scripts/self-hosted/openjibo-watchdog.sh
+```
+
+The watchdog requires a local Unix Docker socket, `flock`, and `curl`. It uses
+the same socket for Compose inspection and any restart. It checks PostgreSQL's
+container health and the API's `/health` endpoint at the
+loopback address for the published binding. It can restart an unhealthy
+container after rechecking that the same container is still running. A
+LAN-only binding, ambiguous port output, redirect, or unexpected probe error
+requires operator inspection. Keep any scheduler entry disabled during
+maintenance or restore, and use the regular readiness checks afterward.
 
 ## 7. Point a physical Jibo at the stack
 

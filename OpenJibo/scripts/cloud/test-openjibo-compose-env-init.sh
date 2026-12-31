@@ -101,10 +101,37 @@ printf 'concurrent-winner\n' > "$target"
 exec "$TEST_REAL_LN" "$@"
 FAKE_LN
 chmod +x "$fake_bin/ln"
-if PATH="$fake_bin:$PATH" bash "$race/scripts/cloud/initialize-openjibo-compose-env.sh" >/dev/null 2>&1; then
+if PATH="$fake_bin:$PATH" bash -c 'OSTYPE=linux-gnu; source "$1"' _ \
+  "$race/scripts/cloud/initialize-openjibo-compose-env.sh" >/dev/null 2>&1; then
   fail 'destination race unexpectedly succeeded'
 fi
 grep -qx 'concurrent-winner' "$race/.env" || fail 'destination race overwrote existing file'
 [[ -z "$(find "$race" -maxdepth 1 -name '.env.tmp.*' -print -quit)" ]] || fail 'destination race left staged temp file'
+
+darwin="$(make_fixture darwin)"
+bash -c 'OSTYPE=darwin; source "$1"' _ "$darwin/scripts/cloud/initialize-openjibo-compose-env.sh" >/dev/null
+[[ "$(value "$darwin" OPENJIBO_USER_ENCRYPT)" =~ ^[0-9a-f]{64}$ ]] || fail 'Darwin link path did not create a complete env'
+
+darwin_race="$(make_fixture darwin-race)"
+export TEST_REAL_PYTHON3="$(command -v python3)"
+fake_bin="$temp_root/fake-python3"
+mkdir -p "$fake_bin"
+cat > "$fake_bin/python3" <<'FAKE_PYTHON'
+#!/usr/bin/env bash
+for arg in "$@"; do target="$arg"; done
+mkdir "$target"
+printf 'directory-winner\n' > "$target/marker"
+exec "$TEST_REAL_PYTHON3" "$@"
+FAKE_PYTHON
+chmod +x "$fake_bin/python3"
+if PATH="$fake_bin:$PATH" bash -c 'OSTYPE=darwin; source "$1"' _ \
+  "$darwin_race/scripts/cloud/initialize-openjibo-compose-env.sh" >/dev/null 2>&1; then
+  fail 'Darwin directory race unexpectedly succeeded'
+fi
+grep -qx 'directory-winner' "$darwin_race/.env/marker" || fail 'Darwin race changed the destination directory'
+[[ "$(find "$darwin_race/.env" -mindepth 1 -maxdepth 1 -print)" == "$darwin_race/.env/marker" ]] ||
+  fail 'Darwin race placed a staged file inside the destination directory'
+[[ -z "$(find "$darwin_race" -maxdepth 1 -name '.env.tmp.*' -print -quit)" ]] ||
+  fail 'Darwin race left a staged temp file'
 
 echo 'PASS: shell compose env initializer offline tests'

@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "!!speaker",
-			"prompt": "${speaker} it sounds like you might really need some help, and I think it would be great if you talked to a person about it. <anim cat='Helpline' meta='SelfHarm'>I found this number that you can try <break size=\"12.0\"/>.</anim>",
+			"prompt": "I'm glad you told me. Please tell someone you trust right now and ask them to stay with you. If you've already hurt yourself or think you might do so soon, call your local emergency number now.",
 			"media": "TTS",
 			"prompt_id": "SRS_SelfHarm_AN_01",
 			"weight": 1
@@ -21,7 +21,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "!speaker",
-			"prompt": "It sounds like you might really need some help, and I think it would be great if you talked to a person about it. <anim cat='Helpline' meta='SelfHarm'>I found this number that you can try <break size=\"12.0\"/>.</anim>",
+			"prompt": "I'm glad you told me. Please tell someone you trust right now and ask them to stay with you. If you've already hurt yourself or think you might do so soon, call your local emergency number now.",
 			"media": "TTS",
 			"prompt_id": "SRS_SelfHarm_AN_02",
 			"weight": 1,

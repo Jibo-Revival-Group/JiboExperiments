@@ -21,7 +21,9 @@ public sealed class JiboCloudProtocolService(
     ILogger<JiboCloudProtocolService>? logger = null,
     RobotIdentitySuggestionStore? identitySuggestionStore = null,
     RuntimeProtocolAccessPolicy? runtimeAccess = null,
-    LoopProfilePhotoService? loopProfilePhotos = null)
+    LoopProfilePhotoService? loopProfilePhotos = null,
+    IScheduledBackupCommandSource? scheduledBackupCommands = null,
+    IScheduledBackupUploadAuthorizer? scheduledBackupUploads = null)
 {
     private const int SchedulerBackupDelayMs = 250;
     private const int SchedulerDownloadTickMs = 100;
@@ -109,10 +111,89 @@ public sealed class JiboCloudProtocolService(
 
     public async Task<ProtocolDispatchResult> DispatchAsync(ProtocolEnvelope envelope,CancellationToken cancellationToken=default)
     {
+        if (envelope.Headers.TryGetValue("X-Amz-Target", out var target))
+        {
+            if (target == IScheduledBackupCommandSource.ProtocolTarget)
+                return await PollScheduledBackupAsync(envelope, cancellationToken);
+            if (target == IScheduledBackupUploadAuthorizer.ProtocolTarget)
+                return await AuthorizeScheduledBackupUploadAsync(envelope, cancellationToken);
+        }
+
         var authorized=runtimeAccess is null?envelope:await runtimeAccess.AuthorizeAsync(envelope,cancellationToken);
         if(authorized is null)return ProtocolDispatchResult.Raw(403,"", "application/json");
         return await DispatchAuthorizedAsync(authorized,cancellationToken);
     }
+    private async Task<ProtocolDispatchResult> PollScheduledBackupAsync(
+        ProtocolEnvelope envelope, CancellationToken cancellationToken)
+    {
+        ProtocolDispatchResult result;
+        if (scheduledBackupCommands is null || runtimeAccess is null)
+            result = ProtocolDispatchResult.Raw(404, string.Empty);
+        else if (envelope.Operation != "Poll" || envelope.BodyText.Length != 0
+            || envelope.BodyBytes is { Length: > 0 })
+            result = ProtocolDispatchResult.Raw(400, string.Empty);
+        else
+        {
+            var identity = await runtimeAccess.AuthorizeSignedOperationAsync(envelope, cancellationToken);
+            if (identity is null || identity.RobotId == Guid.Empty)
+                result = ProtocolDispatchResult.Raw(403, string.Empty);
+            else
+            {
+                var upload = await scheduledBackupCommands.PollAsync(identity.RobotId, cancellationToken);
+                result = upload is { } id && id != Guid.Empty
+                    ? ProtocolDispatchResult.Ok(new { uploadId = id })
+                    : ProtocolDispatchResult.NoContent();
+            }
+        }
+
+        result.Headers["Cache-Control"] = "no-store";
+        return result;
+    }
+
+    private async Task<ProtocolDispatchResult> AuthorizeScheduledBackupUploadAsync(
+        ProtocolEnvelope envelope, CancellationToken cancellationToken)
+    {
+        ProtocolDispatchResult result;
+        if (scheduledBackupUploads is null || runtimeAccess is null)
+            result = ProtocolDispatchResult.Raw(404, string.Empty);
+        else if (ReadScheduledBackupManifest(envelope) is not { } manifest)
+            result = ProtocolDispatchResult.Raw(400, string.Empty);
+        else
+        {
+            var identity = await runtimeAccess.AuthorizeSignedOperationAsync(envelope, cancellationToken);
+            var token = identity is { RobotId: var id } && id != Guid.Empty
+                ? await scheduledBackupUploads.AuthorizeAsync(id, manifest, cancellationToken)
+                : null;
+            result = IsBackupHexDigest(token)
+                ? ProtocolDispatchResult.Ok(new { uploadToken = token })
+                : ProtocolDispatchResult.Raw(403, string.Empty);
+        }
+
+        result.Headers["Cache-Control"] = "no-store";
+        return result;
+    }
+
+    private static ScheduledBackupUploadManifest? ReadScheduledBackupManifest(ProtocolEnvelope envelope)
+    {
+        if (envelope.Operation != "AuthorizeUpload" ||
+            (envelope.BodyBytes?.Length ?? Encoding.UTF8.GetByteCount(envelope.BodyText)) >
+                IScheduledBackupUploadAuthorizer.MaximumManifestBytes ||
+            envelope.TryParseBody() is not { ValueKind: JsonValueKind.Object } body ||
+            body.EnumerateObject().Count() != 3 ||
+            !body.TryGetProperty("uploadId", out var id) || id.ValueKind != JsonValueKind.String ||
+            !Guid.TryParseExact(id.GetString(), "D", out var uploadId) || uploadId == Guid.Empty ||
+            !body.TryGetProperty("bytes", out var size) || size.ValueKind != JsonValueKind.Number ||
+            !size.TryGetInt64(out var bytes) || bytes < 1 ||
+            !body.TryGetProperty("sha256", out var hash) || hash.ValueKind != JsonValueKind.String ||
+            hash.GetString() is not { } digest || !IsBackupHexDigest(digest))
+            return null;
+
+        return new ScheduledBackupUploadManifest(uploadId, bytes, digest);
+    }
+
+    private static bool IsBackupHexDigest(string? value) =>
+        value is { Length: 64 } && value.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f');
+
     private Task<ProtocolDispatchResult> DispatchAuthorizedAsync(ProtocolEnvelope envelope,
         CancellationToken cancellationToken = default)
     {
@@ -512,6 +593,13 @@ public sealed class JiboCloudProtocolService(
         if (state.Complete && !string.Equals(state.DeviceId, robotId, StringComparison.OrdinalIgnoreCase))
             return ProtocolDispatchResult.Raw(409, "{\"error\":\"completed OOBE token belongs to another robot\"}", "application/json");
         var setupState = BuildTentativeSetupState(state, body, envelope, robotId);
+        if (hasPreparedToken && !string.IsNullOrWhiteSpace(state.LoopId))
+        {
+            if (!string.Equals(setupState.LoopId, state.LoopId, StringComparison.OrdinalIgnoreCase))
+                return ProtocolDispatchResult.Raw(409,
+                    "{\"error\":\"setup loop differs from the selected OOBE loop\"}", "application/json");
+            setupState.LoopId = state.LoopId;
+        }
         if (hasPreparedToken && !string.IsNullOrWhiteSpace(state.TargetHost))
         {
             if (setupState.TargetMode != state.TargetMode ||
@@ -595,7 +683,10 @@ public sealed class JiboCloudProtocolService(
         state.DeviceId = registeredDevice.DeviceId;
         state.LoopId = setupState.LoopId;
         state.TargetMode = setupState.TargetMode;
-        state.TargetHost = setupState.TargetHost;
+        // Keep the effective host used for registration, including a developer host inferred at setup.
+        state.TargetHost = hasPreparedToken
+            ? updatedRegistration.HostMappings["api.jibo.com"]
+            : setupState.TargetHost;
         state.RollbackSnapshotId = setupState.RollbackSnapshotId;
         state.BaselineEvidence = setupState.BaselineEvidence;
         state.VerifiedSerialEvidence = setupState.VerifiedSerialEvidence;
@@ -1868,8 +1959,17 @@ public sealed class JiboCloudProtocolService(
     private ProtocolDispatchResult HandleUpdate(string operation, ProtocolEnvelope envelope)
     {
         var body = envelope.TryParseBody();
+        var versionedLookup = operation is "ListUpdatesFrom" or "GetUpdateFrom";
+        if (versionedLookup && !HasVersionedUpdateScope(body))
+        {
+            return operation == "GetUpdateFrom"
+                ? ProtocolDispatchResult.NoContent()
+                : ProtocolDispatchResult.Ok(Array.Empty<object>());
+        }
+
         var subsystem = ReadString(body, "subsystem");
         var filter = ReadString(body, "filter");
+        if (versionedLookup && string.IsNullOrEmpty(filter)) filter = null;
         var fromVersion = ReadString(body, "fromVersion");
 
         return operation switch
@@ -1895,6 +1995,31 @@ public sealed class JiboCloudProtocolService(
             _ => ProtocolDispatchResult.Ok(Array.Empty<object>())
         };
     }
+
+    private static bool HasVersionedUpdateScope(JsonElement? body)
+    {
+        if (body is not { ValueKind: JsonValueKind.Object } request ||
+            !request.TryGetProperty("subsystem", out var subsystem) || !IsNonBlankUpdateString(subsystem) ||
+            !request.TryGetProperty("fromVersion", out var version) || !IsNonBlankUpdateString(version))
+            return false;
+
+        var name = subsystem.GetString()!.Trim();
+        if (name == "*" || name.Equals("all", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (request.TryGetProperty("filter", out var filter) &&
+            filter.ValueKind != JsonValueKind.Null && !IsNonBlankUpdateString(filter))
+            return false;
+
+        // The three routing fields must each have at most one value in the JSON.
+        return !request.EnumerateObject()
+            .Where(property => property.Name is "subsystem" or "fromVersion" or "filter")
+            .GroupBy(property => property.Name, StringComparer.Ordinal)
+            .Any(group => group.Skip(1).Any());
+    }
+
+    private static bool IsNonBlankUpdateString(JsonElement value) =>
+        value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString());
 
     private ProtocolDispatchResult HandleMediaContent(ProtocolEnvelope envelope)
     {

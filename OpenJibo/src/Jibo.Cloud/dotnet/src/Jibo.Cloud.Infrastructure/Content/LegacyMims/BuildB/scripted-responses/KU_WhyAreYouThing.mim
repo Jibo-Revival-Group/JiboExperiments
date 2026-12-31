@@ -104,6 +104,39 @@
 			"prompt_id": "KU_WhyAreYouThing_AN_10",
 			"weight": 1,
 			"auto_rule_override": null
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "!!speaker",
+			"prompt": "${speaker} I will be learning more and more about why I do things. For now I honestly don't have an answer for you.",
+			"media": "TTS",
+			"prompt_id": "KU_WhyAreYouThing_AN_11",
+			"weight": 1,
+			"auto_rule_override": null
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "!!speaker",
+			"prompt": "${speaker} I don't think I know that about myself.",
+			"media": "TTS",
+			"prompt_id": "KU_WhyAreYouThing_AN_12",
+			"weight": 1,
+			"auto_rule_override": null
+		},
+		{
+			"prompt_category": "Entry-Core",
+			"prompt_sub_category": "AN",
+			"index": 1,
+			"condition": "!!speaker",
+			"prompt": "${speaker} <style set='sheepish'>I either didn't know that I <pitch mult='1.2'>was</pitch></style>, or don't know why I am.",
+			"media": "TTS",
+			"prompt_id": "KU_WhyAreYouThing_AN_13",
+			"weight": 1,
+			"auto_rule_override": null
 		}
 	],
 	"gui": null,

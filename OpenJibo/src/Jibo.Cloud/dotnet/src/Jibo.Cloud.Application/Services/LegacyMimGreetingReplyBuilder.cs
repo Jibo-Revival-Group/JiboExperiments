@@ -17,7 +17,7 @@ internal static class LegacyMimGreetingReplyBuilder
         var context = new LegacyMimConditionEvaluator.Context(
             HolidayClaim: null,
             Holiday: null,
-            CurrentDate: DateOnly.FromDateTime(localTime.LocalDateTime),
+            CurrentDate: DateOnly.FromDateTime(localTime.DateTime),
             PodClaim: podClaim,
             Pod: pod,
             HasSpeaker: !string.IsNullOrWhiteSpace(displayName));
@@ -51,16 +51,23 @@ internal static class LegacyMimGreetingReplyBuilder
         JiboExperienceCatalog catalog,
         IJiboRandomizer randomizer,
         string? displayName,
-        DateTimeOffset? referenceLocalTime)
+        DateTimeOffset? referenceLocalTime,
+        IReadOnlyList<string>? activeHolidays)
     {
-        var context = BuildBasicContext(referenceLocalTime, displayName);
+        const string mimId = "GoodbyeRespCM";
+        var context = BuildBasicContext(referenceLocalTime, displayName) with
+        {
+            HasLocalDate = referenceLocalTime.HasValue,
+            LocalHour = referenceLocalTime?.Hour,
+            ActiveHolidays = activeHolidays
+        };
         return LegacyMimReplySelector.Select(
-            catalog.GoodbyeReplies,
+            catalog.MimReplies.TryGetValue(mimId, out var replies) ? replies : catalog.GoodbyeReplies,
             randomizer,
             context,
             displayName,
             "Goodbye. Break a leg.",
-            "GoodbyeRespCM");
+            mimId);
     }
 
     private static LegacyMimConditionEvaluator.Context BuildBasicContext(
@@ -72,7 +79,7 @@ internal static class LegacyMimGreetingReplyBuilder
         return new LegacyMimConditionEvaluator.Context(
             HolidayClaim: null,
             Holiday: null,
-            CurrentDate: DateOnly.FromDateTime(localTime.LocalDateTime),
+            CurrentDate: DateOnly.FromDateTime(localTime.DateTime),
             PodClaim: pod,
             Pod: pod,
             HasSpeaker: !string.IsNullOrWhiteSpace(displayName));

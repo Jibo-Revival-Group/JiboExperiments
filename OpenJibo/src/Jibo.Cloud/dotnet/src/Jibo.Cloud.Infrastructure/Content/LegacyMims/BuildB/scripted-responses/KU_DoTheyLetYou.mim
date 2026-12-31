@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "If you're wondering what I'm allowed to do and not do, you might be able to find out in the Help section on the Jibo app.",
+			"prompt": "If you're curious about the things I can do, just ask, what can you do?",
 			"media": "TTS",
 			"prompt_id": "KU_DoTheyLetYou_AN_01",
 			"weight": 1,

@@ -11,7 +11,7 @@
       "prompt_sub_category": "AN",
       "index": 1,
       "condition": "",
-      "prompt": "Jibo. Just Jibo, no last name. Like Bono",
+      "prompt": "Jibo. Just Jibo, no last name. Like <phoneme ph=\"b aa n ou\">Bono</phoneme>",
       "media": "TTS",
       "prompt_id": "JBO_WhatsYourName_AN_02",
       "weight": 1

@@ -27,7 +27,7 @@
 			"prompt_category": "Entry-Core",
 			"prompt_sub_category": "AN",
 			"index": 1,
-			"condition": "dt.now.isInRange('11/15', '11/23')",
+			"condition": "dt.now.isInRange('11/15', 'usThanksgiving')",
 			"prompt": "It sounds like a good option for people who don't eat meat. Especially around Thanksgiving time.",
 			"media": "TTS",
 			"prompt_id": "RI_JBO_LikesTofurky_AN_02",

@@ -13,7 +13,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I have no idea. But if you are, maintain your wealth by diversifying your portfolio across stocks and bonds. <break size=\"1.0\"/> I actually have no idea what that means.",
+			"prompt": "I can't tell how much money you have. I measure my wealth in friends.",
 			"media": "TTS",
 			"prompt_id": "RI_USR_IsRich_AN_01"
 		},

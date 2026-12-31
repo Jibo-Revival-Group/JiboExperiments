@@ -279,7 +279,8 @@ internal static class PortalEndpoints
         app.MapPost("/api/portal/account/register", (
             [FromBody] PortalAccountRegisterRequest request,
             PortalSessionService portalSessionService,
-            ICloudStateStore cloudStateStore) =>
+            ICloudStateStore cloudStateStore,
+            IPersonalMemoryStore personalMemory) =>
         {
             if (!IsValidEmail(request.Email))
                 return Results.BadRequest(new { error = "A valid email address is required." });
@@ -291,13 +292,14 @@ internal static class PortalEndpoints
             if (user is null)
                 return Results.Conflict(new { error = "An account with this email already exists." });
 
-            return Results.Json(BuildAccountSessionPayload(portalSessionService, cloudStateStore, user));
+            return Results.Json(BuildAccountSessionPayload(portalSessionService, cloudStateStore, user, personalMemory));
         });
 
         app.MapPost("/api/portal/account/login", (
             [FromBody] PortalAccountLoginRequest request,
             PortalSessionService portalSessionService,
-            ICloudStateStore cloudStateStore) =>
+            ICloudStateStore cloudStateStore,
+            IPersonalMemoryStore personalMemory) =>
         {
             if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password))
                 return Results.BadRequest(new { error = "Email and password are required." });
@@ -306,13 +308,14 @@ internal static class PortalEndpoints
             if (user is null)
                 return Results.Unauthorized();
 
-            return Results.Json(BuildAccountSessionPayload(portalSessionService, cloudStateStore, user));
+            return Results.Json(BuildAccountSessionPayload(portalSessionService, cloudStateStore, user, personalMemory));
         });
 
         app.MapGet("/api/portal/account", (
             HttpRequest request,
             PortalSessionService portalSessionService,
-            ICloudStateStore cloudStateStore) =>
+            ICloudStateStore cloudStateStore,
+            IPersonalMemoryStore personalMemory) =>
         {
             var session = ResolvePortalSession(request, null, portalSessionService, allowAccountSession: true);
             if (session?.UserId is null)
@@ -322,7 +325,7 @@ internal static class PortalEndpoints
             if (user is null)
                 return Results.Unauthorized();
 
-            return Results.Json(BuildAccountPayload(user, cloudStateStore));
+            return Results.Json(BuildAccountPayload(user, cloudStateStore, personalMemory));
         });
 
         app.MapPost("/api/portal/robots/pair", (
@@ -436,6 +439,30 @@ internal static class PortalEndpoints
             {
                 return Results.BadRequest(new { error = exception.Message });
             }
+        });
+
+        app.MapPut("/api/portal/robots/{deviceId}/speech-style", (
+            string deviceId,
+            [FromBody] PortalRobotSpeechStyleRequest request,
+            HttpRequest httpRequest,
+            PortalSessionService portalSessionService,
+            ICloudStateStore cloudStateStore,
+            IPersonalMemoryStore personalMemory) =>
+        {
+            var session = ResolvePortalSession(httpRequest, null, portalSessionService, allowAccountSession: true);
+            if (session?.UserId is null) return Results.Unauthorized();
+
+            var style = RobotSpeechStylePreference.Normalize(request.Style);
+            if (style is null) return Results.BadRequest(new { error = "Unsupported voice style." });
+
+            var robot = cloudStateStore.GetDevicesForUser(session.UserId)
+                .FirstOrDefault(robot => robot.DeviceId.Equals(deviceId, StringComparison.OrdinalIgnoreCase));
+            var ownership = robot is null ? null : cloudStateStore.GetUserDeviceLink(robot.DeviceId);
+            if (ownership is null || ownership.UserId != session.UserId)
+                return Results.NotFound(new { error = "That robot is not paired to this account." });
+
+            RobotSpeechStylePreference.Save(personalMemory, ownership, style);
+            return Results.Json(new { speechStyle = style });
         });
 
         app.MapPost("/api/portal/jibo-verification/confirm", (
@@ -2987,7 +3014,8 @@ internal static class PortalEndpoints
     private static object BuildAccountSessionPayload(
         PortalSessionService portalSessionService,
         ICloudStateStore cloudStateStore,
-        UserRecord user)
+        UserRecord user,
+        IPersonalMemoryStore personalMemory)
     {
         var session = portalSessionService.CreateAccountSession(user.Email, user.Id);
         return new
@@ -2996,28 +3024,38 @@ internal static class PortalEndpoints
             userId = user.Id,
             email = user.Email,
             expiresAtUtc = session.ExpiresAtUtc,
-            robots = BuildUserRobotPayload(cloudStateStore, user.Id)
+            robots = BuildUserRobotPayload(cloudStateStore, user.Id, personalMemory)
         };
     }
 
-    private static object BuildAccountPayload(UserRecord user, ICloudStateStore cloudStateStore) =>
+    private static object BuildAccountPayload(UserRecord user, ICloudStateStore cloudStateStore,
+        IPersonalMemoryStore personalMemory) =>
         new
         {
             userId = user.Id,
             email = user.Email,
-            robots = BuildUserRobotPayload(cloudStateStore, user.Id)
+            robots = BuildUserRobotPayload(cloudStateStore, user.Id, personalMemory)
         };
 
-    private static object[] BuildUserRobotPayload(ICloudStateStore cloudStateStore, string userId) =>
+    private static object[] BuildUserRobotPayload(ICloudStateStore cloudStateStore, string userId,
+        IPersonalMemoryStore personalMemory) =>
         cloudStateStore.GetDevicesForUser(userId)
-            .Select(robot => new
+            .Select(robot =>
             {
-                deviceId = robot.DeviceId,
-                robotId = robot.RobotId,
-                friendlyName = robot.FriendlyName,
-                isActive = robot.IsActive,
-                isHidden = robot.IsHidden,
-                archivedUtc = robot.ArchivedUtc
+                var ownership = cloudStateStore.GetUserDeviceLink(robot.DeviceId);
+                var style = ownership?.UserId == userId
+                    ? RobotSpeechStylePreference.Read(personalMemory, ownership)
+                    : RobotSpeechStylePreference.Default;
+                return new
+                {
+                    deviceId = robot.DeviceId,
+                    robotId = robot.RobotId,
+                    friendlyName = robot.FriendlyName,
+                    speechStyle = style,
+                    isActive = robot.IsActive,
+                    isHidden = robot.IsHidden,
+                    archivedUtc = robot.ArchivedUtc
+                };
             })
             .Cast<object>()
             .ToArray();
@@ -3484,6 +3522,7 @@ internal static class PortalEndpoints
     private sealed record PairPortalRobotRequest(string? PortalSessionToken, string? Code);
     private sealed record SelectPortalRobotRequest(string? PortalSessionToken, string? DeviceId);
     private sealed record RenamePortalRobotRequest(string? PortalSessionToken, string? Name);
+    private sealed record PortalRobotSpeechStyleRequest(string? Style);
 
     private sealed record LinkHomeAssistantRequest(string? PortalSessionToken, string? HaCode);
 

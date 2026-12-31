@@ -1,9 +1,11 @@
 using System.Net.WebSockets;
+using System.Text;
 using Jibo.Cloud.Api.Hosting;
 using Jibo.Cloud.Application.Abstractions;
 using Jibo.Cloud.Application.Services;
 using Jibo.Cloud.Tests.Application;
 using Microsoft.AspNetCore.Http;
+using Moq;
 
 namespace Jibo.Cloud.Tests.Api;
 
@@ -101,5 +103,92 @@ public sealed partial class WebSocketRequestCoordinatorTests
   var context=LeaseContext(socket,token,channel=="proactive"?"/v1/proactive":channel=="notification"?"/"+token:"/listen");
   if(channel=="notification")context.Request.Host=new HostString("api-socket.jibo.com");
   return context;
+ }
+
+ [Theory]
+ [InlineData("listen", true)]
+ [InlineData("listen", false)]
+ [InlineData("proactive", true)]
+ [InlineData("notification", true)]
+ [InlineData("listen", true, "recorder-fault")]
+ [InlineData("listen", true, "lease-loss")]
+ public async Task Presence_uses_the_current_authorized_listen_binding(string channel, bool recordingEnabled,
+     string failure = "")
+ {
+     var service = CreateWebSocketService(out var store);
+     using var key = Protocol.RuntimePairingCredentialEvidenceTests.Key();
+     var verified = Protocol.RuntimePairingCredentialEvidenceTests.Verify(store);
+     var binding = HubTokenCredentialBinding.FromVerification(verified)!;
+     var evidence = verified.VerifiedProof!.CreatePairingCredentialEvidence(key)!;
+     var authorization = new RuntimeAccessTests.Client();
+     store.GetOrCreateDevice(authorization.Identity.DeviceId, null, null);
+     var token = channel == "notification"
+         ? store.IssueRobotTokenWithCredentialEvidence(authorization.Identity.DeviceId, binding, evidence)
+         : store.IssueHubToken(authorization.Identity.DeviceId, false, binding, evidence);
+     var leaseStore = HubChannelLeasePolicyTests.WorkingStore();
+     var leaseCurrent = 1;
+     leaseStore.Setup(x => x.IsCurrentAsync(It.IsAny<byte[]>(), It.IsAny<HubChannel>(), It.IsAny<Guid>(),
+         1, It.IsAny<CancellationToken>())).ReturnsAsync(() => Volatile.Read(ref leaseCurrent) == 1);
+     using var policy = new HubChannelLeasePolicy(leaseStore.Object, new byte[32]);
+     var client = new Mock<IRuntimeAccessClient>();
+     client.SetupGet(x => x.Enabled).Returns(true);
+     client.SetupGet(x => x.IsReady).Returns(true);
+     client.Setup(x => x.ResolveIdentity(evidence)).Returns(authorization.Identity);
+     client.Setup(x => x.AuthorizeAsync(evidence, It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+         .Returns((RuntimePairingCredentialEvidence credential, byte[] session, string operation, CancellationToken cancellation) =>
+             authorization.AuthorizeAsync(credential, session, operation, cancellation));
+     var recorder = client.As<IListenPresenceClient>();
+     recorder.SetupGet(x => x.ListenPresenceEnabled).Returns(recordingEnabled);
+     var observations = new List<byte[]>();
+     TaskCompletionSource<bool>? observed = null;
+     recorder.Setup(x => x.RecordListenPresenceAsync(evidence, It.IsAny<byte[]>(), 1, It.IsAny<CancellationToken>()))
+         .Returns((RuntimePairingCredentialEvidence _, byte[] session, long _, CancellationToken _) =>
+         {
+             observations.Add(session.ToArray());
+             if (failure == "lease-loss") Volatile.Write(ref leaseCurrent, 0);
+             observed!.TrySetResult(true);
+             return failure == "recorder-fault"
+                 ? Task.FromException<bool>(new IOException("Synthetic recorder error"))
+                 : Task.FromResult(false);
+         });
+     var coordinator = new WebSocketRequestCoordinator(service,
+         new HomeAssistantWebSocketHandler(new HomeAssistantConnectionRegistry()),
+         new RecordingWebSocketTelemetrySink(), store)
+     {
+         LeasePolicy = policy, PairingCredentialKey = key, AccessClient = client.Object
+     };
+
+     var shouldRecord = channel == "listen" && recordingEnabled;
+     var expectedRecords = shouldRecord ? (failure.Length == 0 ? 2 : 1) : 0;
+     for (var attempt = 0; attempt < Math.Max(1, expectedRecords); attempt++)
+     {
+         observed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+         var socket = new FakeWebSocket(
+             new FakeWebSocketFrame(WebSocketMessageType.Text, Encoding.UTF8.GetBytes("{}")),
+             new FakeWebSocketFrame(WebSocketMessageType.Close, []))
+         {
+             BeforeReceive = (number, cancellation) => number != 2 ? Task.CompletedTask :
+                 failure == "lease-loss" ? Task.Delay(Timeout.InfiniteTimeSpan, cancellation) :
+                 shouldRecord ? observed.Task.WaitAsync(cancellation) :
+                     Task.Delay(TimeSpan.FromMilliseconds(2200), cancellation)
+         };
+         await coordinator.HandleAsync(AccessChannelContext(socket, token, channel)).WaitAsync(TimeSpan.FromSeconds(6));
+         Assert.True(socket.Accepted);
+         Assert.Equal(failure == "lease-loss" ? WebSocketState.Aborted : WebSocketState.Closed, socket.State);
+     }
+
+     if (shouldRecord)
+     {
+         Assert.Equal(expectedRecords, observations.Count);
+         Assert.Equal(authorization.Sessions[0], observations[0]);
+         if (expectedRecords == 2)
+         {
+             Assert.Equal(authorization.Sessions[^1], observations[1]);
+             Assert.NotEqual(Convert.ToHexString(observations[0]), Convert.ToHexString(observations[1]));
+         }
+     }
+     else Assert.Empty(observations);
+     recorder.Verify(x => x.RecordListenPresenceAsync(evidence, It.IsAny<byte[]>(), It.IsAny<long>(),
+         It.IsAny<CancellationToken>()), Times.Exactly(expectedRecords));
  }
 }

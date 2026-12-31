@@ -56,11 +56,11 @@ The updated station-control bundle also keeps the radio menu usable when the pro
 
 The player filters catalog entries to the stream types it can try, including secure HLS. If none of the national results qualify, the skill can make its existing geographic retry. If both catalogs are empty, the normal Radio failure flow clears the player and exits. The regional fixture includes an unsupported-only Australian national catalog, a geographic catalog with a playable station, and a direct station lookup that exercises the cache.
 
-## Owner nickname starting point
+## Owner-set spoken name
 
-The account portal already has a robot-name editor and limits writes to devices paired with that account. It stores the entry as `FriendlyName`. The identity resolver also searches that field, so first check whether to retain it for compatibility and add a separate spoken nickname. The direct and combined-turn paths for “What's your name?” currently use the stock Jibo reply. [Portal name editor](../src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Api/wwwroot/portal/portal.js#L779), [portal endpoint](../src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Api/Hosting/PortalEndpoints.cs#L401), [identity lookup](../src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Infrastructure/Persistence/PostgreSqlCloudDeviceRepository.cs#L75), [spoken name](../src/Jibo.Cloud/dotnet/src/Jibo.Cloud.Application/Services/JiboInteractionService.PersonalityDecisions.cs#L1233)
+The account portal's **Your Jibos** page saves the paired robot's friendly name without writing its device ID or robot ID. For a verified robot turn, “What's your name?” uses that friendly name when it is a usable nickname. The same logic runs in a combined request. Factory display names and a name set to **Jibo** use the stock reply. The acoustic wake phrase is still “Hey Jibo.”
 
-Save a nickname for a paired robot, reconnect it, and check that “What's your name?” speaks that nickname both alone and in a combined turn. Reset the nickname and confirm the stock Jibo reply. Check with two paired robots to confirm that each uses its own setting. Custom wake phrase work has a separate on-device acceptance check.
+Save a name, try both forms, and test again after a reconnect. Set the name to **Jibo** to restore the stock spoken reply. The [daytime test plan](regression-test-plan.md#platform-polish-daytime-pass) includes both prompts.
 
 ## Voice research lead
 
@@ -73,6 +73,8 @@ The development Jibo's silent timing endpoint returned ten tokens for the same s
 The archived TTS service selects `voices/en_us_world/` as its acoustic resource directory and separately points its front end at Griffin. The archive also contains an `en_us.voice` model, but the TTS demo page offers only the `griffin` API selector and the SDK's timing request sends Griffin by default. The two model files establish that different synthesis resources shipped. They do not establish that a skill can switch between them per utterance.
 
 Run `python OpenJibo/scripts/bootstrap/probe-jibo-voice-timing.py` against the development robot’s TTS service through a local tunnel to port 8089. Use `--port` if the tunnel uses a different local port. The probe sends the stock sample to `/tts_token_times`, with and without each style, and repeats the Griffin control. Optional `--selector` arguments compare candidate voice names. Identical timing is consistent with a fallback or an ignored selector, and different timing still needs an audible comparison before treating a selector as a different voice.
+
+The saved Griffin style prototype adds **Voice style for search answers** under **My Jibos**. The paired account can save Default, Enthusiastic, or Sheepish for each robot. Save a style and ask a question that goes to knowledge search. Reload the portal, confirm the selection is still there, and repeat the question after Jibo reconnects. Save Default to restore the stock delivery. Run an authored quip and one of the explicit previews to verify their own styles still apply. The initial hardware test found the built-in styles too similar to distinguish reliably. Griffin accepted modest pitch and rate changes in a follow-up timing probe, and the saved styles now include those changes. The human listening check is still pending.
 
 ## Gallery filter development build
 

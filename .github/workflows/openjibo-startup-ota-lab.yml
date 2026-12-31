@@ -7,9 +7,31 @@ on:
       - '.github/workflows/openjibo-startup-ota-lab.yml'
       - 'LICENSE'
       - 'OpenJibo/robot/skills/openjibo-startup/**'
+      - 'OpenJibo/robot/startup-launcher/ssm-startup-health-observer.js'
+      - 'OpenJibo/robot/startup-launcher/ssm-startup-owner-socket.js'
+      - 'OpenJibo/robot/startup-launcher/ssm-startup-waiting-rollback-ipc.js'
+      - 'OpenJibo/robot/startup-launcher/stock-startup-*.js'
       - 'OpenJibo/scripts/bootstrap/*startup-ota-lab*'
+      - 'OpenJibo/scripts/bootstrap/test_startup_ota_redistribution.py'
+      - 'OpenJibo/scripts/bootstrap/check-startup-ota-signing-request.mjs'
+      - 'OpenJibo/scripts/bootstrap/plan-conversion-startup-ota.mjs'
+      - 'OpenJibo/scripts/bootstrap/prepare-stock-startup-ota.mjs'
+      - 'OpenJibo/scripts/bootstrap/prepare-stock-startup-skill-host.mjs'
+      - 'OpenJibo/scripts/bootstrap/prepare-stock-startup-admission.mjs'
+      - 'OpenJibo/scripts/bootstrap/prepare-stock-startup-registry-config.mjs'
+      - 'OpenJibo/scripts/bootstrap/seal-detached-startup-registry.sh'
+      - 'OpenJibo/scripts/bootstrap/check-owner-channel-preflight.cjs'
+      - 'OpenJibo/scripts/bootstrap/study-startup-device.js'
+      - 'OpenJibo/scripts/bootstrap/qualify-stock-startup-ota.sh'
+      - 'OpenJibo/scripts/bootstrap/verify-startup-crash-receipt.py'
+      - 'OpenJibo/scripts/bootstrap/study-startup-hook-transaction.js'
       - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/*startup*.mjs'
       - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/openjibo-ssm.fixture.mjs'
+      - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/stock-startup-ota-runtime-probe.js'
+      - 'OpenJibo/tests/Jibo.Cloud.JavaScript.Tests/stock-startup-electron-probe.js'
+      - 'OpenJibo/scripts/bootstrap/capture-study-startup-ota.py'
+      - 'OpenJibo/scripts/bootstrap/study-startup-ota-preflight.sh'
+      - 'OpenJibo/scripts/bootstrap/test_study_ota_preflight.py'
   pull_request:
     branches: [main]
     paths: *lab-paths
@@ -50,9 +72,46 @@ jobs:
           if ($hash -cne '7ea1a48c39f6405a6439bdf36bf65e932267e22ba228cac526545cd3a316c64f') {
             throw "Unexpected Startup lab bundle SHA-256 $hash"
           }
+          $receipt = Join-Path $env:RUNNER_TEMP 'startup-ota-source-verification.json'
+          python -B scripts/bootstrap/build-startup-ota-lab.py $bundle --verify-source $env:GITHUB_SHA |
+            Set-Content -LiteralPath $receipt -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw 'Startup lab source verification failed.' }
+      - name: Check redistribution review binding and refusal cases
+        run: python -I -B scripts/bootstrap/test_startup_ota_redistribution.py
+      - name: Check the read-only study preflight
+        if: runner.os == 'Linux'
+        run: python -I -B scripts/bootstrap/test_study_ota_preflight.py -v
       - name: Exercise signature verification, detached install, and recovery
         run: >-
           node --test
           tests/Jibo.Cloud.JavaScript.Tests/openjibo-startup.test.mjs
-          tests/Jibo.Cloud.JavaScript.Tests/openjibo-startup-ssm-3.8.3.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/openjibo-startup-ssm.test.mjs
           tests/Jibo.Cloud.JavaScript.Tests/verify-startup-ota-lab.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/plan-conversion-startup-ota.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/startup-ota-release-handoff.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/startup-ota-lab-delivery.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/startup-ota-linux-exit.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/ssm-startup-health-observer.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/stock-startup-ota.test.mjs
+          tests/Jibo.Cloud.JavaScript.Tests/stock-startup-attended.test.mjs
+      - name: Exercise the stock runtime probe on the detached Linux host
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          node --check scripts/bootstrap/prepare-stock-startup-admission.mjs
+          node --check scripts/bootstrap/prepare-stock-startup-registry-config.mjs
+          sh -n scripts/bootstrap/seal-detached-startup-registry.sh
+          node --check tests/Jibo.Cloud.JavaScript.Tests/stock-startup-electron-probe.js
+          umask 077
+          scratch=$(mktemp -d)
+          trap 'rm -rf -- "$scratch"' EXIT
+          mkdir "$scratch/state"
+          node tests/Jibo.Cloud.JavaScript.Tests/stock-startup-ota.test.mjs --fixture-only > "$scratch/fixture.json"
+          node tests/Jibo.Cloud.JavaScript.Tests/stock-startup-ota-runtime-probe.js \
+            host-fixture "$scratch/fixture.json" "$scratch/state"
+      - name: Retain unsigned lab source verification
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-ota-source-verification-${{ matrix.os }}
+          path: ${{ runner.temp }}/startup-ota-source-verification.json
+          if-no-files-found: error

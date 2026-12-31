@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I'm really not much of a wi-fi expert, but you can probably find what you need in the Help section of the Jibo App. Or try the Jibo Customer Care website, support dot jibo dot com.",
+			"prompt": "To change my Wi-Fi network, follow the Wi-Fi setup steps for your version of Open Jibo. If your Jibo was set up by a cloud provider, check their setup guide.",
 			"media": "TTS",
 			"prompt_id": "SUP_WIFI_AN_01",
 			"weight": 1

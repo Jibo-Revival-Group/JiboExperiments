@@ -63,6 +63,62 @@ instance name alone receives a fresh pairing code. Transfers revoke inactive
 local connections; other instances recheck ownership on use. The encrypted file
 store remains single-writer, and already dispatched external work is not cancelled.
 
+## Source and inventory downloads
+
+Use the [preview release files](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/tag/runtime-preview-41768412801)
+and [SHA256SUMS](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/SHA256SUMS)
+for this version. On December 2 the following assets were checked independently.
+
+| Published files | Verified result |
+| --- | --- |
+| [FFmpeg 6.1.6 source](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/ffmpeg-6.1.6.tar.xz), [signature](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/ffmpeg-6.1.6.tar.xz.asc), and [release key](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/ffmpeg-devel.asc) | All three hashes matched the build pins and release checksums. GnuPG verified the archive against fingerprint `FCF986EA15E6E293A5644F10B4322F04D67658D8`. |
+| [Whisper source](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/whisper-source.tar.gz) and [commit record](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/whisper-source-commit.txt) | The 1,881 archived files matched the paths, contents and executable bits in the upstream `371b5a7561823ab2bb32142d2751e35e7534727b` tree. The archive includes `LICENSE`. |
+| [Portable SPDX](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/runtime-portable.spdx.json) and [AVX2 SPDX](https://github.com/transcendentsoftware-jd/JiboExperiments/releases/download/runtime-preview-41768412801/runtime-avx2.spdx.json) | The two SPDX 2.3 files matched their release checksums and their copies in their respective runtime evidence ZIPs. Each listed 211 packages. |
+
+A subsequent check used the two exact OCI digests listed above. In each
+unstarted container, the FFmpeg source, signature, and key matched the
+release downloads. All 12 files in the FFmpeg evidence directory, including
+the build script, notices, and config header, matched the profile's evidence
+ZIP. The Whisper source archive and commit record matched the release assets.
+
+Both images shipped the same `libavutil.so.58.29.100` (SHA-256
+`e3a5fba2f5398d16e8f2aca1649659dd3f27d5fb7397da80379e633ce558fd1a`).
+Its embedded configuration matched the shipped header, including the
+disabled GPL, version3, nonfree, and network options. The speech model in
+both images was 147,964,211 bytes with the previously reviewed SHA-256
+`a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002`.
+
+Read-only ELF inspection of the same unstarted images compared six FFmpeg
+files and 21 Whisper build files per profile. Their direct dependency names,
+SONAMEs and library search paths matched across profiles. All six FFmpeg
+files matched byte-for-byte. Of the Whisper files inspected, only
+`libggml-cpu.so.0.20.2` differed between portable and AVX2.
+
+Outside the bundled FFmpeg and Whisper libraries, the inspected files declared
+five direct libraries. Both images contained matching copies of `libc.so.6`,
+`libm.so.6`, `libgcc_s.so.1`, `libgomp.so.1` and `libstdc++.so.6`.
+The package file lists and installed metadata associated those libraries with
+`libc6`, `libgcc-s1`, `libgomp1` and `libstdc++6`. Each package's
+copyright file was present and matched across profiles.
+
+Several Whisper tools and libraries in the published preview have an empty
+component at the end of their ELF search path. The source build now sets
+the installed library directory explicitly and checks the CLI, server and
+core shared libraries before packaging. The two published digests retain
+their original bytes.
+
+An independent conversion of the original OpenAI checkpoint reproduced
+the full `base.en` file from both images. The pinned converter, historical
+input assets and MIT notice evidence are in the
+[model reproduction record](runtime-sbom-evidence.md#reproducing-the-shipped-ggml-model).
+The native dependency review covers direct declarations for the inspected
+media files. Transitive and runtime-loaded dependencies, complete notices
+and stable release approval remain open.
+
+The [native SQLite source review](runtime-sbom-evidence.md#native-sqlite-source-identity)
+matched all 30 native SQLite package paths in these images to the exact vendor
+package and checked their embedded SQLite source ID against the upstream release.
+
 ## Recorded acceptance
 
 Source PR and merged-source CI each passed all five jobs and 2,780 backend tests

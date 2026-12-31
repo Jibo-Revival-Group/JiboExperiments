@@ -34,15 +34,30 @@ layouts/features stop that profile's admission; do not guess GPT labels or mount
 | --- | --- | --- |
 | HOST-01 | Fresh isolated server | Source/image/config pins, explicit Linux engine/CPU, secrets initialized once, database migration/health and selected endpoint observations |
 | HOST-02 | Same server, repeat startup | Same encryption keys, data volumes and selected image; migration ledger and existing ownership/state survive; no duplicate records |
-| HOST-03 | Separate restore rehearsal | Database and matching encryption material restored into a new isolated project; verify state and keep the original intact |
+| HOST-03 | Separate restore rehearsal | Verified backup, distinct database and API volumes, both databases and media restored, matching keys, recovered writes survive restart, and original state stays unchanged |
+| HOST-04 | Supported version-pair upgrade and recovery | Pin both image identities and CPU profile. Preserve historical SQL bytes, verify the backup before upgrading, exercise the original state and synthetic speech on the candidate, and recover the prior state and speech in a separate project on the original image. |
+| HOST-WIN-AVX2 | Windows x86-64 and local Docker Desktop Linux engine | Verify AVX2 in the actual daemon, signed starter preparation, launcher startup, repeat startup and separate-volume restore with synthetic speech on the retained installation. |
+| HOST-ARM64-01 | Physical Raspberry Pi running 64-bit Linux | Record board, RAM, OS, native Docker engine and exact source revision. Run HOST-01 through HOST-03 and the synthetic socket and local speech probes on the same board. |
 | OOBE-01 | A initial baseline | Observed installed release, mode, partition/filesystem mapping and device-specific recovery checks; no invented credential region |
 | WELCOME-01 | A local welcome and Wi-Fi | Welcome once per boot across two boots; input at the actual touchscreen size; Cancel after address assignment and before the DHCP handoff; verify return to the Wi-Fi and boot baselines |
+| WELCOME-01E | A physical Wi-Fi picker | Swipe without selecting, then select a long SSID with one tap and confirm it stays selected |
+| WELCOME-01F | A physical QR editor and keyboard | Keep QR controls visible, verify one character per tap, and verify that selecting another network clears the previous QR draft and passphrase |
+| WELCOME-LAB-01 | Detached study runtime in a generic ARMv7 guest | Verify stock Welcome launch, native TLS and all three route channels, reconnect, renderer restart recovery and stock waiting-screen restoration |
+| WELCOME-LAB-02 | Detached factory transaction without robot services | Simulate a new boot with SSH and SSM unavailable. Restore factory mode, stock files and metadata from a separate local maintenance process. Verify a second rollback succeeds. |
+| WELCOME-LAB-03 | RC2 recovery modules in the detached stock Welcome integration | Distinguish server and Wi-Fi recovery failures after a renderer restart. Keep Connect and Cancel disabled, verify server restoration before Wi-Fi removal, then restore the stock waiting screen and both registries. |
+| WELCOME-LAB-04 | RC2 factory candidate in detached stock userspace and a synthetic image fixture | Verify the packaged observer hashes, run two simulated boots, and confirm missing-endpoint recovery. Exercise read-only partition extraction and repeated rollback with an unchanged fixture image. |
+| WELCOME-01O | A factory-to-Welcome boot and rollback | Confirm the exact factory baseline and independent recovery first. Verify Welcome on two boots, missing-endpoint recovery, and restoration of the original factory files and mode. |
 | OOBE-02 | A first provisioning | Owner/loop/robot association, issued credentials/tokens, selected API/Hub/DNS/TLS route, normal-mode transition and speech; exact logs/readback hashes |
-| OOBE-02A | Offline prepared target binding | Prepare with an explicit server, then attempt setup with a different host and reconnect with a different hosting mode. Both return 409 before device or loop changes. The same token still works with the prepared target. |
-| OOBE-02B | Offline first setup, restart recovery and reconnect | Use an explicit self-hosted fixture. Interrupt registration after loop creation, recreate the protocol service against the retained store, and prepare again. The pre-restart token is refused. Setup and reconnect retain the original device, loop, target, and recovery reference. A different device is refused, and connection proof requires a fresh simulated observation. |
-| OOBE-02C | Detached study backup rehearsal | Pin the retained image and the helper ZIP used. Use the study's server-service and mode files, and record whether standard Jetstream and credential paths were absent. Apply a synthetic configuration, then verify complete baseline restoration, including absence of any files created by the rehearsal. With v3, verify `pendingStagedFiles: 0` after recovery. The synthetic suite passed. The study-backup receipt is pending. |
+| OOBE-02A | Offline loop, target and recovery binding | Attempts to replace a selected loop, an explicit prepared target or a recovery reference return 409 before the device or loop changes. A completed token preserves the effective registration host across later request hosts. The original setup or retry still works. |
+| OOBE-02B | Offline interrupted setup and reconnect | Interrupt registration after loop creation. Restart the protocol service against the retained fixture store, prepare again, and finish with the same device, loop, target and recovery reference. The old token is refused. A fresh synthetic connection observation is required for the proof check. |
 | OOBE-03 | A interrupted/retried provisioning | Bounded failure/retry behavior; no duplicate ownership/loop/robot, partial secrets or false completion; retain the incomplete attempt |
 | REPEAT-01 | A same-target deployment repeat | Identity/ownership and calibration preserved, no unintended key rotation or duplicate enrollment; already-matching configuration treated explicitly |
+| OTA-01 | A separate attended Startup OTA trial | Match the SSM profile and signed offer to A's recorded baseline. Require both display observations within one launch before confirming. |
+| OTA-02 | A separate attended OTA recovery trial | Verify the old renderer exited, the original waiting screen returned, and the pinned baseline is selected. Record low-storage recovery and a newer-offer retry as separate results. |
+| OTA-02A | Detached study firmware, SSM 3.8.3 | Verify the cold-boot maintenance gate refuses a same-boot start, retires only the exact trial alias before native admission, and restores the stock waiting screen while preserving the spent sequence |
+| OTA-03A | Detached firmware 1.9.2, stock ARM Node 6.9.2 and SSM 14.2.9 | Run the shared guard probe and owner-channel preflight. Record the stock boot-entry hash, every known service start path, and which process owns launch admission |
+| OTA-03B | Detached firmware 1.9.2, profile-matched cold-boot candidate | Verify same-boot refusal, exact-alias retirement before native admission, the native registry, stock waiting screen, retired sequence, and hook teardown |
+| OTA-03 | Detached firmware 1.9.2, SSM 14.2.9, instance-bound same-boot recovery | After launch-specific termination and serialized registry cleanup are available, verify the waiting screen after a controlled crash and capture a fresh receipt for the same launch and boot |
 | REGRESSION-01 | Existing robot | Current voice/socket/game behavior compared with its original baseline; track Word of the Day final blue-ring/no-input sound separately |
 | OOBE-04 | B independent first deployment | Repeat the admitted first-deployment procedure from B's own baseline; verify the result without importing A's identity/recovery material |
 | MULTI-01 | A/B/existing across selected instances | Issued-token client isolation, concurrent sockets, ownership boundaries and credential separation; tokenless one-client mode cannot qualify this case |
@@ -60,398 +75,476 @@ Welcome package under test. Close WELCOME-01 with the redacted Cancel receipt
 and rollback result. Track account setup, credential issuance and speech
 under OOBE-02.
 
-### Next attended session
+### WELCOME-01E · Wi-Fi dropdown
 
-| Order | Run | Keep |
-| --- | --- | --- |
-| 1 | On the study unit, identify the exact Welcome bundle and confirm the stock screen and independent management connection before staging. For the factory boot trial, also complete the detached image rehearsal and verify recovery without SSH before applying. | Bundle hash, SSM version, private baseline receipt, and the two separate recovery receipts for a factory boot. |
-| 2 | Run WELCOME-01E and WELCOME-01F on the next Welcome version. Then run WELCOME-01C if the session includes the Wi-Fi rollback test. | Physical touch results for the picker and QR controls. For the Cancel case, retain the redacted trace and finish receipt. |
-| 3 | Run WELCOME-01D if the Cancel trial restores its baseline. Complete the join, then roll back and confirm the stock screen. Repeat WELCOME-01A for the exact package if its two-boot result is still open. | Join and rollback receipts, screen result, and boot observations. |
-| 4 | Portable `runtime-preview-41768412801` passed fresh install, API replacement and isolated restore on Windows Docker Desktop and an Ubuntu x86-64 runner. Verify other release and host combinations separately. | [Ubuntu workflow and redacted receipt](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46829019659) and [Windows evidence](windows-portable-runtime-preview-20261103.md). |
-| 5 | Rehearse first provisioning, reconnect and recovery on Ubuntu. Apply the hardware admission checks below before attempting OOBE-02 or OOBE-03 on A. | Rehearsal result and the hardware admission decision. |
+The dropdown was skipped in the Welcome 0.2.6 study run. The later Welcome
+builds use a larger custom picker. Record the archive SHA-256 and use the
+actual touchscreen in the next study.
 
-The attended Welcome 0.2.5 run passed by operator report. The touchscreen
-controls and keyboard worked without difficulty. The operator requested
-slightly larger text in the Wi-Fi dropdown. The dropdown was skipped during
-the Welcome 0.2.6 trial on November 30. Carry WELCOME-01E forward to the next
-Welcome version. The dropdown trial does not exercise Connect or the DHCP
-handoff.
+1. On the study unit, open Wi-Fi setup. Look at the text in the closed
+   selector, then open the list and look at the option text and row
+   spacing.
+2. Swipe down and back if several networks are visible. Confirm the swipe
+   scrolls the list without changing the selection. Tap a long network name
+   once and confirm the selection is readable and remains for 20 seconds.
+   Leave Connect untouched and verify no join starts.
+3. Follow the trial rollback and record whether the stock waiting screen
+   returned and cleanup reported `registryAndFilesRestored: true`.
 
-If time is short, prioritize the dropdown retest and any Cancel evidence
-still to be captured. Keep Wi-Fi details,
-passwords, and the raw baseline private. If the rollback result is uncertain,
-pause the session at that case. The first hardware OTA trial belongs in a
-separate window after the [lab offer and recovery gates](robot-build-and-ota-plan.md#first-open-jibo-update-candidate).
+The offline 0.2.6 preview showed 24-pixel computed option and control text
+and a 60-pixel closed control at 640 × 288 and 800 × 480. Selecting a long
+name cleared and masked the previous passphrase without starting a join.
+The later 0.2.7 and 0.2.8 VM previews passed with mouse and emulated touch.
+Fingertip accuracy and scrolling remain open on the physical display.
 
-### WELCOME-01 study cases
+### WELCOME-01F · QR and keyboard on the touchscreen
 
-Run these on A in an attended window. Record the Welcome archive SHA-256,
-SSM version, baseline receipt and the boot IDs before evaluating the results.
-Use the trial's independent management connection for verification and
-rollback. Keep the working and reserve robots out of this run.
+1. Open QR import with the keyboard visible. Type or edit decoded sample WPA QR
+   text with the on-screen keys and import it. Verify the focused field receives
+   one character per tap, the passphrase is masked, and no join starts.
+2. Open QR import again, enter an unsubmitted draft, and switch to another network.
+   Verify the QR draft, passphrase and import notice clear. Tap Connect with
+   the passphrase empty and verify the inline validation message. Tap Shift
+   and type two letters to verify only the first is capitalized.
+3. Record missed or duplicate taps, controls clipped by the keyboard, and the
+   final cleanup result.
 
-| Case | Exercise | Pass condition |
-| --- | --- | --- |
-| WELCOME-01A | Follow normal boot through the stock waiting screen on two successive boots. Exercise unavailable SSM separately in the offline fixture. | Welcome renders once on each boot, with readable text and artwork. The fixture times out cleanly and dispatches no launch while SSM is unavailable. |
-| WELCOME-01B | Use a fingertip to select a network and type, edit and reveal a test passphrase. Toggle Shift and Symbols in both directions, then correct an intentionally wrong passphrase. | Controls remain visible and usable. Each tap produces one intended action, both keyboard modes can be exited, and the password can be corrected without leaving setup. The password is masked by default and absent from exported evidence. |
-| WELCOME-01C | Join the dedicated test network. Wait for the router to show a new lease for the study unit, then tap Cancel before publishing the DHCP ACK to the helper. | The trace shows Cancel, rollback, and completion. The test profile and its IPv4 address are removed, the original Wi-Fi baseline is restored, and the finish receipt confirms cleanup. A stale router lease alone cannot establish a fresh address. |
-| WELCOME-01D | Retry with the same test network and complete the DHCP handoff. Then roll back the trial and check the stock screen. | Fresh association and DHCP evidence agree. The final receipt verifies the Wi-Fi baseline, registered skills and restored files. Reboot only at the point specified by the trial rollback. |
-| WELCOME-01E | On the next pinned Welcome build, open the network picker with a fingertip. Swipe down to a later network, then swipe back. Tap a long SSID once and leave the screen idle for 20 seconds. | Swiping scrolls only the list and selects nothing. A single tap selects the intended row. The name is readable and stays selected. Connect is untouched and no join begins. |
-| WELCOME-01F | Open Import Wi-Fi QR with the touch keyboard visible. Enter or edit a synthetic decoded WPA payload using the on-screen keys, then import it. Select another network. Tap Connect with the empty passphrase, then tap Shift and type two letters. | Keys edit the focused field. Import clears the QR field, masks the passphrase, and starts no join. Changing networks clears the passphrase and the QR confirmation. Empty Connect shows feedback. Shift capitalizes only the first letter. Record missed or duplicate taps, clipped controls, and the cleanup receipt. |
-| WELCOME-01G | After a verified Wi-Fi join, open the enrollment checkpoint and check Wi-Fi again. In the offline fixture, withdraw and restore DHCP evidence, then cancel during a check. | The screen appears only after a verified join and reports enrollment as pending. Lost evidence prevents a readiness result. Rechecking succeeds when evidence returns. Cancel waits for the in-flight check, then restores the Wi-Fi baseline. |
-| WELCOME-01H | Give the detached provisioning host a synthetic issued profile. Continue from Welcome after rechecking Wi-Fi, drop the Listen channel, then roll back. | Welcome shows ready, reconnecting, and ready again. Both tokens are reissued and all three channels reopen. The host restores the original mode and files before Welcome removes the Wi-Fi profile. A repeated checkpoint cannot start another session. |
-| WELCOME-01I | In the offline VM preview, simulate a connection loss, then roll back. Retry after the simulated server rollback failure and retry again after the simulated Wi-Fi removal failure. | Welcome names the unfinished stage. Wi-Fi stays active until server restoration is verified. The last retry resumes Wi-Fi removal without repeating the completed server rollback and returns to the Wi-Fi form. |
-| WELCOME-01J | In the detached lab, close and reopen Welcome while its route session is active. Reopen against the same private provisioning journal. | Startup recovery stops the old route session and restores the original provisioning files before clearing the temporary Wi-Fi profile. If the host cannot verify restoration, Welcome offers Retry recovery and blocks new joins. |
-| WELCOME-01K | Stage the next Welcome payload with `apply --from-factory` in a private detached fixture. Start the staged controller with the detached provisioning host. Run hosted Cancel and self-hosted renderer restart after reconnect, then roll back the factory conversion twice. | Both scenarios restore the pre-enrollment files and conversion mode first. Conversion rollback then restores the original factory mode and files byte for byte. The second rollback verifies the clean baseline. An observer hash mismatch stops staging before any writes. |
-| WELCOME-01L | Run the staged Welcome entry point under stock ARM Node with the native subprocess bridge, synthetic Wi-Fi and loopback TLS. Restart Welcome while the route session is active and hold the private journal lock for the first recovery attempt. | The bridge receives ready and reconnecting directly from the route session. A busy journal blocks another join and leaves the connected channels in place. Retry recovery closes all channels and restores the pre-enrollment files and conversion mode before Wi-Fi cleanup. Factory rollback then verifies the factory baseline. |
-| WELCOME-01M | Run the staged Welcome page under stock ARM Electron and connect its provisioning bridge to the detached host over the private Unix socket. Test two synthetic issuer configurations, drop Listen to trigger reconnect, then restart Electron once during an active session. | Both issuers reconnect with fresh tokens. Recovery blocks a second join while either the socket or journal is unavailable. Retry closes all three channels and restores provisioning before Wi-Fi recovery. The factory rollback restores the hash-pinned mode and SSM files. |
-| WELCOME-01N | Extract the pinned factory files read-only, stage Welcome in a disposable copy, and start stock SSM and System Manager with local monitor, ASR and display fixtures. Check the stock skill host’s page URL, then roll back the copy. | SSM starts the skill service, observes readiness and automatically dispatches Welcome. Stock Electron opens the staged Welcome page. Rollback restores the three factory input files byte for byte. |
-| WELCOME-01O | Use the reviewed Welcome 0.2.10 RC1 factory-study kit on the admitted study Jibo. Qualify the verified image on Ubuntu and confirm recovery without SSH first. Run the picker, keyboard and QR checks on the first boot. Arm the missing-endpoint probe for the second boot, then restore factory mode. | Welcome starts on both boots. The touchscreen checks pass. The restart screen offers Retry recovery and keeps Connect disabled when the socket is unavailable. Rollback verifies the exact factory files before rebooting stock mode. |
+### WELCOME-01O · Factory boot and interrupted recovery
 
-If rollback remains pending, retain the redacted trace and recovery receipt
-and resolve that attempt before starting another. Record network and screen
-outcomes independently. A successful join does not close a touchscreen case.
+Build the [offline Welcome VM preview](../robot/skills/openjibo-welcome-preview/README.md)
+from the repository root before practicing the UI checks, or download the
+ZIP and checksum from a successful [Welcome VM preview workflow](../../.github/workflows/openjibo-welcome-vm-preview.yml)
+for the revision you are testing:
 
-### First provisioning, reconnect and recovery rehearsal on Ubuntu
-
-For OOBE-02C, the [Ubuntu backup rehearsal runner](../robot/startup-launcher/rehearse-study-backup.sh)
-accepts the backup image, its SHA-256, the v3 ZIP and its SHA-256, in that order.
-It checks the study partition layout, copies the two confirmed baseline files
-without mounting the image, and prepares synthetic credentials. It records the
-input pins and the prepare, apply, rollback and final status receipts in the
-private directory it prints. A successful apply is followed by rollback on exit.
-Record the result from the detached copy independently of native firmware acceptance.
-
-Run from the `OpenJibo` directory of the checkout containing the OOBE-02B test.
-Use the repository's .NET SDK and keep the rehearsal independent of both robots.
-
-```bash
-dotnet test tests/Jibo.Cloud.Tests --filter 'FullyQualifiedName~OobeProvisioningRetryTests|FullyQualifiedName~OnboardingReplaySmokeTests' --logger 'console;verbosity=minimal'
+```sh
+python3 -B OpenJibo/robot/skills/openjibo-welcome-preview/build-vm-preview.py openjibo-welcome-0210-rc2-vm-preview.zip
 ```
 
-OOBE-02B simulates a failure during first registration, replaces the protocol
-service against the same retained store, and requires a fresh preparation token
-before it completes setup and reconnects. Record this as offline evidence. The
-fixture supplies the reported connection observation, so native routing and
-credential installation remain hardware acceptance items.
+Use `py -3 -B` on Windows. The builder prints the ZIP checksum and includes
+a manifest for the extracted files. The RC2 archive SHA-256 is
+`5d465823e1702cb2f4bc4f5224300f7866101a1ea66d8c47b108bb607432f5a0`.
+The RC2 archive runs in a browser with synthetic Wi-Fi and enrollment. Choose
+**Rehearse interrupted setup** to test server recovery, Wi-Fi recovery, and
+joining only after both have finished. The RC2 form distinguishes the two
+failure messages and disables Cancel while startup recovery is pending. The
+factory trial still uses its separately pinned package.
 
-Josh's Welcome 0.2.7 VM retest passed all five preview checks on firmware
-1.9.2 with stock ARM Electron 1.4.3 and Chromium 53 at 1281 × 721, with
-networking disabled. The picker rows measured 52 px and the scrollbar 24 px.
-The QR panel and keyboard fit through y=674. Import by paste started no
-join. Emulated touch scrolled the list, selected a long SSID, entered one
-character per tap, and ignored slides off a key. The run also found that
-the keyboard edited only the passphrase, the QR confirmation persisted after
-a network change, and Shift stayed active after one letter. Welcome 0.2.8
-addresses those three findings. WELCOME-01E and WELCOME-01F remain open for a
-hash-pinned trial on the study touchscreen. Keep payloads and passphrases out
-of the receipt.
-Complete the Welcome rollback before attempting any provisioning test that would
-change the study unit's baseline.
+The preview workflow also exercises the extracted package in headless Chrome.
+Its DOM checks cover the network picker, QR and keyboard interaction, explicit
+enrollment, reconnect, interrupted startup recovery, and server rollback
+followed by Wi-Fi rollback. Run
+the same check on a verified extraction with `--preview` set to the extracted
+directory and `--browser` set to a local Chromium executable:
 
-Welcome 0.2.7 passed the offline two-boot and timeout fixtures after the boot
-observer's package hashes were updated. The detached converter accepts the
-pinned factory OOBE baseline with explicit `apply --from-factory`. It saves the
-original mode before staging Welcome and writes the conversion mode after
-the SSM hook is in place. Rollback restores the original mode before removing
-the hook and conversion files. Use the regular `rollback` command on the
-same detached tree. The physical touchscreen and a native boot from the
-factory baseline remain separate acceptance checks.
+```sh
+python3 -I -B OpenJibo/tests/welcome-preview-browser.py \
+  --browser google-chrome --preview welcome-0210-rc2-vm
+```
 
-For the next build, use the same staged Welcome bytes in the boot observer
-hashes and the detached provisioning fixture. Include the provisioning host's
-`recover-welcome` action and the renderer's Retry recovery state in acceptance.
-Keep the existing 0.2.8 VM ZIP pinned while Josh retests it. For the next
-physical check, retain picker scrolling and long SSID selection, QR entry with
-the keyboard open, and one character per key tap. The offline fixture uses
-a simulated Wi-Fi adapter. The stock Electron bridge uses the staged Welcome
-page and the real provisioning process, with private paths supplied to the
-detached host. WELCOME-01M passed with both synthetic issuer configurations
-and WELCOME-01N passed in the ARM user-space lab with hardware-facing services
-simulated. The full hardware boot chain and touchscreen checks remain open.
+This covers the packaged UI with synthetic input. Keep the separate firmware
+1.9.2 stock Electron and physical touchscreen checks in WELCOME-01E and
+WELCOME-01F.
 
-#### Study image acceptance reported by Josh on December 21, 2026
+The RC2 VM ZIP also passed a detached run using the study image's stock ARM
+Electron 1.0.1 (Chromium 49.0.2623.75, Node 5.10.0). The actual viewport was
+1280 × 721 on Xvfb. After verifying the ZIP and its member checksums, the lab
+added a DOM-event driver to a disposable extraction and opened it with
+networking isolated. Both restart recovery failures kept the join controls
+disabled. Retry restored the baseline and opened the picker. The same run
+selected a long SSID, imported the synthetic QR, enrolled, reconnected, and
+completed the server and Wi-Fi rollback sequence.
+The SHA-256 of the retained receipt and DOM-driver ZIP is
+`1a41f308bc6cf3389e7aef06de4bd5efb4454ada9d268630078339cc11e82c5a`.
 
-For the Welcome 0.2.9 factory candidate, extend WELCOME-01F to test a QR draft before
-import. Type part of a synthetic QR payload, select a different network,
-then switch back. The draft and passphrase must stay empty, and neither
-selection starts a join. Selecting the same network can keep the draft.
-This regression applies to the next build. The pinned Welcome 0.2.8 kits
-remain the reference for their existing trials. The exact 0.2.9 ZIP passed
-this QR regression under stock ARM Electron 1.0.1 in the detached lab.
-The test used scripted DOM clicks and synthetic Wi-Fi, so the physical
-touchscreen check remains open.
+This run covers the RC2 UI on the older stock renderer. The 1.9.2 renderer
+retest, physical touch input, real Wi-Fi and enrollment, factory boot, and
+recovery independent of SSH retain their own acceptance cases.
 
-On Welcome 0.2.10 RC1, type a synthetic
-passphrase for the selected network. Open QR import and submit an incomplete
-payload. Verify that the error leaves both drafts intact, remasks the
-passphrase, and returns focus to the QR field. Correct the payload and import
-it. Confirm the QR field clears, the imported passphrase stays masked, and no
-Wi-Fi join starts until Connect is pressed.
+The earlier RC1 VM ZIP SHA-256 is
+`8444a22a8e8d8470a4512c8f14831ecc5825fc4b8842f63bb88fba706ca2f536`.
+The separate Welcome 0.2.10 RC1 factory package passed two detached stock
+SSM 3.8.3 and Electron 1.0.1
+userspace starts with simulated boot identities. The packaged helper verified
+both starts, missing-endpoint recovery, factory restore, and repeated rollback.
+A synthetic provisioning endpoint and lease observer verified explicit
+enrollment confirmation, a fresh lease recheck, reconnect status, and server
+rollback before Wi-Fi profile removal. Missing or unsafe socket permissions and
+unverified recovery kept Wi-Fi setup blocked. A simulated mode-file write
+failure interrupted apply and, in a separate run, rollback. Retrying rollback
+restored the factory files, permissions and ownership in both cases.
 
-- The OOBE route handoff test passed as written on an offline copy of the
-  study image with synthetic enrollment. Initial connection, reconnect after
-  a dropped channel, and rollback passed. Josh reported that rollback restored
-  the starting state and that the receipt contained status fields only.
-- The December 14 attended Startup 0.3.1 OTA test passed twice on a detached
-  copy of the study image. Both runs applied and confirmed the update, then
-  rolled back and cleaned up to stock. Screenshots show the stock waiting
-  screen, the Startup candidate, and the return to the stock waiting screen.
-  The second run also rejected reuse of an old approval.
+#### Detached recovery evidence
 
-These are offline passes. Keep WELCOME-01E, WELCOME-01F, and the physical
-factory trial in WELCOME-01O open. Verify an independent recovery route that
-works without SSH before the physical factory reboot. The managed pilot
-remains paused. [Josh's Slack report](https://transcendent-software.slack.com/archives/D0CQ1Q3D3MY/p1797873427737939)
+**WELCOME-LAB-01 passed.** The generic ARMv7 guest used study SSM 3.8.3,
+Electron 1.0.1 and the stock Node 4.1.2 route client with Welcome 0.2.10 RC1.
+Wi-Fi, DHCP, peripherals, credentials and the TLS issuer were fixtures.
+After a Listen drop, the renderer showed reconnecting before the fixture
+allowed fresh tokens, then returned to ready with all three channels open.
+After a renderer restart, the new instance blocked joining until it restored
+the provisioning files, then removed the trial Wi-Fi profile. The test
+verified channel closure, both stock skill registries, the stock waiting
+window and the unchanged guest disk image. The redacted run receipt SHA-256
+is `8abc40ce897cfd09c6a6ac5370710f4d6f67fd2efb614d58177f343443dc2f57`.
 
-#### Welcome 0.2.10 RC1 acceptance queue
+**WELCOME-LAB-02 passed.** A separate run staged the RC1 factory package in a
+disposable ARM userspace overlay and created a separate maintenance namespace
+with a different simulated boot identity. It had no TCP listeners, and
+Welcome had made no launch attempt. The packaged stock Node transaction
+restored the original mode, SSM bytes, ownership and permissions, preserved
+the stock configuration, removed the trial files and passed a second
+rollback. The redacted receipt SHA-256 is
+`e79373689cb7ac9b853292fb4e3cf6373edd16345bc59070d7f62e7432e83cba`.
 
-The same Wi-Fi form is packaged in the VM preview and the factory-study kit.
-Chromium with emulated touch passed the invalid-QR correction, picker and
-keyboard checks, simulated reconnect, and both rollback retries. Eight image
-guard checks and seven synthetic conversion and rollback cases passed against
-the factory kit on offline Linux. The packaged renderer also passed a Linux
-Unix-socket regression: a missing socket and an unverified recovery kept
-Connect disabled. A verified retry resumed Wi-Fi recovery and scanning.
+**WELCOME-LAB-03 passed.** A second generic ARMv7 run used the RC2
+`wifi-form.js` and `wifi-setup.js` from revision
+`e54516ca1a32af7acb5ad250fd6e8a75c5686799` with the retained native RC1
+integration. Stock SSM and Electron launched Welcome. The route client
+reconnected over TLS after Listen dropped. After a renderer restart, the
+server-side failure left the Wi-Fi profile active and kept joins blocked.
+Retry restored the server baseline, then an injected Wi-Fi recovery failure
+left the profile in place and showed the separate Wi-Fi recovery message.
+Both failure screens kept Connect and Cancel disabled. The next retry cleared
+the profile. Teardown verified all channels closed, both stock registries and
+the waiting screen returned, and the guest disk image stayed unchanged. The
+run receipt SHA-256 is
+`b7f7ec8a38b7294aa74275b13aec4b34ac0e1a204219ea45f67e19ed3c5bae25`.
+Stock boot on hardware, physical touchscreen and real Wi-Fi retain their own
+acceptance checks.
 
-The checksummed preview passed the QR correction case twice on stock ARM
-Electron 1.0.1 in a private, loopback-only WSL namespace. Registering the ARM
-interpreter in that namespace let Electron start its native renderer child and
-resolved the prior launch failure. Scripted clicks verified that invalid QR text
-remains editable, a corrected import stays masked, and importing starts no
-Wi-Fi join. This receipt covers the QR case on the OOBE study runtime.
+**WELCOME-LAB-04 passed.** The RC2 factory candidate ZIP SHA-256 is
+`c24e2de35654415247daa5cb63006688977bc60ee0c8a4a198799eb96cbc3502`.
+Its observer refused an altered payload. Stock SSM and Electron opened Welcome
+for both simulated boot identities. With the provisioning endpoint missing,
+Retry kept Connect disabled and the Wi-Fi helper was never called. Rollback
+restored the factory files, mode and metadata, including on a repeat run.
+The two-boot receipt SHA-256 is
+`8d1e99cc353cafe64a091ef1c12503fb24cfcd9144f4aaef2f606278e3ca52be`.
+A separate synthetic GPT image containing the three pinned factory files
+exercised the complete checksum and read-only ext4 extraction path. A wrong
+checksum was refused. The fixture bytes were unchanged, the loop devices were
+detached, and the copy returned to its baseline. The full retained study image
+rehearsal and the physical acceptance checks remain open.
 
-The same stock renderer passed the synthetic Welcome flow at 1281×721. The
-23-row picker had 52-pixel rows. The QR field and keyboard fit together. One
-explicit Connect advanced to the enrollment checkpoint, the simulated drop
-reconnected, and both deliberate rollback failures recovered in order. The
-fixture used scripted clicks and scrolling. Physical touch and a live Wi-Fi
-and enrollment session remain separate acceptance cases.
+For WELCOME-01O, retain separate receipts for the detached image rehearsal and
+the recovery method demonstrated on the physical study unit with SSH unavailable.
+Record whether that method reaches a maintenance interface, identifies the same
+study baseline and supports verification of the original mode and SSM files.
+The ARM guest used a generic kernel, and the maintenance namespace was local
+to the lab. The physical boot and recovery results remain open.
 
-The assembled factory Welcome payload also passed twice on stock ARM Electron
-1.0.1 through its real Unix provisioning socket. Missing or unverified recovery
-kept Connect disabled. A verified retry resumed Wi-Fi recovery and scanning.
-After the synthetic DHCP checkpoint, the bridge received enrollment and
-reconnect updates. Rollback restored the provisioning baseline before removing
-the synthetic Wi-Fi profile and returning to the form. This fixture used the
-factory kit's assembly logic with private mounts and synthetic Wi-Fi and issuer
-responses. It did not execute a factory boot.
+The physical trial remains open. Verify the retained image with the kit's
+detached rehearsal and verify recovery independent of SSH before staging.
+Use the factory trial only if preflight admits the exact factory baseline.
+On the first boot, run WELCOME-01E and WELCOME-01F. Arm the reviewed
+missing-endpoint probe for the second boot. Verify Retry recovery keeps
+Connect disabled until the baseline is verified. After rollback, verify the
+original factory mode and files. If apply or rollback fails, retain the
+status receipt and complete recovery before rebooting.
 
-The renderer restart fixture destroyed Welcome during an active synthetic
-provisioning session and reopened it with a different renderer process ID.
-After the first recovery failed, Connect stayed disabled and the synthetic
-Wi-Fi profile remained in place. A verified retry restored provisioning,
-removed the profile, and then scanned. This exercises renderer restart under
-stock Electron. Full robot reboot and independent recovery remain open.
+### HOST-04 · Version-pair upgrade and recovery
 
-All three retained study files matched the factory kit's input hashes. On a
-detached copy, the kit staged Welcome and `int-developer` mode, then restored
-the original bytes and the copy's file metadata. A second rollback was
-idempotent. This used the three retained files without rereading the full eMMC
-image. The full-image rehearsal and physical recovery gate below remain open.
+Use the [preview upgrade and recovery guide](preview-upgrade-recovery-20261103.md).
+Retain the old and candidate image identities, backup manifest checksum, both
+migration ledger results, and the socket and recorded-speech results before
+declaring a version pair supported. Record the upgrade and the separate restore
+as distinct outcomes. Repeat for each supported CPU profile and candidate
+digest. The [Windows portable rehearsal](preview-upgrade-recovery-20261103.md#windows-portable-signed-upgrade-and-recovery)
+qualifies one pair of published portable digests on Docker Desktop. The Linux
+x64 audio results cover the portable and AVX2 local candidate images. Future
+published digests require their own checks.
 
-The boot hook from that staged copy passed on stock ARM Electron 1.0.1 with a
-synthetic waiting document, registry, and skill service. It left the loading
-screen alone, then dispatched Welcome once after readiness, despite two hook
-calls in the same boot. The accepted launch opened the packaged Welcome page
-and loaded its artwork. A separate fixture with a changed stylesheet refused
-the package before sending a launch request.
+For the reviewed portable pair, verify the [explicit apply command](preview-upgrade-recovery-20261103.md#apply-the-reviewed-portable-stage)
+retains the original volume mounts, exits successfully after the migration and
+health checks, and refuses to replay an attempted stage.
 
-A separate detached native run used the retained study baseline and the factory
-kit with the ARM service registry, System Manager, and stock Electron skill
-host. Native SSM registered Welcome, acknowledged one launch, and opened the
-staged page in the stock skill host. The isolated lab supplied ASR, body,
-monitoring, and Wi-Fi control simulators. A repeat completed with clean fixture
-teardown. This covers stock userspace startup in the lab. The physical factory
-boot and recovery gates below remain open.
+### HOST-WIN-AVX2 · Windows Docker Desktop
 
-In a separate native startup with the kit's restart probe armed, the hook
-created the private provisioning directory with no endpoint and launched
-Welcome once. Scripted clicks in the stock skill host confirmed that Set up
-Wi-Fi showed Retry recovery, and retry still left Connect disabled and the
-network list empty. A sentinel verified that the Wi-Fi helper never ran.
-This covers the missing-endpoint behavior in detached userspace.
+The [runtime compatibility rehearsal](windows-portable-runtime-preview-20261103.md#avx2-runtime-compatibility-rehearsal)
+confirmed the CPU flags inside the local daemon, the signed AVX2 starter and
+authenticated local speech for the pinned runtime. From `OpenJibo`, use
+`py -3 -B scripts/cloud/preflight-whisper-avx2.py --docker-desktop` to repeat
+the CPU check with the portable preview already cached. The
+[signed launcher rehearsal](windows-portable-runtime-preview-20261103.md#avx2-launch-and-recovery-rehearsal)
+passed HOST-01 through HOST-03 for the AVX2 preview on the same Windows host,
+including speech after resume and in the recovered installation. Retest with
+the exact signed candidate digest and Docker engine when either changes.
+Windows portable remains the default installation path.
 
-The packaged stock-Node transaction also staged the exact retained factory
-inputs before a native missing-endpoint run. After the native processes exited,
-the same transaction restored the original main process and mode bytes with
-their original copy metadata, kept the stock configuration hash, and removed
-the staged skill, boot marker, restart probe, and empty endpoint directory.
-Running rollback again verified the clean factory baseline. This rehearsal used
-a stopped disposable overlay. Physical recovery without SSH remains an
-independent requirement.
+### HOST-ARM64-01 · Physical hardware
 
-The Welcome 0.2.10 RC1 kit then passed two detached native userspace startups
-on one disposable overlay with distinct simulated boot IDs. Stock Node
-verified the first start, armed the restart probe, and verified the second
-start. With the provisioning endpoint missing, Retry recovery kept Connect
-disabled and never invoked the Wi-Fi helper. The packaged transaction
-restored the stock files and metadata and passed a repeated rollback check.
-Physical factory boot, touchscreen input, and recovery without SSH remain open.
+From `OpenJibo` in the trusted source checkout, run
+`python3 -B scripts/cloud/inspect-openjibo-host.py --native-arm64-source --json`.
+Retain that receipt with the board model, RAM, OS version and storage type.
+Use the [source startup instructions](self-hosted-runbook.md#3-build-and-start-the-stack)
+and [separate-volume restore procedure](self-hosted-recovery.md#rehearse-recovery-into-a-separate-installation).
+Record initial build time, available disk space, PostgreSQL and API health,
+and whether the repeat launch reused the image. Use the synthetic socket and
+speech commands from the [native workflow](../../.github/workflows/openjibo-speech-build-preview.yml)
+with the test server's loopback port. Verify that the transcript came from
+local Whisper and record the FFmpeg profile. Keep the test server isolated
+from both robots. Hosted ARM64 runner results are a separate record.
 
-The full-system ARM guest provides an additional repeatable check for
-WELCOME-01M. Boot the generic QEMU guest with stock SSM 3.8.3 and Electron
-1.0.1 from the detached study inputs. Open Welcome, verify the synthetic
-DHCP checkpoint, and confirm the renderer gets readiness from the stock
-Node route session over guest-only TLS. Drop Listen once, check that
-Welcome displays reconnecting, and verify a fresh token pair and all three
-WebSocket channels. Reload the renderer, confirm that a blocked recovery
-leaves the trial files in place, then retry. Verify that rollback closes
-every session channel, restores the detached files, removes the trial
-Wi-Fi profile, and returns to the stock waiting screen with both registries
-restored and the guest fixture disk hash unchanged.
+### OTA-02A - Study firmware cold-boot rollback
 
-This check uses disposable trust, synthetic credentials and DHCP evidence,
-and a generic guest kernel. The physical touchscreen, actual Wi-Fi,
-independent recovery without SSH, and signed 1.9.2 supervisor trial still
-need their own receipts.
+The candidate in [Startup rollback PR #409](https://github.com/transcendentsoftware-jd/JiboExperiments/pull/409)
+passed the detached SSM 3.8.3 rehearsal. The reviewed S78 gate rejected
+same-boot maintenance before native admission. With a synthetic previous
+boot, it retired the owned alias before System Manager started. The native
+registry had no Startup entry, and stock SSM verified the current waiting
+screen. The used sequence stayed retired. The study Jibo's installed boot
+entry and independent recovery path still require attended qualification.
 
-The same RC1 package passed a partial-install recovery test under stock ARM
-Node. A lab-only bind mount blocked the final mode-file rename after the
-Welcome skill and new SSM entry had been installed. Status reported that the
-candidate was unarmed and the factory baseline was incomplete. A second apply
-was refused. After the obstruction was removed, packaged rollback restored the
-original mode and SSM bytes and metadata, removed the staged files, and passed
-a second rollback. If apply fails during the attended trial, preserve the
-status receipt and follow rollback before any reboot.
+Keep the gate receipt, native registry snapshot and stock waiting-screen
+receipt with the same private attempt record. Record whether recovery used
+a pinned renderer exit or a new boot after an unpinned launch. Also verify
+restoration of the stock entry and removal of the hooks.
 
-The reverse fault also passed. An interrupted rollback had already restored
-stock SSM while developer mode and trial files were still present. Status
-reported an incomplete restore and refused another apply. Retrying rollback
-after removing the lab obstruction restored the original mode and cleared
-the staged files and temporary mode file. Repeated rollback verified the
-factory baseline again.
+### OTA-03A, OTA-03B and OTA-03 - Firmware 1.9.2
 
-Under stock ARM Node, the packaged factory preflight admitted the exact
-factory inputs. With the same stock SSM files and either the reviewed developer
-mode or an unrecognized mode, preflight withheld admission and prepare refused.
-Both refusals preserved the current mode and stock files and left no staged
-trial files. This was a detached fixture check. Record the actual mode at
-physical preflight before selecting the factory or developer trial.
+Start OTA-03A in a disposable 1.9.2 lab using the
+[pinned handoff](https://github.com/transcendentsoftware-jd/JiboExperiments/blob/77c9833e1cfd2eba31abcd7c9c18bbd2704f3aa9/OpenJibo/docs/startup-1.9.2-maintenance-handoff.md).
+Record the probed ARM runtime and retain the owner preflight result,
+boot-entry hash and known native start paths. Keep the stock files, raw log
+and owner identifiers private.
 
-If physical preflight reports the pinned developer baseline, the synthetic
-Welcome touchscreen preview can be qualified separately without a reboot.
-The detached ARM rehearsal registered and manually launched the preview in
-SSM 3.8.3, then terminated it, removed the registration and files, and verified
-the original mode and stock SSM files byte for byte. The stock waiting document
-was available afterward. Keep the attended touchscreen check open. The preview
-has no live Wi-Fi or provider enrollment and provides no factory boot evidence.
-The attended Ubuntu kit now uses that same developer-only path over the pinned
-study SSH connection. Its exact robot-side script passed launch, cleanup, and
-repeated cleanup in the detached lab. A deliberately unexpected file made
-cleanup refuse without deleting it. Keep the local preflight receipt and
-confirm the waiting screen before launch and after cleanup on the study unit.
-The detached rehearsal also discarded the host replies after stage, launch,
-and cleanup. The next status check correctly reported a staged preview, an
-active preview, and a clean baseline, respectively. Repeating stage or launch
-while the preview was already staged or running was refused. This verifies
-missing-reply recovery, without simulating a network interruption mid-write.
+Keep OTA-03B open until a reviewed 1.9.2 startup entry covers ordinary boot
+and service restart. On that candidate, verify that same-boot refusal
+preserves the trial alias and a cold start retires only that alias before
+the native service starts. Verify the waiting screen and registry under the
+1.9.2 owner split. Restore and verify the stock boot entry before removing
+the hook directory.
 
-The detached native System Manager and stock Electron also passed the Welcome
-provisioning socket recovery checks together. A missing socket, permissive
-socket permissions and an unverified recovery reply each kept Connect disabled
-and prevented calls to the Wi-Fi subprocess. After verified recovery through a
-private socket, the packaged client called recovery and scan in that order and
-displayed the synthetic network. No join or enrollment started. The packaged
-transaction then restored the factory files and metadata and verified repeated
-rollback. This run used a synthetic socket service and Wi-Fi subprocess.
+Keep OTA-03 on hold until the supervisor can target the exact launch and
+exclude a new launch during registration cleanup. Then use a fresh
+lab-only signed offer, record the confirmed launch and boot before
+triggering the crash, and verify the same-boot receipt and the display
+return. Retain the [earlier signed crash-trial checklist](https://github.com/transcendentsoftware-jd/JiboExperiments/pull/356)
+with the historical results. Cold-boot recovery can close OTA-03B once it
+passes on 1.9.2. OTA-03 requires its own same-boot receipt.
 
-The same native stack also exercised the full Welcome handoff with a synthetic
-lease observer and provisioning endpoint. Welcome waited for DHCP evidence,
-stayed out of enrollment until confirmation, and refused the handoff when the
-lease evidence was removed before the recheck. With the evidence available
-again, it accepted the checkpoint and displayed ready, reconnecting, and ready
-from the socket. An unverified server rollback left the trial Wi-Fi profile
-active. On retry, the fixture recorded server recovery before Wi-Fi removal,
-and the original factory files and metadata passed repeated rollback.
+### OTA-01 and OTA-02 · Startup confirmation and rollback
 
-Reloading the stock Welcome document with the synthetic enrollment and Wi-Fi
-profile active closed the renderer's original provisioning socket. Opening
-Wi-Fi after reload refused a new join while server recovery was unverified and
-left the trial profile available for recovery. A verified retry restored server
-setup, cleared the old Wi-Fi profile, and returned to the network picker
-without enrolling again. Packaged factory rollback verified the original files
-after both native services and the fixture stopped.
+Use the [Startup OTA lab](robot-build-and-ota-plan.md#reproducible-startup-ota-lab)
+to verify the exact source bundle and detached publisher signature before an
+attended run. Keep the eligible starting version, package and baseline
+digests, and the authorized trial scope with the receipt.
 
-The stock Electron 1.0.1 lab also delivered emulated Chromium touch events to
-the QR keyboard. A tap inserted one character in the focused QR field and a
-drag inserted none. The test opened the QR panel and applied the sample with
-scripted controls, then verified import left Wi-Fi idle. Keep the physical
-picker, QR button, and keyboard checks open.
+Run the [detached stock runtime probes](robot-build-and-ota-plan.md#stock-startup-ota-adapter) first.
+Retain the exact source revision and record the following results separately.
 
-1. Repeat the checksummed QR preview on stock Electron 1.4.3 in the detached
-   1.9.2 lab and retain the renderer version, input method, and redacted receipt.
-2. Run the factory kit's offline rehearsal against the verified study eMMC image
-   on Ubuntu. Retain its full-image verification and factory restore results.
-3. Before a factory boot, confirm that the study still presents the expected
-   factory mode and that recovery works without SSH. If the study presents a
-   developer baseline, end the factory trial at preflight.
-4. Run WELCOME-01E, WELCOME-01F and WELCOME-01O in the attended study window.
-   Retain the touchscreen observations, both boot receipts, and stock restore
-   result for the exact package under test.
+- Stock ARMv7 Node reports `stock-armv7` and `stockTransportConfirmed: true`.
+  This verifies the stock runtime with synthetic SSM services.
+- Stock Electron reports `stock-armv7-electron`, a separate pinned renderer,
+  `initDone`, and both waiting-window transitions.
+- Detached native System Manager verifies discovery and launch of the exact
+  staged path. In the cold-boot trial, the pre-start gate retires that alias
+  before native admission. Retain the renderer or previous-boot proof and
+  registry results alongside the display receipt. Record same-boot traces
+  separately with their original revision and scope.
+- The signed ARMv7 round trip verifies confirmation and rollback of the same
+  offer through native System Manager with fixture renderer events. Record
+  signature refusal, process exit, registry and baseline hash restoration,
+  and rejection of the retired sequence.
+- The stock ARMv7 Electron pixel probe passed with OSMesa in the detached
+  lab. The combined signed run verified real SSM readiness, `initDone`,
+  waiting hide and show events, process exit, and baseline readback after
+  same-boot rollback. Body and speech input were simulated in the lab.
+  The study trial below repeated the runtime confirmation and rollback checks.
 
-#### Firmware 1.9.2 signed crash rollback
+**Study result, December 14, 2026.** The signed Startup 0.3.1 trial started
+from the pinned 0.3.0 baseline at sequence floor 0. Stock SSM reported
+`candidateConfirmed: true` and `baselineRestored: true` in the same boot.
+The final journal was at baseline with floor 1. The stock entries were
+restored, the temporary hooks were removed after reboot, and the read-only
+post-cleanup preflight matched the reviewed stock profile. The journal was
+retained. The operator missed the display transition, so the visual result
+is **not observed**. A subsequent trial on this enrollment needs a fresh
+signed approval for sequence 2 or higher.
 
-Status is pending. On the detached 1.9.2 image, verify the SSM 14.2.9
-installer and the permissions between SSM and the limited skill account.
-Enable `terminateStoppedStartup` in the private lab configuration and use a
-fresh lab-only signed offer through the actual rollback supervisor.
+Record a graphics setup failure as blocked before launch. Keep it separate
+from a candidate launch failure or rollback failure. Use a detached
+loopback-only lab and a disposable signing fixture for the retry.
 
-1. Capture the stock waiting screen, then apply and confirm Startup.
-2. End the candidate process and observe SSM reporting Startup stopped
-   while the waiting screen remains absent. Let the supervisor recover it.
-3. Capture a new waiting-screen image and a status receipt from that run.
-   Verify the private JSONL against the signed sequence and the boot and
-   launch IDs recorded before the crash. Keep the crash trace and the later
-   waiting-window observation with the receipt. Verify that cleanup restored
-   the original SSM files and registration and retired the trial state.
+1. For OTA-01, correlate the skill window load and the original waiting
+   window's hide event to one launch. Confirm the candidate only after both
+   observations are current and within the same deadline.
+   Before issuing the run command, put the study display in view and have the
+   operator ready to watch after entering the SSH password. The terminal
+   emits `watchScreen: true` immediately before calling the runner. Watch for
+   the Open Jibo Startup screen, then keep watching until the original stock
+   waiting screen returns. Record both visual observations separately from
+   the runtime receipt, and mark either missed observation as not observed.
+2. For OTA-02, record the system boot, launch ID, PID and kernel start time
+   of the old skill process. Arm the waiting-window observer while the
+   reviewed waiting document is hidden. Do both before invalidating the launch.
+3. Verify that late health from the old launch fails and that its process
+   exits. Verify the waiting document's show event and ask its owner for a
+   fresh recheck over the trusted local channel after verifying the selected
+   baseline bytes. Record separate outcomes for display, process exit,
+   and package selection. A reply from an earlier request cannot close the
+   current attempt.
+4. Keep low-storage recovery as a separate result. Use the detached
+   injected-write fixture first. For a later approved study fault test,
+   record the target filesystem and fault boundary, the baseline readback,
+   retirement of the failed sequence, and fresh admission for a newer
+   signed offer after capacity is restored.
 
-If manual intervention restores the screen, record where the supervisor
-stopped and leave this case open. Keep the shared receipt free of credentials
-and raw firmware. This case stays offline while the managed pilot is paused.
-The local shared-dispatch review at `d204b0c3` passed all 27 attended and
-supervisor fixtures in a loopback-only Linux namespace. With the lab opt-in,
-it verified the original renderer exit, rechecked registration, and dispatched
-termination once. A display that stayed hidden and a changed registration each
-left rollback pending. The native trial must show
-the screen returning through the 1.9.2 supervisor. [Receipt code and verifier](https://github.com/transcendentsoftware-jd/JiboExperiments/pull/356) ·
-[Trial handoff](https://transcendent-software.slack.com/archives/D0CQ1Q3D3MY/p1798304625692539?thread_ts=1798042893.423389&cid=D0CQ1Q3D3MY)
+Before admitting an attended offer, compare the study unit’s UTC clock with
+the trusted signing host and record both timestamps and the signed expiry.
+Repeat the comparison after a reboot if the trial includes one. Resolve an
+unknown or incorrect clock before accepting an offer. Use the detached clock
+fixture for the expiry boundary. It verifies refusal to confirm when an offer
+expires during startup, successful rollback, and sequence retirement after
+the clock moves back.
 
-#### Hardware admission for the provisioning trial
+Verify that the installed waiting supervisor uses the reviewed local
+`/usr/bin/flock` and the same private OTA state directory for launch and
+recovery. Carry the detached writer-contest receipt into the attended
+record. It checks refusal of a second writer, read-only access by the skill
+host, and recovery access after the first writer exits.
 
-- Start from A's restored stock waiting screen and retained, verified recovery
-  image. Keep the Ubuntu-to-A management link independent of the Wi-Fi or
-  server connection being tested.
-- Pin an isolated server with a disposable owner, explicit API and Hub routes,
-  and a DNS/TLS configuration the study firmware can validate. Record the exact
-  firmware, host, recovery reference, and write set privately. Rehearse restoration
-  of the changed files and the server state against copies before applying.
-- Admit native writes only when a versioned helper can install and remove the
-  issued credentials, restore the original routing and mode, and verify the
-  restored hashes or expected absence of each touched file. The current helpers
-  cover local Welcome and a [detached-copy provisioning rehearsal](../robot/startup-launcher/OFFLINE-PROVISIONING.md).
-  The offline helper verifies the restoration of credential, routing and mode
-  files. Native first-boot credential enrollment and routing with verified
-  rollback are still pending on this firmware.
-- Once admitted, require a fresh connection from A and one robot-originated
-  WebSocket turn before recording first provisioning. Reconnect to the same
-  target and confirm the same device, loop and owner with no duplicate enrollment.
-  For recovery, interrupt only the isolated server after preparation, restart
-  with the same state, re-prepare, and verify a fresh connection. Restore the
-  recorded robot baseline and verify it from the independent management link
-  before retiring the disposable server state.
+The read-only Ubuntu preflight comes before installing any OTA hooks. Run
+the [capture command](../scripts/bootstrap/capture-study-startup-ota.py) with
+the previously verified study SSH target while the study waiting screen is
+visible. Leave the existing host key pinned. The receipt compares the stock
+SSM entries, Electron package marker, OTA registration slot, and exact
+writer helper. It brackets the study clock against the Ubuntu clock.
+Authentication and transport time can widen the bracket. Use a trusted UTC
+reference and retain the comparison before an offer is admitted. The
+preflight never acquires the lock, starts a skill, or changes the robot.
 
-### Published preview setup cases
+For native System Manager maintenance research, run the same collector with
+`--native-inventory`. It adds hashes of the stock S78 entry, native manager,
+and loaded-library candidate on disk, plus metadata for the expected native
+discovery config and mount tooling. Keep this receipt private. The collector
+does not execute the mount tools or establish that the running manager uses
+those files. Match the receipt to the exact firmware in a detached rehearsal
+before qualifying a maintenance boot.
 
-Use one exact release pin per run. Record the tool OS and CPU, Docker engine
-OS and CPU, Compose version, selected guide, archive hash, and test outcome.
-Then run HOST-01 through HOST-03 on each admitted host.
+Keep raw process and window evidence private. Keep the detached results with
+the source revision and record the study-unit display, reconnect and physical
+storage results separately. The Welcome touchscreen dropdown remains
+WELCOME-01E in the next Welcome trial.
 
-| Case | Exercise | Pass condition |
-| --- | --- | --- |
-| HOST-04 | Follow the public setup chooser on native Linux x86-64 and Windows x86-64 with a Linux Docker engine. | Each route opens its matching guide. The published-preview preflight and the chosen release agree on host and Compose prerequisites. A too-old Compose version is rejected before launch. |
-| HOST-05 | Follow the macOS and ARM64 route and try the unsupported combinations in a preflight fixture. | The guide explains source-build and architecture limits. The published-preview preflight refuses unsupported hosts; it offers no silent emulation or device conversion. |
-| HOST-06 | Follow the community help, community server, and managed preview links as a new visitor. | The links route to the stated destinations. The managed preview communicates closed signup. Neither the server guide nor the offline conversion demo asks the visitor to change a robot. |
+## Rehearse provisioning against a verified backup
+
+On Ubuntu, use the [offline provisioning lab](../robot/startup-launcher/OFFLINE-PROVISIONING.md).
+The [ZIP builder](../robot/startup-launcher/build-offline-provisioning-lab.py)
+builds the v4 archive, which checks for staging files left by a different
+provisioning journal. Its SHA-256 is
+`b38bc289193bc4aae5f8bde5725f266064d40643b4b28e19cbd8d101bdc80082`.
+The [backup rehearsal runner](../robot/startup-launcher/rehearse-study-backup.sh)
+takes the backup path, its verified SHA-256, the v4 ZIP path, and its SHA-256
+in that order. Add `--inspect-ssm` before the image path to record the SSM
+version and file hashes from the retained services partition in
+`ssm-baseline.json`. That receipt identifies the saved software before any
+live trial. Keep the image, credential journal and receipts private.
+
+For earlier v3 receipts, retain the original v3 archive and its recorded
+SHA-256 `e8cc6b0d20e55d78f43cc8197610230028f2678d462a38eab4b5d025cb2de76b`.
+
+This fresh OOBE profile expects `/etc/jibo-server-service.json` on the
+`services` partition and `/jibo/mode.json` on `var`, with Jetstream config
+and credentials absent from their expected locations. The runner reads from
+a read-only loop without mounting the image. It prepares `issued.json` with
+synthetic credentials, applies it to a detached copy, rolls back on exit, and
+checks the raw backup SHA-256 again after cleanup. The second hash requires
+another full read of the backup. The current source runner checks for a
+read-only whole-image loop with 512-byte logical sectors. It verifies that a
+loop it opened is no longer associated with the backup before writing a
+receipt. An existing compatible loop is left attached and rechecked.
+
+Use Ubuntu with Bash, Python 3 and the `sudo`, `losetup`,
+`lsblk`, `udevadm` and `debugfs` tools. If you previously mounted the backup,
+leave the mount directory in all terminals and unmount it normally before
+proceeding. For a busy mount, inspect the exact mountpoint with
+`findmnt --mountpoint` and `sudo fuser -vmM`. Both robots can stay disconnected.
+
+From `OpenJibo` in a trusted checkout, build the v4 kit. When prompted, enter
+the actual backup path on Ubuntu and the SHA-256 from its verification receipt.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  read -r -e -p 'Path to the verified raw backup: ' image
+  read -r -p 'Backup SHA-256 from the verification receipt: ' image_sha
+  test -f "$image"
+  [[ "$image_sha" =~ ^[0-9a-f]{64}$ ]]
+
+  kit=$(mktemp -d "$HOME/openjibo-rehearsal-kit.XXXXXX")
+  lab=robot/startup-launcher
+  bundle=openjibo-provisioning-offline-v4.zip
+  python3 -B "$lab/build-offline-provisioning-lab.py" "$kit/$bundle"
+  cp -- "$lab/run-provisioning-rehearsal.sh" "$lab/rehearse-study-backup.sh" \
+    "$lab/verify-provisioning-receipt.py" "$kit/"
+  (
+    cd "$kit"
+    printf '%s  %s\n' \
+      'b38bc289193bc4aae5f8bde5725f266064d40643b4b28e19cbd8d101bdc80082' \
+      "$bundle" | sha256sum --strict -c -
+    sha256sum run-provisioning-rehearsal.sh rehearse-study-backup.sh \
+      verify-provisioning-receipt.py "$bundle" > SHA256SUMS
+  )
+  printf 'Verified kit directory: %s\n' "$kit"
+  bash "$kit/run-provisioning-rehearsal.sh" "$image" "$image_sha"
+)
+```
+
+The wrapper enables SSM inventory by default. The
+[provisioning lab workflow](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/workflows/openjibo-offline-provisioning-lab.yml)
+also builds and rehearses the kit on Ubuntu.
+
+The [Ubuntu GPT rehearsal](https://github.com/transcendentsoftware-jd/JiboExperiments/actions/runs/46832780812)
+used a synthetic image with real read-only loop devices and the exact v3 ZIP.
+It restored the original routing and mode files byte-for-byte, removed the
+temporary credentials and Jetstream config, reverified the source image hash,
+and detached the loop device it opened.
+
+Keep `rehearsal-receipt.json` from the private directory and record its printed
+`Rehearsal receipt SHA-256` separately. If you requested SSM inventory, keep
+`ssm-baseline.json` alongside it. Older kits may have individual apply, status
+and source-backup receipts instead.
+
+To review a transferred receipt, use the verified kit directory printed by
+the setup command. This step uses the saved receipt and independently retained
+digests. It works offline and needs neither the backup image nor sudo.
+For a receipt produced by the earlier v3 kit, use `--verify-v3-receipt` in
+the v4 wrapper in place of `--verify-receipt`.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  read -r -e -p 'Verified kit directory: ' kit
+  read -r -e -p 'Transferred rehearsal-receipt.json path: ' receipt
+  read -r -p 'Receipt SHA-256 printed by the rehearsal: ' receipt_sha
+  read -r -p 'Verified source backup SHA-256: ' backup_sha
+  read -r -e -p 'Transferred ssm-baseline.json path (optional): ' inventory
+
+  (
+    cd "$kit"
+    printf '%s  %s\n' \
+      '42ba7610c0017a82e2874fcd0b8f9fae4f880148de7490b9068498035d4d4dfa' \
+      SHA256SUMS | sha256sum --strict -c -
+    sha256sum --strict -c SHA256SUMS
+  )
+  args=(--verify-receipt "$receipt" "$receipt_sha" "$backup_sha")
+  if [[ -n "$inventory" ]]; then args+=("$inventory"); fi
+  bash "$kit/run-provisioning-rehearsal.sh" "${args[@]}"
+)
+```
+
+Expect `receiptVerified: true` and `baselineRestored: true`. When you supply
+the inventory file, require `ssmInventoryVerified: true`. The
+`ssmInventoryComplete` field reports whether the inventory includes the
+version and all three file records. Verification checks transferred
+evidence against the retained pins. Native behavior still requires a
+separate study test.
+
+Keep the receipts, issued credentials, journal, and extracted files private.
+The rehearsal uses synthetic credentials. Firmware credential consumption,
+reconnect, speech, and the touchscreen dropdown check remain attended cases.
 
 ## Current implementation gaps
 
@@ -477,7 +570,10 @@ The server accepts explicit setup/reconnect tokens only when issued by
 `PrepareRobot`. Legacy tokenless setup is a separate compatibility path; its
 implicit state cannot be presented as a prepared token. A successful first setup
 binds the completed token to that device. A first-setup planning alias remains
-compatible; attempts to move a completed token to another device are rejected.
+compatible. A prepared token keeps its selected loop across setup and retry,
+including a loop allocated by the first successful setup. After completion it
+also keeps the effective host used in the saved registration. This applies
+when developer mode inferred its host from the original setup request.
 
 Verified serial conflicts are checked before registration or loop mutation.
 Completion is recorded only after the synchronous registration operations succeed.

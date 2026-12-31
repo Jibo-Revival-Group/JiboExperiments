@@ -11,7 +11,7 @@
 			"prompt_sub_category": "AN",
 			"index": 1,
 			"condition": "",
-			"prompt": "I know your privacy is very very important to the people at jibo the company. You can find a lot of information about it on their website, at jibo dot com slash privacy.",
+			"prompt": "Ask whoever runs this Jibo's cloud what data it receives, how it is protected, and what it keeps. For a private conversation, you can power me off.",
 			"media": "TTS",
 			"prompt_id": "SUP_GEN_HowProtectPrivacy_AN_01",
 			"weight": 1

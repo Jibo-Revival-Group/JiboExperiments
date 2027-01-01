@@ -151,15 +151,9 @@ function verifyRestoredRegistration(config, cancellation) {
     var port = config.systemManagerPort;
     var remaining = deadline(port, config.timeoutMs);
     var boot = stockProcess.currentBootId();
-<<<<<<< HEAD
     var assertFenced = registryFence.hold(config);
     function checkFence() {
         assertFenced();
-=======
-    var rendererExitVerifiedBeforeCleanupTerminate = false;
-
-    function requireActive() {
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
         if (cancellation.cancelled || stockProcess.currentBootId() !== boot) {
             throw new Error('Stock Startup rollback is no longer active.');
         }
@@ -168,105 +162,12 @@ function verifyRestoredRegistration(config, cancellation) {
         }
         registration.assertRetirementComplete(config.developerSkillRoot);
     }
-<<<<<<< HEAD
     return list(port, remaining).then(function (record) {
         if (!record || !Array.isArray(record.skills) || record.skills.length !== 0) {
             throw new Error('Stock Startup rollback requires an empty maintenance registry.');
         }
         checkFence();
         return checkFence;
-=======
-
-    function waitForStoppedRegistration() {
-        requireActive();
-        return list(port, remaining).then(function (record) {
-            requireActive();
-            var startup = requireRegistration(record, directory, alias, true, true);
-            if (!startup || !startup.running) return;
-            // Native System Manager can publish the stopped record after the
-            // pinned renderer has exited. Keep the alias until it catches up.
-            if (remaining() <= 50) throw new Error('Stock Startup registration did not stop before rollback expired.');
-            return new Promise(function (resolve) { setTimeout(resolve, 50); })
-                .then(waitForStoppedRegistration);
-        });
-    }
-
-    function checkedRegistration(record) {
-        requireActive();
-        var matches = startupRecords(record);
-        if (record.skills.some(function (skill) { return skill && skill.name !== skillName && skill.running === true; }) ||
-            matches.length > 1 || matches.length === 1 && (matches[0].version !== '0.3.1' ||
-                (matches[0].path !== directory && matches[0].path !== alias) || typeof matches[0].running !== 'boolean')) {
-            throw new Error('Stock SSM registration changed before rollback.');
-        }
-        return matches[0];
-    }
-
-    function requireOwnedTrial() {
-        requireActive();
-        if (launch.bootId !== boot || !pending.renderer ||
-            registration.resolveIndex(config.ota, config.developerSkillRoot, path.join(alias, 'index.html')) !==
-                path.join(directory, 'index.html')) {
-            throw new Error('Stock SSM no longer owns the pinned Startup trial.');
-        }
-    }
-
-    function requireOriginalExit(observed) {
-        requireActive();
-        if (!pending.renderer || !observed || observed.exitObserved !== true || observed.bootId !== launch.bootId ||
-            observed.systemBootId !== boot || observed.launchId !== launch.launchId ||
-            observed.pid !== pending.renderer.pid || observed.startTicks !== pending.renderer.startTicks) {
-            throw new Error('Stock Startup rollback could not prove the original renderer exited.');
-        }
-    }
-
-    function terminateTrial() {
-        // The stock handler returns 204 even when its native terminate fails.
-        // A lost response is likewise ambiguous. Exit and the waiting display
-        // are verified independently, and the terminate request is sent once.
-        return request(port, 'POST', '/terminate', JSON.stringify({ command: skillName }), remaining, 204)
-            .catch(function () {});
-    }
-
-    return list(port, remaining).then(function (record) {
-        var startup = checkedRegistration(record);
-        if (!startup) return;
-        if (startup.running) {
-            requireOwnedTrial();
-            if (stockProcess.pin(launch, pending.renderer.pid).startTicks !== pending.renderer.startTicks) {
-                throw new Error('Stock SSM no longer owns the pinned Startup trial.');
-            }
-            return terminateTrial();
-        }
-        if (config.terminateStoppedStartup !== true || launch.bootId !== boot) return;
-        // Some stock builds need an explicit terminate to restore the waiting
-        // display after a crash. Recheck the stopped registration after exit.
-        return Promise.resolve(exit).then(function (observed) {
-            requireOriginalExit(observed);
-            return list(port, remaining);
-        }).then(function (current) {
-            var stopped = checkedRegistration(current);
-            if (!stopped) return;
-            if (stopped.running) throw new Error('Stock Startup restarted during rollback.');
-            requireOwnedTrial();
-            rendererExitVerifiedBeforeCleanupTerminate = true;
-            return terminateTrial();
-        });
-    }).then(function () { return exit; }).then(function (observed) {
-        requireOriginalExit(observed);
-        return waitForStoppedRegistration();
-    }).then(function () {
-        requireActive();
-        registration.remove(config.developerSkillRoot, directory);
-        return request(manager, 'POST', '/skill/refresh', undefined, remaining, 204);
-    }).then(function () {
-        requireActive();
-        return list(port, remaining);
-    }).then(function (record) {
-        requireActive();
-        if (startupRecords(record).length) throw new Error('Stock SSM still reports the rolled-back Startup registration.');
-        return { rendererExitVerifiedBeforeCleanupTerminate: rendererExitVerifiedBeforeCleanupTerminate };
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
     });
 }
 

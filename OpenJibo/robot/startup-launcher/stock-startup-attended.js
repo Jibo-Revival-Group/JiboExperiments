@@ -132,10 +132,7 @@ function start(config) {
             return runner.run(config, input, review.observationMs, emit);
         }).then(function (result) {
             busy = false;
-<<<<<<< HEAD
             if (result.state === 'baseline-restored') startupReceipt = result.rollbackEvidence;
-=======
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
             return { state: result.state, journal: status(config), rollbackEvidence: result.rollbackEvidence };
         }, function (error) {
             busy = false;

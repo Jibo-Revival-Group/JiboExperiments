@@ -72,7 +72,6 @@ def read_receipt(path, limit, description):
     return text
 
 
-<<<<<<< HEAD
 def verify_cold_boot(gate, rollback, sequence, boot_id, launch_id, recovery_boot_id, *, require_renderer_exit=False):
     require(type(sequence) is int and sequence > 0, "Invalid signed sequence")
     require(type(boot_id) is str and BOOT_ID.fullmatch(boot_id), "Invalid pre-crash boot ID")
@@ -111,8 +110,6 @@ def verify_cold_boot(gate, rollback, sequence, boot_id, launch_id, recovery_boot
             "rendererExitVerified": evidence["rendererExitVerified"]}
 
 
-=======
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
 def read_pre_crash(path, sequence):
     record = json.loads(read_receipt(path, 1024, "Pre-crash receipt"), object_pairs_hook=unique_object)
     require(type(record) is dict and set(record) == {"result"}, "Expected a pre-crash launch-proof response")
@@ -131,15 +128,11 @@ def main():
     parser.add_argument("--pre-crash-receipt", type=Path)
     parser.add_argument("--boot-id")
     parser.add_argument("--launch-id")
-<<<<<<< HEAD
     parser.add_argument("--cold-maintenance-gate", type=Path, help="Single JSON gate receipt from the new boot")
     parser.add_argument("--recovery-boot-id", help="New boot ID independently read from the detached system")
     args = parser.parse_args()
     if (args.cold_maintenance_gate is None) != (args.recovery_boot_id is None):
         parser.error("Supply both the cold maintenance gate receipt and the recovery boot ID.")
-=======
-    args = parser.parse_args()
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
     if args.pre_crash_receipt:
         if args.boot_id is not None or args.launch_id is not None:
             parser.error("Supply the pre-crash receipt or both manual identifiers.")
@@ -151,7 +144,6 @@ def main():
         else:
             boot_id, launch_id = args.boot_id, args.launch_id
         text = read_receipt(args.receipt, 8192, "Attended receipt")
-<<<<<<< HEAD
         if args.cold_maintenance_gate:
             gate = json.loads(read_receipt(args.cold_maintenance_gate, 4096, "Maintenance gate receipt"),
                               object_pairs_hook=unique_object)
@@ -160,9 +152,6 @@ def main():
                                       require_renderer_exit=args.pre_crash_receipt is not None)
         else:
             result = verify(text.splitlines(), args.sequence, boot_id, launch_id)
-=======
-        result = verify(text.splitlines(), args.sequence, boot_id, launch_id)
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
     except (json.JSONDecodeError, UnicodeError, RecursionError):
         parser.exit(1, "Receipt refused. Invalid receipt JSON.\n")
     except OSError:

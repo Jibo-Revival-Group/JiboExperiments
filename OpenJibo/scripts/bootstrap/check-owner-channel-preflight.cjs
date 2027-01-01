@@ -22,7 +22,6 @@ function processIdentity(pid) {
     return fields[19];
 }
 
-<<<<<<< HEAD
 function userNamespace(pid) {
     try {
         return fs.readlinkSync('/proc/' + pid + '/ns/user');
@@ -34,13 +33,10 @@ function userNamespace(pid) {
     }
 }
 
-=======
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
 function account(pid) {
     var start = processIdentity(pid);
     var status = fs.readFileSync('/proc/' + pid + '/status', 'utf8');
     var uid = /^Uid:\s+([0-9]+)\s+([0-9]+)\s+[0-9]+\s+([0-9]+)$/m.exec(status);
-<<<<<<< HEAD
     var credentials = ['Uid', 'Gid', 'Groups', 'CapPrm', 'CapEff'].map(function (field) {
         var match = new RegExp('^' + field + ':([^\\r\\n]*)$', 'm').exec(status);
         if (!match) throw new Error('Process credentials are unavailable.');
@@ -52,10 +48,6 @@ function account(pid) {
     if (!uid || processIdentity(pid) !== start) throw new Error('Process identity changed or is unavailable.');
     return { pid: pid, start: start, real: Number(uid[1]), effective: Number(uid[2]), filesystem: Number(uid[3]),
         credentials: credentials.join('\n'), view: view };
-=======
-    if (!uid || processIdentity(pid) !== start) throw new Error('Process identity changed or is unavailable.');
-    return { pid: pid, start: start, real: Number(uid[1]), effective: Number(uid[2]), filesystem: Number(uid[3]) };
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
 }
 
 function aligned(accountInfo) {
@@ -64,7 +56,6 @@ function aligned(accountInfo) {
 
 function unchanged(before) {
     var after = account(before.pid);
-<<<<<<< HEAD
     return before.start === after.start && sameAccessContext(before, after);
 }
 
@@ -79,10 +70,6 @@ function canSearch(directory) {
     } catch (_) {
         return false;
     }
-=======
-    return before.start === after.start && before.real === after.real &&
-        before.effective === after.effective && before.filesystem === after.filesystem;
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
 }
 
 function inspect(ownerPid, skillPid, directory) {
@@ -92,29 +79,19 @@ function inspect(ownerPid, skillPid, directory) {
     }
     var owner = account(ownerPid);
     var skill = account(skillPid);
-<<<<<<< HEAD
     var caller = account(process.pid);
     var info = fs.lstatSync(directory);
     var ancestorSearchVerified = sameAccessContext(caller, owner) && sameAccessContext(caller, skill) &&
         aligned(caller) && canSearch(directory);
     var report = {
         processCredentialsStable: unchanged(owner) && unchanged(skill) && unchanged(caller),
-=======
-    var info = fs.lstatSync(directory);
-    var report = {
-        processCredentialsStable: unchanged(owner) && unchanged(skill),
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
         sameEffectiveUid: owner.effective === skill.effective,
         processCredentialsAligned: aligned(owner) && aligned(skill),
         directoryOwnedByBoth: info.uid === owner.real && info.uid === skill.real,
         directoryIsPrivate: info.isDirectory() && (info.mode & 63) === 0,
         // Creating a Unix socket needs write and search permission on its directory.
-<<<<<<< HEAD
         directoryOwnerCanBind: info.isDirectory() && (info.mode & 0o300) === 0o300,
         ancestorSearchVerified: ancestorSearchVerified
-=======
-        directoryOwnerCanBind: info.isDirectory() && (info.mode & 0o300) === 0o300
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
     };
     report.directoryAndProcessOwnersCompatible = Object.keys(report).every(function (key) { return report[key]; });
     return report;

@@ -322,21 +322,15 @@ test('the local operator entry verifies the packet, serializes commands, and inv
         rendererExitVerifiedBeforeCleanupTerminate: true,
         waitingScreenRecheckedAfterExitProof: true,
     };
-<<<<<<< HEAD
     const startupEvidence = { ...rollbackEvidence, sequence: 1, launchId: '2'.repeat(32),
         launchBootId: '11111111-1111-4111-8111-111111111111', rendererExitVerifiedBeforeCleanupTerminate: false };
     let refuseLaunch = true;
-=======
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
     waitingHook.awaitInitialWaiting = async () => () => true;
     waitingRecovery.open = options => {
         assert.equal(options, config);
         return { async run(packet, onTrial) {
             assert.deepEqual(packet, source);
-<<<<<<< HEAD
             if (refuseLaunch) throw new Error('Fenced maintenance refuses new trials');
-=======
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
             calls.push('run');
             active();
             await hold;
@@ -358,14 +352,10 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     t.after(async () => new Promise(resolve => server.close(resolve)));
     const cli = fileURLToPath(new URL('../../robot/startup-launcher/stock-startup-attended.js', import.meta.url));
     const command = async name => (await promisify(execFile)(process.execPath, [cli, config.attended.controlDirectory, name])).stdout;
-<<<<<<< HEAD
     assert.match(await command('status'), /"phase":"baseline","sequenceFloor":1/);
     assert.deepEqual(JSON.parse(await command('rollback')).result, {
         state: 'baseline-restored', journal: { phase: 'baseline', sequenceFloor: 1 }, rollbackEvidence: startupEvidence,
     });
-=======
-    assert.match(await command('status'), /"phase":"baseline","sequenceFloor":0/);
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
     await assert.rejects(command('launch-proof'), error => /No confirmed Startup launch/.test(error.stdout));
     write(approval, Buffer.concat([source.metadata, Buffer.from(' ')]));
     await assert.rejects(command('run'), error => /approval pin does not match/.test(error.stdout));
@@ -405,10 +395,7 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     assert.equal(completed.state, 'baseline-restored');
     assert.deepEqual(completed.rollbackEvidence, rollbackEvidence);
     assert.equal(completed.directory, undefined);
-<<<<<<< HEAD
     assert.deepEqual(JSON.parse(await command('rollback')).result, completed);
-=======
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
     const receipt = join(dir, 'receipt.jsonl');
     write(receipt, transcript);
     const preCrashReceipt = join(dir, 'pre-crash.json');
@@ -449,7 +436,6 @@ test('the local operator entry verifies the packet, serializes commands, and inv
     write(receipt, transcript.replace('"observationMs":8', '"observationMs":0'));
     assert.throws(() => verify(rollbackEvidence.launchId), error => error.status === 1 &&
         /Invalid observation window duration/.test(error.stderr));
-<<<<<<< HEAD
 
     const recoveryBootId = '5b1242ef-2a6e-4ba3-9a92-92fabe7e3151';
     const gatePath = join(dir, 'gate.json');
@@ -492,8 +478,6 @@ test('the local operator entry verifies the packet, serializes commands, and inv
         rollbackEvidence: { ...evidence, waitingScreenRecheckedAfterExitProof: false } } }));
     assert.throws(verifyColdBoot, error => error.status === 1 && /Missing cold-boot exit/.test(error.stderr));
 
-=======
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
     await assert.rejects(command('run'), error => /sequence floor/.test(error.stdout));
     await assert.rejects(command('launch-proof'), error => /No confirmed Startup launch/.test(error.stdout));
     change({ phase: 'rollback', floor: metadata.sequence, launch: { fixture: true } });

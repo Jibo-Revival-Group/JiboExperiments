@@ -21452,6 +21452,7 @@ public sealed class JiboInteractionServiceTests
         {
             Snapshot = new WeatherReportSnapshot("Boston, U.S.", "light rain", 61, 65, 54, "rain", false)
         };
+        var referenceTime = new DateTimeOffset(2026, 12, 7, 8, 0, 0, TimeSpan.Zero);
         var cloudStateStore = new InMemoryCloudStateStore();
         var (loopId, memberId, attributes) = ArrangeVerifiedReportSpeaker(cloudStateStore);
         cloudStateStore.UpsertCalendarEvent(new CalendarEventRecord
@@ -21460,11 +21461,11 @@ public sealed class JiboInteractionServiceTests
             MemberId = memberId,
             Summary = "get personal report from jibo",
             TimeLabel = "at 6:00 p.m.",
-            Date = DateOnly.FromDateTime(DateTime.UtcNow)
+            Date = DateOnly.FromDateTime(referenceTime.DateTime)
         });
         var calendarProvider = new CloudStateCalendarReportProvider(cloudStateStore);
         var commuteProvider = new CloudStateCommuteReportProvider(cloudStateStore);
-        var commuteTime = DateTimeOffset.Now.AddHours(3);
+        var commuteTime = referenceTime.AddHours(1);
         cloudStateStore.UpsertCommuteProfile(new CommuteProfileRecord
         {
             LoopId = loopId,
@@ -21479,16 +21480,23 @@ public sealed class JiboInteractionServiceTests
             weatherReportProvider: weatherProvider,
             calendarReportProvider: calendarProvider,
             commuteReportProvider: commuteProvider,
-            cloudStateStore: cloudStateStore);
+            cloudStateStore: cloudStateStore,
+            contentRepository: new StaticCatalogRepository(new JiboExperienceCatalog
+            {
+                CommuteDriveNormalReplies = ["Your drive should take about ${skill.commute.durationMins} minutes."]
+            }));
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
             RawTranscript = "yes",
             NormalizedTranscript = "yes",
+            TimestampUtc = referenceTime,
+            TimeZone = "UTC",
             Attributes = new Dictionary<string, object?>(attributes)
             {
                 [PersonalReportStateKey] = "awaiting_identity_confirmation",
-                [PersonalReportUserNameKey] = "alex"
+                [PersonalReportUserNameKey] = "alex",
+                [PersonalReportNewsEnabledKey] = false
             }
         });
 

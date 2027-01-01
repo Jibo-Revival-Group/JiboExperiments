@@ -40,21 +40,12 @@ function open(options, ssm, timeoutMs) {
             requireActive(cancellation);
             var waiting = owner.observeStartupWaitingOwner(channel)(expected, cancellation.signal);
             var exit = proc.observeExit(pending, cancellation, systemBootId);
-<<<<<<< HEAD
             return Promise.all([exit, waiting, ssm.restore(pending, cancellation, exit, waiting)]);
-=======
-            return Promise.all([exit, waiting, ssm.restore(pending, cancellation, exit)]);
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
         }).then(function (reports) {
             return {
                 exit: reports[0],
                 waiting: reports[1],
-<<<<<<< HEAD
                 verifyRegistration: reports[2]
-=======
-                rendererExitVerifiedBeforeCleanupTerminate:
-                    !!reports[2] && reports[2].rendererExitVerifiedBeforeCleanupTerminate === true
->>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
             };
         });
     }

@@ -1,3 +1,4 @@
+using Jibo.Cloud.Tests.Fixtures;
 using Jibo.Cloud.Tests.Application;
 using System.Text;
 using System.Text.Json;
@@ -2377,6 +2378,7 @@ public sealed class JiboInteractionServiceTests
         bool parsedGenericGreeting = false)
     {
         var cloudStateStore = new InMemoryCloudStateStore();
+        cloudStateStore.UpsertHoliday(new HolidayRecord { Name = "Christmas", Date = new DateOnly(2026, 12, 25) });
         var service = CreateService(cloudStateStore: cloudStateStore);
 
         var decision = await service.BuildDecisionAsync(new TurnContext
@@ -2404,7 +2406,9 @@ public sealed class JiboInteractionServiceTests
     [Fact]
     public async Task BuildDecisionAsync_CompoundHolidayGreeting_UsesTheCalendarAndKeepsTheOtherRequests()
     {
-        var service = CreateService(cloudStateStore: new InMemoryCloudStateStore(), randomizer: new FirstItemRandomizer());
+        var cloudStateStore = new InMemoryCloudStateStore();
+        cloudStateStore.UpsertHoliday(new HolidayRecord { Name = "Christmas", Date = new DateOnly(2026, 12, 25) });
+        var service = CreateService(cloudStateStore: cloudStateStore, randomizer: new FirstItemRandomizer());
         var attributes = new Dictionary<string, object?>
         {
             ["context"] = """{"runtime":{"location":{"iso":"2026-12-25T12:00:00-05:00"}}}"""
@@ -13942,8 +13946,6 @@ public sealed class JiboInteractionServiceTests
     [InlineData("how can you recognize voices", "robot_how_can_recognize_voices",
         "RI_JBO_HowCanRecognizeVoices")]
     [InlineData("what games do you play", "robot_what_games", "RI_JBO_WhatGames")]
-    [InlineData("Do I have any appointments?", "robot_explains_appointment_report", "RA_JBO_Calendar")]
-    [InlineData("How long will it take me to get to work?", "robot_explains_commute_report", "RA_JBO_Traffic")]
     [InlineData("Give me a technical fact about you", "robot_what_are_you_made_of", "JBO_WhatYouMadeOf")]
     [InlineData("tell me what games you play", "robot_what_games", "RI_JBO_WhatGames")]
     [InlineData("What is Circuit Saver?", "robot_what_games", "RI_JBO_WhatGames")]
@@ -20928,6 +20930,267 @@ public sealed class JiboInteractionServiceTests
     }
 
     [Theory]
+    [InlineData("What's on my calendar?", null, "calendar", "Casey appointment")]
+    [InlineData("Do I have any appointments?", null, "calendar", "Casey appointment")]
+    [InlineData("What's on my calendar tomorrow?", null, "calendar", "Casey tomorrow")]
+    [InlineData("", "requestCalendar", "calendar", "Casey appointment")]
+    [InlineData("How's my commute?", null, "commute", "31")]
+    [InlineData("How long will it take me to get to work?", null, "commute", "31")]
+    [InlineData("", "requestCommute", "commute", "31")]
+    public async Task StandaloneReport_UsesOnlyTheRecognizedMembersData(
+        string transcript, string? clientIntent, string intent, string expected)
+    {
+        var store = new InMemoryCloudStateStore();
+        var (loopId, memberId, attributes) = ArrangeVerifiedReportSpeaker(store);
+        var other = store.AddLoopMember(loopId, null, null, "Jamie", null, null, null, false, "member");
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        store.UpsertCalendarEvent(new CalendarEventRecord
+        {
+            LoopId = loopId, MemberId = other.Id, Date = today, Summary = "Jamie's private appointment",
+            TimeLabel = "at 12:01 a.m."
+        });
+        store.UpsertCalendarEvent(new CalendarEventRecord
+        {
+            LoopId = loopId, MemberId = memberId, Date = today, Summary = "Casey appointment", IsAllDay = true
+        });
+        store.UpsertCalendarEvent(new CalendarEventRecord
+        {
+            LoopId = loopId, MemberId = memberId, Date = today.AddDays(1), Summary = "Casey tomorrow", IsAllDay = true
+        });
+        store.UpsertCalendarEvent(new CalendarEventRecord
+        {
+            LoopId = loopId, Date = today, Summary = "Unassigned appointment", IsAllDay = true
+        });
+        store.UpsertCommuteProfile(new CommuteProfileRecord
+        {
+            Id = "other-member-commute", LoopId = loopId, MemberId = other.Id, TypicalDurationMinutes = 92
+        });
+        store.UpsertCommuteProfile(new CommuteProfileRecord
+        {
+            Id = "recognized-member-commute", LoopId = loopId, MemberId = memberId,
+            TypicalDurationMinutes = 31, WorkHour = 23, WorkMinute = 59
+        });
+        attributes["clientIntent"] = clientIntent;
+        attributes["personId"] = other.Id;
+        attributes["loopId"] = "untrusted-loop";
+        var service = CreateService(cloudStateStore: store,
+            calendarReportProvider: new CloudStateCalendarReportProvider(store),
+            commuteReportProvider: new CloudStateCommuteReportProvider(store));
+
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = transcript, TimeZone = "UTC", Attributes = attributes
+        });
+
+        Assert.Equal(intent, decision.IntentName);
+        Assert.Equal("report-skill", decision.SkillName);
+        Assert.Contains(expected, decision.ReplyText);
+        Assert.DoesNotContain("Jamie's private appointment", decision.ReplyText);
+        Assert.DoesNotContain("Unassigned appointment", decision.ReplyText);
+        Assert.DoesNotContain("92", decision.ReplyText);
+        if (expected == "Casey tomorrow") Assert.DoesNotContain("Casey appointment", decision.ReplyText);
+        Assert.False(decision.SkillPayload!.ContainsKey("calendar_view_enabled"));
+    }
+
+    [Theory]
+    [InlineData("What's on my calendar?", "NOT_TRAINED", true)]
+    [InlineData("How's my commute?", "NOT_TRAINED", true)]
+    [InlineData("What's on my calendar?", null, true)]
+    [InlineData("How's my commute?", null, true)]
+    [InlineData("What's on my calendar?", "different-member", true)]
+    [InlineData("How's my commute?", "different-member", true)]
+    [InlineData("What's on my calendar?", "recognized", false)]
+    [InlineData("How's my commute?", "recognized", false)]
+    [InlineData("What's on my calendar?", "unenrolled", true)]
+    [InlineData("How's my commute?", "unenrolled", true)]
+    public async Task StandaloneReport_DoesNotCallPrivateProvidersWithoutAVerifiedSpeaker(
+        string transcript, string? speaker, bool registered)
+    {
+        var store = new InMemoryCloudStateStore();
+        var (loopId, memberId, attributes) = ArrangeVerifiedReportSpeaker(store);
+        var otherLoop = store.AddLoop("Other household", "other-account", "other-robot", "other-robot");
+        var otherMember = store.AddLoopMember(otherLoop.LoopId, null, null, "Jamie", null, null, null, false, "member");
+        if (!registered) attributes.Remove(JiboInteractionService.PrivateReportRecognitionKey);
+        if (speaker == "unenrolled") store.SetMemberEnrollment(loopId, memberId, false, false);
+        attributes["loopId"] = loopId;
+        attributes["personId"] = memberId;
+        attributes["speakerId"] = memberId;
+        attributes["personalReportUserName"] = "Casey";
+        attributes["personalReportUserVerified"] = true;
+        attributes["context"] = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            runtime = new
+            {
+                perception = new
+                {
+                    speaker = speaker switch { "recognized" or "unenrolled" => memberId, "different-member" => otherMember.Id, _ => speaker },
+                    peoplePresent = new[] { memberId }
+                },
+                loop = new { users = new[] { new { id = memberId, firstName = "Casey" } } }
+            }
+        });
+        if (registered && attributes[JiboInteractionService.PrivateReportRecognitionKey] is
+            JiboInteractionService.PrivateReportRecognition recognition)
+            attributes[JiboInteractionService.PrivateReportRecognitionKey] = recognition with
+            {
+                Context = Assert.IsType<string>(attributes["context"])
+            };
+        var calendar = new Mock<ICalendarReportProvider>(MockBehavior.Strict);
+        var commute = new Mock<ICommuteReportProvider>(MockBehavior.Strict);
+        var service = CreateService(cloudStateStore: store, calendarReportProvider: calendar.Object,
+            commuteReportProvider: commute.Object);
+
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = transcript, Attributes = attributes });
+
+        Assert.Contains("recognize who's speaking", decision.ReplyText);
+        Assert.Null(decision.SkillPayload);
+        calendar.VerifyNoOtherCalls();
+        commute.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task StandaloneCalendar_AnEmptyTodayDoesNotReadOutTomorrowsEvents()
+    {
+        var store = new InMemoryCloudStateStore();
+        var (_, _, attributes) = ArrangeVerifiedReportSpeaker(store);
+        var calendar = new Mock<ICalendarReportProvider>();
+        calendar.Setup(provider => provider.GetReportAsync(It.IsAny<TurnContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CalendarReportSnapshot([], [], ["Tomorrow appointment"]));
+        var service = CreateService(cloudStateStore: store, calendarReportProvider: calendar.Object);
+
+        var result = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What's on my calendar today?",
+            Attributes = attributes
+        });
+
+        Assert.Equal("calendar", result.IntentName);
+        Assert.Contains("scheduled on your calendar today", result.ReplyText);
+        Assert.DoesNotContain("Tomorrow appointment", result.ReplyText);
+    }
+
+    [Fact]
+    public async Task StandaloneCalendar_DeniesALoopWithoutARobotAssignment()
+    {
+        const string deviceId = "registered-device";
+        const string accountId = "report-owner";
+        const string loopId = "unassigned-loop";
+        const string fixtureToken = "unassigned-loop-token";
+        var credential = new HubTokenCredentialBinding("0123456789abcdef", DateTimeOffset.UtcNow, true);
+        var registration = new DeviceRegistration { DeviceId = deviceId };
+        var state = new Mock<ICloudStateStore>();
+        state.Setup(store => store.ResolveRegisteredDevice(deviceId)).Returns(registration);
+        state.Setup(store => store.FindDeviceByAwsCredentialFingerprint(credential.CredentialFingerprint))
+            .Returns(registration);
+        state.Setup(store => store.IsHubTokenCredentialBindingCurrentAsync(
+            fixtureToken, credential, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        state.Setup(store => store.GetLoops()).Returns(new[]
+        {
+            new LoopRecord { LoopId = loopId, OwnerAccountId = accountId }
+        });
+        state.Setup(store => store.GetLoopMembers(loopId)).Returns(new[]
+        {
+            new LoopMemberRecord { Id = "casey", LoopId = loopId, Status = "active", VoiceEnrolled = true }
+        });
+        var calendar = new Mock<ICalendarReportProvider>(MockBehavior.Strict);
+        var service = CreateService(cloudStateStore: state.Object, calendarReportProvider: calendar.Object);
+        var decision = await service.BuildDecisionAsync(new TurnContext
+        {
+            RawTranscript = "What's on my calendar?",
+            Attributes = new Dictionary<string, object?>
+            {
+                [JiboInteractionService.PrivateReportRecognitionKey] =
+                    new JiboInteractionService.PrivateReportRecognition(deviceId, accountId,
+                        """{"runtime":{"perception":{"speaker":"casey"}}}""")
+                    { Token = fixtureToken, Credential = credential }
+            }
+        });
+
+        Assert.Contains("recognize who's speaking", decision.ReplyText);
+        calendar.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task StandaloneCommute_DoesNotFallBackToAnotherMemberOrTheirEarlyEvent()
+    {
+        var store = new InMemoryCloudStateStore();
+        var (loopId, memberId, attributes) = ArrangeVerifiedReportSpeaker(store);
+        var other = store.AddLoopMember(loopId, null, null, "Jamie", null, null, null, false, "member");
+        store.UpsertCommuteProfile(new CommuteProfileRecord
+        {
+            LoopId = loopId, MemberId = other.Id, TypicalDurationMinutes = 92
+        });
+        store.UpsertCalendarEvent(new CalendarEventRecord
+        {
+            LoopId = loopId, MemberId = other.Id, Date = DateOnly.FromDateTime(DateTime.Now),
+            Summary = "Other member appointment", TimeLabel = "at 1:00 a.m."
+        });
+        var commute = new CloudStateCommuteReportProvider(store);
+        var service = CreateService(cloudStateStore: store, commuteReportProvider: commute);
+        var turn = new TurnContext { RawTranscript = "Commute", Attributes = attributes };
+
+        var missingProfile = await service.BuildDecisionAsync(turn);
+
+        Assert.Equal("commute_setup", missingProfile.IntentName);
+        Assert.DoesNotContain("92", missingProfile.ReplyText);
+
+        store.UpsertCommuteProfile(new CommuteProfileRecord
+            { Id = "casey-commute", LoopId = loopId, MemberId = memberId, WorkHour = 23 });
+        var snapshot = await commute.GetReportAsync(new TurnContext
+        {
+            Attributes = new Dictionary<string, object?> { ["loopId"] = loopId, ["personId"] = memberId }
+        });
+        Assert.False(snapshot!.EventIsEarly);
+    }
+
+    [Fact]
+    public async Task PersonalReport_ConfirmingANameDoesNotAuthorizePrivateProviders()
+    {
+        var store = new InMemoryCloudStateStore();
+        var (_, _, attributes) = ArrangeVerifiedReportSpeaker(store);
+        attributes.Remove("context");
+        attributes.Remove(JiboInteractionService.PrivateReportRecognitionKey);
+        attributes[PersonalReportStateKey] = "awaiting_identity_confirmation";
+        attributes[PersonalReportUserNameKey] = "Casey";
+        var calendar = new Mock<ICalendarReportProvider>(MockBehavior.Strict);
+        var commute = new Mock<ICommuteReportProvider>(MockBehavior.Strict);
+        var service = CreateService(cloudStateStore: store, calendarReportProvider: calendar.Object,
+            commuteReportProvider: commute.Object);
+
+        var decision = await service.BuildDecisionAsync(new TurnContext { RawTranscript = "yes", Attributes = attributes });
+
+        Assert.Equal("personal_report_delivered", decision.IntentName);
+        Assert.Equal("recognition", decision.ContextUpdates![PersonalReportOrchestrator.LastServiceErrorMetadataKey]);
+        calendar.VerifyNoOtherCalls();
+        commute.VerifyNoOtherCalls();
+    }
+
+    private static (string LoopId, string MemberId, Dictionary<string, object?> Attributes) ArrangeVerifiedReportSpeaker(
+        InMemoryCloudStateStore store)
+    {
+        var accountId = store.GetAccount().AccountId;
+        var robot = store.GetOrCreateDevice("report-fixture-device", "1.9.2", "1.0.21");
+        var loop = store.AddLoop("Report test", accountId, robot.RobotId, robot.RobotId);
+        var member = store.AddLoopMember(loop.LoopId, null, null, "Casey", null, null, null, false, "member");
+        store.SetMemberEnrollment(loop.LoopId, member.Id, null, true);
+        var context = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            runtime = new { perception = new { speaker = member.Id } }
+        });
+        var (token, credential) = PrivateReportTokenFixture.Issue(store, robot.DeviceId);
+        return (loop.LoopId, member.Id, new Dictionary<string, object?>
+        {
+            ["registeredRobotId"] = loop.RobotId,
+            [JiboInteractionService.PrivateReportRecognitionKey] =
+                new JiboInteractionService.PrivateReportRecognition(robot.DeviceId, accountId, context)
+                { Token = token, Credential = credential },
+            ["robotId"] = loop.RobotId,
+            ["accountId"] = accountId,
+            ["context"] = context
+        });
+    }
+
+    [Theory]
     [InlineData("today-many", "3 items today", "Dentist", "6:00 p.m.")]
     [InlineData("today-all-day", "today", "Field day", "all day")]
     [InlineData("tomorrow-timed", "tomorrow", "Dentist", "6:00 p.m.")]
@@ -20947,13 +21210,15 @@ public sealed class JiboInteractionServiceTests
                 { TomorrowEventTimesOnAt = ["all day"] },
             _ => new CalendarReportSnapshot([], [], ["Book club"])
         };
+        var store = new InMemoryCloudStateStore();
+        var (_, _, attributes) = ArrangeVerifiedReportSpeaker(store);
         var calendar = new Mock<ICalendarReportProvider>();
         calendar.Setup(provider => provider.GetReportAsync(It.IsAny<TurnContext>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(snapshot);
-        var decision = await CreateService(calendarReportProvider: calendar.Object).BuildDecisionAsync(new TurnContext
+        var decision = await CreateService(cloudStateStore: store, calendarReportProvider: calendar.Object).BuildDecisionAsync(new TurnContext
         {
             RawTranscript = "yes",
-            Attributes = new Dictionary<string, object?>
+            Attributes = new Dictionary<string, object?>(attributes)
             {
                 [PersonalReportStateKey] = "awaiting_identity_confirmation",
                 [PersonalReportUserNameKey] = "alex"
@@ -20980,14 +21245,16 @@ public sealed class JiboInteractionServiceTests
     public async Task BuildDecisionAsync_PersonalReport_UsesPegasusOutageReplyOnlyWhenAllSourcesFail(
         bool calendarAvailable)
     {
+        var store = new InMemoryCloudStateStore();
+        var (_, _, attributes) = ArrangeVerifiedReportSpeaker(store);
         var calendar = new Mock<ICalendarReportProvider>();
         calendar.Setup(provider => provider.GetReportAsync(It.IsAny<TurnContext>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new CalendarReportSnapshot([], [], [], HasServiceError: !calendarAvailable));
-        var decision = await CreateService(calendarReportProvider: calendar.Object)
+        var decision = await CreateService(cloudStateStore: store, calendarReportProvider: calendar.Object)
             .BuildDecisionAsync(new TurnContext
             {
                 RawTranscript = "yes",
-                Attributes = new Dictionary<string, object?>
+                Attributes = new Dictionary<string, object?>(attributes)
                 {
                     [PersonalReportStateKey] = "awaiting_identity_confirmation",
                     [PersonalReportUserNameKey] = "alex"
@@ -21085,22 +21352,25 @@ public sealed class JiboInteractionServiceTests
             Snapshot = new WeatherReportSnapshot("Boston, U.S.", "light rain", 61, 65, 54, "rain", false)
         };
         var cloudStateStore = new InMemoryCloudStateStore();
+        var (loopId, memberId, attributes) = ArrangeVerifiedReportSpeaker(cloudStateStore);
         cloudStateStore.UpsertCalendarEvent(new CalendarEventRecord
         {
-            LoopId = "openjibo-default-loop",
+            LoopId = loopId,
+            MemberId = memberId,
             Summary = "get personal report from jibo",
             TimeLabel = "at 6:00 p.m.",
             Date = DateOnly.FromDateTime(DateTime.UtcNow)
         });
         var calendarProvider = new CloudStateCalendarReportProvider(cloudStateStore);
-        var service = CreateService(weatherReportProvider: weatherProvider, calendarReportProvider: calendarProvider);
+        var service = CreateService(weatherReportProvider: weatherProvider, calendarReportProvider: calendarProvider,
+            cloudStateStore: cloudStateStore);
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
             RawTranscript = "yes",
             NormalizedTranscript = "yes",
             TimeZone = "UTC", // Match the UTC date used by this calendar fixture.
-            Attributes = new Dictionary<string, object?>
+            Attributes = new Dictionary<string, object?>(attributes)
             {
                 [PersonalReportStateKey] = "awaiting_identity_confirmation",
                 [PersonalReportUserNameKey] = "alex",
@@ -21109,8 +21379,8 @@ public sealed class JiboInteractionServiceTests
         });
 
         Assert.Equal("personal_report_delivered", decision.IntentName);
-        Assert.Contains("Your calendar says get personal report from jibo, at 6:00 p.m.", decision.ReplyText,
-            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("get personal report from jibo", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("6:00 p.m.", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("calendar", decision.ReplyText, StringComparison.OrdinalIgnoreCase);
         var sections = Assert.IsAssignableFrom<IReadOnlyList<IDictionary<string, object?>>>(
             decision.SkillPayload!["personal_report_sections"]);
@@ -21128,21 +21398,23 @@ public sealed class JiboInteractionServiceTests
         {
             Snapshot = new WeatherReportSnapshot("Boston, U.S.", "light rain", 61, 65, 54, "rain", false)
         };
-        var calendarStore = new InMemoryCloudStateStore();
-        calendarStore.UpsertCalendarEvent(new CalendarEventRecord
+        var cloudStateStore = new InMemoryCloudStateStore();
+        var (loopId, memberId, attributes) = ArrangeVerifiedReportSpeaker(cloudStateStore);
+        cloudStateStore.UpsertCalendarEvent(new CalendarEventRecord
         {
-            LoopId = "openjibo-default-loop",
+            LoopId = loopId,
+            MemberId = memberId,
             Summary = "get personal report from jibo",
             TimeLabel = "at 6:00 p.m.",
             Date = DateOnly.FromDateTime(DateTime.UtcNow)
         });
-        var calendarProvider = new CloudStateCalendarReportProvider(calendarStore);
-        var cloudStateStore = new InMemoryCloudStateStore();
+        var calendarProvider = new CloudStateCalendarReportProvider(cloudStateStore);
         var commuteProvider = new CloudStateCommuteReportProvider(cloudStateStore);
         var commuteTime = DateTimeOffset.Now.AddHours(3);
         cloudStateStore.UpsertCommuteProfile(new CommuteProfileRecord
         {
-            LoopId = "openjibo-default-loop",
+            LoopId = loopId,
+            MemberId = memberId,
             Mode = "driving",
             WorkHour = commuteTime.Hour,
             WorkMinute = commuteTime.Minute,
@@ -21152,13 +21424,14 @@ public sealed class JiboInteractionServiceTests
         var service = CreateService(
             weatherReportProvider: weatherProvider,
             calendarReportProvider: calendarProvider,
-            commuteReportProvider: commuteProvider);
+            commuteReportProvider: commuteProvider,
+            cloudStateStore: cloudStateStore);
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
             RawTranscript = "yes",
             NormalizedTranscript = "yes",
-            Attributes = new Dictionary<string, object?>
+            Attributes = new Dictionary<string, object?>(attributes)
             {
                 [PersonalReportStateKey] = "awaiting_identity_confirmation",
                 [PersonalReportUserNameKey] = "alex"
@@ -21197,7 +21470,9 @@ public sealed class JiboInteractionServiceTests
     public async Task BuildDecisionAsync_PersonalReport_UsesPegasusCommuteModeAndCountdown(
         string mode, int duration, int minutesUntilWork, string expectedTrip, string expectedCountdown)
     {
-        var service = CreateService(commuteReportProvider: new CapturingCommuteReportProvider
+        var store = new InMemoryCloudStateStore();
+        var (_, _, attributes) = ArrangeVerifiedReportSpeaker(store);
+        var service = CreateService(cloudStateStore: store, commuteReportProvider: new CapturingCommuteReportProvider
         {
             Snapshot = new CommuteReportSnapshot("work", string.Empty, duration, mode, MinutesUntilWork: minutesUntilWork)
         });
@@ -21205,7 +21480,7 @@ public sealed class JiboInteractionServiceTests
         {
             RawTranscript = "yes",
             NormalizedTranscript = "yes",
-            Attributes = new Dictionary<string, object?>
+            Attributes = new Dictionary<string, object?>(attributes)
             {
                 [PersonalReportStateKey] = "awaiting_identity_confirmation",
                 [PersonalReportUserNameKey] = "alex",

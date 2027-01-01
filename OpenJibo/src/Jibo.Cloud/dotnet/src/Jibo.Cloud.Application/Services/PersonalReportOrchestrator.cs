@@ -308,12 +308,16 @@ internal static partial class PersonalReportOrchestrator
         var sequenceSections = new List<IDictionary<string, object?>>();
         var serviceError = string.Empty;
         var anySourceSucceeded = false;
+        var recognitionRequired = false;
+        const string recognitionPrompt = "I need to recognize who's speaking before I share private report details.";
         IDictionary<string, object?>? weatherSkillPayload = null;
         IDictionary<string, object?>? newsSkillPayload = null;
 
         void TrackSource(JiboInteractionDecision decision, string source)
         {
-            if (!decision.ReportSourceFailed)
+            if (decision.ReportRecognitionRequired)
+                recognitionRequired = true;
+            else if (!decision.ReportSourceFailed)
                 anySourceSucceeded = true;
             else if (serviceError.Length == 0)
                 serviceError = source;
@@ -347,15 +351,12 @@ internal static partial class PersonalReportOrchestrator
                     : "cloudy"
                 : null));
 
-        // Carry verified speaker name so per-member calendar feeds can resolve Zane vs Jon.
-        var memberScopedTurn = EnrichTurnWithReportIdentity(turn, userName);
-
         if (toggles.CalendarEnabled)
         {
-            var calendarDecision = await buildCalendarDecisionAsync(memberScopedTurn, cancellationToken);
+            var calendarDecision = await buildCalendarDecisionAsync(turn, cancellationToken);
             TrackSource(calendarDecision, "calendar");
             var calendarReply = calendarDecision.ReplyText;
-            if (!string.IsNullOrWhiteSpace(calendarReply))
+            if (!calendarDecision.ReportRecognitionRequired && !string.IsNullOrWhiteSpace(calendarReply))
             {
                 // Full-report calendar never plays CalendarOutro (Pegasus single-skill only).
                 // Skip calendar GUI/hold for now — missing views.calendarEvents freezes the robot.
@@ -366,10 +367,10 @@ internal static partial class PersonalReportOrchestrator
 
         if (toggles.CommuteEnabled)
         {
-            var commuteDecision = await buildCommuteDecisionAsync(memberScopedTurn, cancellationToken);
+            var commuteDecision = await buildCommuteDecisionAsync(turn, cancellationToken);
             TrackSource(commuteDecision, "commute");
             var commuteReply = commuteDecision.ReplyText;
-            if (!string.IsNullOrWhiteSpace(commuteReply))
+            if (!commuteDecision.ReportRecognitionRequired && !string.IsNullOrWhiteSpace(commuteReply))
             {
                 spokenSections.Add(commuteReply.Trim());
                 var animMeta = commuteDecision.SkillPayload is not null &&
@@ -406,7 +407,15 @@ internal static partial class PersonalReportOrchestrator
             }
         }
 
-        if (!anySourceSucceeded && serviceError.Length > 0)
+        if (!anySourceSucceeded && recognitionRequired)
+        {
+            spokenSections = [recognitionPrompt];
+            sequenceSections = [BuildReportSequenceSection("outro", recognitionPrompt)];
+            weatherSkillPayload = null;
+            newsSkillPayload = null;
+            serviceError = "recognition";
+        }
+        else if (!anySourceSucceeded && serviceError.Length > 0)
         {
             var template = catalog.MimReplies.TryGetValue("PersonalReportAllServicesDown", out var replies) &&
                            replies.Count > 0
@@ -421,6 +430,11 @@ internal static partial class PersonalReportOrchestrator
         }
         else
         {
+            if (recognitionRequired)
+            {
+                spokenSections.Add(recognitionPrompt);
+                sequenceSections.Add(BuildReportSequenceSection("recognition", recognitionPrompt));
+            }
             var outro = RenderPersonalReportTemplate(
                 ChoosePersonalReportOutroTemplate(catalog.PersonalReportOutroReplies, toggles),
                 userName);
@@ -903,36 +917,6 @@ internal static partial class PersonalReportOrchestrator
             return enable(toggles);
 
         return toggles;
-    }
-
-    private static TurnContext EnrichTurnWithReportIdentity(TurnContext turn, string userName)
-    {
-        var attributes = new Dictionary<string, object?>(turn.Attributes, StringComparer.OrdinalIgnoreCase)
-        {
-            [UserNameMetadataKey] = userName
-        };
-        return new TurnContext
-        {
-            TurnId = turn.TurnId,
-            SessionId = turn.SessionId,
-            TimestampUtc = turn.TimestampUtc,
-            InputMode = turn.InputMode,
-            SourceKind = turn.SourceKind,
-            WakePhrase = turn.WakePhrase,
-            RawTranscript = turn.RawTranscript,
-            NormalizedTranscript = turn.NormalizedTranscript,
-            DeviceId = turn.DeviceId,
-            HostName = turn.HostName,
-            RequestId = turn.RequestId,
-            ProtocolService = turn.ProtocolService,
-            ProtocolOperation = turn.ProtocolOperation,
-            FirmwareVersion = turn.FirmwareVersion,
-            ApplicationVersion = turn.ApplicationVersion,
-            Locale = turn.Locale,
-            TimeZone = turn.TimeZone,
-            IsFollowUpEligible = turn.IsFollowUpEligible,
-            Attributes = attributes
-        };
     }
 
     private static string ReadState(TurnContext turn)

@@ -14,7 +14,7 @@ var hashes = {
     'package.json': '774968541696635208d231c0f26c5b3c25a8ef727a030d7af16a8912a09a6a09',
     'study_wifi_adapter.py': 'fdabf1c903778c61a741c9b9ac50999d9f01239c2ef73285a0a0cd49023f2540',
     'wifi-setup.js': '0ad12ff4c456dfe38becc1f5fdad7a91335db934c5bf51fb67a9b9ef0fb6543b',
-    'wifi-form.js': '30a67d1b5f2a37a89dc389dd46e1dc2d90d0b7ee3d3d0d2f01a6423b99bb35bb',
+    'wifi-form.js': 'a117b9c9c14d1f48edeb4f2f65676e0a9ab146a9c9ef671b3af951adbd479480',
     'wifi-study-client.js': 'a195845ffcc00c4a121b6c6ded2a934b7da020b15cdf2e45c37ab30db2ad42d3',
     'wifi-welcome.js': 'e5173aea56c0d0bef935d7f3a67f651c12341939ece88a80307c96632e7b77b0',
     'wifi-electron.js': 'a051d8fa7fb2a11d64e38831a69099d52d6d957d99c76c2a18293ffc3e3b67d9',

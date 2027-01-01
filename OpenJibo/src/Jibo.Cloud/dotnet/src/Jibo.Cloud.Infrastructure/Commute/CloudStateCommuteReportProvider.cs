@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Jibo.Cloud.Application.Abstractions;
 using Jibo.Cloud.Domain.Models;
+using Jibo.Cloud.Infrastructure.Calendar;
 using Jibo.Runtime.Abstractions;
 
 namespace Jibo.Cloud.Infrastructure.Commute;
@@ -17,23 +18,17 @@ public sealed class CloudStateCommuteReportProvider(ICloudStateStore cloudStateS
     {
         var loopId = ResolveLoopId(turn);
         var memberId = ResolveMemberId(turn);
-        var commuteProfiles = cloudStateStore.GetCommuteProfiles(loopId);
-        var commute = !string.IsNullOrWhiteSpace(memberId)
-            ? commuteProfiles.FirstOrDefault(profile =>
-                profile.IsEnabled &&
-                !string.IsNullOrWhiteSpace(profile.MemberId) &&
-                string.Equals(profile.MemberId, memberId, StringComparison.OrdinalIgnoreCase))
-            : null;
-
-        commute ??= commuteProfiles.FirstOrDefault(profile => profile.IsEnabled);
+        var commute = cloudStateStore.GetCommuteProfiles(loopId).FirstOrDefault(profile =>
+            profile.IsEnabled && !string.IsNullOrWhiteSpace(memberId) &&
+            string.Equals(profile.MemberId, memberId, StringComparison.OrdinalIgnoreCase));
 
         if (commute is null || !commute.IsComplete)
             return Task.FromResult<CommuteReportSnapshot?>(
                 new CommuteReportSnapshot(string.Empty, string.Empty, 0, RequiresSetup: true));
 
-        var now = DateTimeOffset.Now;
+        var now = TimeZoneInfo.ConvertTime(turn.TimestampUtc, CalendarLocalTime.ResolveZone(turn.TimeZone));
         var workTarget = ResolveWorkTarget(now, commute);
-        var earlyTarget = ResolveEarlyCalendarTarget(loopId, now, workTarget);
+        var earlyTarget = ResolveEarlyCalendarTarget(loopId, memberId, now, workTarget);
         var arrivalTarget = earlyTarget ?? workTarget;
         var minutesUntilWork = (int)Math.Round((arrivalTarget - now).TotalMinutes);
         var durationMinutes = commute.TypicalDurationMinutes > 0 ? commute.TypicalDurationMinutes : 25;
@@ -75,6 +70,7 @@ public sealed class CloudStateCommuteReportProvider(ICloudStateStore cloudStateS
 
     private DateTimeOffset? ResolveEarlyCalendarTarget(
         string loopId,
+        string? memberId,
         DateTimeOffset now,
         DateTimeOffset workTarget)
     {
@@ -82,7 +78,8 @@ public sealed class CloudStateCommuteReportProvider(ICloudStateStore cloudStateS
         DateTimeOffset? earliest = null;
 
         foreach (var calendarEvent in cloudStateStore.GetCalendarEvents(loopId)
-                     .Where(static calendarEvent => calendarEvent.IsEnabled)
+                     .Where(calendarEvent => calendarEvent.IsEnabled && !calendarEvent.IsAllDay &&
+                         string.Equals(calendarEvent.MemberId, memberId, StringComparison.OrdinalIgnoreCase))
                      .Where(calendarEvent => calendarEvent.Date == today))
         {
             if (!TryParseTimeLabel(calendarEvent.TimeLabel, now, out var eventTime)) continue;

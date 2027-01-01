@@ -675,8 +675,24 @@ public sealed partial class JiboInteractionService
         return template.Trim();
     }
 
-    private string BuildCalendarSpokenReply(CalendarReportSnapshot snapshot, JiboExperienceCatalog catalog)
+    private string BuildCalendarSpokenReply(
+        CalendarReportSnapshot snapshot, JiboExperienceCatalog catalog, bool tomorrowOnly, bool todayOnly)
     {
+        if (tomorrowOnly)
+        {
+            if (snapshot.TomorrowEventSummaries.FirstOrDefault() is not { } next)
+                return "I don't see anything scheduled on your calendar tomorrow.";
+
+            var nextTime = snapshot.TomorrowEventTimesOnAt.FirstOrDefault()?.Trim().TrimEnd('.');
+            var detail = string.IsNullOrWhiteSpace(nextTime) ? next.TrimEnd('.') : $"{next.TrimEnd('.')}, {nextTime}";
+            return snapshot.TomorrowEventSummaries.Count == 1
+                ? $"Tomorrow, your calendar says {detail}."
+                : $"You have {snapshot.TomorrowEventSummaries.Count} items tomorrow. One is {detail}.";
+        }
+
+        if (todayOnly && snapshot.EventSummaries.Count == 0)
+            return "I don't see anything scheduled on your calendar today.";
+
         string? template;
         if (snapshot.EventSummaries.Count > 0)
         {

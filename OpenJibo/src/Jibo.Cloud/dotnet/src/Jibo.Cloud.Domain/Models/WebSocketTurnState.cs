@@ -3,6 +3,7 @@ namespace Jibo.Cloud.Domain.Models;
 public sealed class WebSocketTurnState
 {
     private int _finalizationInProgress;
+    private ReportContext _reportContext = new(null, null);
 
     public static readonly TimeSpan DefaultLateAudioIgnoreWindow = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan DiagnosticSpeechLateAudioIgnoreWindow = TimeSpan.FromSeconds(7);
@@ -10,7 +11,20 @@ public sealed class WebSocketTurnState
     public static readonly TimeSpan LateListenSetupIgnoreWindow = TimeSpan.FromMilliseconds(1500);
 
     public string? TransId { get; set; }
-    public string? ContextPayload { get; set; }
+    public string? ContextPayload => CurrentReportContext.Payload;
+    public ReportContext CurrentReportContext => Volatile.Read(ref _reportContext);
+
+    public void ReplaceReportContext(string? transactionId, string? payload) =>
+        Volatile.Write(ref _reportContext, new ReportContext(transactionId, payload));
+
+    public sealed class ReportContext(string? transactionId, string? payload)
+    {
+        private string? _pendingTransactionId = transactionId;
+        public string? Payload { get; } = payload;
+
+        public string? ConsumeTransactionId() => Interlocked.Exchange(ref _pendingTransactionId, null);
+    }
+
     public DateTimeOffset? ListenOpenedUtc { get; set; }
     public bool ListenHotphrase { get; set; }
     public int HotphraseEmptyTurnCount { get; set; }

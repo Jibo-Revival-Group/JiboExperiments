@@ -11761,6 +11761,8 @@ public sealed class JiboWebSocketServiceTests
     [InlineData("How is my commute?", "37 minutes", false, "matched", false, false, false)]
     [InlineData("What's on my calendar?", "Private appointment", true, "missing", false, false, false)]
     [InlineData("What's on my calendar?", "Private appointment", true, "different", false, false, false)]
+    [InlineData("What's on my calendar?", "Private appointment", true, "no-speaker-verifier", false, false, false)]
+    [InlineData("What's on my calendar?", "Private appointment", true, "verifier-unavailable", false, false, false)]
     [InlineData("What's on my calendar?", "Private appointment", true, "matched", true, false, false)]
     [InlineData("What's on my calendar?", "Private appointment", true, "matched", false, true, false)]
     [InlineData("What's on my calendar?", "Private appointment", true, "matched", false, true, true)]
@@ -11774,7 +11776,7 @@ public sealed class JiboWebSocketServiceTests
         _store.SetMemberEnrollment(loop.LoopId, member.Id, null, true);
         var token = credentialScope switch
         {
-            "matched" => PrivateReportTokenFixture.Issue(_store, robot.DeviceId).Token,
+            "matched" or "no-speaker-verifier" or "verifier-unavailable" => PrivateReportTokenFixture.Issue(_store, robot.DeviceId).Token,
             "different" => PrivateReportTokenFixture.Issue(_store,
                 _store.GetOrCreateDevice("different-credential-fixture", "1.9.2", "1.0.21").DeviceId,
                 robot.DeviceId).Token,
@@ -11805,7 +11807,9 @@ public sealed class JiboWebSocketServiceTests
             .ReturnsAsync(new CommuteReportSnapshot("work", "drive", 37));
         var service = CreateService(_store, calendarReportProvider: calendar.Object,
             commuteReportProvider: commute.Object, sttStrategies: stt is null ? null : [stt],
-            useCloudStateForInteraction: true);
+            useCloudStateForInteraction: true,
+            verifyPrivateReportSpeaker: credentialScope != "no-speaker-verifier",
+            privateReportVerifierUnavailable: credentialScope == "verifier-unavailable");
         const string connectionId = "buffered-report-test";
 
         Task<IReadOnlyList<WebSocketReply>> SendAsync(string? text = null, byte[]? bytes = null) =>
@@ -11892,6 +11896,8 @@ public sealed class JiboWebSocketServiceTests
 
         var recognized = await SpeakAsync("known-audio", member.Id);
         var allowed = credentialScope == "matched" && !replaceContext;
+        var denial = credentialScope is "no-speaker-verifier" or "verifier-unavailable"
+            ? "reports are unavailable" : "recognize who";
         if (replaceDuringReport)
         {
             Assert.Contains(recognized, reply => ReadReplyType(reply) == "EOS");
@@ -11900,11 +11906,11 @@ public sealed class JiboWebSocketServiceTests
         else
         {
             var action = Assert.Single(recognized, reply => ReadReplyType(reply) == "SKILL_ACTION");
-            Assert.Contains(allowed ? expected : "recognize who", action.Text);
+            Assert.Contains(allowed ? expected : denial, action.Text);
         }
         var unrecognized = Assert.Single(await SpeakAsync("unknown-audio", "NOT_TRAINED"),
             reply => ReadReplyType(reply) == "SKILL_ACTION");
-        Assert.Contains("recognize who", unrecognized.Text);
+        Assert.Contains(credentialScope == "no-speaker-verifier" ? denial : "recognize who", unrecognized.Text);
         Assert.DoesNotContain(expected, unrecognized.Text);
         calendar.Verify(provider => provider.GetReportAsync(It.IsAny<TurnContext>(), It.IsAny<CancellationToken>()),
             allowed && isCalendar ? Times.Once() : Times.Never());
@@ -12057,7 +12063,7 @@ public sealed class JiboWebSocketServiceTests
         Assert.NotNull(session);
         Assert.True(session.Metadata.TryGetValue(stateKey, out stateValue));
         Assert.Equal("idle", stateValue?.ToString());
-        Assert.Equal("recognition", session.Metadata[PersonalReportOrchestrator.LastServiceErrorMetadataKey]);
+        Assert.Equal("all", session.Metadata[PersonalReportOrchestrator.LastServiceErrorMetadataKey]);
     }
 
     [Fact]
@@ -12621,7 +12627,8 @@ public sealed class JiboWebSocketServiceTests
         INewsBriefingProvider? newsBriefingProvider = null,
         IReadOnlyList<ISttStrategy>? sttStrategies = null,
         IJiboRandomizer? randomizer = null,
-        bool useCloudStateForInteraction = false)
+        bool useCloudStateForInteraction = false, bool verifyPrivateReportSpeaker = true,
+        bool privateReportVerifierUnavailable = false)
     {
         var contentRepository = new InMemoryJiboExperienceContentRepository();
         var contentCache = new JiboExperienceContentCache(contentRepository);
@@ -12633,7 +12640,9 @@ public sealed class JiboWebSocketServiceTests
             calendarReportProvider,
             commuteReportProvider,
             newsBriefingProvider,
-            cloudStateStore: useCloudStateForInteraction ? stateStore : null);
+            cloudStateStore: useCloudStateForInteraction ? stateStore : null,
+            privateReportSpeakerVerifier: verifyPrivateReportSpeaker
+                ? new PrivateReportTokenFixture.SyntheticSpeakerVerifier(privateReportVerifierUnavailable) : null);
         var conversationBroker = new DemoConversationBroker(interactionService);
         var sttSelector = new DefaultSttStrategySelector(sttStrategies ?? [new SyntheticBufferedAudioSttStrategy()]);
         var sink = new NullTurnTelemetrySink();

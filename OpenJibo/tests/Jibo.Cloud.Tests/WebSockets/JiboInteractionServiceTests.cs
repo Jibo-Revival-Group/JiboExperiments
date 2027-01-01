@@ -21480,7 +21480,11 @@ public sealed class JiboInteractionServiceTests
             weatherReportProvider: weatherProvider,
             calendarReportProvider: calendarProvider,
             commuteReportProvider: commuteProvider,
-            cloudStateStore: cloudStateStore);
+            cloudStateStore: cloudStateStore,
+            contentRepository: new StaticCatalogRepository(new JiboExperienceCatalog
+            {
+                CommuteDriveNormalReplies = ["Your drive should take about ${skill.commute.durationMins} minutes."]
+            }));
 
         var decision = await service.BuildDecisionAsync(new TurnContext
         {
@@ -21491,7 +21495,8 @@ public sealed class JiboInteractionServiceTests
             Attributes = new Dictionary<string, object?>(attributes)
             {
                 [PersonalReportStateKey] = "awaiting_identity_confirmation",
-                [PersonalReportUserNameKey] = "alex"
+                [PersonalReportUserNameKey] = "alex",
+                [PersonalReportNewsEnabledKey] = false
             }
         });
 

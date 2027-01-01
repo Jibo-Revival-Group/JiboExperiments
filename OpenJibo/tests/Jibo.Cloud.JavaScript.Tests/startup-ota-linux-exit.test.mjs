@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
+<<<<<<< HEAD
 import fs from 'node:fs';
 import fsPromises, { chmod, chown, mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
+=======
+import fsPromises, { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,6 +58,7 @@ test('Linux confirms process absence when a procfs stat read races with Startup 
         }
     });
 
+<<<<<<< HEAD
 test('an unreaped renderer leader cannot prove all renderer threads have exited', { skip: process.platform !== 'linux' }, async (t) => {
     const boot = stockProcess.currentBootId();
     const launch = { bootId: boot, launchId: randomUUID() };
@@ -71,6 +76,8 @@ test('an unreaped renderer leader cannot prove all renderer threads have exited'
         { get cancelled() { return signal.aborted; } }, boot), null);
 });
 
+=======
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
 test('owner preflight requires a private directory where the owner can bind a socket',
     { skip: process.platform !== 'linux' }, async (t) => {
         const root = await mkdtemp(join(await realpath(tmpdir()), 'openjibo-preflight-'));
@@ -96,6 +103,7 @@ test('owner preflight requires a private directory where the owner can bind a so
             const report = JSON.parse(result.stdout);
             assert.equal(report.directoryIsPrivate, isPrivate);
             assert.equal(report.directoryOwnerCanBind, canBind);
+<<<<<<< HEAD
             assert.equal(report.ancestorSearchVerified, (mode & 0o100) !== 0 || process.getuid() === 0);
             assert.equal(report.directoryAndProcessOwnersCompatible, approved);
         }
@@ -156,6 +164,10 @@ test('owner preflight refuses a private socket directory below an unsearchable p
         } else {
             assert.equal(result.stdout, '');
         }
+=======
+            assert.equal(report.directoryAndProcessOwnersCompatible, approved);
+        }
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
     });
 
 test('private Unix socket carries stock waiting reports between separate processes',

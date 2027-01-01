@@ -485,6 +485,7 @@ function open(options) {
         verifyBaseline();
         return Promise.resolve(waiting.isCurrent()).then(function (current) {
             requireMatch(current === true);
+<<<<<<< HEAD
             return Promise.resolve(reports.verifyRegistration()).then(function (checkAlias) {
                 requireMatch(typeof checkAlias === 'function');
                 return Promise.resolve(waiting.isCurrent()).then(function (stillCurrent) {
@@ -494,15 +495,23 @@ function open(options) {
             });
         }).then(function (checkAlias) {
             var evidence = {
+=======
+            return {
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
                 sequence: state.floor,
                 launchId: launch.launchId,
                 launchBootId: launch.bootId,
                 recoveryBootId: systemBootId,
+<<<<<<< HEAD
                 rendererExitVerified: !!state.renderer,
+=======
+                rendererExitVerified: true,
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
                 rendererExitVerifiedBeforeCleanupTerminate: launch.bootId === systemBootId &&
                     reports.rendererExitVerifiedBeforeCleanupTerminate === true,
                 waitingScreenRecheckedAfterExitProof: true
             };
+<<<<<<< HEAD
             if (!state.renderer) evidence.previousBootEnded = true;
             return { checkAlias: checkAlias, checkWaitingNow: waiting.isCurrentNow, evidence: evidence };
         });
@@ -511,11 +520,20 @@ function open(options) {
         var state = readState();
         requireMatch(state.phase === 'rollback' && matches(state.launch, launch) &&
             proof && proof.evidence.sequence === state.floor);
+=======
+        });
+    }
+    function finishRollback(launch, evidence) {
+        var state = readState();
+        requireMatch(state.phase === 'rollback' && matches(state.launch, launch) &&
+            evidence && evidence.sequence === state.floor);
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
         verifyBaseline();
         var pending = rollbackState(state);
         state.phase = 'baseline';
         state.launch = null;
         state.renderer = null;
+<<<<<<< HEAD
         // The waiting owner lives in this process. Check its observation after
         // the potentially slow fence checks and immediately before the rename.
         if (!save(state, function () {
@@ -525,6 +543,10 @@ function open(options) {
             } catch (_) { return false; }
         })) return pending;
         return { state: 'baseline-restored', directory: baseline, rollbackEvidence: proof.evidence };
+=======
+        save(state);
+        return { state: 'baseline-restored', directory: baseline, rollbackEvidence: evidence };
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
     }
     function recover(systemBootId, adapter, timeoutMs, rollbackConfirmedLaunch) {
         requireMatch(typeof adapter === 'function' && Number.isSafeInteger(timeoutMs) &&
@@ -540,10 +562,15 @@ function open(options) {
                     return checkRollback(pending.invalidatedLaunch, systemBootId, reports);
                 }
             });
+<<<<<<< HEAD
         }, cancellation, timeoutMs, began).then(function (proof) {
             try { return finishRollback(pending.invalidatedLaunch, proof, function () {
                 return elapsedMilliseconds(began) < timeoutMs;
             }); }
+=======
+        }, cancellation, timeoutMs).then(function (evidence) {
+            try { return finishRollback(pending.invalidatedLaunch, evidence); }
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
             finally { cancellation.cancel(); }
         }, function () { return pending; });
     }

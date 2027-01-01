@@ -228,7 +228,11 @@ function checkStoppedRendererRecovery() {
     var systemBoot = stock.currentBootId();
     var launch = service.begin(fixture.packets[0], systemBoot);
     var alias = registration.publish(options, developerRoot, launch.loadedDirectory);
+<<<<<<< HEAD
     var visible = true;
+=======
+    var visible = false;
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
     var listed = true;
     var requests = [];
     var url = 'file:///fixture/waiting/index.html';
@@ -247,15 +251,30 @@ function checkStoppedRendererRecovery() {
         if (route === 'GET /skill/list') {
             res.end(JSON.stringify({ skills: listed ?
                 [{ name: 'openjibo-startup', version: '0.3.1', path: alias, running: false }] : [] }));
+<<<<<<< HEAD
+=======
+        } else if (route === 'POST /terminate') {
+            visible = true;
+            waiting.emit('show');
+            res.writeHead(204);
+            res.end();
+        } else if (route === 'POST /skill/refresh') {
+            listed = false;
+            res.writeHead(204);
+            res.end();
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
         } else {
             res.writeHead(404);
             res.end();
         }
     });
+<<<<<<< HEAD
     // The HTTP fixture models native admission. The real fence is exercised
     // separately against a stock manager and a Linux mount namespace.
     var hold = fence.hold;
     fence.hold = function () { return function () {}; };
+=======
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
     var child = spawn('/bin/sleep', ['20'], { stdio: 'ignore' });
     return new Promise(function (resolve, reject) {
         child.once('error', reject);
@@ -279,6 +298,7 @@ function checkStoppedRendererRecovery() {
                 resolve(waitingRecovery.open({ ota: options, developerSkillRoot: developerRoot,
                     socketDirectory: scratch, timeoutMs: 8000, skillsServicePort: port,
                     systemManagerPort: port, terminateStoppedStartup: true
+<<<<<<< HEAD
                 }));
             });
         });
@@ -304,11 +324,28 @@ function checkStoppedRendererRecovery() {
         fence.hold = hold;
     }).catch(function (error) {
         fence.hold = hold;
+=======
+                }).recover());
+            });
+        });
+    }).then(function (result) {
+        server.close();
+        assert.strictEqual(result.state, 'baseline-restored');
+        assert.strictEqual(result.rollbackEvidence.rendererExitVerified, true);
+        assert.strictEqual(result.rollbackEvidence.rendererExitVerifiedBeforeCleanupTerminate, true);
+        assert.strictEqual(result.rollbackEvidence.waitingScreenRecheckedAfterExitProof, true);
+        assert.strictEqual(visible, true);
+        assert.strictEqual(fs.existsSync(alias), false);
+        assert.deepStrictEqual(requests, ['GET /skill/list', 'GET /skill/list', 'POST /terminate',
+            'GET /skill/list', 'POST /skill/refresh', 'GET /skill/list']);
+    }, function (error) {
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
         if (server.listening) server.close();
         throw error;
     });
 }
 
+<<<<<<< HEAD
 function checkColdMaintenance() {
     var options = state('cold-maintenance');
     var developerRoot = path.join(scratch, 'cold-dev');
@@ -350,6 +387,14 @@ Promise.resolve().then(checkConfirmation).then(checkTimeout).then(checkRestart)
         replayRefused: true, interruptedBootRestored: true, legacyFlagsSymlinkRefused: true,
         stockTransportConfirmed: true, stoppedRendererPendingUntilIndependentCleanup: true,
         coldMaintenanceRetiredExactAliasBeforeAdmission: true }));
+=======
+Promise.resolve().then(checkConfirmation).then(checkTimeout).then(checkRestart)
+    .then(checkLegacyFileFlags).then(checkStockTransport).then(checkStoppedRendererRecovery).then(function () {
+    console.log(JSON.stringify({ mode: args[0], arch: process.arch, node: process.version,
+        signatureRefusal: true, confirmedOnReopen: true, timeoutRestored: true,
+        replayRefused: true, interruptedBootRestored: true, legacyFlagsSymlinkRefused: true,
+        stockTransportConfirmed: true, stoppedRendererBaselineRestored: true }));
+>>>>>>> 0690546c6edc75e58acff643e36cf0a41cb4a794
 }, function (error) {
     console.error(error.stack);
     process.exitCode = 1;

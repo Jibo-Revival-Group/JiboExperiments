@@ -453,11 +453,18 @@ public sealed class JiboInteractionServiceTests
     public async Task BuildDecisionAsync_PegasusHolidayParty_KeepsItsDanceBeforeTheRiddle(string question)
     {
         var service = CreateService(randomizer: new FirstItemRandomizer());
-        var standalone = await service.BuildDecisionAsync(new TurnContext { RawTranscript = question });
-        var combined = await service.BuildDecisionAsync(new TurnContext
+        // The authored dance reply is eligible during the winter holiday window.
+        TurnContext HolidayTurn(string transcript) => new()
         {
-            RawTranscript = $"{question} and tell me a riddle"
-        });
+            RawTranscript = transcript,
+            TimestampUtc = new DateTimeOffset(2026, 12, 15, 18, 0, 0, TimeSpan.Zero),
+            Attributes = new Dictionary<string, object?>
+            {
+                ["context"] = """{"runtime":{"location":{"iso":"2026-12-15T18:00:00+00:00"}}}"""
+            }
+        };
+        var standalone = await service.BuildDecisionAsync(HolidayTurn(question));
+        var combined = await service.BuildDecisionAsync(HolidayTurn($"{question} and tell me a riddle"));
 
         Assert.Equal("robot_is_going_to_holiday_party", standalone.IntentName);
         Assert.Equal("RI_JBO_IsGoingToHolidayParty", standalone.SkillPayload?["mim_id"]);
@@ -21017,6 +21024,9 @@ public sealed class JiboInteractionServiceTests
         verifier.Setup(v => v.ResolveMemberAsync(It.IsAny<string>(), It.IsAny<string>(), loopId,
                 claim, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(result);
+        verifier.Setup(v => v.BindSendAuthorization(It.IsAny<string>(), It.IsAny<string>(), loopId,
+                claim, It.IsAny<string>(), canonical.Id))
+            .Returns(() => start => start());
         var calendar = new Mock<ICalendarReportProvider>(MockBehavior.Strict);
         var commute = new Mock<ICommuteReportProvider>(MockBehavior.Strict);
         if (verification == "canonical")

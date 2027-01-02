@@ -94,16 +94,17 @@ public sealed class ProtocolToTurnContextMapper
         if (!string.IsNullOrWhiteSpace(session.LastListenType))
             attributes["lastListenType"] = session.LastListenType;
 
-        if (turnState.BufferedAudioBytes > 0)
+        var (frames, bytes, chunks) = turnState.SnapshotBufferedAudio();
+        if (bytes > 0)
         {
-            var audioPageCounts = BufferedAudioPageClassifier.Describe(turnState.BufferedAudioFrames);
-            attributes["bufferedAudioBytes"] = turnState.BufferedAudioBytes;
-            attributes["bufferedAudioChunks"] = turnState.BufferedAudioChunkCount;
+            var audioPageCounts = BufferedAudioPageClassifier.Describe(frames);
+            attributes["bufferedAudioBytes"] = bytes;
+            attributes["bufferedAudioChunks"] = chunks;
             attributes["bufferedAudioRawFrames"] = audioPageCounts.RawFrameCount;
             attributes["bufferedAudioMetadataPages"] = audioPageCounts.MetadataPageCount;
             attributes["bufferedAudioAudioBearingPages"] = audioPageCounts.AudioBearingPageCount;
             attributes["bufferedAudioFrames"] =
-                turnState.BufferedAudioFrames.Select(frame => frame.ToArray()).ToArray();
+                frames.Select(frame => frame.ToArray()).ToArray();
         }
 
         if (!string.IsNullOrWhiteSpace(turnState.AudioTranscriptHint))
@@ -134,7 +135,7 @@ public sealed class ProtocolToTurnContextMapper
         };
     }
 
-    private static string? ExtractTranscript(string? text, IDictionary<string, object?> attributes)
+    internal static string? ExtractTranscript(string? text, IDictionary<string, object?> attributes)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
 
@@ -143,7 +144,7 @@ public sealed class ProtocolToTurnContextMapper
             using var document = JsonDocument.Parse(text);
             var root = document.RootElement;
 
-            if (!root.TryGetProperty("data", out var data)) return null;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object) return null;
 
             if (data.TryGetProperty("intent", out var intent) && intent.ValueKind == JsonValueKind.String)
                 attributes["clientIntent"] = intent.GetString();

@@ -35,10 +35,14 @@ public sealed class JiboWebSocketService(
                stateStore.OpenSession(envelope.Kind, null, sessionKey, envelope.HostName, envelope.Path);
     }
 
-    public async Task<IReadOnlyList<WebSocketReply>> HandleMessageAsync(WebSocketMessageEnvelope envelope,
-        CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<WebSocketReply>> HandleMessageAsync(
+        WebSocketMessageEnvelope envelope, CancellationToken cancellationToken = default) =>
+        HandleMessageAsync(GetOrCreateSession(envelope), envelope, cancellationToken);
+
+    public async Task<IReadOnlyList<WebSocketReply>> HandleMessageAsync(
+        CloudSession session, WebSocketMessageEnvelope envelope, CancellationToken cancellationToken = default)
     {
-        var session = GetOrCreateSession(envelope);
+        if (session.TurnState.RequiresRecognitionSessionRenewal) return [];
         session.LastSeenUtc = DateTimeOffset.UtcNow;
         logger.LogDebug(
             "WebSocket message received session={SessionId} kind={Kind} host={Host} path={Path} " +
@@ -69,7 +73,8 @@ public sealed class JiboWebSocketService(
             return replies;
         }
 
-        var parsedType = ReadMessageType(envelope.Text);
+        var parsedType = ReadMessageType(envelope.Text, out var oversizedTransaction);
+        if (oversizedTransaction) return [];
         session.LastMessageType = parsedType;
         logger.LogDebug("WebSocket parsed message session={SessionId} messageType={MessageType} glsmPhase={GlsmPhase}",
             session.SessionId,
@@ -124,14 +129,19 @@ public sealed class JiboWebSocketService(
                 break;
         }
 
-        WebSocketTurnFinalizationService.ObserveIncomingMessage(session, envelope.Text);
+        var heldProactive = string.Equals(envelope.Kind, "neo-hub-proactive", StringComparison.OrdinalIgnoreCase) &&
+            (parsedType == "TRIGGER" || (parsedType == "CONTEXT" && proactiveTransactionHandler.HasPendingTrigger(envelope)));
+        if (!heldProactive && parsedType == "CONTEXT" &&
+            string.Equals(envelope.Kind, "neo-hub-proactive", StringComparison.OrdinalIgnoreCase)) return [];
+
+        if (!heldProactive && parsedType is not ("CONTEXT" or "LISTEN" or "CLIENT_NLU" or "CLIENT_ASR" or "TRIGGER"))
+            WebSocketTurnFinalizationService.ObserveIncomingMessage(session, envelope.Text);
 
         switch (parsedType)
         {
             case "CONTEXT":
             {
-                if (string.Equals(envelope.Kind, "neo-hub-proactive", StringComparison.OrdinalIgnoreCase) &&
-                    proactiveTransactionHandler.HasPendingTrigger(envelope))
+                if (heldProactive)
                 {
                     var proactiveReplies = await proactiveTransactionHandler.HandleContextAsync(
                         session,
@@ -161,29 +171,10 @@ public sealed class JiboWebSocketService(
                     }, cancellationToken);
                 return replies;
             }
-            case "LISTEN":
+            case "LISTEN" when !containsInlineTurnPayload:
             {
-                var replies = containsInlineTurnPayload
-                    ? await turnFinalizationService.HandleTurnAsync(session, envelope, parsedType, cancellationToken)
-                    : turnFinalizationService.HandleListenSetup(session, envelope);
-                logger.LogDebug(
-                    "WebSocket listen handled session={SessionId} inlineTurn={InlineTurn} replyCount={ReplyCount} transId={TransId} intent={Intent}",
-                    session.SessionId,
-                    containsInlineTurnPayload,
-                    replies.Count,
-                    session.TurnState.TransId,
-                    session.LastIntent);
-                await telemetrySink.RecordTurnEventAsync(envelope, session, "turn_processed",
-                    new Dictionary<string, object?>
-                    {
-                        ["messageType"] = parsedType,
-                        ["replyCount"] = replies.Count,
-                        ["transcript"] = session.LastTranscript,
-                        ["intent"] = session.LastIntent,
-                        ["glsmPhase"] = WebSocketTurnFinalizationService.ResolveGlsmPhase(session),
-                        ["staleListenRecovered"] = staleListenRecovered,
-                        ["staleListenAgeMs"] = staleListenAgeMs
-                    }, cancellationToken);
+                var replies = await turnFinalizationService.HandleListenSetupAsync(session, envelope, cancellationToken);
+                await RecordProcessedTurnAsync(replies, cancellationToken);
                 return replies;
             }
             case "TRIGGER" when
@@ -197,30 +188,37 @@ public sealed class JiboWebSocketService(
                     }, cancellationToken);
                 return replies;
             }
-            case "CLIENT_NLU" or "CLIENT_ASR" or "TRIGGER":
+            case "LISTEN" or "CLIENT_NLU" or "CLIENT_ASR" or "TRIGGER":
             {
-                var replies =
-                    await turnFinalizationService.HandleTurnAsync(session, envelope, parsedType, cancellationToken);
-                logger.LogDebug(
-                    "WebSocket turn handled session={SessionId} messageType={MessageType} replyCount={ReplyCount} transId={TransId} intent={Intent}",
-                    session.SessionId,
-                    parsedType,
-                    replies.Count,
-                    session.TurnState.TransId,
-                    session.LastIntent);
-                await telemetrySink.RecordTurnEventAsync(envelope, session, "turn_processed",
-                    new Dictionary<string, object?>
-                    {
-                        ["messageType"] = parsedType,
-                        ["replyCount"] = replies.Count,
-                        ["transcript"] = session.LastTranscript,
-                        ["intent"] = session.LastIntent,
-                        ["glsmPhase"] = WebSocketTurnFinalizationService.ResolveGlsmPhase(session)
-                    }, cancellationToken);
+                var replies = await turnFinalizationService.HandleTurnAsync(session, envelope, parsedType,
+                    cancellationToken, RecordDeferredTurnAsync);
+                if (replies is not DeferredWebSocketReplies)
+                    await RecordProcessedTurnAsync(replies, cancellationToken);
                 return replies;
             }
             default:
                 return [];
+        }
+
+        Task RecordProcessedTurnAsync(IReadOnlyList<WebSocketReply> replies, CancellationToken cancellation,
+            WebSocketTurnFinalizationService.DeferredTurnCompletion? deferred = null) =>
+            telemetrySink.RecordTurnEventAsync(envelope, session, "turn_processed",
+                new Dictionary<string, object?>
+                {
+                    ["messageType"] = parsedType,
+                    ["replyCount"] = replies.Count,
+                    ["transcript"] = deferred is null ? (replies.Count > 0 ? session.LastTranscript : null) : deferred.Transcript,
+                    ["intent"] = deferred is null ? (replies.Count > 0 ? session.LastIntent : null) : deferred.Intent,
+                    ["glsmPhase"] = deferred is null ? WebSocketTurnFinalizationService.ResolveGlsmPhase(session) : deferred.GlsmPhase,
+                    ["staleListenRecovered"] = staleListenRecovered,
+                    ["staleListenAgeMs"] = staleListenAgeMs
+                }, cancellation);
+
+        async Task RecordDeferredTurnAsync(WebSocketTurnFinalizationService.DeferredTurnCompletion completed,
+            CancellationToken cancellation)
+        {
+            await RecordProcessedTurnAsync(completed.Replies, cancellation, completed);
+            await telemetrySink.RecordOutboundAsync(envelope, session, completed.Replies, cancellation);
         }
     }
 
@@ -247,6 +245,9 @@ public sealed class JiboWebSocketService(
         WebSocketMessageEnvelope envelope,
         CancellationToken cancellationToken = default)
     {
+        if (string.Equals(envelope.Kind, "neo-hub-proactive", StringComparison.OrdinalIgnoreCase))
+            return [];
+
         var replies = await turnFinalizationService.HandleIdleAsync(session, envelope, cancellationToken);
         if (replies.Count > 0)
             logger.LogInformation(
@@ -257,14 +258,21 @@ public sealed class JiboWebSocketService(
         return replies;
     }
 
-    private static string ReadMessageType(string? text)
+    private static string ReadMessageType(string? text) => ReadMessageType(text, out _);
+
+    private static string ReadMessageType(string? text, out bool oversizedTransaction)
     {
+        oversizedTransaction = false;
         if (string.IsNullOrWhiteSpace(text)) return "UNKNOWN";
 
         try
         {
             using var document = JsonDocument.Parse(text);
-            if (document.RootElement.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String)
+            var root = document.RootElement;
+            oversizedTransaction = root.TryGetProperty("transID", out var transaction) &&
+                transaction.ValueKind == JsonValueKind.String &&
+                transaction.GetString()!.Length > WebSocketTurnState.MaximumTransactionIdLength;
+            if (root.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String)
                 return type.GetString() ?? "UNKNOWN";
         }
         catch
@@ -283,7 +291,7 @@ public sealed class JiboWebSocketService(
         return Convert.ToHexString(hash)[..12].ToLowerInvariant();
     }
 
-    private static bool ContainsInlineTurnPayload(string? text)
+    public static bool ContainsInlineTurnPayload(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return false;
 

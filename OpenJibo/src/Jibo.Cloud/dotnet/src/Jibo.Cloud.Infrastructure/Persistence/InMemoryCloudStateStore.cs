@@ -12,6 +12,13 @@ namespace Jibo.Cloud.Infrastructure.Persistence;
 
 public sealed class InMemoryCloudStateStore : ICloudStateStore
 {
+    public bool SupportsLocalReportCommitChecks => true;
+
+    public ValueTask<bool> TryStartLocalReportSend(Func<ValueTask<bool>> startIfCurrent)
+    {
+        lock (_syncRoot) return startIfCurrent();
+    }
+
     private readonly TrustedProtocolCredentialRegistry? _trustedCredentials;
     private const string CurrentSchemaVersion = "1";
     private const int IdentityGraphSnapshotVersion = 1;
@@ -252,60 +259,68 @@ public sealed class InMemoryCloudStateStore : ICloudStateStore
     private DeviceRegistration GetOrCreateDeviceCore(string deviceId, string? firmwareVersion,
         string? applicationVersion, string source)
     {
-        var device = _devices.AddOrUpdate(
-            deviceId,
-            _ => new DeviceRegistration
-            {
-                DeviceId = deviceId,
-                RobotId = $"robot-{deviceId}",
-                FriendlyName = "OpenJibo Registered Robot",
-                FirmwareVersion = firmwareVersion,
-                ApplicationVersion = applicationVersion,
-                RegistrationSource = source,
-                IsHidden = RobotRegistrationSources.IsSynthetic(source),
-                ArchivedUtc = RobotRegistrationSources.IsSynthetic(source) ? DateTimeOffset.UtcNow : null
-            },
-            (_, current) => new DeviceRegistration
-            {
-                DeviceId = current.DeviceId,
-                RobotId = current.RobotId,
-                FriendlyName = current.FriendlyName,
-                FirmwareVersion = firmwareVersion ?? current.FirmwareVersion,
-                ApplicationVersion = applicationVersion ?? current.ApplicationVersion,
-                CertificateThumbprint = current.CertificateThumbprint,
-                IssuedIdentityId = current.IssuedIdentityId,
-                BuildHash = current.BuildHash,
-                ConfigHash = current.ConfigHash,
-                VerifiedSerialNumber = current.VerifiedSerialNumber,
-                SerialEvidenceSource = current.SerialEvidenceSource,
-                SerialEvidenceVerifiedUtc = current.SerialEvidenceVerifiedUtc,
-                RegistrationSource = current.RegistrationSource == RobotRegistrationSources.Unknown &&
-                                     source != RobotRegistrationSources.Unknown
-                    ? source
-                    : current.RegistrationSource,
-                IsHidden = current.IsHidden,
-                ArchivedUtc = current.ArchivedUtc,
-                HostMappings = new Dictionary<string, string>(current.HostMappings, StringComparer.OrdinalIgnoreCase)
-            });
+        lock (_syncRoot)
+        {
+            var device = _devices.AddOrUpdate(
+                deviceId,
+                _ => new DeviceRegistration
+                {
+                    DeviceId = deviceId,
+                    RobotId = $"robot-{deviceId}",
+                    FriendlyName = "OpenJibo Registered Robot",
+                    FirmwareVersion = firmwareVersion,
+                    ApplicationVersion = applicationVersion,
+                    RegistrationSource = source,
+                    IsHidden = RobotRegistrationSources.IsSynthetic(source),
+                    ArchivedUtc = RobotRegistrationSources.IsSynthetic(source) ? DateTimeOffset.UtcNow : null
+                },
+                (_, current) => new DeviceRegistration
+                {
+                    DeviceId = current.DeviceId,
+                    RobotId = current.RobotId,
+                    FriendlyName = current.FriendlyName,
+                    FirmwareVersion = firmwareVersion ?? current.FirmwareVersion,
+                    ApplicationVersion = applicationVersion ?? current.ApplicationVersion,
+                    CertificateThumbprint = current.CertificateThumbprint,
+                    IssuedIdentityId = current.IssuedIdentityId,
+                    BuildHash = current.BuildHash,
+                    ConfigHash = current.ConfigHash,
+                    VerifiedSerialNumber = current.VerifiedSerialNumber,
+                    SerialEvidenceSource = current.SerialEvidenceSource,
+                    SerialEvidenceVerifiedUtc = current.SerialEvidenceVerifiedUtc,
+                    RegistrationSource = current.RegistrationSource == RobotRegistrationSources.Unknown &&
+                                         source != RobotRegistrationSources.Unknown
+                        ? source
+                        : current.RegistrationSource,
+                    IsActive = current.IsActive,
+                    IsHidden = current.IsHidden,
+                    ArchivedUtc = current.ArchivedUtc,
+                    HostMappings = new Dictionary<string, string>(current.HostMappings, StringComparer.OrdinalIgnoreCase)
+                });
 
-        TouchState();
-        return device;
+            TouchState();
+            return device;
+        }
     }
 
     public DeviceRegistration UpsertDevice(DeviceRegistration registration)
     {
-        ArgumentNullException.ThrowIfNull(registration);
-        if (string.IsNullOrWhiteSpace(registration.DeviceId))
-            throw new ArgumentException("DeviceId is required.", nameof(registration));
-        if ((RobotRegistrationSources.IsDeploymentSmokeNamespace(registration.DeviceId) ||
-             RobotRegistrationSources.Normalize(registration.RegistrationSource, registration.DeviceId) ==
-             RobotRegistrationSources.DeploymentSmoke) &&
-            !_devices.ContainsKey(registration.DeviceId.Trim()))
-            throw new InvalidOperationException("Deployment-smoke devices require authenticated smoke registration.");
 
-        _devices[registration.DeviceId.Trim()] = registration;
-        TouchState();
-        return registration;
+        lock (_syncRoot)
+        {
+            ArgumentNullException.ThrowIfNull(registration);
+            if (string.IsNullOrWhiteSpace(registration.DeviceId))
+                throw new ArgumentException("DeviceId is required.", nameof(registration));
+            if ((RobotRegistrationSources.IsDeploymentSmokeNamespace(registration.DeviceId) ||
+                 RobotRegistrationSources.Normalize(registration.RegistrationSource, registration.DeviceId) ==
+                 RobotRegistrationSources.DeploymentSmoke) &&
+                !_devices.ContainsKey(registration.DeviceId.Trim()))
+                throw new InvalidOperationException("Deployment-smoke devices require authenticated smoke registration.");
+
+            _devices[registration.DeviceId.Trim()] = registration;
+            TouchState();
+            return registration;
+        }
     }
 
     public DeviceRegistration UpsertDeviceForAdministration(DeviceRegistration registration) => UpsertDevice(registration);
@@ -475,64 +490,68 @@ public sealed class InMemoryCloudStateStore : ICloudStateStore
 
     public RobotMergeResult MergeRobotRecords(string sourceDeviceId, string targetDeviceId)
     {
-        if (string.IsNullOrWhiteSpace(sourceDeviceId) || string.IsNullOrWhiteSpace(targetDeviceId) ||
-            sourceDeviceId.Equals(targetDeviceId, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Choose two different robot records.");
-        if (sourceDeviceId.Equals(_robot.DeviceId, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("The active robot record must be the canonical target, not the merge source.");
-        if (!_devices.TryGetValue(sourceDeviceId, out var source) ||
-            !_devices.TryGetValue(targetDeviceId, out var target))
-            throw new KeyNotFoundException("Robot record was not found.");
-        if (source.IsHidden || source.ArchivedUtc is not null || target.IsHidden || target.ArchivedUtc is not null)
-            throw new InvalidOperationException("Robot merge requires two visible, unarchived records.");
 
-        var migratedSessions = 0;
-        foreach (var session in _sessions.Values.Where(session =>
-                     source.DeviceId.Equals(session.DeviceId, StringComparison.OrdinalIgnoreCase)))
+        lock (_syncRoot)
         {
-            // Keep connection-scoped observed identities intact. The explicit
-            // inventory binding is the durable merge result; retaining these raw
-            // IDs lets future reconnects inherit it instead of recreating the
-            // archived record. Stable issued robot tokens can be migrated directly.
-            if (!string.IsNullOrWhiteSpace(session.Token) &&
-                !session.Token.StartsWith("conn:", StringComparison.OrdinalIgnoreCase))
-                session.DeviceId = targetDeviceId;
-            session.Metadata["registeredDeviceId"] = targetDeviceId;
-            session.Metadata["registeredRobotId"] = targetDeviceId;
-            migratedSessions++;
+            if (string.IsNullOrWhiteSpace(sourceDeviceId) || string.IsNullOrWhiteSpace(targetDeviceId) ||
+                sourceDeviceId.Equals(targetDeviceId, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Choose two different robot records.");
+            if (sourceDeviceId.Equals(_robot.DeviceId, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("The active robot record must be the canonical target, not the merge source.");
+            if (!_devices.TryGetValue(sourceDeviceId, out var source) ||
+                !_devices.TryGetValue(targetDeviceId, out var target))
+                throw new KeyNotFoundException("Robot record was not found.");
+            if (source.IsHidden || source.ArchivedUtc is not null || target.IsHidden || target.ArchivedUtc is not null)
+                throw new InvalidOperationException("Robot merge requires two visible, unarchived records.");
+
+            var migratedSessions = 0;
+            foreach (var session in _sessions.Values.Where(session =>
+                         source.DeviceId.Equals(session.DeviceId, StringComparison.OrdinalIgnoreCase)))
+            {
+                // Keep connection-scoped observed identities intact. The explicit
+                // inventory binding is the durable merge result; retaining these raw
+                // IDs lets future reconnects inherit it instead of recreating the
+                // archived record. Stable issued robot tokens can be migrated directly.
+                if (!string.IsNullOrWhiteSpace(session.Token) &&
+                    !session.Token.StartsWith("conn:", StringComparison.OrdinalIgnoreCase))
+                    session.DeviceId = targetDeviceId;
+                session.Metadata["registeredDeviceId"] = targetDeviceId;
+                session.Metadata["registeredRobotId"] = targetDeviceId;
+                migratedSessions++;
+            }
+
+            var migratedBindings = 0;
+            foreach (var binding in _robotCredentialBindings.Values.Where(binding =>
+                         source.DeviceId.Equals(binding.DeviceId, StringComparison.OrdinalIgnoreCase)).ToArray())
+            {
+                _robotCredentialBindings[binding.AccessKeyFingerprint] = binding with { DeviceId = targetDeviceId };
+                migratedBindings++;
+            }
+
+            _devices[source.DeviceId] = new DeviceRegistration
+            {
+                DeviceId = source.DeviceId,
+                RobotId = source.RobotId,
+                FriendlyName = source.FriendlyName,
+                FirmwareVersion = source.FirmwareVersion,
+                ApplicationVersion = source.ApplicationVersion,
+                IsActive = false,
+                CertificateThumbprint = source.CertificateThumbprint,
+                IssuedIdentityId = source.IssuedIdentityId,
+                BuildHash = source.BuildHash,
+                ConfigHash = source.ConfigHash,
+                VerifiedSerialNumber = source.VerifiedSerialNumber,
+                SerialEvidenceSource = source.SerialEvidenceSource,
+                SerialEvidenceVerifiedUtc = source.SerialEvidenceVerifiedUtc,
+                RegistrationSource = source.RegistrationSource,
+                IsHidden = true,
+                ArchivedUtc = DateTimeOffset.UtcNow,
+                HostMappings = new Dictionary<string, string>(source.HostMappings, StringComparer.OrdinalIgnoreCase)
+            };
+            _devices[source.DeviceId].HostMappings["openjibo.mergedIntoDeviceId"] = targetDeviceId;
+            TouchState();
+            return new RobotMergeResult(source.DeviceId, targetDeviceId, migratedSessions, migratedBindings, DateTimeOffset.UtcNow);
         }
-
-        var migratedBindings = 0;
-        foreach (var binding in _robotCredentialBindings.Values.Where(binding =>
-                     source.DeviceId.Equals(binding.DeviceId, StringComparison.OrdinalIgnoreCase)).ToArray())
-        {
-            _robotCredentialBindings[binding.AccessKeyFingerprint] = binding with { DeviceId = targetDeviceId };
-            migratedBindings++;
-        }
-
-        _devices[source.DeviceId] = new DeviceRegistration
-        {
-            DeviceId = source.DeviceId,
-            RobotId = source.RobotId,
-            FriendlyName = source.FriendlyName,
-            FirmwareVersion = source.FirmwareVersion,
-            ApplicationVersion = source.ApplicationVersion,
-            IsActive = false,
-            CertificateThumbprint = source.CertificateThumbprint,
-            IssuedIdentityId = source.IssuedIdentityId,
-            BuildHash = source.BuildHash,
-            ConfigHash = source.ConfigHash,
-            VerifiedSerialNumber = source.VerifiedSerialNumber,
-            SerialEvidenceSource = source.SerialEvidenceSource,
-            SerialEvidenceVerifiedUtc = source.SerialEvidenceVerifiedUtc,
-            RegistrationSource = source.RegistrationSource,
-            IsHidden = true,
-            ArchivedUtc = DateTimeOffset.UtcNow,
-            HostMappings = new Dictionary<string, string>(source.HostMappings, StringComparer.OrdinalIgnoreCase)
-        };
-        _devices[source.DeviceId].HostMappings["openjibo.mergedIntoDeviceId"] = targetDeviceId;
-        TouchState();
-        return new RobotMergeResult(source.DeviceId, targetDeviceId, migratedSessions, migratedBindings, DateTimeOffset.UtcNow);
     }
 
     public RobotMergeResult MergeRobotRecordsForAdministration(string sourceDeviceId, string targetDeviceId) =>
@@ -1296,7 +1315,9 @@ public sealed class InMemoryCloudStateStore : ICloudStateStore
             return;
         }
 
-        foreach (var pair in donor.Metadata)
+        // Validate the inventory link before copying the associated robot ID.
+        foreach (var pair in donor.Metadata.OrderByDescending(entry =>
+                     string.Equals(entry.Key, "registeredDeviceId", StringComparison.OrdinalIgnoreCase)))
         {
             if (pair.Value is null || !ShouldInheritDialogMetadataKey(pair.Key)) continue;
             if (string.Equals(pair.Key, "registeredDeviceId", StringComparison.OrdinalIgnoreCase))
@@ -1920,10 +1941,11 @@ public sealed class InMemoryCloudStateStore : ICloudStateStore
 
     public IReadOnlyList<LoopMemberRecord> GetLoopMembers(string loopId)
     {
-        return _loopMembers
-            .Where(m => m.LoopId.Equals(loopId, StringComparison.OrdinalIgnoreCase) &&
-                        !m.Status.Equals("removed", StringComparison.OrdinalIgnoreCase))
-            .ToArray();
+        lock (_syncRoot)
+            return _loopMembers
+                .Where(m => m.LoopId.Equals(loopId, StringComparison.OrdinalIgnoreCase) &&
+                            !m.Status.Equals("removed", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
     }
 
     public IdentityGraphSnapshot GetIdentityGraph(string? loopId = null, DeviceRegistration? scopedRobot = null)
@@ -2811,94 +2833,97 @@ public sealed class InMemoryCloudStateStore : ICloudStateStore
 
     public void UpdateRobot(DeviceRegistration registration)
     {
-        var oldRobotId = _robot.RobotId;
-        _robot = registration;
-        _devices[registration.DeviceId] = registration;
-        _robotProfile = new RobotProfile
+        lock (_syncRoot)
         {
-            RobotId = registration.RobotId,
-            Payload = new Dictionary<string, object?>
+            var oldRobotId = _robot.RobotId;
+            _robot = registration;
+            _devices[registration.DeviceId] = registration;
+            _robotProfile = new RobotProfile
             {
-                ["SSID"] = "my-ssid",
-                ["connectedAt"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                ["platform"] = registration.FirmwareVersion ?? "12.10.0",
-                ["serialNumber"] = registration.DeviceId
-            },
-            UpdatedUtc = DateTimeOffset.UtcNow
-        };
-
-        for (var i = 0; i < _people.Count; i++)
-        {
-            var person = _people[i];
-            if (!string.Equals(person.RobotId, oldRobotId, StringComparison.OrdinalIgnoreCase)) continue;
-
-            _people[i] = new PersonRecord
-            {
-                PersonId = person.PersonId,
-                AccountId = person.AccountId,
-                LoopId = person.LoopId,
                 RobotId = registration.RobotId,
-                DisplayName = person.DisplayName,
-                Alias = person.Alias,
-                IsPrimary = person.IsPrimary,
-                CreatedUtc = person.CreatedUtc,
-                UpdatedUtc = DateTimeOffset.UtcNow
-            };
-        }
-
-        for (var i = 0; i < _loopMembers.Count; i++)
-        {
-            var member = _loopMembers[i];
-            if (string.Equals(member.Type, "robot", StringComparison.OrdinalIgnoreCase) ||
-                (member.AccountId != null && member.AccountId.Equals(oldRobotId, StringComparison.OrdinalIgnoreCase)))
-                _loopMembers[i] = new LoopMemberRecord
+                Payload = new Dictionary<string, object?>
                 {
-                    Id = member.Id,
-                    LoopId = member.LoopId,
-                    AccountId = string.Equals(member.AccountId, oldRobotId, StringComparison.OrdinalIgnoreCase)
-                        ? registration.RobotId
-                        : member.AccountId,
-                    Email = member.Email,
-                    FirstName = member.FirstName,
-                    LastName = member.LastName,
-                    Gender = member.Gender,
-                    Birthday = member.Birthday,
-                    IsChild = member.IsChild,
-                    PhoneNumber = member.PhoneNumber,
-                    Status = member.Status,
-                    Type = member.Type,
-                    Nickname = member.Nickname,
-                    PhoneticName = member.PhoneticName,
-                    FaceEnrolled = member.FaceEnrolled,
-                    VoiceEnrolled = member.VoiceEnrolled,
-                    LegalGuardianId = member.LegalGuardianId,
-                    AgreementId = member.AgreementId,
-                    CreatedUtc = member.CreatedUtc,
-                PortalEditedUtc = member.PortalEditedUtc
-                };
-        }
-
-        for (var i = 0; i < _loops.Count; i++)
-        {
-            var loop = _loops[i];
-            if (!string.Equals(loop.RobotId, oldRobotId, StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(loop.RobotFriendlyId, oldRobotId, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            _loops[i] = new LoopRecord
-            {
-                LoopId = loop.LoopId,
-                Name = loop.Name,
-                OwnerAccountId = loop.OwnerAccountId,
-                RobotId = registration.RobotId,
-                RobotFriendlyId = registration.DeviceId,
-                IsSuspended = loop.IsSuspended,
-                CreatedUtc = loop.CreatedUtc,
+                    ["SSID"] = "my-ssid",
+                    ["connectedAt"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    ["platform"] = registration.FirmwareVersion ?? "12.10.0",
+                    ["serialNumber"] = registration.DeviceId
+                },
                 UpdatedUtc = DateTimeOffset.UtcNow
             };
-        }
 
-        TouchState();
+            for (var i = 0; i < _people.Count; i++)
+            {
+                var person = _people[i];
+                if (!string.Equals(person.RobotId, oldRobotId, StringComparison.OrdinalIgnoreCase)) continue;
+
+                _people[i] = new PersonRecord
+                {
+                    PersonId = person.PersonId,
+                    AccountId = person.AccountId,
+                    LoopId = person.LoopId,
+                    RobotId = registration.RobotId,
+                    DisplayName = person.DisplayName,
+                    Alias = person.Alias,
+                    IsPrimary = person.IsPrimary,
+                    CreatedUtc = person.CreatedUtc,
+                    UpdatedUtc = DateTimeOffset.UtcNow
+                };
+            }
+
+            for (var i = 0; i < _loopMembers.Count; i++)
+            {
+                var member = _loopMembers[i];
+                if (string.Equals(member.Type, "robot", StringComparison.OrdinalIgnoreCase) ||
+                    (member.AccountId != null && member.AccountId.Equals(oldRobotId, StringComparison.OrdinalIgnoreCase)))
+                    _loopMembers[i] = new LoopMemberRecord
+                    {
+                        Id = member.Id,
+                        LoopId = member.LoopId,
+                        AccountId = string.Equals(member.AccountId, oldRobotId, StringComparison.OrdinalIgnoreCase)
+                            ? registration.RobotId
+                            : member.AccountId,
+                        Email = member.Email,
+                        FirstName = member.FirstName,
+                        LastName = member.LastName,
+                        Gender = member.Gender,
+                        Birthday = member.Birthday,
+                        IsChild = member.IsChild,
+                        PhoneNumber = member.PhoneNumber,
+                        Status = member.Status,
+                        Type = member.Type,
+                        Nickname = member.Nickname,
+                        PhoneticName = member.PhoneticName,
+                        FaceEnrolled = member.FaceEnrolled,
+                        VoiceEnrolled = member.VoiceEnrolled,
+                        LegalGuardianId = member.LegalGuardianId,
+                        AgreementId = member.AgreementId,
+                        CreatedUtc = member.CreatedUtc,
+                    PortalEditedUtc = member.PortalEditedUtc
+                    };
+            }
+
+            for (var i = 0; i < _loops.Count; i++)
+            {
+                var loop = _loops[i];
+                if (!string.Equals(loop.RobotId, oldRobotId, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(loop.RobotFriendlyId, oldRobotId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                _loops[i] = new LoopRecord
+                {
+                    LoopId = loop.LoopId,
+                    Name = loop.Name,
+                    OwnerAccountId = loop.OwnerAccountId,
+                    RobotId = registration.RobotId,
+                    RobotFriendlyId = registration.DeviceId,
+                    IsSuspended = loop.IsSuspended,
+                    CreatedUtc = loop.CreatedUtc,
+                    UpdatedUtc = DateTimeOffset.UtcNow
+                };
+            }
+
+            TouchState();
+        }
     }
 
 

@@ -70,6 +70,7 @@ internal sealed class HubChannelLeaseHandle(
 {
     internal static readonly TimeSpan SafeLifetime = TimeSpan.FromSeconds(25);
     internal static readonly TimeSpan IdleValidationWindow = TimeSpan.FromSeconds(1);
+    private readonly object _localAuthority = new();
     private long _grantStarted = started;
     private long _idleCheckedAt;
     private int _hasIdleCheck;
@@ -79,12 +80,62 @@ internal sealed class HubChannelLeaseHandle(
 
     private bool LocallyCurrent()
     {
-        if (Volatile.Read(ref _disposed) != 0 || FailureReason is not null) return false;
-        if (clock.GetElapsedTime(Volatile.Read(ref _grantStarted)) < SafeLifetime) return true;
-        Fail("lease-expired"); return false;
+        lock (_localAuthority)
+        {
+            if (_disposed != 0 || _failure is not null) return false;
+            if (clock.GetElapsedTime(_grantStarted) < SafeLifetime) return true;
+            Volatile.Write(ref _failure, "lease-expired");
+            return false;
+        }
     }
 
-    private void Fail(string reason) => Interlocked.CompareExchange(ref _failure, reason, null);
+    private void Fail(string reason)
+    {
+        lock (_localAuthority)
+            if (_failure is null) Volatile.Write(ref _failure, reason);
+    }
+
+    internal ValueTask<bool> TryStartPrivateReply(Func<ValueTask<bool>> start)
+    {
+        lock (_localAuthority)
+            return channel == HubChannel.Listen && LocallyCurrent() ? start() : ValueTask.FromResult(false);
+    }
+
+    internal async ValueTask<bool> TryStartPrivateReplyAcrossReplicasAsync(Func<ValueTask<bool>> start,
+        CancellationToken cancellation)
+    {
+        if (channel != HubChannel.Listen || store is not IHubChannelSendAuthority authority || !LocallyCurrent())
+            return false;
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        deadline.CancelAfter(timeout);
+        ValueTask<bool>? write = null;
+        try
+        {
+            var admitted = await authority.TryInitiateWhileCurrentAsync(digest, channel, owner, generation, () =>
+            {
+                deadline.Token.ThrowIfCancellationRequested();
+                write = TryStartPrivateReply(start);
+            }, deadline.Token).ConfigureAwait(false);
+            if (!admitted) Fail("lease-invalid");
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested && write is null)
+        {
+            throw;
+        }
+        catch (Exception) when (write is null)
+        {
+            Fail("lease-unavailable");
+            return false;
+        }
+        catch (Exception)
+        {
+            // The transport already started under the lease lock. Never retry it.
+            Fail("lease-unavailable");
+        }
+
+        return write is { } delivery && await delivery.ConfigureAwait(false);
+    }
 
     internal Task<bool> CheckAsync(CancellationToken cancellation) => ValidateAsync(false, cancellation);
     internal Task<bool> RenewAsync(CancellationToken cancellation) => ValidateAsync(true, cancellation);
@@ -142,9 +193,12 @@ internal sealed class HubChannelLeaseHandle(
             else current = await store.IsCurrentAsync(digest, channel, owner, generation, deadline.Token)
                 .WaitAsync(timeout, cancellation);
             if (!current) { Fail("lease-invalid"); return false; }
-            if (!LocallyCurrent()) return false; // an old grant cannot be revived by a late response
-            if (renew) Volatile.Write(ref _grantStarted, requestStarted);
-            return LocallyCurrent();
+            lock (_localAuthority)
+            {
+                if (!LocallyCurrent()) return false; // a late response cannot revive an expired lease
+                if (renew && requestStarted > _grantStarted) _grantStarted = requestStarted;
+                return LocallyCurrent();
+            }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
         catch (Exception) { deadline.Cancel(); Fail("lease-unavailable"); return false; }
@@ -152,7 +206,11 @@ internal sealed class HubChannelLeaseHandle(
 
     public async ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        lock (_localAuthority)
+        {
+            if (_disposed != 0) return;
+            _disposed = 1;
+        }
         using var deadline = new CancellationTokenSource(timeout);
         try
         {
